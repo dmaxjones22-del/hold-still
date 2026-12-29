@@ -450,7 +450,10 @@ export class Objectives {
 
   updateRescue(dt) {
     const { game, survivor } = this;
-    const { player, monster, level } = game;
+    const { monster, level } = game;
+    // Co-op: follow the nearest living player.
+    const party = game.coop?.livingSurvivors?.() ?? [game.player];
+    const player = party.reduce((best, s) => (between(survivor, s) < between(survivor, best) ? s : best), party[0] || game.player);
     if (!survivor.following) {
       this.poseSurvivor('curled', dt);
       // Now and then the hidden survivor whimpers, which can draw the monster to them.
@@ -463,7 +466,7 @@ export class Objectives {
       return;
     }
 
-    // Follow the player, keeping a short gap, and wait outside if they hide.
+    // Follow the nearest living player, keeping a short gap, and wait outside if they hide.
     const gap = between(survivor, player);
     survivor.repathIn -= dt;
     if (survivor.repathIn <= 0) {
@@ -512,8 +515,9 @@ export class Objectives {
     }
 
     // The monster takes them if it gets hold of them while it is out and active.
+    const anyoneHiding = party.every((s) => s.locker);
     const harmless = monster.state === 'stunned' || monster.state === 'vent' || monster.watched || monster.pinned > 0;
-    if (!harmless && between(monster, survivor) < 1.3 && level.canSee(monster.x, monster.z, survivor.x, survivor.z) && !player.locker) {
+    if (!harmless && between(monster, survivor) < 1.3 && level.canSee(monster.x, monster.z, survivor.x, survivor.z) && !anyoneHiding) {
       this.failed = 'survivor';
       game.caught('survivor');
     }

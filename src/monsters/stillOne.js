@@ -59,37 +59,54 @@ export class StillOne extends Walker {
     return !this.watched && this.lastPlayerDistance < 10;
   }
 
-  update(dt, player) {
-    const camera = player.camera;
+  update(dt, player, party = null) {
+    const survivors = (party && party.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
+    const focus = survivors[0]
+      ? survivors.reduce((best, s) => (this.distanceTo(s) < this.distanceTo(best) ? s : best))
+      : player;
     this.alive += dt;
     this.stateTime += dt;
     this.speed = 0;
     this.pinned = Math.max(0, this.pinned - dt);
 
-    const lit = player.flashlightOn || player.burst > 0.2;
-    const seen = isWatched(camera, this.level, { x: this.x, z: this.z, centreHeight: 1.6 }, { range: lit ? 26 : DARK_SIGHT });
-    // In a locker you can only watch through the slats, and your light is off.
+    // Watched if ANY living survivor is looking at it (co-op rule).
+    let seen = false;
+    for (const s of survivors) {
+      const cam = s.camera;
+      if (!cam) continue;
+      const lit = s.flashlightOn || s.burst > 0.2;
+      if (isWatched(cam, this.level, { x: this.x, z: this.z, centreHeight: 1.6 }, { range: lit ? 26 : DARK_SIGHT })) {
+        seen = true;
+        break;
+      }
+    }
     const watched = this.pinned > 0 || seen;
     if (this.watched && !watched) this.unwatchedFor = 0;
     if (!this.watched && watched && this.stateTime > 0.5) Sounds.stoneLock(this.audio, this);
     this.watched = watched;
     this.model.frozen = watched ? 1 : 0;
 
-    const distance = this.distanceTo(player);
+    const distance = this.distanceTo(focus);
     this.lastPlayerDistance = distance;
     if (watched) {
       if (this.state !== 'frozen') this.enter('frozen');
       this.grabFor = 0;
-      this.turnTowards(player, dt * 0.6);
+      this.turnTowards(focus, dt * 0.6);
     } else {
       this.unwatchedFor += dt;
       if (this.state !== 'stalking') this.enter('stalking');
-      this.stalk(dt, player);
-      const canGrab = !player.locker && distance < REACH && this.level.canSee(this.x, this.z, player.x, player.z);
-      this.grabFor = canGrab ? this.grabFor + dt : 0;
-      if (this.grabFor > GRAB_SECONDS) {
-        this.onCatch('grabbed');
-        return;
+      this.stalk(dt, focus);
+      for (const s of survivors) {
+        const d = this.distanceTo(s);
+        const canGrab = !s.locker && d < REACH && this.level.canSee(this.x, this.z, s.x, s.z);
+        if (!canGrab) continue;
+        this.grabFor += dt;
+        if (this.grabFor > GRAB_SECONDS) {
+          if (s.id != null && this.onCatchRemote) this.onCatchRemote(s.id, 'grabbed');
+          else this.onCatch('grabbed');
+          return;
+        }
+        break;
       }
     }
     this.animate(dt);

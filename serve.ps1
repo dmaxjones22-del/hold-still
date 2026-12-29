@@ -1,4 +1,5 @@
-# Minimal static file server for Hold Still (ES modules need http://, not file://).
+# Minimal static file server for Hold Still solo play (ES modules need http://, not file://).
+# For online co-op (Host/Join rooms), use play-multiplayer.cmd or `npm start` instead.
 # Usage:  powershell -ExecutionPolicy Bypass -File serve.ps1 [-Port 8081] [-Lan]
 #   -Lan listens on all interfaces so phones on the same Wi-Fi can connect
 #   (requires an elevated prompt or a one-time `netsh http add urlacl url=http://+:8081/ user=Everyone`).
