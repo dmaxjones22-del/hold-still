@@ -4,11 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#050505">
+  <script>
+    // Invite links that land here go straight to the game, for hosts that don't redirect them first.
+    if (new URLSearchParams(location.search).has('room')) location.replace('/play/' + location.search);
+  </script>
   <title>Hold Still — co-op browser horror</title>
   <meta name="description" content="Something down here is blind, and it is listening. Solo or 2–4 player online co-op horror in the browser.">
   <meta property="og:title" content="Hold Still">
   <meta property="og:description" content="Co-op horror. Hold still — or it will find you.">
-  <meta property="og:image" content="/og.jpg">
+  <meta property="og:image" content="https://hold-still-58cb.apps.grok.bot/og.jpg">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -34,7 +38,7 @@
   <section class="hero">
     <div class="hero-media" id="hero-media" aria-hidden="true"></div>
     <div class="wrap hero-copy">
-      <h1>Hold St<i>i</i>ll</h1>
+      <h1>Hold <span>St<i>i</i>ll</span></h1>
       <p class="tagline">Something down here is blind, and it is listening. Hold still — or it will find you.</p>
       <div class="cta-row">
         <a class="btn" data-desktop href="/play/">Play Solo</a>
@@ -133,6 +137,7 @@
         <div><kbd>Left click</kbd> Flashlight burst / squeal</div>
         <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / wheel Select item</div>
         <div><kbd>Q</kbd> / right-click Use item</div>
+        <div><kbd>Enter</kbd> Co-op text ping</div>
       </div>
     </div>
   </section>
@@ -207,9 +212,6 @@
         }
         input.value = code;
       });
-
-      const room = new URLSearchParams(location.search).get('room');
-      if (room) location.replace('/play/?room=' + encodeURIComponent(room.toUpperCase()));
     })();
   </script>
 </body>
