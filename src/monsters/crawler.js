@@ -4,12 +4,20 @@
 // Bottles are the answer: breaking glass pulls it into the vents and sends it to the glass, where it stays a while.
 // The flashlight burst drives it back into the vents for a few seconds.
 //
+// A snare left on the floor holds it for a while, and it goes off to lick its wounds afterwards.
+//
 //   vent (hidden, travelling) -> emerge -> prowl / chase -> vent ...        burst -> vent (retreat)
+//   prowl / chase / lured -> stunned (snared) -> vent (retreat)
 import { Walker, between, pick, rand } from './common.js';
 import { Sounds } from './sounds.js';
 
 const VENT_SPEED = 2.3;
+/** Racing through the ducts to the grate it is about to come out of, or to breaking glass. */
+const VENT_RUSH = 9;
+/** It settles on a grate this many seconds before coming out, and rattles there as a warning. */
+const WARNING_SECONDS = 2.5;
 const PROWL_SPEED = 2.0;
+const INVESTIGATE_SPEED = 2.8;
 const CHASE_SPEED = 4.3;
 const CATCH_DISTANCE = 1.2;
 /** Seconds hidden in the vents between visits, before anger. */
@@ -36,6 +44,10 @@ export class Crawler extends Walker {
     this.lureSpot = null;
     this.lureLeft = 0;
     this.chaseGoal = null;
+    this.prowlGoal = null;
+    this.investigating = false;
+    this.away = null;
+    this.lastPlayer = null;
     this.rattleIn = 2;
     this.retreat = false;
     this.enterVent(rand(OPENING_SECONDS, OPENING_SECONDS + 4));
@@ -44,32 +56,60 @@ export class Crawler extends Walker {
   enterVent(seconds) {
     this.enter('vent');
     this.ventLeft = seconds;
+    this.grate = null;
     this.throughWalls = true;
     this.model.vent = 1;
   }
 
-  /** Glass breaks. It drops whatever it was doing and goes to the sound through the vents. */
+  /** Glass breaks. It drops whatever it was doing and goes to the sound. Smaller noises only matter while it is out. */
   hear(x, z, radius) {
-    if (radius < 40) return;
+    if (this.state === 'stunned') return;
+    if (radius < 40) {
+      if (this.state !== 'prowl' || this.distanceTo({ x, z }) > radius * 0.6) return;
+      const open = !this.level.blocksMovement(this.level.cellAt(x, z));
+      this.prowlGoal = open ? { x, z } : this.level.nearestFloor(x, z);
+      this.investigating = true;
+      return;
+    }
     // A squeal from a far-off flashlight burst is just as loud as glass, but it comes from the player. Only glass
     // breaking somewhere else pulls it away.
     const player = this.lastPlayer;
-    if (player && Math.hypot(player.x - x, player.z - z) < 1.5) return; // only glass (and the generator) is loud enough to matter to it
+    if (player && Math.hypot(player.x - x, player.z - z) < 1.5) return;
     const reachable = !this.level.blocksMovement(this.level.cellAt(x, z));
     this.lureSpot = reachable ? { x, z } : this.level.nearestFloor(x, z);
     this.lureLeft = LURE_SECONDS + 4;
-    if (this.state !== 'vent') this.enterVent(0);
-    else this.ventLeft = Math.min(this.ventLeft, 1.5);
     this.retreat = false;
+    if (this.state === 'vent') {
+      this.ventLeft = Math.min(this.ventLeft, 1.5);
+      this.grate = null;
+    } else if (this.distanceTo(this.lureSpot) > 14) this.enterVent(0);
+    // Otherwise it is close enough to go on foot, so a ringing alarm doesn't bounce it in and out of the vents.
   }
 
   /** The burst drives it back into the vents, away from you. */
   stun() {
-    if (this.state === 'vent') return;
+    if (this.state === 'vent' || this.state === 'stunned') return;
     Sounds.grateBurst(this.audio, this);
     this.retreat = true;
     this.away = null;
     this.enterVent(rand(5, 7));
+  }
+
+  /** Steps into a snare. Returns false if there is nothing on the floor to catch. */
+  snare(seconds) {
+    if (!['prowl', 'chase', 'lured'].includes(this.state)) return false;
+    this.stunFor = seconds;
+    this.lureSpot = null;
+    this.enter('stunned');
+    this.audio.hurt(this);
+    return true;
+  }
+
+  snared() {
+    if (this.stateTime < this.stunFor) return;
+    this.retreat = true;
+    this.away = null;
+    this.leave();
   }
 
   isInEarshot() {
@@ -96,6 +136,7 @@ export class Crawler extends Walker {
       case 'prowl': this.prowl(dt, focus, survivors); break;
       case 'chase': this.chase(dt, focus, survivors); break;
       case 'lured': this.lured(dt, focus); break;
+      case 'stunned': this.snared(); break;
     }
     this.animate(dt);
   }
@@ -118,12 +159,21 @@ export class Crawler extends Walker {
   inVent(dt, player) {
     this.ventLeft -= dt;
     const goal = this.retreat ? this.awaySpot(player) : (this.lureSpot ?? player);
-    // Stays a little way off its target while hidden, so it comes out nearby rather than on top of you.
-    if (this.distanceTo(goal) > 5) this.walkTo(goal, VENT_SPEED * (this.lureSpot ? 1.6 : 1), dt, 1);
+    const opening = this.alive < OPENING_SECONDS && !this.lureSpot;
+    if (!this.retreat && !opening && this.ventLeft < WARNING_SECONDS) {
+      if (!this.grate || between(this.grate, goal) > 12) {
+        this.grate = this.chooseGrate(goal);
+        this.rattleIn = 0;
+      }
+      this.atGrate = this.walkTo(this.grate, VENT_RUSH, dt, 0.5);
+    } else if (this.distanceTo(goal) > 5) {
+      // Stays a little way off its target while hidden, so it comes out nearby rather than on top of you.
+      this.walkTo(goal, VENT_SPEED, dt, 1);
+    }
 
     this.rattleIn -= dt;
     if (this.rattleIn <= 0) {
-      this.rattleIn = rand(1.6, 3.2);
+      this.rattleIn = this.grate ? rand(0.7, 1.1) : rand(1.6, 3.2);
       Sounds.ventRattle(this.audio, this, this.distanceTo(player) < 10 ? 1 : 0.6);
     }
     if (this.ventLeft > 0) return;
@@ -132,15 +182,8 @@ export class Crawler extends Walker {
       this.ventLeft = rand(4, 7);
       return;
     }
-    if (this.lureSpot) {
-      this.comeOut(this.lureSpot);
-      return;
-    }
-    if (this.alive < OPENING_SECONDS) {
-      this.ventLeft = 3;
-      return;
-    }
-    this.comeOut(player);
+    if (opening) this.ventLeft = 3;
+    else if (this.grate && this.atGrate) this.comeOut();
   }
 
   awaySpot(player) {
@@ -148,15 +191,21 @@ export class Crawler extends Walker {
     return this.away;
   }
 
-  /** Drops to the floor at a walkable spot a few metres from `near`. */
-  comeOut(near) {
-    const spots = this.level.floor.filter((cell) => {
-      const d = between(cell, near);
-      return d > 4 && d < 9;
-    });
-    const spot = spots.length ? pick(spots) : this.level.nearestFloor(near.x, near.z);
-    this.x = spot.x;
-    this.z = spot.z;
+  /** A spot a few metres from `near` that also joins up with it on foot, not one sealed off behind a long wall. */
+  chooseGrate(near) {
+    const spots = this.level.floor.filter((cell) => between(cell, near) > 4 && between(cell, near) < 9);
+    for (let i = 0; i < 12 && spots.length; i++) {
+      const spot = pick(spots);
+      if (this.level.findPath(spot.x, spot.z, near.x, near.z).length <= 8) return spot;
+    }
+    return spots.length ? pick(spots) : this.level.nearestFloor(near.x, near.z);
+  }
+
+  comeOut() {
+    this.x = this.grate.x;
+    this.z = this.grate.z;
+    this.prowlGoal = null;
+    this.investigating = false;
     this.throughWalls = false;
     this.model.vent = 0;
     this.enter('emerge');
@@ -187,7 +236,8 @@ export class Crawler extends Walker {
       Sounds.ventRattle(this.audio, this, 1.2);
       return;
     }
-    if (!this.prowlGoal || this.walkTo(this.prowlGoal, PROWL_SPEED, dt)) {
+    if (!this.prowlGoal || this.walkTo(this.prowlGoal, this.investigating ? INVESTIGATE_SPEED : PROWL_SPEED, dt)) {
+      this.investigating = false;
       const near = this.level.floor.filter((cell) => between(cell, player) < 12);
       this.prowlGoal = pick(near.length ? near : this.level.floor);
     }
@@ -244,6 +294,7 @@ export class Crawler extends Walker {
 
   animate(dt) {
     const { model } = this;
+    this.pace = this.speed;
     model.root.position.x = this.x;
     model.root.position.z = this.z;
     model.root.rotation.y = this.heading;
@@ -252,7 +303,8 @@ export class Crawler extends Walker {
     model.update(dt, {
       speed: this.speed,
       reach: this.state === 'chase' ? 1 : this.state === 'emerge' ? 0.6 : 0,
-      jaw: this.state === 'chase' ? 1 : 0.2,
+      jaw: this.state === 'chase' || this.state === 'stunned' ? 1 : 0.2,
+      stunned: this.state === 'stunned' ? 1 : 0,
     });
     // Sinks through the floor while it is in the vents.
     const target = hidden ? -1.5 : 0;

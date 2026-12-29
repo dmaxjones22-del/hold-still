@@ -58,7 +58,7 @@ Open http://localhost:8081/ for the landing page, or http://localhost:8081/play/
 ## Tests
 
 ```bash
-npm test                 # map integrity
+npm test                 # map integrity and monster behaviour
 npm run test:coop        # 3 headless clients sync check
 npm run capture          # refresh media/screenshots/*.jpg for the gallery
 ```

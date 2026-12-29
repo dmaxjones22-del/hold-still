@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node server/index.mjs",
     "dev": "node server/index.mjs",
-    "test": "node tests/check-maps.mjs",
+    "test": "node tests/check-maps.mjs && node tests/check-monsters.mjs",
     "test:coop": "node tests/coop-sync.mjs",
     "test:all": "npm test && npm run test:coop",
     "capture": "node tests/capture-screens.mjs"

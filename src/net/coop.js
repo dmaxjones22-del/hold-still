@@ -1,6 +1,8 @@
 // Co-op session glue: host-authoritative sync, downed/revive, remote players, shared win/lose.
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
+import { ITEMS, isInventoryItem } from '../inventory.js';
+import { DEPLOYABLE } from '../items.js';
 import { RemotePlayer, makeAvatarProxy } from './remotePlayer.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -29,6 +31,7 @@ export class CoopSession {
     this.downed = false;
     this.escaped = false;
     this.localName = 'Survivor';
+    this.granted = 0; // number of the last grant this guest has applied
     this._bindNet();
   }
 
@@ -53,13 +56,26 @@ export class CoopSession {
       this.downed = false;
       this.escaped = false;
       this.latestState = null;
+      this.granted = 0;
       this._ensureRemotes(msg.players);
+      for (const remote of this.remotes.values()) {
+        remote.granted = 0;
+        remote.grants = [];
+      }
       this.onStarted?.(msg);
     });
     net.on('pose', (msg) => {
       if (!this.isHost) return;
       const remote = this.remotes.get(msg.from);
-      if (remote) remote.applyPose(msg.pose);
+      if (!remote || !msg.pose) return;
+      const { pose } = msg;
+      remote.grants = (remote.grants ?? []).filter((grant) => grant.n > (pose.granted ?? 0));
+      // Until the guest has applied every grant, its own count of what it carries is out of date.
+      if (remote.grants.length) {
+        pose.inventory = remote.inventory;
+        pose.fuses = remote.fuses;
+      }
+      remote.applyPose(pose);
     });
     net.on('action', (msg) => {
       if (!this.isHost) return;
@@ -79,7 +95,7 @@ export class CoopSession {
       this.active = false;
       this._clearRemotes();
       this.onError?.(msg.reason === 'host_left' ? 'Host left. Session ended.' : 'Session ended.');
-      this.onEnded?.({ escaped: false, reason: msg.reason, coop: true });
+      this.onEnded?.({ escaped: false, reason: msg.reason, coop: true, title: 'Session ended', note: 'The connection to the host was lost.' });
     });
     net.on('playerLeft', (msg) => {
       const remote = this.remotes.get(msg.id);
@@ -160,12 +176,7 @@ export class CoopSession {
         }
         this.downed = !!pose.downed;
         this.escaped = !!pose.escaped;
-        if (Array.isArray(pose.inventory) && this.game.player.inventory) {
-          this.game.player.inventory.slots = pose.inventory.slice(0, 3);
-          while (this.game.player.inventory.slots.length < 3) this.game.player.inventory.slots.push(null);
-        }
-        if (typeof pose.fuses === 'number') this.game.player.fuses = pose.fuses;
-        if (typeof pose.battery === 'number') this.game.player.battery = pose.battery;
+        this._applyGrants(pose.grants);
         continue;
       }
       let remote = this.remotes.get(pose.id);
@@ -174,6 +185,28 @@ export class CoopSession {
         this.remotes.set(pose.id, remote);
       }
       remote.applyPose(pose);
+    }
+  }
+
+  /** Host: hand a guest an item or fuse, or take the fuses it just fitted. */
+  _grant(remote, grant) {
+    remote.granted = (remote.granted ?? 0) + 1;
+    (remote.grants ??= []).push({ n: remote.granted, ...grant });
+  }
+
+  /** Guest: snapshots repeat a grant until the host sees it acknowledged, so each is applied once by number. */
+  _applyGrants(grants) {
+    const { game } = this;
+    for (const { n, kind, fuses } of grants ?? []) {
+      if (n <= this.granted) continue;
+      this.granted = n;
+      if (fuses) {
+        game.player.fuses = Math.max(0, game.player.fuses + fuses);
+        if (fuses > 0) game.audio.pickUpFuse();
+      } else if (game.player.inventory.add(kind)) {
+        game.audio.pickUp();
+        game.hint(kind, ITEMS[kind].hint);
+      }
     }
   }
 
@@ -249,6 +282,7 @@ export class CoopSession {
         battery: remote.battery,
         fuses: remote.fuses,
         inventory: remote.inventory,
+        grants: remote.grants ?? [],
         downed: remote.downed,
         escaped: remote.escaped,
       });
@@ -270,6 +304,7 @@ export class CoopSession {
       z: game.monster.z,
       heading: game.monster.heading,
       state: game.monster.state,
+      goal: game.monster.goal ? { x: game.monster.goal.x, z: game.monster.goal.z } : null,
       anger: game.monster.anger,
       watched: !!game.monster.watched,
       pinned: game.monster.pinned || 0,
@@ -303,6 +338,7 @@ export class CoopSession {
       players: this.allMemberStates(),
       monster,
       items,
+      activeItems: game.activeItems.snapshot(),
       lockers,
       objectives,
       loudness: game.loudness,
@@ -326,6 +362,7 @@ export class CoopSession {
       game.monster.z = m.z;
       game.monster.heading = m.heading;
       game.monster.state = m.state;
+      game.monster.goal = m.goal ?? null;
       game.monster.anger = m.anger ?? 0;
       if ('watched' in m) game.monster.watched = m.watched;
       if ('pinned' in m) game.monster.pinned = m.pinned;
@@ -338,6 +375,7 @@ export class CoopSession {
         if (entry.taken !== item.taken) game.world.setTaken(item, entry.taken);
       }
     }
+    if (Array.isArray(state.activeItems)) game.activeItems.mirror(state.activeItems);
     if (typeof state.installed === 'number' && state.installed !== game.installed) {
       game.installed = state.installed;
       game.world.setInstalledFuses(state.installed);
@@ -420,9 +458,22 @@ export class CoopSession {
       this._hostInteractFor(remote);
       return;
     }
+    if (action === 'item') {
+      this._hostDeployItem(this.remotes.get(fromId), data);
+      return;
+    }
     if (action === 'noise' && data) {
       this.game.makeNoise(data.x, data.z, data.radius);
     }
+  }
+
+  /** Puts a guest's item into play, if it is one they could really be holding and throwing from where they stand. */
+  _hostDeployItem(remote, data) {
+    if (!remote || remote.downed || !DEPLOYABLE.includes(data?.kind)) return;
+    const { kind, x, y, z, velocity } = data;
+    const numbers = [x, y, z, ...(kind === 'snare' ? [] : velocity ?? [NaN])];
+    if (numbers.length !== (kind === 'snare' ? 3 : 6) || !numbers.every(Number.isFinite) || between(remote, { x, z }) > 4) return;
+    this.game.activeItems.add({ kind, x, y, z, velocity: kind === 'snare' ? null : velocity });
   }
 
   _hostInteractFor(remote) {
@@ -434,9 +485,9 @@ export class CoopSession {
     game.player.yaw = remote.yaw;
     const target = game.findTarget();
     // Only allow shared-world interactions from remotes (not their personal inventory).
-    if (target && ['fuse', 'battery', 'bottle', 'noisemaker', 'adrenaline', 'generator', 'locker', 'keycard', 'note', 'radio', 'cradle', 'survivor', 'rescueExit', 'lockedExit'].includes(target.kind)) {
+    if (target && ['fuse', 'battery', 'bottle', 'noisemaker', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare', 'generator', 'locker', 'keycard', 'note', 'radio', 'cradle', 'survivor', 'rescueExit', 'lockedExit'].includes(target.kind)) {
       // Inventory items go to the remote's virtual inventory tracked in pose; fuses/mission items are shared.
-      if (['battery', 'bottle', 'noisemaker', 'adrenaline'].includes(target.kind)) {
+      if (isInventoryItem(target.kind)) {
         const inv = Array.isArray(remote.inventory) ? remote.inventory.slice() : [null, null, null];
         while (inv.length < 3) inv.push(null);
         const free = inv.indexOf(null);
@@ -448,16 +499,19 @@ export class CoopSession {
         }
         inv[free] = target.kind;
         remote.inventory = inv;
+        this._grant(remote, { kind: target.kind });
         game.world.setTaken(target, true);
         game.makeNoise(remote.x, remote.z, 6);
         game.audio.pickUp();
       } else if (target.kind === 'fuse') {
         game.world.setTaken(target, true);
         remote.fuses = (remote.fuses || 0) + 1;
+        this._grant(remote, { fuses: 1 });
         game.makeNoise(remote.x, remote.z, 6);
         game.audio.pickUpFuse();
       } else if (target.kind === 'generator' && (remote.fuses || 0) > 0) {
         game.installed += remote.fuses;
+        this._grant(remote, { fuses: -remote.fuses });
         remote.fuses = 0;
         game.world.setInstalledFuses(game.installed);
         game.monster.anger = game.installed / 3;
@@ -644,6 +698,7 @@ export class CoopSession {
         battery: p.battery,
         fuses: p.fuses,
         inventory: p.inventory?.slots?.slice?.() ?? [],
+        granted: this.granted,
         downed: this.downed,
         escaped: this.escaped,
         revivingId: this.reviveTarget?.id || null,

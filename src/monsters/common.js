@@ -1,5 +1,6 @@
 // Shared bits for the new monsters: a body that walks the grid like the original, and the "is the player looking at it" test.
 import * as THREE from 'three';
+import { easePace } from '../monster.js';
 
 const RADIUS = 0.35;
 export const rand = (min, max) => min + Math.random() * (max - min);
@@ -16,29 +17,34 @@ export function isWatched(camera, level, monster, { slack = 0.12, range = Infini
   const dz = monster.z - camera.position.z;
   const flat = Math.hypot(dx, dz);
   if (flat > range) return false;
-  if (flat < 0.6) return true; // right on top of you, it fills the view
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   const toIt = new THREE.Vector3(dx, (monster.centreHeight ?? 1.2) - camera.position.y, dz).normalize();
   const halfFov = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
   const limit = Math.cos(Math.min(Math.PI / 2, halfFov + slack + Math.atan2(0.35, flat)));
   if (forward.dot(toIt) < limit) return false;
-  return level.canSee(camera.position.x, camera.position.z, monster.x, monster.z);
+  // Checks both shoulders as well as the middle, so an arm showing round a corner still counts as seeing it.
+  const sideX = (-dz / (flat || 1)) * 0.35;
+  const sideZ = (dx / (flat || 1)) * 0.35;
+  return [0, 1, -1].some((side) => level.canSee(camera.position.x, camera.position.z, monster.x + sideX * side, monster.z + sideZ * side));
 }
 
 /** Position, heading and grid walking shared by the new monsters. Subclasses add the brain. */
 export class Walker {
+  blind = false;
+
   constructor({ level, model, audio, onCatch }) {
     Object.assign(this, { level, model, audio, onCatch });
-    this.anger = 0;
-    this.lure = null;
   }
 
   placeAtStart() {
+    this.anger = 0;
+    this.lure = null;
     const [start] = this.level.find('M');
     this.x = start.x;
     this.z = start.z;
     this.heading = 0;
     this.speed = 0;
+    this.pace = 0;
     this.stride = 0;
     this.path = [];
     this.repathIn = 0;
@@ -66,7 +72,7 @@ export class Walker {
     if (this.distanceTo(target) < arrive) return true;
     const next = this.throughWalls ? target : this.nextWaypoint(target, dt);
     const distance = this.distanceTo(next) || 1;
-    const pace = speed * (1 + this.anger * 0.12);
+    const pace = easePace(this, next, speed * (1 + this.anger * 0.12), dt);
     const step = Math.min(pace * dt, distance);
     this.turnTowards(next, dt * 8);
     this.x += ((next.x - this.x) / distance) * step;
