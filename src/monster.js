@@ -33,7 +33,20 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
+/**
+ * Eases into and out of a run, and slows for sharp turns, so a body never snaps to full speed or slides sideways.
+ * `body.pace` is the speed it was moving at last frame.
+ */
+export function easePace(body, next, wanted, dt) {
+  const turn = Math.abs(wrapAngle(Math.atan2(next.x - body.x, next.z - body.z) - body.heading));
+  const target = turn > 1 ? wanted * 0.5 : wanted;
+  return body.pace + (target - body.pace) * (1 - Math.exp(-8 * dt));
+}
+
 export class Monster {
+  /** Holding still hides you from it. The HUD only gives that advice for monsters that say so. */
+  blind = true;
+
   /** `onCatch(reason)` fires with 'chase' or 'moved'. */
   constructor({ level, model, audio, onCatch }) {
     Object.assign(this, { level, model, audio, onCatch });
@@ -46,7 +59,10 @@ export class Monster {
     this.z = start.z;
     this.heading = 0;
     this.speed = 0;
+    this.pace = 0;
     this.stride = 0;
+    this.stunFor = STUN_SECONDS;
+    this.trail = null; // which way the last few sounds were heading
     this.anger = 0; // 0..1, rises as fuses go in; it gets faster and hears further
     this.lure = null; // somewhere noisy that it keeps drifting back to
     this.goal = null;
@@ -99,7 +115,7 @@ export class Monster {
       case 'listen': this.listen(dt, player); break;
       case 'search': this.search(dt, player); break;
       case 'peek': this.peek(dt, player); break;
-      case 'stunned': if (this.stateTime > STUN_SECONDS) this.startSearch(this, player); break;
+      case 'stunned': if (this.stateTime > this.stunFor) this.startSearch(this, player); break;
     }
     this.animate(dt);
   }
@@ -107,6 +123,7 @@ export class Monster {
   animate(dt) {
     const { state, model } = this;
     const listening = state === 'listen' || state === 'peek';
+    this.pace = this.speed;
     model.root.position.x = this.x;
     model.root.position.z = this.z;
     model.root.rotation.y = this.heading;
@@ -129,9 +146,14 @@ export class Monster {
     if (this.state === 'stunned' || distance > radius * (1 + this.anger * 0.25)) return;
 
     const reachable = !this.level.blocksMovement(this.level.cellAt(x, z));
-    this.goal = reachable ? { x, z } : this.level.nearestFloor(x, z);
+    const heard = reachable ? { x, z } : this.level.nearestFloor(x, z);
+    const chasing = this.state === 'alert' || this.state === 'hunt';
+    const moved = chasing ? between(this.goal, heard) : 0;
+    if (!chasing) this.trail = null;
+    else if (moved > 0.5) this.trail = { x: (heard.x - this.goal.x) / moved, z: (heard.z - this.goal.z) / moved };
+    this.goal = heard;
     this.repathIn = 0;
-    if (this.state === 'alert' || this.state === 'hunt') return; // already on its way, so it just changes course
+    if (chasing) return; // already on its way, so it just changes course
 
     this.reactionTime = this.state === 'patrol' ? ALERT_SECONDS : STARTLED_SECONDS;
     this.enter('alert');
@@ -154,11 +176,20 @@ export class Monster {
   }
 
   /** Deafened: it can't hear anything at all until this wears off. */
-  stun() {
+  stun(seconds = STUN_SECONDS) {
+    // A second, weaker blast never cuts a longer one short.
+    const left = this.state === 'stunned' ? this.stunFor - this.stateTime : 0;
+    this.stunFor = Math.max(seconds, left);
     this.plan = [];
     this.inspecting = null;
+    this.trail = null;
     this.enter('stunned');
     this.audio.hurt(this);
+  }
+
+  /** A sound grenade went off close by. */
+  deafen(seconds) {
+    this.stun(seconds);
   }
 
   // ---------------------------------------------------------------- behaviour
@@ -204,7 +235,7 @@ export class Monster {
     if (wentQuiet || this.walkTo(this.goal, SPEED.hunt, dt)) this.startSearch(this.goal, player);
   }
 
-  /** Listens where the sound came from, checks a locker or somewhere nearby, then gives up. */
+  /** Listens where the sound came from, checks a locker and somewhere nearby (more places when angry), then gives up. */
   startSearch({ x, z }, player) {
     const spot = { x, z };
     const lockers = this.level.lockers
@@ -212,7 +243,15 @@ export class Monster {
       .sort((a, b) => (b === player.locker) - (a === player.locker) || between(a.front, spot) - between(b.front, spot))
       .slice(0, 1);
     const nearby = this.level.floor.filter((cell) => between(cell, spot) > 2 && between(cell, spot) < 6);
-    this.plan = [...lockers.map((locker) => ({ x: locker.front.x, z: locker.front.z, locker })), pick(nearby)];
+    // Carries on the way the sounds were heading before trying anywhere else.
+    const { trail } = this;
+    const onward = trail ? nearby.filter((cell) => (cell.x - spot.x) * trail.x + (cell.z - spot.z) * trail.z > between(cell, spot) * 0.5) : [];
+    const extra = Array.from({ length: Math.round(this.anger * 2) }, () => pick(nearby));
+    this.plan = [
+      ...lockers.map((locker) => ({ x: locker.front.x, z: locker.front.z, locker })),
+      pick(onward.length ? onward : nearby),
+      ...extra,
+    ];
     // Climbing into a locker is loud enough to lead it straight to the door.
     this.enter(player.locker && player.locker === lockers[0] ? 'search' : 'listen');
   }
@@ -285,7 +324,7 @@ export class Monster {
 
     const next = this.stepAround(this.nextWaypoint(target, dt));
     const distance = this.distanceTo(next) || 1;
-    const pace = speed * (1 + this.anger * 0.12);
+    const pace = easePace(this, next, speed * (1 + this.anger * 0.12), dt);
     const step = Math.min(pace * dt, distance);
     this.turnTowards(next, dt * 8);
     this.x += ((next.x - this.x) / distance) * step;
@@ -297,9 +336,13 @@ export class Monster {
     const running = speed > 4;
     if (this.stride > (running ? 1.5 : 0.95)) {
       this.stride = 0;
-      this.audio.monsterStep(this, running ? 1 : 0.6);
+      this.stepSound(running ? 1 : 0.6);
     }
     return false;
+  }
+
+  stepSound(weight) {
+    this.audio.monsterStep(this, weight);
   }
 
   nextWaypoint(target, dt) {

@@ -133,6 +133,7 @@ export class HollowModel extends Body {
     const wet = new THREE.MeshStandardMaterial({ map: skinTexture(true), color: 0x5a2a28, roughness: 0.45, flatShading: true });
     const dark = new THREE.MeshBasicMaterial({ color: 0x050101 });
     const claw = this.material(0x120d0b);
+    this.rear = 0; // how far it has reared up, in radians
 
     this.hips = this.joint(this.root, 0, 0.78, -0.35);
     this.spine = this.joint(this.hips, 0, 0, 0);
@@ -191,14 +192,14 @@ export class HollowModel extends Body {
     const twitch = () => rand(-1, 1) * (0.01 + listen * 0.03 + stunned * 0.08);
 
     this.hips.position.y = 0.78 + Math.abs(swing) * 0.05 * stride - reach * 0.05;
-    this.spine.rotation.set(-0.12 + reach * 0.25 + stunned * 0.3, swing * 0.08 * stride, twitch());
+    this.spine.rotation.set(-0.12 + reach * 0.25 + stunned * 0.3 - this.rear, swing * 0.08 * stride, twitch());
     // Listening, the head drops and turns slowly; the ears swivel.
-    this.neck.rotation.set(0.1 - listen * 0.25 + stunned * 0.5, Math.sin(this.time * 1.3) * 0.5 * listen, twitch() * 2);
+    this.neck.rotation.set(0.1 - listen * 0.25 + stunned * 0.5 + this.rear * 0.8, Math.sin(this.time * 1.3) * 0.5 * listen, twitch() * 2);
     for (const { side, half } of this.halves) half.rotation.y = side * (0.05 + jaw * 0.75 + listen * 0.15);
 
     for (const { side, shoulder, elbow } of this.arms) {
       const cycle = side * swing;
-      shoulder.rotation.x = cycle * 0.55 * stride - reach * 0.9 + (stunned ? -0.6 : 0);
+      shoulder.rotation.x = cycle * 0.55 * stride - reach * 0.9 - stunned * 0.6;
       shoulder.rotation.z = side * 0.15;
       elbow.rotation.x = -0.35 - Math.max(0, -cycle) * 0.5 * stride + reach * 0.6;
     }
@@ -207,6 +208,13 @@ export class HollowModel extends Body {
       hip.rotation.x = cycle * 0.5 * stride + 0.35;
       knee.rotation.x = -0.7 - Math.max(0, cycle) * 0.4 * stride;
     }
+  }
+
+  /** Too low to meet your eyes on all fours, so it rears up on its hind legs instead of lifting off the floor. */
+  alignFace(height, blend = 1) {
+    super.alignFace(null, blend);
+    const target = height === null ? 0 : THREE.MathUtils.clamp((height - 0.95) / 1.2, 0, 0.7);
+    this.rear = lerp(this.rear, target, blend);
   }
 }
 

@@ -197,9 +197,9 @@ export class AudioEngine {
 
     ease(this.voice.positionX, monster.x);
     ease(this.voice.positionZ, monster.z);
-    const excited = ['alert', 'hunt', 'stunned'].includes(monster.state);
+    const excited = ['alert', 'hunt', 'chase', 'stunned'].includes(monster.state);
     const listening = ['listen', 'peek'].includes(monster.state);
-    ease(this.voiceLevel.gain, excited ? 2.2 : listening ? 1.6 : 1, 0.2);
+    ease(this.voiceLevel.gain, monster.silent ? 0 : excited ? 2.2 : listening ? 1.6 : 1, 0.2);
     ease(this.rattle.frequency, excited ? 31 : listening ? 9 : 17, 0.2);
     ease(this.strings.gain, chased ? 0.7 : 0, chased ? 0.3 : 0.9);
 

@@ -160,7 +160,8 @@ export class Game {
     this.loudness = Math.max(0, this.loudness - dt * 1.4);
     this.objectives.update(dt);
 
-    if (chased) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
+    if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
+    else if (chased) this.hint('seen', 'It has seen you. Holding still won’t help. Get into a locker, or break a bottle somewhere else.');
     for (const locker of this.level.lockers) if (locker.open && player.tuck === (player.locker ? 1 : 0)) locker.open = false;
 
     this.target = this.findTarget();
@@ -173,7 +174,7 @@ export class Game {
       bottles: player.bottles,
       player,
       prompt: inEarshot ? '' : this.promptFor(this.target),
-      holdStill: inEarshot || (chased && distance < 9),
+      holdStill: inEarshot || (chased && monster.blind && distance < 9),
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
     this.audio.update(dt, {

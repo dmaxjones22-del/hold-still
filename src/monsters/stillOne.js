@@ -14,12 +14,18 @@ const REACH = 1.35;
 /** Seconds it must be unwatched and within reach before it takes you, so a glance away isn't instant death. */
 const GRAB_SECONDS = 0.45;
 const PIN_SECONDS = 4;
+/** Standing this close to a ceiling lamp, it can be made out from across the room without the flashlight. */
+const LAMP_RANGE = 4;
 /** Seconds at the start of a run before it begins to follow, so nobody is hunted from the first step. */
 const OPENING_SECONDS = 12;
 
 export class StillOne extends Walker {
+  /** Stone doesn't breathe: only its scraping gives it away. */
+  silent = true;
+
   constructor(options) {
     super(options);
+    this.lamps = this.level.find('*');
     this.deaths = {
       grabbed: ['It moved', 'It only moves when you aren’t looking. Keep your eyes, and your light, on it.'],
     };
@@ -29,6 +35,7 @@ export class StillOne extends Walker {
   reset() {
     this.placeAtStart();
     this.pinned = 0;
+    this.heldFor = 0;
     this.alive = 0;
     this.grabFor = 0;
     this.unwatchedFor = 0;
@@ -43,6 +50,11 @@ export class StillOne extends Walker {
   stun() {
     this.pinned = PIN_SECONDS;
     Sounds.stoneLock(this.audio, this);
+  }
+
+  /** Burning light holds it like a stare does. Called every frame it stands in a flare's glow. */
+  hold(seconds) {
+    this.heldFor = Math.max(this.heldFor, seconds);
   }
 
   isInEarshot() {
@@ -66,10 +78,13 @@ export class StillOne extends Walker {
     this.speed = 0;
     this.pinned = Math.max(0, this.pinned - dt);
 
-    const lit = player.flashlightOn || player.burst > 0.2;
+    const held = this.heldFor > 0;
+    this.heldFor = Math.max(0, this.heldFor - dt);
+    const underLamp = this.level.exitOpen || this.lamps.some((lamp) => this.distanceTo(lamp) < LAMP_RANGE && this.level.canSee(lamp.x, lamp.z, this.x, this.z));
+    const lit = player.flashlightOn || player.burst > 0.2 || underLamp;
     const seen = isWatched(camera, this.level, { x: this.x, z: this.z, centreHeight: 1.6 }, { range: lit ? 26 : DARK_SIGHT });
     // In a locker you can only watch through the slats, and your light is off.
-    const watched = this.pinned > 0 || seen;
+    const watched = this.pinned > 0 || held || seen;
     if (this.watched && !watched) this.unwatchedFor = 0;
     if (!this.watched && watched && this.stateTime > 0.5) Sounds.stoneLock(this.audio, this);
     this.watched = watched;
@@ -80,7 +95,6 @@ export class StillOne extends Walker {
     if (watched) {
       if (this.state !== 'frozen') this.enter('frozen');
       this.grabFor = 0;
-      this.turnTowards(player, dt * 0.6);
     } else {
       this.unwatchedFor += dt;
       if (this.state !== 'stalking') this.enter('stalking');
@@ -113,10 +127,12 @@ export class StillOne extends Walker {
 
   animate(dt) {
     const { model } = this;
+    this.pace = this.speed;
     model.root.position.x = this.x;
     model.root.position.z = this.z;
     model.root.rotation.y = this.heading;
-    model.update(dt, { speed: this.speed, reach: this.state === 'stalking' ? 0.6 : 0, stunned: this.pinned > 0 ? 1 : 0 });
+    // Watched, it holds whatever pose it was caught in. Only the burst makes it shudder.
+    if (!this.watched || this.pinned > 0) model.update(dt, { speed: this.speed, reach: this.state === 'stalking' ? 0.6 : 0, stunned: this.pinned > 0 ? 1 : 0 });
     model.alignFace(null, 1);
   }
 }
