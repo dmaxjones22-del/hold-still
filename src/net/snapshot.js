@@ -2,6 +2,7 @@
 // every value that comes out of here is a number, a flag, a known word, or plain text of limited length.
 import { INVENTORY_SIZE, isInventoryItem } from '../inventory.js';
 import { DEPLOYABLE } from '../items.js';
+import { isCry } from '../monsters/sounds.js';
 import { MAX_PLAYERS } from './protocol.js';
 
 const FAR = 1000; // metres, well past the edge of any map
@@ -108,6 +109,8 @@ export function readSnapshot(raw) {
     taken: list(state.taken, 500).filter(Number.isInteger),
     activeItems: list(state.activeItems, 40)
       .filter((item) => isObject(item) && Number.isInteger(item.id) && DEPLOYABLE.includes(item.kind)).map(readActiveItem),
+    cries: list(state.cries, 8).filter((cry) => isObject(cry) && isCry(cry.kind))
+      .map((cry) => ({ kind: cry.kind, strength: number(cry.strength, 0, 1.5, 1) })),
     objectives: readObjectives(state.objectives),
     events: list(state.events, 50).filter(isObject).map((event) => ({
       to: Number.isInteger(event.to) ? event.to : null,

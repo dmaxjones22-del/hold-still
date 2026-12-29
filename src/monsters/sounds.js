@@ -48,3 +48,25 @@ export const Sounds = {
     audio.tone({ at: at(monster), type: 'sawtooth', from: 900, to: 300, duration: 0.8, gain: 0.35, attack: 0.05, echo: 0.8 });
   },
 };
+
+/** What a monster lets out when it notices, loses or suffers something. Its footsteps are not in here. */
+const CRIES = {
+  alert: (monster) => monster.audio.alert(monster),
+  growl: (monster) => monster.audio.growl(monster),
+  hurt: (monster) => monster.audio.hurt(monster),
+};
+for (const kind of ['sniff', 'hollowCall', 'stoneLock', 'ventRattle', 'grateBurst']) {
+  CRIES[kind] = (monster, strength) => Sounds[kind](monster.audio, monster, strength);
+}
+
+export const isCry = (kind) => typeof kind === 'string' && Object.hasOwn(CRIES, kind);
+
+export function playCry(monster, kind, strength) {
+  CRIES[kind](monster, strength);
+}
+
+/** For a monster's own code: makes the sound, and lets a co-op host pass it on. Guests don't run that code. */
+export function cry(monster, kind, strength) {
+  playCry(monster, kind, strength);
+  monster.onCry?.(kind, strength);
+}

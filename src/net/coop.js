@@ -5,6 +5,7 @@
 import { isInventoryItem } from '../inventory.js';
 import { DEPLOYABLE } from '../items.js';
 import { GRACE_SECONDS } from '../monster.js';
+import { playCry } from '../monsters/sounds.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { RemotePlayer } from './remotePlayer.js';
@@ -74,6 +75,7 @@ export class CoopSession {
     this.stateAcc = 0;
     this.spectateIndex = 0;
     this.events = []; // host: messages to go out with the next snapshot
+    this.cries = []; // host: the monster's screams and growls to go out with the next snapshot
     this.revives = new Map(); // host: helper id -> { targetId, startedAt }
     this.reviveTickAt = performance.now();
     this.reviveCandidate = null;
@@ -324,8 +326,10 @@ export class CoopSession {
       taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
       activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
+      cries: this.cries,
       events: this.events,
     };
+    this.cries = [];
     this.events = [];
     return snapshot;
   }
@@ -335,6 +339,7 @@ export class CoopSession {
     const { game } = this;
     game.seconds = state.seconds;
     this._applyMonster(state.monster);
+    for (const { kind, strength } of state.cries) playCry(game.monster, kind, strength);
     const taken = new Set(state.taken);
     game.world.items.forEach((item, i) => {
       if (taken.has(i) !== item.taken) game.world.setTaken(item, taken.has(i));
@@ -562,6 +567,11 @@ export class CoopSession {
   lockerTaken(locker) {
     if (!this.out && this.game.player.locker === locker) return true;
     return [...this.remotes.values()].some((remote) => remote.locker === locker);
+  }
+
+  /** Host: the monster just cried out here, and the others should hear it too. */
+  passOnCry(kind, strength) {
+    if (this.active && this.isHost) this.cries.push({ kind, strength });
   }
 
   /** Host: shows a line to one player. */

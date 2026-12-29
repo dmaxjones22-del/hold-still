@@ -469,6 +469,63 @@ const tests = {
     });
   },
 
+  async cries() {
+    // What makes each monster cry out, using its own code on the host, and the sound the guest should get for it.
+    const cases = {
+      listener: [
+        ['screams at a sound close by', 'alert', (m) => { m.state = 'patrol'; m.goal = null; m.hear(m.x, m.z, 30); }],
+        ['growls at a sound far away', 'growl', (m, far) => { m.state = 'patrol'; m.goal = null; m.hear(far.x, far.z, 500); }],
+        ['shrieks when deafened', 'hurt', (m) => { m.stun(); }],
+      ],
+      hollow: [
+        ['sniffs and growls at a sound', 'growl', (m, far) => { m.state = 'patrol'; m.goal = null; m.hear(far.x, far.z, 500); }],
+        ['calls out at the squeal', 'hollowCall', (m) => { m.stun(); }],
+      ],
+      still: [['locks up with a crack', 'stoneLock', (m) => { m.stun(); }]],
+      crawler: [
+        ['shrieks in a snare', 'hurt', (m) => { m.state = 'prowl'; m.snare(5); }],
+        ['bangs back into the vents', 'grateBurst', (m) => { m.state = 'prowl'; m.stun(); }],
+      ],
+    };
+    for (const [monster, triggers] of Object.entries(cases)) {
+      const room = await hostRoom(`&monster=${monster}`);
+      const guest = await joinRoom(room.code);
+      await startRound(room.page, guest);
+      for (const page of [room.page, guest]) {
+        await page.evaluate(() => {
+          const { audio } = window.holdStill.game;
+          window.cries = [];
+          for (const kind of ['alert', 'growl', 'hurt']) audio[kind] = (at) => { window.cries.push({ kind, x: at.x, z: at.z }); };
+          // The other cries are made of these. Everything here with a place comes from the monster, which isn't walking.
+          for (const part of ['burst', 'tone']) audio[part] = ({ at, freq, from }) => { if (at) window.cries.push({ kind: part, x: at.x, z: at.z, freq, from }); };
+        });
+      }
+      const parts = { hollowCall: 'tone', stoneLock: 'burst', grateBurst: 'burst' };
+      for (const [what, sound, trigger] of triggers) {
+        for (const page of [room.page, guest]) await page.evaluate(() => { window.cries.length = 0; });
+        const far = await room.page.evaluate(() => { const { x, z } = window.holdStill.game.level.find('X')[0]; return { x, z }; });
+        await room.page.evaluate(`(${trigger})(window.holdStill.game.monster, ${JSON.stringify(far)})`);
+        await wait(600);
+        const [here, there] = await Promise.all([room.page, guest].map((page) => page.evaluate(() => window.cries)));
+        const kinds = (list) => list.map((c) => c.kind).sort().join();
+        const at = await room.page.evaluate(() => { const { x, z } = window.holdStill.game.monster; return { x, z }; });
+        check(`cries: ${monster} ${what}, once, for the host and the guest`, here.some((c) => c.kind === (parts[sound] ?? sound))
+          && kinds(here) === kinds(there) && there.every((c) => Math.hypot(c.x - at.x, c.z - at.z) < 1.5), { here, there, at });
+      }
+      if (monster === 'listener') {
+        await guest.evaluate(() => { window.cries.length = 0; });
+        await room.page.evaluate(() => {
+          const { coop } = window.holdStill;
+          coop.net.state({ ...coop.buildSnapshot(), cries: [{ kind: 'constructor' }, { kind: 'caught' }, null, ...Array(50).fill({ kind: 'growl', strength: 1e9 })] });
+        });
+        await wait(400);
+        const odd = await guest.evaluate(() => window.cries);
+        check('cries: a hostile host cannot play unknown or endless ones', odd.length <= 8 && odd.every((c) => c.kind === 'growl'), odd);
+      }
+      await Promise.all([room.page, guest].map((page) => page.context().close()));
+    }
+  },
+
   async text() {
     const room = await hostRoom('', '<b>H</b>');
     const evil = '<img src=x onerror=window.pwned=1>';

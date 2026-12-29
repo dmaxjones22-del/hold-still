@@ -6,6 +6,8 @@
 // Someone holding still makes no sound, so it can stand right in front of them and not know. It squeezes past them
 // rather than walking into them, and only ever catches someone who moves.
 
+import { cry } from './monsters/sounds.js';
+
 const RADIUS = 0.35;
 const SPEED = { patrol: 1.7, creep: 0.9, search: 2.2, hunt: 4.6 };
 /** Anyone moving this close (metres) is caught. */
@@ -184,8 +186,8 @@ export class Monster {
 
     this.reactionTime = this.state === 'patrol' ? ALERT_SECONDS : STARTLED_SECONDS;
     this.enter('alert');
-    if (distance < 12) this.audio.alert(this);
-    else this.audio.growl(this);
+    if (distance < 12) cry(this, 'alert');
+    else cry(this, 'growl');
   }
 
   /** Catches the player if they give themselves away up close. Returns true if it did. */
@@ -220,7 +222,7 @@ export class Monster {
     this.inspecting = null;
     this.trail = null;
     this.enter('stunned');
-    this.audio.hurt(this);
+    cry(this, 'hurt');
   }
 
   /** A sound grenade went off close by. */
