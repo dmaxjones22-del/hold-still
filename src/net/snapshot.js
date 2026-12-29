@@ -1,0 +1,115 @@
+// Checks what the host's browser sends before the game uses it. The host is another player, so nothing in it is trusted:
+// every value that comes out of here is a number, a flag, a known word, or plain text of limited length.
+import { INVENTORY_SIZE, isInventoryItem } from '../inventory.js';
+import { MAX_PLAYERS } from './protocol.js';
+
+const FAR = 1000; // metres, well past the edge of any map
+const MONSTER_STATES = new Set([
+  'patrol', 'alert', 'hunt', 'search', 'listen', 'peek', 'stunned', // Listener and Hollow
+  'frozen', 'stalking', // Still One
+  'vent', 'lured', 'emerge', 'prowl', 'chase', // Crawler
+]);
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const object = (value) => (isObject(value) ? value : {});
+const list = (value, limit) => (Array.isArray(value) ? value.slice(0, limit) : []);
+const number = (value, min, max, fallback = 0) => (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
+const whole = (value, min, max, fallback = 0) => (Number.isInteger(value) ? number(value, min, max) : fallback);
+const text = (value, limit) => (typeof value === 'string' ? value.slice(0, limit) : '');
+const place = (value) => ({ x: number(value.x, -FAR, FAR), z: number(value.z, -FAR, FAR) });
+
+function readMonster(raw) {
+  const goal = isObject(raw.goal) ? place(raw.goal) : null;
+  const known = MONSTER_STATES.has(raw.state) ? raw.state : 'patrol';
+  const monster = {
+    ...place(raw),
+    heading: number(raw.heading, -1e4, 1e4),
+    // Someone being hunted is measured against the goal, so there has to be one.
+    state: !goal && (known === 'alert' || known === 'hunt') ? 'patrol' : known,
+    speed: number(raw.speed, 0, 50),
+    anger: number(raw.anger, 0, 10),
+    faceHeight: Number.isFinite(raw.faceHeight) ? number(raw.faceHeight, 0, 3) : null,
+    goal,
+    inspecting: whole(raw.inspecting, -1, FAR, -1),
+  };
+  // Only some monsters have these, and the others must not be given them.
+  if ('watched' in raw) monster.watched = !!raw.watched;
+  if ('pinned' in raw) monster.pinned = number(raw.pinned, 0, 1e4);
+  if ('alive' in raw) monster.alive = number(raw.alive, 0, 1e6);
+  return monster;
+}
+
+function readPlayer(raw) {
+  const reviving = isObject(raw.reviving) ? { p: number(raw.reviving.p, 0, 1) } : null;
+  return {
+    id: whole(raw.id, 0, 2 ** 31),
+    ...place(raw),
+    yaw: number(raw.yaw, -1e4, 1e4),
+    pitch: number(raw.pitch, -1.6, 1.6),
+    eye: number(raw.eye, 0, 3, 1.65),
+    burst: number(raw.burst, 0, 1),
+    flashlightOn: raw.flashlightOn === true,
+    isStill: raw.isStill === true,
+    downed: raw.downed === true,
+    escaped: raw.escaped === true,
+    locker: whole(raw.locker, -1, FAR, -1),
+    fuses: whole(raw.fuses, 0, 20),
+    inventory: Array.from({ length: INVENTORY_SIZE }, (_, i) => {
+      const kind = list(raw.inventory, INVENTORY_SIZE)[i];
+      return typeof kind === 'string' && isInventoryItem(kind) ? kind : null;
+    }),
+    ack: whole(raw.ack, 0, Number.MAX_SAFE_INTEGER),
+    reviving,
+  };
+}
+
+function readObjectives(raw) {
+  if (!isObject(raw)) return null;
+  const survivor = isObject(raw.survivor) ? {
+    ...place(raw.survivor),
+    yaw: number(raw.survivor.yaw, -1e4, 1e4),
+    following: raw.survivor.following === true,
+    moving: raw.survivor.moving === true,
+    speed: number(raw.survivor.speed, 0, 50),
+  } : null;
+  return {
+    taken: list(raw.taken, 50).map((taken) => taken === true),
+    exitUnlocked: raw.exitUnlocked === true,
+    code: Array.from({ length: 3 }, (_, i) => whole(list(raw.code, 3)[i], 0, 9)),
+    carryingRadio: raw.carryingRadio === true,
+    carrierId: Number.isInteger(raw.carrierId) ? raw.carrierId : null,
+    radioPlaced: raw.radioPlaced === true,
+    survivor,
+  };
+}
+
+/** The world as the host has it. */
+export function readSnapshot(raw) {
+  const state = object(raw);
+  return {
+    seconds: number(state.seconds, 0, 1e6),
+    installed: whole(state.installed, 0, 20),
+    powered: state.powered === true,
+    players: list(state.players, MAX_PLAYERS).map((player) => readPlayer(object(player))),
+    monster: readMonster(object(state.monster)),
+    taken: list(state.taken, 500).filter(Number.isInteger),
+    objectives: readObjectives(state.objectives),
+    events: list(state.events, 50).filter(isObject).map((event) => ({
+      to: Number.isInteger(event.to) ? event.to : null,
+      text: text(event.text, 200),
+      seconds: number(event.seconds, 0, 10),
+      denied: event.denied === true,
+    })),
+  };
+}
+
+/** How the round ended. */
+export function readResult(raw) {
+  const result = object(raw);
+  return {
+    escaped: result.escaped === true,
+    seconds: number(result.seconds, 0, 1e6),
+    title: text(result.title, 80) || 'The round is over',
+    note: text(result.note, 300),
+  };
+}

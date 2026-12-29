@@ -366,7 +366,7 @@ export class Objectives {
   }
 
   get codeText() {
-    return this.code.map((digit, i) => (this.notes[i].taken ? digit : '_')).join(' ');
+    return this.code.map((digit, i) => (this.notes[i].taken ? Number(digit) : '_')).join(' ');
   }
 
   // ------------------------------------------------ crying radio
@@ -455,7 +455,7 @@ export class Objectives {
 
   /** Client: takes the host's progress. */
   applySnapshot(state, playerId) {
-    if (!state || !this.active) return;
+    if (!state || !this.active || (this.mission === 'rescue' && !state.survivor)) return;
     this.exitUnlocked = state.exitUnlocked;
     this.things.forEach((thing, i) => {
       if (state.taken[i] === !!thing.taken) return;

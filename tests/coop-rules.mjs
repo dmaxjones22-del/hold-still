@@ -388,6 +388,36 @@ const tests = {
       check(`xss: names and chat stay text for the ${who}`, !found.pwned && found.tags === 0, found);
     }
 
+    // A modified host can put anything in the world it sends. The real host is silenced first, so this is what is shown.
+    const odd = '"><img src=x onerror=window.pwned=1>';
+    await room.page.evaluate((bad) => {
+      const { coop, game } = window.holdStill;
+      const snapshot = coop.buildSnapshot();
+      for (const player of snapshot.players) Object.assign(player, { inventory: [bad, 'constructor', { bad }], fuses: bad, locker: bad, name: bad });
+      Object.assign(snapshot, { installed: bad, seconds: bad, events: [{ text: bad, seconds: 5 }, null] });
+      snapshot.objectives = { taken: [true, true, true, true], code: [bad, bad, bad], survivor: bad };
+      window.realState = coop.net.state;
+      coop.net.state = () => {};
+      for (const state of [{}, { players: [null], monster: null }, snapshot]) coop.net.send('state', { state });
+      game.hud.say('', 0);
+    }, odd);
+    await wait(600);
+    const hostile = await guest.evaluate((bad) => {
+      const { game } = window.holdStill;
+      // The keycard panel is not up in this mission, so its text is checked directly.
+      const { codeText } = Object.assign(Object.create(Object.getPrototypeOf(game.objectives)), { code: [bad], notes: [{ taken: true }] });
+      return { pwned: window.pwned, images: document.querySelectorAll('#hud img').length, slots: game.player.inventory.slots, codeText };
+    }, odd);
+    check('xss: a hostile host cannot put markup or unknown items on a guest\'s screen',
+      !hostile.pwned && hostile.images === 0 && hostile.slots.every((slot) => slot === null) && !hostile.codeText.includes('<'), hostile);
+    await guest.evaluate((bad) => {
+      const { game } = window.holdStill;
+      game.player.inventory.slots[0] = bad;
+      game.hud.inventory.update(game.player);
+    }, odd);
+    check('xss: the inventory bar never prints an unknown item', await guest.evaluate(() => document.querySelectorAll('#hud img').length) === 0);
+    await room.page.evaluate(() => { window.holdStill.coop.net.state = window.realState; });
+
     await room.page.keyboard.press('Enter');
     const focused = await room.page.evaluate(() => document.activeElement.id);
     await room.page.keyboard.type('we');

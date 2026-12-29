@@ -7,6 +7,7 @@ import { GRACE_SECONDS } from '../monster.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { RemotePlayer } from './remotePlayer.js';
+import { readResult, readSnapshot } from './snapshot.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const round = (value) => Math.round(value * 1000) / 1000;
@@ -106,15 +107,15 @@ export class CoopSession {
     });
     net.on('state', (msg) => {
       if (this.isHost || this.game.mode !== 'playing') return;
-      this.latestState = msg.state;
+      this.latestState = readSnapshot(msg.state);
       this.stateAt = performance.now();
-      this.applySnapshot(msg.state);
+      this.applySnapshot(this.latestState);
     });
     net.on('gameOver', (msg) => {
       // The host already showed the end when it decided the outcome.
       if (this.isHost || this.game.mode === 'over') return;
       this.game.setMode('over');
-      this.onEnded?.({ ...msg.result, coop: true });
+      this.onEnded?.({ ...readResult(msg.result), coop: true });
     });
     net.on('ended', (msg) => this._closeRoom(msg.reason));
     net.on('playerLeft', (msg) => {
@@ -401,10 +402,10 @@ export class CoopSession {
     const { game } = this;
     const { inventory } = game.player;
     slots.forEach((kind, i) => {
-      if (kind === inventory.slots[i]) return;
+      if (kind === inventory.slots[i] || (kind !== null && !isInventoryItem(kind))) return;
       const empty = inventory.current === null;
       inventory.slots[i] = kind;
-      if (!isInventoryItem(kind)) return;
+      if (kind === null) return;
       if (empty) inventory.select(i);
       game.audio.pickUp();
       game.hintItem(kind);
