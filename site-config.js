@@ -7,4 +7,4 @@ window.HOLD_STILL_SITE = {
 };
 // Address of the co-op server when it runs on another host, such as 'https://hold-still-coop.onrender.com'.
 // Empty means this site runs it. See docs/COOP-HOSTING.md.
-window.HOLD_STILL_COOP_URL = '';
+window.HOLD_STILL_COOP_URL = 'https://hold-still-coop-inf2.onrender.com';
