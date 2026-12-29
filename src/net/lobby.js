@@ -7,14 +7,14 @@ import { parseRoomFromUrl, roomLink } from './protocol.js';
 const STYLE = `
 #coop-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 #coop-bar .btn.ghost { background:transparent; border-color:rgba(217,210,192,.45); font-size:15px; padding:8px 18px; }
-#screen-lobby { gap:14px; }
+#screen-lobby { gap:14px; overflow-y:auto; justify-content:safe center; }
 #screen-lobby .lobby-code { font-size:clamp(28px,5vw,48px); letter-spacing:.28em; color:var(--amber); font-weight:700; }
-#screen-lobby .invite { display:flex; flex-wrap:wrap; gap:8px; align-items:center; max-width:min(640px,90vw); }
+#screen-lobby .invite { display:flex; flex-wrap:wrap; gap:8px; align-items:center; max-width:min(560px,90vw); }
 #screen-lobby .invite input { flex:1; min-width:180px; padding:8px 10px; border:1px solid rgba(217,210,192,.35); background:rgba(0,0,0,.55); color:var(--bone); font:inherit; }
-#screen-lobby .roster { list-style:none; padding:0; display:grid; gap:6px; color:var(--dim); }
+#screen-lobby .roster { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:6px; max-width:min(560px,90vw); color:var(--dim); }
 #screen-lobby .roster li { padding:6px 10px; border:1px solid rgba(217,210,192,.2); background:rgba(0,0,0,.35); }
 #screen-lobby .roster li.host { color:var(--amber); border-color:rgba(231,154,55,.45); }
-#screen-lobby .lobby-settings { display:grid; gap:8px; max-width:min(640px,90vw); }
+#screen-lobby .lobby-settings { display:grid; gap:8px; max-width:min(560px,90vw); }
 #screen-lobby .lobby-settings label { color:var(--dim); font-size:12px; letter-spacing:.16em; text-transform:uppercase; display:grid; gap:4px; }
 #screen-lobby select, #screen-lobby .name-input {
   padding:6px 10px; border:1px solid rgba(217,210,192,.4); border-radius:2px;
@@ -26,6 +26,13 @@ const STYLE = `
   display:flex; flex-direction:column; gap:6px; pointer-events:auto; z-index:5;
 }
 #coop-chat.hidden { display:none !important; }
+/* In a round, sit above the battery, stamina and noise meters. In the lobby, keep clear of the buttons. */
+#hud:not(.hidden) ~ #coop-chat { bottom:128px; }
+#screen-lobby:not(.hidden) ~ #coop-chat { left:auto; right:16px; bottom:16px; }
+@media (max-width:1000px) {
+  #screen-lobby { bottom:calc(28vh + 32px); }
+  #screen-lobby:not(.hidden) ~ #coop-chat { left:16px; width:auto; }
+}
 #coop-chat .log {
   overflow:auto; max-height:18vh; padding:8px; background:rgba(0,0,0,.55);
   border:1px solid rgba(217,210,192,.2); font-size:13px; color:var(--dim);
@@ -43,6 +50,7 @@ const STYLE = `
   color:var(--bone); font-size:15px; opacity:0; pointer-events:none; transition:opacity .25s;
 }
 #coop-error.show { opacity:1; }
+#coop-error.notice { background:rgba(20,30,22,.94); border-color:var(--green); }
 `;
 
 function injectStyle() {
@@ -111,7 +119,7 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     <div class="log" id="coop-chat-log"></div>
     <form id="coop-chat-form"><input id="coop-chat-input" maxlength="80" placeholder="Ping the team… (Enter)" autocomplete="off"><button class="btn" style="padding:6px 12px;font-size:13px">Send</button></form>
   </div>`);
-  const error = el(`<div id="coop-error"></div>`);
+  const error = el(`<div id="coop-error" role="status"></div>`);
 
   document.body.append(lobby, join, hostPrompt, chat, error);
 
@@ -126,12 +134,16 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
   settingsBox.querySelector('#lobby-map').disabled = true;
 
   let errorTimer = 0;
-  function flashError(text) {
+  function flash(text, notice) {
     error.textContent = text;
+    error.classList.toggle('notice', notice);
     error.classList.add('show');
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => error.classList.remove('show'), 4000);
   }
+
+  const flashError = (text) => flash(text, false);
+  const flashNotice = (text) => flash(text, true);
 
   function setChatVisible(on) {
     chat.classList.toggle('hidden', !on);
@@ -140,21 +152,23 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
   function appendChat(msg) {
     const log = chat.querySelector('#coop-chat-log');
     const line = document.createElement('div');
-    line.innerHTML = `<b>${msg.name}:</b> ${escapeHtml(msg.text)}`;
+    const name = document.createElement('b');
+    name.textContent = `${msg.name}:`;
+    line.append(name, ` ${msg.text}`);
     log.append(line);
     log.scrollTop = log.scrollHeight;
-  }
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
   function renderLobby(msg) {
     lobby.querySelector('#lobby-code').textContent = msg.code;
     lobby.querySelector('#lobby-link').value = roomLinkSafe(msg.code);
     const roster = lobby.querySelector('#lobby-roster');
-    roster.innerHTML = msg.players.map((p) =>
-      `<li class="${p.isHost ? 'host' : ''}">${escapeHtml(p.name)}${p.isHost ? ' · host' : ''}</li>`).join('');
+    roster.replaceChildren(...msg.players.map((p) => {
+      const line = document.createElement('li');
+      line.classList.toggle('host', p.isHost);
+      line.textContent = `${p.name}${p.isHost ? ' · host' : ''}`;
+      return line;
+    }));
     const map = lobby.querySelector('#lobby-map');
     const monster = lobby.querySelector('#lobby-monster');
     const mission = lobby.querySelector('#lobby-mission');
@@ -166,7 +180,8 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     monster.disabled = !host;
     mission.disabled = !host;
     lobby.querySelector('#lobby-start').style.display = host ? '' : 'none';
-    showScreen('lobby');
+    // The roster also changes when someone drops out of a round, which shouldn't pull the others out of it.
+    if (msg.phase === 'lobby') showScreen('lobby');
     setChatVisible(true);
   }
 
@@ -189,7 +204,7 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     const value = lobby.querySelector('#lobby-link').value;
     try {
       await navigator.clipboard.writeText(value);
-      flashError('Invite link copied');
+      flashNotice('Invite link copied');
     } catch {
       lobby.querySelector('#lobby-link').select();
     }
@@ -227,7 +242,17 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     if (!text) return;
     coop.chat(text);
     input.value = '';
+    input.blur();
   };
+  // Enter opens the text ping during a round, where the mouse belongs to the game.
+  window.addEventListener('keydown', (e) => {
+    const input = chat.querySelector('#coop-chat-input');
+    if (e.code === 'Escape' && document.activeElement === input) input.blur();
+    if (e.code !== 'Enter' || chat.classList.contains('hidden')) return;
+    if (e.target.matches?.('input, select, textarea, button, a')) return;
+    e.preventDefault();
+    input.focus();
+  });
 
   coop.onLobby = (msg) => renderLobby(msg);
   coop.onChat = (msg) => {
@@ -235,6 +260,11 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     appendChat(msg);
   };
   coop.onError = (message) => flashError(message);
+  coop.onNotice = (message) => flashNotice(message);
+  coop.onClosed = () => {
+    setChatVisible(false);
+    showScreen('title');
+  };
   coop.onStarted = (msg) => {
     setChatVisible(true);
     startCoopGame(msg);

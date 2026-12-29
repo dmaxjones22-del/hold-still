@@ -8,9 +8,10 @@ import { PostProcess } from './post.js';
 import { mountMapPicker } from './mapPicker.js';
 import { installMonsterPicker, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
 import { installObjectivePicker, chosenMission } from './objectives.js';
-import { DEFAULT_MAP, selectedMap } from './maps.js';
+import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
 import { CoopSession } from './net/coop.js';
 import { mountLobbyUi } from './net/lobby.js';
+import { parseRoomFromUrl, saveSession, takeSession } from './net/protocol.js';
 
 const $ = (selector) => document.querySelector(selector);
 const canvas = $('#view');
@@ -101,6 +102,7 @@ $('#again').onclick = () => {
     show('lobby');
     return;
   }
+  game.coop = null; // the room has gone, so play on alone
   play();
 };
 $('#resume').onclick = resume;
@@ -153,9 +155,15 @@ function settingsUrl({ map, monster, mission, room }) {
   return url;
 }
 
+let switchingMap = false;
+
+/** Reloads onto the host's map if this page has a different one, keeping the player's place in the room. */
 function ensureMap(settings, room) {
   const here = selectedMap?.id ?? DEFAULT_MAP;
-  if (settings.map === here) return false;
+  if (settings.map === here || !MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
+  if (switchingMap) return true;
+  switchingMap = true;
+  saveSession({ ...coop.net.session, code: room, name: coop.localName });
   location.assign(settingsUrl({ ...settings, room }).href);
   return true;
 }
@@ -206,6 +214,14 @@ coop.onLobby = (msg) => {
   if (!coop.isHost && msg.settings?.map && ensureMap(msg.settings, msg.code)) return;
   prevLobby?.(msg);
 };
+
+// Closing the tab gives up the place in the room at once, instead of after the server's grace period.
+window.addEventListener('pagehide', () => {
+  if (coop.active && !switchingMap) coop.leave();
+});
+
+const saved = takeSession(parseRoomFromUrl());
+if (saved) coop.resume(saved);
 
 wireMonsterCatch();
 
