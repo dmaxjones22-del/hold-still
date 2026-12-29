@@ -1,0 +1,127 @@
+// HTTP side of the co-op server: public files, /health, invite redirects, and WebSocket upgrades handed to the rooms.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { publicPath } from './public-files.mjs';
+import { RoomHub } from './rooms.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MAX_MESSAGE_BYTES = 16 * 1024;
+const HEARTBEAT_MS = 15_000;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2',
+};
+
+function clientIp(req, trustProxy) {
+  // Behind the host's proxy every socket has the proxy's address, so the forwarded one is the only one that helps.
+  const forwarded = trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+  return forwarded || req.socket?.remoteAddress || 'unknown';
+}
+
+function sendFile(res, pathname) {
+  const relative = publicPath(pathname);
+  const file = relative && path.join(ROOT, relative);
+  if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
+  const ext = path.extname(file).toLowerCase();
+  const cache = ['.jpg', '.jpeg', '.png', '.svg', '.woff2'].includes(ext) ? 'public, max-age=3600' : 'no-cache';
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache });
+  fs.createReadStream(file).pipe(res);
+}
+
+/**
+ * `serveFiles` is off where the host serves the static files itself.
+ * `renewMs` asks each client to reconnect after that long, for hosts that limit how long a connection may live.
+ */
+export function createGameServer({ trustProxy = false, serveFiles = true, renewMs = 0 } = {}) {
+  const hub = new RoomHub();
+
+  async function handle(req, res) {
+    const url = new URL(req.url || '/', 'http://localhost');
+    let pathname;
+    try {
+      pathname = decodeURIComponent(url.pathname);
+    } catch {
+      res.writeHead(400);
+      res.end('Bad request');
+      return;
+    }
+
+    if (pathname === '/health' || !serveFiles) {
+      const store = await hub.health();
+      res.writeHead(store.ok ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(store));
+      return;
+    }
+    // Invite links on the marketing root jump into the game.
+    if ((pathname === '/' || pathname === '/index.html') && url.searchParams.has('room')) {
+      res.writeHead(302, { Location: `/play/${url.search}` });
+      res.end();
+      return;
+    }
+    if (pathname === '/play') {
+      res.writeHead(302, { Location: `/play/${url.search}` });
+      res.end();
+      return;
+    }
+    if (pathname === '/') pathname = '/index.html';
+    if (pathname === '/play/') pathname = '/play/index.html';
+    sendFile(res, pathname);
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      console.error(err);
+      if (!res.headersSent) res.writeHead(500);
+      res.end('Error');
+    });
+  });
+
+  const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE_BYTES });
+  wss.on('connection', (ws, req) => {
+    ws.alive = true;
+    ws.on('pong', () => { ws.alive = true; });
+    hub.connect(ws, clientIp(req, trustProxy));
+    if (renewMs) {
+      const timer = setTimeout(() => {
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'renew' }));
+      }, renewMs);
+      ws.on('close', () => clearTimeout(timer));
+    }
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.alive) {
+        ws.terminate();
+        continue;
+      }
+      ws.alive = false;
+      ws.ping();
+    }
+  }, HEARTBEAT_MS);
+  heartbeat.unref();
+  server.on('close', () => {
+    clearInterval(heartbeat);
+    hub.close();
+  });
+
+  return { server, hub };
+}
