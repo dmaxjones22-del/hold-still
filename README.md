@@ -71,6 +71,8 @@ python3 tests/matrix-smoke.py http://127.0.0.1:8081   # every map x monster x mi
 npm run capture          # refresh media/screenshots/*.jpg for the gallery
 ```
 
+If a port is taken, choose another: `SYNC_TEST_PORT` for `test:coop`, `COOP_TEST_PORT` for `test:coop-rules`, `REMOTE_TEST_PORT` for `test:coop-remote` (which also uses the port after it), `UI_TEST_PORT` for `test:ui`.
+
 ## Deploy
 
 `npm start` serves HTTP + WebSockets on `PORT` (default 8081) for any Node host that keeps one long-lived process. Rooms live in memory.
