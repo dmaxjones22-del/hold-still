@@ -14,7 +14,9 @@ import {
   createWatcherModel, createStillOneModel, createHollowModel, createCrawlerModel,
   createMimicModel, createTallyModel, createMothModel, createLullabyModel,
   createTaxidermistModel, createGrinnerModel,
+  createCollectorModel, createPuppeteerModel, createHungerModel,
 } from '../models/modelFactories.js';
+import { ensureRunModels } from '../models/glbCache.js';
 import { Mimic } from './mimic.js';
 import { Hunger } from './hunger.js';
 import { Tally } from './tally.js';
@@ -32,9 +34,9 @@ import { Swarm } from './swarm.js';
 import { Taxidermist } from './taxidermist.js';
 import { Grinner } from './grinner.js';
 import {
-  HungerModel, HostessModel, EchoModel, CollectorModel,
+  HostessModel, EchoModel,
   TenantModel, FacelessModel,
-  HushModel, ShadowModel, PuppeteerModel, SwarmModel,
+  HushModel, ShadowModel, SwarmModel,
 } from './models.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
 
@@ -113,7 +115,7 @@ export const WILDCARD_ROSTER = [
     id: 'hunger',
     name: 'The Hunger',
     blurb: 'Creeping wet growth that eats what you throw it. Feed it to buy time.',
-    make: (options) => new Hunger({ ...options, model: new HungerModel() }),
+    make: (options) => new Hunger({ ...options, model: createHungerModel() }),
   },
   {
     id: 'faceless',
@@ -131,7 +133,7 @@ export const WILDCARD_ROSTER = [
     id: 'collector',
     name: 'The Collector',
     blurb: 'It steals from still survivors, then baits you with what it took.',
-    make: (options) => new Collector({ ...options, model: new CollectorModel() }),
+    make: (options) => new Collector({ ...options, model: createCollectorModel() }),
   },
   {
     id: 'hostess',
@@ -161,7 +163,7 @@ export const WILDCARD_ROSTER = [
     id: 'puppeteer',
     name: 'The Puppeteer',
     blurb: 'It never shows itself — only a puppet on strings. Follow the glint up and cut them at the perch.',
-    make: (options) => new Puppeteer({ ...options, model: new PuppeteerModel() }),
+    make: (options) => new Puppeteer({ ...options, model: createPuppeteerModel() }),
   },
   {
     id: 'swarm',
@@ -260,6 +262,19 @@ export function setWildcards(game, ids = []) {
 /** @deprecated Prefer setWildcards. */
 export function setWildcard(game, id) {
   return setWildcards(game, id ? [id] : [])[0] ?? null;
+}
+
+/** Rebuild monster meshes after lazy GLB load (same kinds / positions). */
+export function refreshRunModels(game) {
+  const mainId = game.monster?.kind;
+  const wildIds = [...(game.wildcardIds ?? [])];
+  if (mainId) setMonster(game, mainId);
+  if (wildIds.length) setWildcards(game, wildIds);
+}
+
+export async function prepareRunModels(game, onProgress) {
+  await ensureRunModels(game, onProgress);
+  refreshRunModels(game);
 }
 
 export function clearWildcards(game) {

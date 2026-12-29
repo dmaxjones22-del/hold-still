@@ -45,7 +45,8 @@ export class RemotePlayer {
     this.id = id;
     this.name = name || 'Survivor';
     const variant = survivorVariantIndex(roster, id);
-    const avatar = new GlbRemoteBody(variant);
+    this.avatar = new GlbRemoteBody(variant);
+    const avatar = this.avatar;
     this.root = avatar.root;
     this.body = avatar.body;
     this.legL = avatar.legL;
@@ -223,10 +224,14 @@ export class RemotePlayer {
     this.body.rotation.x = this.downed ? Math.PI / 2 : this.sliding ? 0.55 : 0;
 
     const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
-    this.stride += speed * dt;
-    const swing = Math.sin(this.stride * 8) * Math.min(1, speed / 3) * (this.sliding ? 0.15 : 0.35);
-    this.legL.rotation.x = this.sliding ? -0.9 : swing;
-    this.legR.rotation.x = this.sliding ? 0.9 : -swing;
+    if (typeof this.avatar?.animate === 'function') {
+      this.avatar.animate(dt, this);
+    } else {
+      this.stride += speed * dt;
+      const swing = Math.sin(this.stride * 8) * Math.min(1, speed / 3) * (this.sliding ? 0.15 : 0.35);
+      this.legL.rotation.x = this.sliding ? -0.9 : swing;
+      this.legR.rotation.x = this.sliding ? 0.9 : -swing;
+    }
 
     // Both belong to `root`, which already stands where they do and faces their way (-Z).
     const hand = this.eye - 0.15;

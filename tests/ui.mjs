@@ -428,6 +428,8 @@ const tests = {
     await page.evaluate(() => window.holdStill.game.caught('chase'));
     check('results: being caught', await onScreen(page, 'results', 15000) && await page.locator('.page-results.won').count() === 0);
     await press(page, 'retry');
+    await onScreen(page, 'hud', 20000);
+    await until(page, () => window.holdStill.game.mode === 'playing', null, 25000);
     await park(page);
     check('results: going back in', await run(page) === 'original,hollow,fuses,playing' && await screen(page) === 'hud');
 

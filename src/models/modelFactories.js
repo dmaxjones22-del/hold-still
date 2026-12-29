@@ -1,32 +1,61 @@
 // Create character models: GLB when preloaded, otherwise procedural fallback.
 import * as THREE from 'three';
 import { GlbBody, attachFaceAnchor } from './glbBody.js';
+import { RiggedBody } from './riggedBody.js';
+import { resolveRescueSurvivorClip, resolveSurvivorClip } from './animClips.js';
 import {
-  cloneTaxidermyPose, cloneTemplate, hasTemplate, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
+  attachProp, cloneInstance, cloneTaxidermyPose, cloneTemplate, hasTemplate,
+  isRiggedTemplate, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
 } from './glbCache.js';
 import { WatcherModel } from '../monsters/watcherModel.js';
 import {
   StillOneModel, HollowModel, CrawlerModel, MimicModel, TallyModel, MothModel,
   LullabyModel, TaxidermistModel, TaxidermyDummy, GrinnerModel,
+  HungerModel, CollectorModel, PuppeteerModel,
 } from '../monsters/models.js';
 import { SurvivorModel } from '../survivor.js';
 import { skinTexture } from '../textures.js';
 
+const CROSSFADE = 0.2;
+
 function withFallback(glbKey, Procedural, options = {}) {
+  const kind = options.kind ?? glbKey;
+  if (hasTemplate(glbKey) && isRiggedTemplate(glbKey)) {
+    return new RiggedBody(glbKey, { kind, Procedural, ...options });
+  }
   if (hasTemplate(glbKey)) return new GlbBody(glbKey, options);
   console.warn(`[models] falling back to procedural for ${glbKey}`);
   return new Procedural();
 }
 
+function playSurvivorClip(avatar, clip) {
+  if (!avatar?.actions || !clip?.name) return;
+  if (avatar._clipName === clip.name) {
+    if (clip.speed != null && avatar._current) avatar._current.timeScale = clip.speed;
+    return;
+  }
+  avatar._clipName = clip.name;
+  const action = avatar.actions[clip.name]
+    ?? Object.values(avatar.actions).find((a) => a._clip.name.toLowerCase().includes(clip.name));
+  if (!action) return;
+  const prev = avatar._current;
+  action.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(CROSSFADE).play();
+  action.timeScale = clip.speed ?? 1;
+  if (prev && prev !== action) action.crossFadeFrom(prev, CROSSFADE, false);
+  avatar._current = action;
+}
+
 export function createWatcherModel() {
   if (!hasTemplate('watcher')) return new WatcherModel();
-  const body = new GlbBody('watcher');
+  const body = withFallback('watcher', WatcherModel);
+  if (!body.usesGlb) return body;
   const clouded = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.93, 0.84), fog: false });
   const pupil = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.18, 0.16, 0.14), fog: false });
+  const face = body.face;
   for (const side of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.022, 1), clouded);
     eye.scale.set(0.85, 1.1, 0.6);
-    eye.position.set(side * 0.045, body.face.position.y + 0.02, 0.11);
+    eye.position.set(side * 0.045, face.position.y + 0.02, 0.11);
     const pin = new THREE.Mesh(new THREE.IcosahedronGeometry(0.008, 0), pupil);
     pin.position.z = 0.014;
     eye.add(pin);
@@ -38,10 +67,10 @@ export function createWatcherModel() {
 export const createMonsterModel = createWatcherModel;
 
 export function createStillOneModel() {
-  return withFallback('still', GlbBody, StillOneModel);
+  return withFallback('still', StillOneModel);
 }
 export function createHollowModel() {
-  return withFallback('hollow', GlbBody, HollowModel);
+  return withFallback('hollow', HollowModel);
 }
 export function createCrawlerModel() {
   return withFallback('crawler', CrawlerModel, { crawler: true });
@@ -53,10 +82,10 @@ export function createMothModel() {
   return withFallback('moth', MothModel, { hover: true });
 }
 export function createLullabyModel() {
-  return withFallback('lullaby', GlbBody, LullabyModel);
+  return withFallback('lullaby', LullabyModel);
 }
 export function createGrinnerModel() {
-  return withFallback('grinner', GlbBody, GrinnerModel);
+  return withFallback('grinner', GrinnerModel);
 }
 
 export function createTaxidermistModel() {
@@ -114,9 +143,9 @@ function makeNameSprite(name) {
   return sprite;
 }
 
-export class GlbMimicModel extends GlbBody {
+export class GlbMimicModel extends RiggedBody {
   constructor() {
-    super(SURVIVOR_VARIANTS[0]);
+    super(SURVIVOR_VARIANTS[0], { kind: 'mimic', Procedural: MimicModel });
     this.variant = 0;
     this.revealed = false;
     this.limp = 1;
@@ -130,10 +159,20 @@ export class GlbMimicModel extends GlbBody {
   _swap(key) {
     this.rig.clear();
     this.assetKey = key;
-    this.mesh = cloneTemplate(key);
-    if (this.mesh) this.rig.add(this.mesh);
-    this.root.remove(this.face);
-    this.face = attachFaceAnchor(this.root, key);
+    const inst = hasTemplate(key) ? cloneInstance(key) : null;
+    if (inst?.root) {
+      this.mesh = inst.root;
+      this.rig.add(this.mesh);
+      this.mixer = inst.mixer;
+      this.actions = inst.actions ?? {};
+      this._lastClipName = null;
+    } else {
+      this.mesh = null;
+      this.mixer = null;
+      this.actions = {};
+    }
+    if (this._face) this.root.remove(this._face);
+    this._face = attachFaceAnchor(this.root, key);
   }
 
   setVariant(index = 0) {
@@ -184,27 +223,20 @@ export class GlbSurvivorModel {
     this.group = new THREE.Group();
     this.body = new THREE.Group();
     this.group.add(this.body);
-    this.mesh = cloneTemplate(key);
+    const inst = cloneInstance(key);
+    this.mesh = inst?.root ?? null;
+    this.mixer = inst?.mixer ?? null;
+    this.actions = inst?.actions ?? {};
     if (this.mesh) this.body.add(this.mesh);
-    this.time = 0;
-    this.stand = 0;
-    this.stride = 0;
+    this._clipName = null;
+    this._current = null;
   }
 
   update(dt, state = {}) {
     if (this._inner) return this._inner.update(dt, state);
-    this.time += dt;
-    const targetStand = state.following ? 1 : 0;
-    if (this.stand < targetStand) this.stand = Math.min(1, this.stand + dt * 1.15);
-    else if (this.stand > targetStand) this.stand = targetStand;
-    const s = this.stand * this.stand * (3 - 2 * this.stand);
-    const speed = state.speed ?? 0;
-    if (state.moving) this.stride += dt * (speed > 3.5 ? 8.2 : 6.0);
-    const swing = Math.sin(this.stride) * (state.moving ? 0.35 : 0);
-    const curl = 1 - s;
-    this.body.position.y = curl * 0.1;
-    this.body.rotation.x = curl * 1.05 + s * (0.1 + swing * 0.15);
-    this.body.rotation.z = Math.sin(this.time * 1.8) * 0.06 * curl + swing * 0.08;
+    this.mixer?.update(dt);
+    const clip = resolveRescueSurvivorClip(state);
+    playSurvivorClip(this, clip);
   }
 }
 
@@ -219,7 +251,12 @@ export class GlbRemoteBody {
     this.body = new THREE.Group();
     this.root.add(this.body);
     this.variant = variantIndex;
-    this.mesh = hasTemplate(key) ? cloneTemplate(key) : null;
+    const inst = hasTemplate(key) ? cloneInstance(key) : null;
+    this.mesh = inst?.root ?? null;
+    this.mixer = inst?.mixer ?? null;
+    this.actions = inst?.actions ?? {};
+    this._clipName = null;
+    this._current = null;
     if (this.mesh) {
       this.body.add(this.mesh);
     } else {
@@ -235,4 +272,115 @@ export class GlbRemoteBody {
     this.legR = new THREE.Group();
     this.body.add(this.legL, this.legR);
   }
+
+  animate(dt, remote) {
+    if (this.mixer) {
+      this.mixer.update(dt);
+      playSurvivorClip(this, resolveSurvivorClip(remote));
+    }
+  }
+}
+
+export class CollectorRiggedBody extends RiggedBody {
+  attachNest(scene, nest) {
+    this._nestProp?.removeFromParent?.();
+    this._nestProp = null;
+    if (!scene || !nest || nest.smashed) return;
+    this._nestProp = attachProp(scene, 'collector-nest', { x: nest.x, z: nest.z });
+  }
+}
+
+export function createCollectorModel() {
+  if (hasTemplate('collector') && isRiggedTemplate('collector')) {
+    return new CollectorRiggedBody('collector', { kind: 'collector', Procedural: CollectorModel });
+  }
+  if (hasTemplate('collector')) return new GlbBody('collector');
+  return new CollectorModel();
+}
+
+export class PuppeteerRiggedBody extends RiggedBody {
+  attachPerch(scene, knot) {
+    this._perchProp?.removeFromParent?.();
+    this._perchProp = null;
+    if (!scene || !knot) return;
+    this._perchProp = attachProp(scene, 'puppeteer-perch', { x: knot.x, z: knot.z, y: knot.y ?? 3.4 });
+  }
+}
+
+export function createPuppeteerModel() {
+  if (hasTemplate('puppeteer') && isRiggedTemplate('puppeteer')) {
+    return new PuppeteerRiggedBody('puppeteer', { kind: 'puppeteer', Procedural: PuppeteerModel });
+  }
+  if (hasTemplate('puppeteer')) return new GlbBody('puppeteer');
+  return new PuppeteerModel();
+}
+
+export class HungerRiggedBody extends RiggedBody {
+  constructor() {
+    super('hunger', { kind: 'hunger', Procedural: HungerModel });
+    this._patchRoot = new THREE.Group();
+    this._patchMeshes = new Map();
+    this._dormant = false;
+    this._bodySwap = null;
+  }
+
+  setDormant(on) {
+    if (this._fallback || !hasTemplate('hunger-fed')) return;
+    if (Boolean(on) === this._dormant) return;
+    this._dormant = on;
+    if (on) {
+      if (!this._bodySwap) this._bodySwap = cloneTemplate('hunger-fed');
+      if (this._bodySwap) {
+        this.mesh.visible = false;
+        if (!this._bodySwap.parent) this.rig.add(this._bodySwap);
+        this._bodySwap.visible = true;
+      }
+    } else if (this._bodySwap) {
+      this._bodySwap.visible = false;
+      this.mesh.visible = true;
+    }
+  }
+
+  syncPatches(scene, level, infected, swallowedKeys = new Set()) {
+    if (!scene || !level || this._fallback) return;
+    if (!this._patchRoot.parent) scene.add(this._patchRoot);
+    const want = new Set();
+    let n = 0;
+    for (const key of infected) {
+      if (n > 48) break;
+      want.add(key);
+      n += 1;
+    }
+    for (const key of [...this._patchMeshes.keys()]) {
+      if (!want.has(key)) {
+        this._patchMeshes.get(key)?.removeFromParent();
+        this._patchMeshes.delete(key);
+      }
+    }
+    for (const key of want) {
+      if (this._patchMeshes.has(key)) continue;
+      const [row, col] = key.split(',').map(Number);
+      const cell = level.at(row, col);
+      if (!cell) continue;
+      const patchKey = swallowedKeys.has(key) ? 'hunger-patch-swallowed' : 'hunger-patch-tongues';
+      const mesh = cloneTemplate(patchKey);
+      if (!mesh) continue;
+      mesh.position.set(cell.x, level.heightAt(cell.x, cell.z) + 0.02, cell.z);
+      this._patchRoot.add(mesh);
+      this._patchMeshes.set(key, mesh);
+    }
+    for (const [key, mesh] of this._patchMeshes) {
+      const patchKey = swallowedKeys.has(key) ? 'hunger-patch-swallowed' : 'hunger-patch-tongues';
+      // simple: replace mesh if type changed
+      void patchKey;
+    }
+  }
+}
+
+export function createHungerModel() {
+  if (hasTemplate('hunger') && isRiggedTemplate('hunger')) {
+    return new HungerRiggedBody();
+  }
+  if (hasTemplate('hunger')) return new GlbBody('hunger');
+  return new HungerModel();
 }

@@ -1,0 +1,198 @@
+// Skinned GLB bodies with per-instance AnimationMixer and clip crossfades.
+import * as THREE from 'three';
+import { resolveMonsterClip } from './animClips.js';
+import { cloneInstance, hasTemplate, templateFaceY } from './glbCache.js';
+import { GlbBody, attachFaceAnchor } from './glbBody.js';
+
+const CROSSFADE = 0.2;
+const CLIP_ALIASES = {
+  stunned: ['stunned', 'stun'],
+  snared: ['snared', 'snare'],
+  frenzy: ['frenzy', 'salt'],
+  idle: ['idle', 'Idle'],
+  walk: ['walk', 'Walk'],
+  run: ['run', 'Run'],
+  attack: ['attack', 'Attack'],
+  kill: ['kill', 'Kill'],
+};
+
+function pickClip(actions, name) {
+  if (!actions || !name) return null;
+  if (actions[name]) return actions[name];
+  const aliases = CLIP_ALIASES[name] ?? [name];
+  for (const key of aliases) {
+    if (actions[key]) return actions[key];
+  }
+  const lower = name.toLowerCase();
+  for (const [key, action] of Object.entries(actions)) {
+    if (key.toLowerCase() === lower || key.toLowerCase().includes(lower)) return action;
+  }
+  const fallbacks = ['idle', 'walk', 'run', 'pose_hold', 'hover', 'idle_peek'];
+  for (const fb of fallbacks) {
+    if (actions[fb]) return actions[fb];
+  }
+  return Object.values(actions)[0] ?? null;
+}
+
+export class RiggedBody {
+  constructor(key, {
+    kind = key,
+    hover = false,
+    crawler = false,
+    Procedural = null,
+    options = {},
+  } = {}) {
+    this.assetKey = key;
+    this.kind = kind;
+    this.hover = hover;
+    this.crawler = crawler;
+    this.root = new THREE.Group();
+    this.rig = new THREE.Group();
+    this.root.add(this.rig);
+
+    const inst = hasTemplate(key) ? cloneInstance(key) : null;
+    if (!inst?.root) {
+      this._fallback = Procedural ? new Procedural() : new GlbBody(key, { hover, crawler, ...options });
+      this.root = this._fallback.root;
+      this.rig = this._fallback.rig ?? this._fallback.root;
+      this.mesh = null;
+      this.mixer = null;
+      this.actions = {};
+      return;
+    }
+
+    this._fallback = null;
+    this.mesh = inst.root;
+    this.rig.add(this.mesh);
+    this._face = attachFaceAnchor(this.root, key);
+    this.mixer = inst.mixer;
+    this.actions = inst.actions ?? {};
+    this._current = null;
+    this._onceClip = null;
+    this.phase = 0;
+    this.time = 0;
+    this.current = { speed: 0, reach: 0, jaw: 0, stunned: 0, crouch: 0, listen: 0 };
+    this.vent = 0;
+    this.headTwist = 0;
+    this.frozen = 1;
+    this.grin = 0;
+    this.glow = 0;
+    this.rear = 0;
+    this.limp = 0;
+    this.surface = 'floor';
+    this._frozenPose = Math.floor(Math.random() * 3);
+    this.playClip('idle', { fade: 0 });
+  }
+
+  get usesGlb() {
+    return Boolean(!this._fallback && this.mesh);
+  }
+
+  playClip(name, { once = false, speed = 1, fade = CROSSFADE, mirror = false } = {}) {
+    if (this._fallback) return;
+    const action = pickClip(this.actions, name);
+    if (!action) return;
+    const prev = this._current;
+    action.reset();
+    action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+    action.clampWhenFinished = once;
+    action.timeScale = speed;
+    action.enabled = true;
+    if (mirror) action._clipEffective = action; // scale mesh for grinner recoil handled in update
+    this._mirror = mirror ? -1 : 1;
+    if (prev && prev !== action && fade > 0) {
+      action.crossFadeFrom(prev, fade, false);
+    } else {
+      action.fadeIn(fade > 0 ? fade : 0.01);
+    }
+    action.play();
+    this._current = action;
+    if (once) this._onceClip = name;
+  }
+
+  blend(dt, pose) {
+    this.time += dt;
+    this.phase += (pose.speed ?? 0) * dt * 2.6;
+    const target = { speed: 0, reach: 0, jaw: 0, stunned: 0, crouch: 0, listen: 0, ...pose };
+    for (const key of Object.keys(this.current)) {
+      this.current[key] = THREE.MathUtils.lerp(this.current[key], target[key] ?? 0, 1 - Math.exp(-9 * dt));
+    }
+    if (pose.frozen != null) this.frozen = pose.frozen;
+    if (pose.grin != null) this.grin = pose.grin;
+    if (pose.glow != null) this.glow = pose.glow;
+    if (pose.rear != null) this.rear = pose.rear;
+    if (pose.limp != null) this.limp = pose.limp;
+  }
+
+  facePosition() {
+    this.root.updateMatrixWorld(true);
+    return this.face.getWorldPosition(new THREE.Vector3());
+  }
+
+  putFaceAt(point) {
+    this.root.position.add(point.clone().sub(this.facePosition()));
+  }
+
+  alignFace(height, blend = 1) {
+    const { position } = this.root;
+    const target = height === null ? 0 : position.y + height - this.facePosition().y;
+    position.y = THREE.MathUtils.lerp(position.y, target, blend);
+  }
+
+  syncAnimation(threat, pose = {}) {
+    if (this._fallback || !threat) return;
+    if (this._onceClip === 'kill' && this._current?.isRunning?.()) return;
+    const clip = resolveMonsterClip(this.kind, threat);
+    const mirror = this.kind === 'grinner' && clip.name === 'recoil';
+    if (this._lastClipName !== clip.name) {
+      this._lastClipName = clip.name;
+      this.playClip(clip.name, { once: clip.once, speed: clip.speed ?? 1, mirror });
+    } else if (clip.speed != null && this._current) {
+      this._current.timeScale = clip.speed;
+    }
+    if (this.kind === 'still' && (threat.frozen ?? 0) > 0.5) {
+      threat._frozenPose = this._frozenPose;
+    }
+  }
+
+  get face() {
+    return this._fallback?.face ?? this._face;
+  }
+
+  update(dt, pose = {}) {
+    if (this._fallback) {
+      this._fallback.update(dt, pose);
+      return;
+    }
+    const threat = pose.threat ?? this._animThreat;
+    if (threat) this.syncAnimation(threat, pose);
+    this.blend(dt, pose);
+    this.mixer?.update(dt);
+
+    const { speed, stunned, listen, crouch, reach } = this.current;
+    const stride = Math.min(1, speed / 2.5);
+    const swing = Math.sin(this.phase);
+    if (this.hover) {
+      const base = templateFaceY(this.assetKey) * 0.55;
+      this.rig.position.y = base + Math.sin(this.time * 3) * 0.06;
+    } else if (this.crawler) {
+      this.rig.rotation.y = this.headTwist * 0.35;
+    } else {
+      const frozen = this.frozen ?? 0;
+      const bob = Math.abs(swing) * 0.04 * stride * (1 - frozen * 0.85);
+      this.rig.position.y = -bob - reach * 0.06 - crouch * 0.1;
+      this.rig.rotation.x = (stunned * 0.15 + listen * 0.05);
+    }
+    if (this._mirror && this._mirror < 0) this.rig.scale.x = -1;
+    else this.rig.scale.x = 1;
+
+    const glow = pose.glow ?? this.glow ?? 0;
+    if (glow > 0.01 && this.mesh) {
+      this.mesh.traverse((node) => {
+        if (!node.isMesh || !node.material?.emissive) return;
+        node.material.emissive.setRGB(0.35, 0.32, 0.22);
+        node.material.emissiveIntensity = glow * 0.8;
+      });
+    }
+  }
+}

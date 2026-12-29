@@ -199,7 +199,9 @@ export class Puppeteer extends Walker {
     this.model.puppetKind = this.puppetKind;
     this.model.glint = this.stringsGlint ?? 0;
     this.model.perch = this.perch;
+    this.model.attachPerch?.(this.game?.scene, this.knot ?? this.perch);
     this.model.update?.(dt, {
+      threat: this,
       speed: this.speed,
       reach: this.holdFor > 0 ? 1 : 0.3,
       jaw: 0,

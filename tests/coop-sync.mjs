@@ -137,10 +137,11 @@ async function startGame(pages) {
       // Mirror main.js start path for headless (no pointer lock).
       game.coop = coop;
       coop.isHost = coop.net.playerId === (window.__hostId || coop.playerId) || coop.isHost;
-      game.start();
-      clearTimeout(t);
-      off();
-      resolve(true);
+      game.start().then(() => {
+        clearTimeout(t);
+        off();
+        resolve(true);
+      }).catch(reject);
     });
   }))));
   // Host clicks start after listeners are armed.
@@ -223,9 +224,10 @@ await withServer(async () => {
         coop.seed = msg.seed ?? null;
         coop.isHost = msg.hostId === coop.playerId;
         coop._ensureRemotes(msg.players);
-        game.start();
-        clearTimeout(t);
-        resolve({ hostId: msg.hostId, self: coop.playerId, seed: msg.seed });
+        game.start().then(() => {
+          clearTimeout(t);
+          resolve({ hostId: msg.hostId, self: coop.playerId, seed: msg.seed });
+        }).catch(reject);
       });
     })));
     await host.page.evaluate(() => window.holdStill.coop.start());
@@ -336,9 +338,10 @@ await withServer(async () => {
         coop.seed = msg.seed ?? null;
         coop._ensureRemotes(msg.players);
         coop.isHost = msg.hostId === coop.playerId;
-        game.start();
-        clearTimeout(t);
-        resolve(true);
+        game.start().then(() => {
+          clearTimeout(t);
+          resolve(true);
+        }).catch(reject);
       });
     })));
     await h2.page.evaluate(() => window.holdStill.coop.start());

@@ -18,10 +18,7 @@ document.body.classList.add('new-ui');
 try {
   ui.setLoading({ progress: 0.1, label: 'Loading the engine…' });
   await import('three');
-  ui.setLoading({ progress: 0.35, label: 'Loading figures…' });
-  const { preloadCharacterModels } = await import('./models/glbCache.js');
-  await preloadCharacterModels((p) => ui.setLoading({ progress: 0.35 + p * 0.12, label: 'Loading figures…' }));
-  ui.setLoading({ progress: 0.48, label: 'Loading the game…' });
+  ui.setLoading({ progress: 0.4, label: 'Loading the game…' });
   await import('./game.js');
   ui.setLoading({ progress: 0.7, label: 'Building the map…' });
   await new Promise((resolve) => { setTimeout(resolve, 30); }); // building it blocks the page, so let that show first

@@ -8,7 +8,8 @@ import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
-import { setWildcards, clearWildcards } from './monsters/index.js';
+import { setWildcards, clearWildcards, refreshRunModels } from './monsters/index.js';
+import { ensureRunModels } from './models/glbCache.js';
 import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
@@ -149,15 +150,12 @@ export class Game {
     return this.banished.map((id) => BANISH_NAMES[id] ?? id);
   }
 
-  start() {
+  async start() {
     const seed = this.coop?.seed ?? null;
     this.world.reset(seed);
     stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
     clearSaltsClouds(this);
-    this.monster.reset();
-    this.monster.game = this;
-    this.monster.world = this.world;
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
     const { spot, yaw } = this.spawnFor(Math.max(0, index));
     this.player.reset(spot, yaw);
@@ -184,6 +182,20 @@ export class Game {
     this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
     this.rollWildcard(seed); // after mission so home affinities can match
+    const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
+    ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
+    await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
+    refreshRunModels(this);
+    this.monster.reset();
+    this.monster.game = this;
+    this.monster.world = this.world;
+    for (const w of this.wildcards ?? []) {
+      w.game = this;
+      w.world = this.world;
+      w.reset?.();
+      if (w.kind === 'collector') w.model?.attachNest?.(this.scene, w.nest);
+      if (w.kind === 'puppeteer') w.model?.attachPerch?.(this.scene, w.knot ?? w.perch);
+    }
     this.coop?.onRunStart();
   }
 
@@ -303,6 +315,7 @@ export class Game {
       const survivors = coop?.livingSurvivors?.() ?? [player];
       this.objectives.beforeMonster();
       for (const threat of this.threats()) {
+        if (threat.model) threat.model._animThreat = threat;
         for (const s of survivors) {
           if (threat.kind === 'tally' && typeof threat.breathe === 'function') {
             threat.breathe(dt, s, { holdingBreath: s === player ? player.holdingBreath : !!s.holdingBreath, fear: look.fear });
@@ -339,6 +352,7 @@ export class Game {
       this.objectives.afterMonster();
     } else {
       for (const threat of this.threats()) {
+        if (threat.model) threat.model._animThreat = threat;
         tickSaltsThreat(threat, dt, [player], this);
         if (threat.banishProgress != null && threat.banishProgress > 0 && threat.banishProgress < 1) {
           look.echoIgnore = threat.kind === 'echo' ? threat.banishProgress : look.echoIgnore;
@@ -837,6 +851,8 @@ export class Game {
     this.reason = reason;
     this.lungeFrom = clamp(this.monster.distanceTo(this.player) - 0.6, 1.1, 2.4);
     if (this.player.locker) this.player.locker.open = true;
+    this.monster._playKill = true;
+    this.monster.model?.playClip?.('kill', { once: true, fade: 0.08 });
     this.audio.caught();
     this.setMode('caught');
   }
@@ -865,9 +881,11 @@ export class Game {
 
     const { model } = monster;
     model.root.rotation.y = Math.atan2(-away.x, -away.z);
-    model.update(dt, { jaw: 1, reach: 1 });
-    const gap = lerp(this.lungeFrom, 0.42, smoothstep(t, 0.05, 0.28)) + jitter();
-    model.putFaceAt(camera.position.clone().addScaledVector(away, gap).setY(camera.position.y - 0.02));
+    model.update(dt, { jaw: 1, reach: 1, threat: monster });
+    if (!model.playClip) {
+      const gap = lerp(this.lungeFrom, 0.42, smoothstep(t, 0.05, 0.28)) + jitter();
+      model.putFaceAt(camera.position.clone().addScaledVector(away, gap).setY(camera.position.y - 0.02));
+    }
 
     player.lightFromBelow(player.reduceFlashing ? 4 : Math.random() < 0.2 ? 1.2 : 7);
 

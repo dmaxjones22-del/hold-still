@@ -260,12 +260,15 @@ export class Hunger extends Walker {
     this.model.root.position.x = this.x;
     this.model.root.position.z = this.z;
     this.model.root.rotation.y = this.heading;
+    this.model.setDormant?.(this.sated > 0);
+    this.model.syncPatches?.(this.game?.scene, this.level, this.infected, this._swallowed ?? new Set());
     this.model.update?.(dt, {
       speed: 0,
       coverage,
       hunger: this.hunger,
       dormant: this.sated > 0 ? 1 : 0,
       pulse: this.sated > 0 ? 0.2 : 0.5 + this.hunger * 0.5,
+      threat: this,
     });
   }
 }

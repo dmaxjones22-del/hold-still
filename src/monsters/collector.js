@@ -274,7 +274,9 @@ export class Collector extends Walker {
     model.root.position.x = this.x;
     model.root.position.z = this.z;
     model.root.rotation.y = this.heading;
+    model.attachNest?.(this.game?.scene, this.nest);
     model.update(dt, {
+      threat: this,
       speed: this.speed,
       reach: this.state === 'snatch' || this.state === 'watch' ? 0.9 : 0.2,
       jaw: this.state === 'snatch' ? 0.6 : 0.1,

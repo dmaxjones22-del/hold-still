@@ -1,14 +1,16 @@
-// Preloads handcrafted GLBs, prepares materials, and clones instances for the game.
+// Loads handcrafted GLBs (rigged first), shares materials, clones instances for the game.
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
+import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
 import { skinTexture } from '../textures.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
 const loader = new GLTFLoader();
+/** @type {Map<string, { scene: THREE.Object3D, animations: THREE.AnimationClip[], rigged: boolean }>} */
 const templates = new Map();
 const poseLibraries = new Map();
-let preloadPromise = null;
+const loadingKeys = new Map();
 
 export const TARGET_HEIGHT = {
   watcher: 2.23,
@@ -28,16 +30,33 @@ export const TARGET_HEIGHT = {
   'survivor-grey': 1.77,
   'survivor-olive': 1.77,
   'survivor-rust': 1.77,
+  collector: 2.1,
+  puppeteer: 2.2,
+  hunger: 1.4,
 };
 
 export const SURVIVOR_VARIANTS = ['survivor', 'survivor-grey', 'survivor-olive', 'survivor-rust'];
 export const MIMIC_VARIANTS = ['mimic', 'mimic-grey', 'mimic-olive', 'mimic-rust'];
+
+export const PROP_KEYS = [
+  'collector-nest',
+  'puppeteer-perch',
+  'hunger-patch-tongues',
+  'hunger-patch-swallowed',
+  'hunger-fed',
+];
 
 const TAXIDERMY_POSE_NAMES = [
   'Figure 2 - Presenting',
   'Figure 3 - Reaching',
   'Figure 4 - Hiding its face',
 ];
+
+const STATIC_ONLY = new Set([
+  'collector-nest', 'puppeteer-perch', 'puppeteer-static',
+  'hunger-patch-tongues', 'hunger-patch-swallowed', 'hunger-fed',
+  'taxidermist-poses',
+]);
 
 function assetUrl(file) {
   return isBrowser ? `/assets/models/${file}` : new URL(`../../assets/models/${file}`, import.meta.url);
@@ -89,33 +108,94 @@ function normalizeRoot(object, key) {
   return object;
 }
 
-async function loadGlb(key, file) {
-  const gltf = await loadFile(file);
-  const root = prepareObject3D(gltf.scene.clone(true));
-  normalizeRoot(root, key);
-  templates.set(key, root);
+function registerTemplate(key, gltf, rigged) {
+  const scene = prepareObject3D(gltf.scene.clone(true));
+  normalizeRoot(scene, key);
+  templates.set(key, {
+    scene,
+    animations: gltf.animations ?? [],
+    rigged: rigged && (gltf.animations?.length > 0),
+  });
 }
 
-async function loadPoseGlb(key, file) {
-  const gltf = await loadFile(file);
-  const poses = {};
-  const visit = (node) => {
-    if (node.isMesh || node.children.some((c) => c.isMesh)) {
-      const name = node.name || `pose_${Object.keys(poses).length}`;
-      const branch = prepareObject3D(node.clone(true));
-      normalizeRoot(branch, 'taxidermist');
-      poses[name] = branch;
+async function loadGlbForKey(key) {
+  if (templates.has(key)) return;
+  if (loadingKeys.has(key)) return loadingKeys.get(key);
+
+  const job = (async () => {
+    if (!STATIC_ONLY.has(key)) {
+      try {
+        const gltf = await loadFile(`rigged/${key}.glb`);
+        registerTemplate(key, gltf, true);
+        return;
+      } catch { /* static fallback */ }
     }
-    node.children.forEach(visit);
-  };
-  visit(gltf.scene);
-  poseLibraries.set(key, poses);
+    const staticFile = key === 'taxidermist-poses'
+      ? 'taxidermist-poses.glb'
+      : `${key}.glb`;
+    try {
+      const gltf = await loadFile(staticFile);
+      registerTemplate(key, gltf, false);
+    } catch (error) {
+      console.warn(`[models] failed to load ${key}`, error);
+    }
+  })();
+  loadingKeys.set(key, job);
+  try {
+    await job;
+  } finally {
+    loadingKeys.delete(key);
+  }
+}
+
+async function loadPoseGlb() {
+  if (poseLibraries.has('taxidermist-poses')) return;
+  try {
+    const gltf = await loadFile('taxidermist-poses.glb');
+    const poses = {};
+    const visit = (node) => {
+      if (node.isMesh || node.children.some((c) => c.isMesh)) {
+        const name = node.name || `pose_${Object.keys(poses).length}`;
+        const branch = prepareObject3D(node.clone(true));
+        normalizeRoot(branch, 'taxidermist');
+        poses[name] = branch;
+      }
+      node.children.forEach(visit);
+    };
+    visit(gltf.scene);
+    poseLibraries.set('taxidermist-poses', poses);
+  } catch (error) {
+    console.warn('[models] failed to load taxidermist-poses.glb', error);
+  }
+}
+
+export function hasTemplate(key) {
+  return templates.has(key);
+}
+
+export function isRiggedTemplate(key) {
+  return templates.get(key)?.rigged === true;
 }
 
 export function cloneTemplate(key) {
+  const inst = cloneInstance(key);
+  return inst?.root ?? null;
+}
+
+/** Per-instance skinned clone + mixer (or static clone). */
+export function cloneInstance(key) {
   const tpl = templates.get(key);
   if (!tpl) return null;
-  return tpl.clone(true);
+  const root = tpl.rigged ? skeletonClone(tpl.scene) : tpl.scene.clone(true);
+  let mixer = null;
+  const actions = {};
+  if (tpl.rigged && tpl.animations.length) {
+    mixer = new THREE.AnimationMixer(root);
+    for (const clip of tpl.animations) {
+      actions[clip.name] = mixer.clipAction(clip);
+    }
+  }
+  return { root, mixer, actions, rigged: tpl.rigged };
 }
 
 export function cloneTaxidermyPose(poseIndex = 0) {
@@ -126,55 +206,69 @@ export function cloneTaxidermyPose(poseIndex = 0) {
   return tpl ? tpl.clone(true) : null;
 }
 
-export function hasTemplate(key) {
-  return templates.has(key);
-}
-
 export function templateFaceY(key) {
   const tpl = templates.get(key);
-  if (!tpl) return TARGET_HEIGHT[key] ? TARGET_HEIGHT[key] * 0.88 : 1.5;
-  const box = new THREE.Box3().setFromObject(tpl);
+  const scene = tpl?.scene;
+  if (!scene) return TARGET_HEIGHT[key] ? TARGET_HEIGHT[key] * 0.88 : 1.5;
+  const box = new THREE.Box3().setFromObject(scene);
   return box.max.y - box.min.y * 0.08;
 }
 
-/** Loads every shipped GLB. Safe to call more than once. */
-export function preloadCharacterModels(onProgress) {
-  if (preloadPromise) return preloadPromise;
-  const files = [
-    ['watcher', 'watcher.glb'],
-    ['still', 'still.glb'],
-    ['hollow', 'hollow.glb'],
-    ['crawler', 'crawler.glb'],
-    ['tally', 'tally.glb'],
-    ['moth', 'moth.glb'],
-    ['lullaby', 'lullaby.glb'],
-    ['taxidermist', 'taxidermist.glb'],
-    ['grinner', 'grinner.glb'],
-    ...SURVIVOR_VARIANTS.map((k) => [k, `${k}.glb`]),
-    ...MIMIC_VARIANTS.map((k) => [k, `${k}.glb`]),
-  ];
+export function keysForRun({ monsterId, wildcardIds = [], coop = false }) {
+  const keys = new Set([monsterId]);
+  if (monsterId === 'mimic') {
+    for (const k of MIMIC_VARIANTS) keys.add(k);
+    for (const k of SURVIVOR_VARIANTS) keys.add(k);
+  }
+  if (monsterId === 'taxidermist') keys.add('taxidermist-poses');
+  for (const id of wildcardIds) {
+    if (id === 'collector') {
+      keys.add('collector');
+      keys.add('collector-nest');
+    }
+    if (id === 'puppeteer') {
+      keys.add('puppeteer');
+      keys.add('puppeteer-perch');
+    }
+    if (id === 'hunger') {
+      keys.add('hunger');
+      keys.add('hunger-fed');
+      keys.add('hunger-patch-tongues');
+      keys.add('hunger-patch-swallowed');
+    }
+  }
+  if (coop) for (const k of SURVIVOR_VARIANTS) keys.add(k);
+  return [...keys];
+}
+
+export async function loadKeys(keys, onProgress) {
+  const list = [...new Set(keys)];
   let done = 0;
-  const step = () => {
+  for (const key of list) {
+    if (key === 'taxidermist-poses') await loadPoseGlb();
+    else await loadGlbForKey(key);
     done += 1;
-    onProgress?.(done / (files.length + 1));
-  };
-  preloadPromise = (async () => {
-    for (const [key, file] of files) {
-      try {
-        await loadGlb(key, file);
-      } catch (error) {
-        console.warn(`[models] failed to load ${file}`, error);
-      }
-      step();
-    }
-    try {
-      await loadPoseGlb('taxidermist-poses', 'taxidermist-poses.glb');
-    } catch (error) {
-      console.warn('[models] failed to load taxidermist-poses.glb', error);
-    }
-    step();
-  })();
-  return preloadPromise;
+    onProgress?.(done / list.length);
+  }
+}
+
+export async function ensureRunModels(game, onProgress) {
+  const keys = keysForRun({
+    monsterId: game.monster?.kind ?? 'watcher',
+    wildcardIds: game.wildcardIds ?? [],
+    coop: Boolean(game.coop?.active),
+  });
+  await loadKeys(keys, onProgress);
+}
+
+/** @deprecated Boot no longer preloads everything; use ensureRunModels per match. */
+export async function preloadCharacterModels(onProgress) {
+  const keys = [
+    'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
+    ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS,
+  ];
+  await loadKeys(keys, onProgress);
+  await loadPoseGlb();
 }
 
 export function survivorVariantIndex(roster, playerId) {
@@ -182,4 +276,15 @@ export function survivorVariantIndex(roster, playerId) {
   const sorted = [...(roster ?? [])].sort((a, b) => a.id - b.id);
   const idx = sorted.findIndex((p) => p.id === playerId);
   return idx >= 0 ? idx % SURVIVOR_VARIANTS.length : 0;
+}
+
+export function attachProp(scene, key, { x, z, y = 0, rotY = 0 } = {}) {
+  const mesh = cloneTemplate(key);
+  if (!mesh || !scene) return null;
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  g.add(mesh);
+  scene.add(g);
+  return g;
 }
