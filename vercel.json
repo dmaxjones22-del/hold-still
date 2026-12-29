@@ -1,0 +1,13 @@
+{
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/", "has": [{ "type": "query", "key": "room" }], "destination": "/play/", "permanent": false },
+    { "source": "/index.html", "has": [{ "type": "query", "key": "room" }], "destination": "/play/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/ws", "destination": "/api/server" },
+    { "source": "/health", "destination": "/api/server" }
+  ]
+}
