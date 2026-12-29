@@ -457,17 +457,17 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 
 /* How to play and credits */
 .howto-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
-.howto-panel { padding:24px 26px; }
+.howto-panel { padding:20px 26px; }
 .howto-panel>h3 { margin-bottom:16px; color:var(--amber); }
 .control-list>div { display:grid; grid-template-columns:minmax(150px,.8fr) 1.2fr; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid var(--line); font-size:14px; }
 .control-list>div:last-child { border:0; }
 .keys { display:flex; flex-wrap:wrap; align-items:center; }
-.field-note { margin-bottom:13px; }
+.field-note { margin-bottom:9px; }
 .field-note h4 { font:600 19px/1.1 var(--font-display); text-transform:uppercase; letter-spacing:.04em; margin-bottom:3px; }
 .field-note p { color:var(--muted); font-size:14px; }
-.spaced { margin-top:24px; }
-.item-guide { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-.item-guide>div { display:flex; align-items:center; gap:11px; padding:10px; border:1px solid var(--line); }
+.spaced { margin-top:14px; }
+.item-guide { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.item-guide>div { display:flex; align-items:center; gap:11px; padding:5px 10px; border:1px solid var(--line); }
 .item-guide .icon { width:25px; height:25px; color:var(--amber); }
 .item-guide span { display:grid; }
 .item-guide b { font-size:14px; font-weight:500; }
