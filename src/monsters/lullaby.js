@@ -31,6 +31,7 @@ export class Lullaby extends Walker {
     this.tuneIn = 0;
     this.boxPrompt = false;
     this.goal = null;
+    this.calmFromBox = 0;
     this.enter('wander');
   }
 
@@ -79,9 +80,15 @@ export class Lullaby extends Walker {
       return;
     }
 
+    // A thrown music box keeps it calm even if the main box has wound down.
+    if (this.calmFromBox > 0) {
+      this.calmFromBox = Math.max(0, this.calmFromBox - dt);
+      this.wound = Math.max(this.wound, 0.6);
+    }
+
     // Music drains faster as the round goes on.
     const drain = DRAIN_BASE * (1 + this.age / 90) * (1 + this.anger * 0.4);
-    if (this.age > OPENING) this.wound = Math.max(0, this.wound - drain * dt);
+    if (this.age > OPENING && this.calmFromBox <= 0) this.wound = Math.max(0, this.wound - drain * dt);
 
     this.moveBoxIn -= dt;
     if (this.moveBoxIn <= 0) {

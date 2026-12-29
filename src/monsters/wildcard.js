@@ -8,7 +8,7 @@
 
 export const WILDCARD_POOL = [
   'hunger', 'faceless', 'tenant', 'collector', 'hostess', 'echo',
-  'patient', 'undertow', 'weeper', 'swarm',
+  'hush', 'shadow', 'puppeteer', 'swarm',
 ];
 
 /** Pairs that are confusing or unfair together. Main id → wildcards to skip. */
@@ -20,11 +20,11 @@ export const INCOMPATIBLE = {
   collector: new Set(['collector']),
   tenant: new Set(['tenant']),
   hunger: new Set(['hunger']),
-  patient: new Set(['patient']),
-  undertow: new Set(['undertow']),
-  weeper: new Set(['weeper', 'faceless']), // both play “stranger in the dark”
+  hush: new Set(['hush']),
+  shadow: new Set(['shadow']),
+  puppeteer: new Set(['puppeteer', 'faceless']),
   swarm: new Set(['swarm']),
-  moth: new Set([]),
+  moth: new Set(['swarm']),
 };
 
 /**
@@ -71,19 +71,19 @@ export const AFFINITY = {
     weight: 1,
     homes: [],
   },
-  patient: {
+  hush: {
     weight: 1,
     homes: [
-      { maps: ['hospital', 'original'], chance: 0.4 }, // Mercy Ward / hospital basement
+      { maps: ['lodge', 'warehouse'], chance: 0.4 },
     ],
   },
-  undertow: {
+  shadow: {
     weight: 1,
     homes: [
-      { maps: ['flooded', 'subway'], chance: 0.4 },
+      { maps: ['mine', 'forest'], chance: 0.4 },
     ],
   },
-  weeper: {
+  puppeteer: {
     weight: 1,
     homes: [
       { missions: ['rescue'], chance: 0.45 },
@@ -106,9 +106,9 @@ export function wildcardScale(id) {
   if (id === 'tenant') return { ...base, lockRate: 0.55 };
   if (id === 'collector') return { ...base, linger: 1.35, speed: 0.7 };
   if (id === 'hostess') return { ...base, undoRate: 0.6 };
-  if (id === 'patient') return { ...base, speed: 0.7 };
-  if (id === 'undertow') return { ...base, speed: 0.7 };
-  if (id === 'weeper') return { ...base, speed: 0.72 };
+  if (id === 'hush') return { ...base, speed: 0.7 };
+  if (id === 'shadow') return { ...base, speed: 0.72 };
+  if (id === 'puppeteer') return { ...base, speed: 0.72 };
   if (id === 'swarm') return { ...base, speed: 0.75 };
   return base;
 }

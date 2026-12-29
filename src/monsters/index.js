@@ -1,10 +1,9 @@
 // The monster roster and the picker.
 //
-// Selectable (?monster=): watcher | still | hollow | crawler | mimic | tally | moth | lullaby
-//   (+ two more selectable slots reserved — Max choosing replacements; do not invent them.)
+// Selectable (?monster=): watcher | still | hollow | crawler | mimic | tally | moth | lullaby | taxidermist | grinner
 // Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
 // Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess, echo,
-//   patient, undertow, weeper, swarm
+//   hush, shadow, puppeteer, swarm
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
 import { StillOne } from './stillOne.js';
@@ -22,15 +21,18 @@ import { Collector } from './collector.js';
 import { Lullaby } from './lullaby.js';
 import { Tenant } from './tenant.js';
 import { Faceless } from './faceless.js';
-import { Patient } from './patient.js';
-import { Undertow } from './undertow.js';
-import { Weeper } from './weeper.js';
+import { Hush } from './hush.js';
+import { SecondShadow } from './shadow.js';
+import { Puppeteer } from './puppeteer.js';
 import { Swarm } from './swarm.js';
+import { Taxidermist } from './taxidermist.js';
+import { Grinner } from './grinner.js';
 import {
   CrawlerModel, HollowModel, StillOneModel, MimicModel, HungerModel,
   TallyModel, HostessModel, MothModel, EchoModel, CollectorModel,
   LullabyModel, TenantModel, FacelessModel,
-  PatientModel, UndertowModel, WeeperModel, SwarmModel,
+  HushModel, ShadowModel, PuppeteerModel, SwarmModel,
+  TaxidermistModel, GrinnerModel,
 } from './models.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
 
@@ -89,6 +91,18 @@ export const ROSTER = [
     blurb: 'A music box somewhere keeps it calm. Wind the box before the tune dies — when the music stops, it hunts.',
     make: (options) => new Lullaby({ ...options, model: new LullabyModel() }),
   },
+  {
+    id: 'taxidermist',
+    name: 'The Taxidermist',
+    blurb: 'Stuffed figures stand posed around the map — one of them moves only while the lights flicker. Listen for the buzz.',
+    make: (options) => new Taxidermist({ ...options, model: new TaxidermistModel() }),
+  },
+  {
+    id: 'grinner',
+    name: 'The Grinner',
+    blurb: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.',
+    make: (options) => new Grinner({ ...options, model: new GrinnerModel() }),
+  },
 ];
 
 /** Full definitions for wildcards (and tests). Not shown in the picker. */
@@ -130,22 +144,22 @@ export const WILDCARD_ROSTER = [
     make: (options) => new Echo({ ...options, model: new EchoModel() }),
   },
   {
-    id: 'patient',
-    name: 'The Patient',
-    blurb: 'It sits in a chair and creeps closer when no one is looking. Find its wristband.',
-    make: (options) => new Patient({ ...options, model: new PatientModel() }),
+    id: 'hush',
+    name: 'The Hush',
+    blurb: 'It steals sound nearby. Overload it with a music box or sound grenade — twice, up close.',
+    make: (options) => new Hush({ ...options, model: new HushModel() }),
   },
   {
-    id: 'undertow',
-    name: 'The Undertow',
-    blurb: 'It moves through water and puddles. Drain the area, or electrify a puddle it is in.',
-    make: (options) => new Undertow({ ...options, model: new UndertowModel() }),
+    id: 'shadow',
+    name: 'The Second Shadow',
+    blurb: 'A shadow that peels off and hunts you through light. Stand in the dark until it fades back.',
+    make: (options) => new SecondShadow({ ...options, model: new ShadowModel() }),
   },
   {
-    id: 'weeper',
-    name: 'The Weeper',
-    blurb: 'A crying voice that lures you into dead ends. Return its toy to the crib.',
-    make: (options) => new Weeper({ ...options, model: new WeeperModel() }),
+    id: 'puppeteer',
+    name: 'The Puppeteer',
+    blurb: 'It never shows itself — only a puppet on strings. Follow the glint up and cut them at the perch.',
+    make: (options) => new Puppeteer({ ...options, model: new PuppeteerModel() }),
   },
   {
     id: 'swarm',
@@ -191,6 +205,7 @@ export function setMonster(game, id) {
   const entry = rosterEntry(id);
   const previous = game.monster;
   if (previous?.kind === entry.id && !previous.wildcard) return previous;
+  previous?.clearDecoys?.();
   if (previous?.model?.root) game.scene.remove(previous.model.root);
   const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
   monster.kind = entry.id;
@@ -246,9 +261,11 @@ export function setWildcard(game, id) {
 
 export function clearWildcards(game) {
   for (const monster of game.wildcards ?? []) {
+    monster?.clearDecoys?.();
     if (monster?.model?.root) game.scene.remove(monster.model.root);
   }
   if (game.wildcard?.model?.root && !(game.wildcards ?? []).includes(game.wildcard)) {
+    game.wildcard.clearDecoys?.();
     game.scene.remove(game.wildcard.model.root);
   }
   game.wildcards = [];

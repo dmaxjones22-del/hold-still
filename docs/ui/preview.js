@@ -71,7 +71,7 @@ function hud(mode = 'solo') {
     ...s,
     battery:.68, stamina:.82, noise:.18, flashlightOn:true, burstCooldown:0,
     stance:'creeping', seconds:167, installed:1, carried:1,
-    inventory:{slots:['bottle','battery','noisemaker'],selected:0},
+    inventory:{slots:['bottle','battery','salts'],selected:0},
     prompt:'[E] Hide in locker',
     coop:coopRun, team:coopRun ? team() : [], room:coopRun ? ui.lobby.code === '----' ? 'K7RM' : ui.lobby.code : '',
   });

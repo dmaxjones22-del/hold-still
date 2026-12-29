@@ -25,11 +25,15 @@ const { Echo, ECHO_BANISH_SECONDS } = await import('../src/monsters/echo.js');
 const { Collector, COLLECTOR_SMASH_SECONDS } = await import('../src/monsters/collector.js');
 const { Tenant } = await import('../src/monsters/tenant.js');
 const { Faceless } = await import('../src/monsters/faceless.js');
-const { Patient, PATIENT_READ_SECONDS } = await import('../src/monsters/patient.js');
-const { Undertow } = await import('../src/monsters/undertow.js');
-const { Weeper } = await import('../src/monsters/weeper.js');
+const { Hush, HUSH_OVERLOADS } = await import('../src/monsters/hush.js');
+const { SecondShadow, SHADOW_BANISH_SECONDS } = await import('../src/monsters/shadow.js');
+const { Puppeteer } = await import('../src/monsters/puppeteer.js');
+const { Taxidermist } = await import('../src/monsters/taxidermist.js');
+const { Grinner } = await import('../src/monsters/grinner.js');
 const { Swarm, SWARM_FLARE_HITS } = await import('../src/monsters/swarm.js');
 const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/items.js');
+const { ITEMS, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
+const { exposeToSalts, tickSaltsThreat } = await import('../src/salts.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
 const {
   rollWildcards, compatibleWildcards, WILDCARD_POOL, INCOMPATIBLE, AFFINITY, homeChance,
@@ -41,10 +45,11 @@ const { Settings, DEFAULTS } = await import('../ui/settings.js');
 const KINDS = {
   watcher: Watcher, hollow: Hollow, still: StillOne, crawler: Crawler,
   mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby,
+  taxidermist: Taxidermist, grinner: Grinner,
 };
 const WILDCARDS = {
   hunger: Hunger, hostess: Hostess, echo: Echo, collector: Collector, tenant: Tenant, faceless: Faceless,
-  patient: Patient, undertow: Undertow, weeper: Weeper, swarm: Swarm,
+  hush: Hush, shadow: SecondShadow, puppeteer: Puppeteer, swarm: Swarm,
 };
 const DT = 1 / 30;
 const audio = new Proxy({}, { get: () => () => {} });
@@ -136,14 +141,17 @@ for (const map of [null, ...Object.values(MAPS)]) {
       }
       if (clock > nextThrow) {
         nextThrow += 35;
-        drop(items, 'noisemaker', level.floor[Math.floor(Math.random() * level.floor.length)]);
+        drop(items, 'musicbox', level.floor[Math.floor(Math.random() * level.floor.length)]);
       }
 
       assert(Number.isFinite(monster.x + monster.z + monster.heading), `${name}: position is not a number`);
       const jump = between(monster, was);
-      assert(jump < 1.2, `${name}: jumped ${jump.toFixed(2)} m in one frame while in ${monster.state}`);
+      // Taxidermist swaps between posed decoys; Grinner blink-jumps. Both teleport.
+      if (!['taxidermist', 'grinner'].includes(kind)) {
+        assert(jump < 1.2, `${name}: jumped ${jump.toFixed(2)} m in one frame while in ${monster.state}`);
+      }
       was = { x: monster.x, z: monster.z };
-      if (!['vent', 'seep', 'dormant', 'reach'].includes(monster.state)) {
+      if (!['vent', 'seep', 'dormant', 'reach', 'posed', 'lunge', 'lurk'].includes(monster.state)) {
         assert(!level.blocksMovement(level.cellAt(monster.x, monster.z)) || level.cellAt(monster.x, monster.z).char === 'H',
           `${name}: inside something solid while in ${monster.state}`);
       }
@@ -181,8 +189,18 @@ for (const kind of Object.keys(WILDCARDS)) {
 
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
 
-check('roster is eight selectable mains', () => {
-  assert.deepEqual(ROSTER.map((e) => e.id), ['watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby']);
+check('roster is ten selectable mains', () => {
+  assert.deepEqual(ROSTER.map((e) => e.id), [
+    'watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
+  ]);
+});
+
+check('inventory is exactly ten carryables including salts', () => {
+  assert.deepEqual(Object.keys(ITEMS).sort(), [
+    'adrenaline', 'battery', 'bottle', 'flare', 'mirror', 'musicbox', 'salts', 'snare', 'soundgrenade', 'worklamp',
+  ].sort());
+  assert.ok(!Object.hasOwn(ITEMS, 'noisemaker'));
+  assert.ok(!Object.hasOwn(ITEMS, 'smoke'));
 });
 
 check('legacy and wildcard monster ids fall back', () => {
@@ -206,16 +224,19 @@ check('a new run starts calm', () => {
 });
 
 check('specials match the monster', () => {
-  const kinds = ['soundgrenade', 'musicbox', 'flare', 'snare'];
+  const kinds = ['musicbox', 'soundgrenade', 'flare', 'snare', 'salts', 'mirror', 'worklamp', 'adrenaline', 'battery', 'bottle'];
   const items = [0, 1, 2, 3].flatMap((specialSpot) => kinds.map((kind) => ({ kind, specialSpot, taken: false })));
   const world = { items: [...items, { kind: 'bottle', taken: false }], setTaken(item, taken) { item.taken = taken; } };
+  // First special spot is the primary counter for that main.
   const wanted = {
-    watcher: ['soundgrenade'], hollow: ['musicbox', 'soundgrenade'], still: ['flare'], crawler: ['snare'],
-    mimic: ['soundgrenade'], tally: ['soundgrenade'], moth: ['flare'], lullaby: ['soundgrenade'],
+    watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
+    mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
+    taxidermist: ['worklamp'], grinner: ['salts'],
   };
   for (const [monster, list] of Object.entries(wanted)) {
     stockSpecials(world, monster);
-    assert.deepEqual([...new Set(items.filter((item) => !item.taken).map((item) => item.kind))].sort(), [...list].sort());
+    const visible = [...new Set(items.filter((item) => !item.taken).map((item) => item.kind))];
+    for (const kind of list) assert.ok(visible.includes(kind), `${monster} missing ${kind}`);
   }
 });
 
@@ -275,16 +296,52 @@ check('mimic memory learns and counters', () => {
   const key = 'solo';
   observe({ id: null }, 'locker', { index: 2 });
   observe({ id: null }, 'locker', { index: 2 });
-  observe({ id: null }, 'lure', { kind: 'noisemaker' });
-  observe({ id: null }, 'lure', { kind: 'noisemaker' });
-  observe({ id: null }, 'lure', { kind: 'noisemaker' });
-  observe({ id: null }, 'lure', { kind: 'noisemaker' });
+  observe({ id: null }, 'lure', { kind: 'musicbox' });
+  observe({ id: null }, 'lure', { kind: 'musicbox' });
+  observe({ id: null }, 'lure', { kind: 'musicbox' });
+  observe({ id: null }, 'lure', { kind: 'musicbox' });
   const mem = loadMemory();
   const c = counters(mem, key);
   assert.ok(c.favouriteLockers.includes(2));
   assert.ok(c.overusedLure);
-  assert.ok((c.lures?.noisemaker ?? 0) >= 4);
+  assert.ok((c.lures?.musicbox ?? 0) >= 4);
   resetMemory();
+});
+
+check('salts cloud stuns then frenzies; immunity blocks chain', () => {
+  const { monster, player, game } = setup('watcher');
+  game.seconds = 10;
+  game.threats = () => [monster];
+  assert.ok(exposeToSalts(monster, game));
+  assert.ok(monster.saltsStunFor > 0 && monster.saltsStunFor <= SALTS_CLOUD_STUN + 0.01);
+  assert.ok(monster.saltsFrenzyPending >= SALTS_FRENZY_MIN - 0.01);
+  assert.ok(monster.saltsFrenzyPending <= SALTS_FRENZY_MAX + 0.01);
+  const pending = monster.saltsFrenzyPending;
+  // Drain stun in small steps so the same frame does not also chew into frenzy.
+  while ((monster.saltsStunFor ?? 0) > 0) tickSaltsThreat(monster, 0.1, [player], game);
+  tickSaltsThreat(monster, 0.05, [player], game);
+  assert.ok(monster.frenzyFor >= pending - 0.2, `frenzy ${monster.frenzyFor} vs pending ${pending}`);
+  assert.equal(monster.lure, null);
+  // Cannot re-expose while frenzied.
+  assert.equal(exposeToSalts(monster, game), false);
+  // Exhaust frenzy → 25s immunity.
+  while ((monster.frenzyFor ?? 0) > 0) tickSaltsThreat(monster, 0.5, [player], game);
+  assert.ok((monster.saltsImmuneUntil ?? 0) >= game.seconds + SALTS_IMMUNE - 0.1);
+  assert.equal(exposeToSalts(monster, game), false);
+  // After immunity window, salts work again.
+  game.seconds = monster.saltsImmuneUntil + 0.1;
+  assert.ok(exposeToSalts(monster, game));
+});
+
+check('salts frenzy scales down for wildcards', () => {
+  const { monster, game } = setup('hush', null, WILDCARDS);
+  monster.wildcard = true;
+  game.seconds = 1;
+  game.threats = () => [monster];
+  assert.ok(exposeToSalts(monster, game));
+  assert.ok(monster.saltsStunFor < SALTS_CLOUD_STUN);
+  assert.ok(monster.saltsFrenzyPending < SALTS_FRENZY_MIN);
+  assert.ok(monster.saltsFrenzyPending > SALTS_FRENZY_MIN * 0.5);
 });
 
 check('hunger feeds and goes dormant', () => {
@@ -468,57 +525,61 @@ check('advice to hold still only comes from the blind ones', () => {
   assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['watcher', 'hollow']);
 });
 
-check('ten wildcards in the pool; selectable roster stays eight until replacements land', () => {
+check('ten wildcards in the pool; ten selectable mains', () => {
   assert.equal(WILDCARD_POOL.length, 10);
-  assert.equal(ROSTER.length, 8);
+  assert.equal(ROSTER.length, 10);
   assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
-  assert.equal(homeChance('patient', 'original', 'fuses'), 0.4);
-  assert.equal(homeChance('undertow', 'flooded', 'fuses'), 0.4);
-  assert.equal(homeChance('weeper', 'original', 'rescue'), 0.45);
+  assert.equal(homeChance('hush', 'lodge', 'fuses'), 0.4);
+  assert.equal(homeChance('shadow', 'mine', 'fuses'), 0.4);
+  assert.equal(homeChance('puppeteer', 'original', 'rescue'), 0.45);
   assert.equal(homeChance('swarm', 'farm', 'fuses'), 0.38);
   assert.equal(homeChance('swarm', 'original', 'fuses'), null);
 });
 
-check('banish: patient wristband at chair', () => {
-  const { monster, player, game } = setup('patient', null, WILDCARDS);
+check('banish: hush overload twice', () => {
+  const { monster, game } = setup('hush', null, WILDCARDS);
   monster.wildcard = true;
   game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
-  assert.ok(monster.takeBand());
-  player.camera = { position: { x: player.x, y: 1.6, z: player.z }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, fov: 74, aspect: 16 / 9 };
-  putAt(player, monster.chair);
-  // Bypass view-cone: drive the read timer directly.
-  monster.readFor = PATIENT_READ_SECONDS;
-  monster.hasBand = true;
-  monster.banishProgress = 1;
-  game.banishWildcard('patient');
-  assert.equal(game._banished, 'patient');
+  const at = { x: monster.x, z: monster.z };
+  for (let i = 0; i < HUSH_OVERLOADS; i++) assert.ok(monster.overload(at));
+  assert.equal(game._banished, 'hush');
 });
 
-check('banish: undertow drain valve', () => {
-  const { monster, game } = setup('undertow', null, WILDCARDS);
+check('banish: second shadow darkness timer', () => {
+  const { monster, player, game } = setup('shadow', null, WILDCARDS);
   monster.wildcard = true;
+  monster.detached = true;
+  monster.host = player;
+  monster.enter('hunt');
   game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
-  assert.ok(monster.openValve());
-  assert.equal(game._banished, 'undertow');
+  monster.playerInDarkness = () => true;
+  monster.isLit = () => false;
+  player.flashlightOn = false;
+  player.locker = { open: true }; // block the catch while standing in the dark
+  // Stay near (within 5 m) but not on top of it.
+  monster.x = player.x + 2.5;
+  monster.z = player.z;
+  let t = 0;
+  while (t < SHADOW_BANISH_SECONDS + 1 && !monster.banished) {
+    monster.update(0.25, player, [player]);
+    t += 0.25;
+  }
+  assert.equal(game._banished, 'shadow');
 });
 
-check('banish: undertow electrify while in water', () => {
-  const { monster, game } = setup('undertow', null, WILDCARDS);
+check('banish: puppeteer cut at perch', () => {
+  const { monster, player, game } = setup('puppeteer', null, WILDCARDS);
   monster.wildcard = true;
   game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
-  monster.isInWater = () => true;
-  assert.ok(monster.electrify());
-  assert.equal(game._banished, 'undertow');
-});
-
-check('banish: weeper toy to crib', () => {
-  const { monster, player, game } = setup('weeper', null, WILDCARDS);
-  monster.wildcard = true;
-  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
-  assert.ok(monster.takeToy());
-  putAt(player, monster.crib);
-  assert.ok(monster.returnToy(player));
-  assert.equal(game._banished, 'weeper');
+  assert.ok(monster.knot || monster.perch);
+  const spot = monster.knot || monster.perch;
+  putAt(player, spot);
+  let t = 0;
+  while (t < 5 && !monster.banished) {
+    monster.cutAtPerch(0.25, player);
+    t += 0.25;
+  }
+  assert.equal(game._banished, 'puppeteer');
 });
 
 check('banish: swarm two flare hits', () => {

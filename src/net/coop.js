@@ -3,8 +3,9 @@
 // The host's browser runs the world. Other players send where they are (`pose`) and what they want to do (`action`).
 // The host checks each request, applies it, and everyone else takes the result from the next snapshot (`state`).
 import { isInventoryItem } from '../inventory.js';
-import { DEPLOYABLE } from '../items.js';
+import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { GRACE_SECONDS } from '../monster.js';
+import { applyHitEvent } from '../monsters/hits.js';
 import { playCry } from '../monsters/sounds.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
@@ -76,6 +77,7 @@ export class CoopSession {
     this.spectateIndex = 0;
     this.events = []; // host: messages to go out with the next snapshot
     this.cries = []; // host: the monster's screams and growls to go out with the next snapshot
+    this.hits = []; // host: thrown-item / salts hits for guests
     this.revives = new Map(); // host: helper id -> { targetId, startedAt }
     this.reviveTickAt = performance.now();
     this.reviveCandidate = null;
@@ -334,12 +336,14 @@ export class CoopSession {
       activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
       cries: this.cries,
+      hits: this.hits,
       events: this.events,
       wildcard: game.wildcardId || null,
       wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 3),
       banished: [...(game.banished ?? [])].slice(0, 6),
     };
     this.cries = [];
+    this.hits = [];
     this.events = [];
     return snapshot;
   }
@@ -356,6 +360,7 @@ export class CoopSession {
     if (Array.isArray(state.banished)) game.applyBanished(state.banished);
     this._applyMonster(state.monster);
     for (const { kind, strength } of state.cries) playCry(game.monster, kind, strength);
+    for (const hit of state.hits ?? []) applyHitEvent(game, hit);
     const taken = new Set(state.taken);
     game.world.items.forEach((item, i) => {
       if (taken.has(i) !== item.taken) game.world.setTaken(item, taken.has(i));
@@ -507,9 +512,14 @@ export class CoopSession {
     } else if (action === 'noise') {
       if (!(data.radius > 0) || now < remote.noiseReadyAt) return;
       remote.noiseReadyAt = now + NOISE_INTERVAL_MS;
-      // Always from where they stand. Glass and noisemakers are thrown by the host, in _hostUse.
+      // Always from where they stand. Thrown gear is handled by the host in _hostUse.
       this.game.makeNoise(remote.at.x, remote.at.z, Math.min(data.radius, LOUDEST_STEP));
     }
+  }
+
+  /** Host queues a compact hit (thrown item / salts cloud) for guests. */
+  reportHit(event) {
+    if (this.active && this.isHost && event) this.hits.push(event);
   }
 
   _findTarget({ what, index }) {
@@ -579,7 +589,9 @@ export class CoopSession {
     if (remote.hidden && kind !== 'battery') return;
     remote.inventory[slot] = null;
     if (kind === 'snare') this.game.activeItems.setSnare({ ...remote.at, yaw: remote.yaw });
-    else if (kind === 'bottle' || DEPLOYABLE.includes(kind)) this.game.throwFor(remote, kind);
+    else if (kind === 'bottle' || DEPLOYABLE.includes(kind) || THROWABLE.includes(kind)) {
+      this.game.throwFor(remote, kind);
+    }
   }
 
   lockerTaken(locker) {

@@ -679,49 +679,155 @@ export class FacelessModel extends Body {
   }
 }
 
-export class PatientModel extends Body {
+/** Faint pale shape — hard to see. */
+export class HushModel extends Body {
   constructor() {
     super();
-    this.hips = blockHumanoid(this);
-    const gown = this.material(0xc8c2b4);
-    this.attach(this.hips, new THREE.BoxGeometry(0.5, 0.7, 0.25), gown, 0, 0.1, 0.02);
+    this.opacity = 0.35;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.9, transparent: true, opacity: 0.35, flatShading: true });
+    this.mat = mat;
+    this.hips = this.joint(this.root, 0, 1.05, 0);
+    this.attach(this.hips, new THREE.CylinderGeometry(0.18, 0.28, 1.1, 6), mat, 0, -0.2, 0);
+    this.head = this.joint(this.hips, 0, 0.55, 0);
+    this.face = this.attach(this.head, new THREE.SphereGeometry(0.16, 6, 5), mat, 0, 0.08, 0);
   }
   update(dt, pose) {
     this.blend(dt, pose);
-    const sit = pose.sit ?? 0;
-    this.hips.rotation.x = sit * 0.6;
-    const swing = Math.sin(this.phase) * (1 - sit);
-    for (const { side, hip } of this.legs) hip.rotation.x = side * swing * 0.4 * Math.min(1, this.current.speed / 2);
+    const op = this.opacity ?? (0.2 + (pose.hush ?? 0) * 0.4);
+    this.mat.opacity = op;
+    this.root.position.y = Math.sin(this.time * 1.5) * 0.04;
   }
 }
 
-export class UndertowModel extends Body {
+/** Flat inky silhouette. */
+export class ShadowModel extends Body {
   constructor() {
     super();
-    const wet = this.material(0x1a3a48, { transparent: true, opacity: 0.7 });
-    this.hips = this.joint(this.root, 0, 0.4, 0);
-    this.attach(this.hips, new THREE.SphereGeometry(0.55, 8, 6), wet, 0, 0, 0);
-    this.face = this.attach(this.hips, new THREE.SphereGeometry(0.2, 6, 5), wet, 0, 0.35, 0.2);
+    this.flat = 1;
+    this.detached = 0;
+    const mat = new THREE.MeshBasicMaterial({ color: 0x050508, transparent: true, opacity: 0.85 });
+    this.mat = mat;
+    this.hips = this.joint(this.root, 0, 0.02, 0);
+    // Flattened on the floor until detached, then upright smear.
+    this.body = this.attach(this.hips, new THREE.BoxGeometry(0.55, 0.04, 1.1), mat, 0, 0, 0);
+    this.face = this.body;
   }
   update(dt, pose) {
     this.blend(dt, pose);
-    this.hips.position.y = 0.25 + Math.sin(this.time * 2) * 0.08;
-    this.hips.scale.setScalar(1 + Math.sin(this.time * 3) * 0.05);
+    const up = pose.detached ?? this.detached ?? 0;
+    this.body.scale.set(1, 1 + up * 28, 1 - up * 0.35);
+    this.body.position.y = up * 0.55;
+    this.mat.opacity = 0.55 + up * 0.35;
   }
 }
 
-export class WeeperModel extends Body {
+/** Stuffed mannequin with stitched seams — real Taxidermist body. */
+export class TaxidermistModel extends Body {
   constructor() {
     super();
-    this.hips = blockHumanoid(this);
-    this.root.scale.setScalar(0.72);
+    this.frozen = 1;
+    this.wetStitches = 0;
+    this.lookYaw = 0;
+    this.cloth = this.material(0x6a5a4a);
+    this.skin = this.material(0xc4b49a);
+    this.stitchMat = new THREE.MeshStandardMaterial({ color: 0x2a1810, roughness: 0.7, flatShading: true });
+    this.wetMat = new THREE.MeshStandardMaterial({ color: 0x8a1a1a, roughness: 0.35, metalness: 0.2, flatShading: true });
+    this.hips = blockHumanoid(this, 0x6a5a4a, 0xc4b49a);
+    this.stitches = [];
+    for (const [x, y, z] of [[-0.08, 0.08, 0.14], [0.08, -0.02, 0.14], [0, 0.12, 0.15]]) {
+      this.stitches.push(this.attach(this.head, new THREE.BoxGeometry(0.04, 0.02, 0.02), this.stitchMat, x, y, z));
+    }
+    this.poseId = 0;
+  }
+  setPose(id) {
+    this.poseId = id ?? 0;
   }
   update(dt, pose) {
     this.blend(dt, pose);
-    const crouch = pose.crouch ?? 0.7;
-    this.hips.position.y = 1.0 - crouch * 0.25;
-    const swing = Math.sin(this.phase);
-    for (const { side, hip } of this.legs) hip.rotation.x = side * swing * 0.35 * Math.min(1, this.current.speed / 2);
+    const frozen = pose.frozen ?? this.frozen ?? 1;
+    const swing = Math.sin(this.phase) * (1 - frozen) * Math.min(1, this.current.speed / 3);
+    for (const { side, hip } of this.legs) hip.rotation.x = side * swing * 0.5;
+    for (const { side, shoulder } of this.arms) {
+      shoulder.rotation.x = -side * swing * 0.35 - (pose.reach ?? 0);
+      // Posed arms when frozen.
+      if (frozen > 0.5) {
+        const p = this.poseId % 5;
+        shoulder.rotation.x = p === 1 ? -1.2 : p === 2 ? -0.3 : p === 3 ? side * 0.8 : -0.5;
+        shoulder.rotation.z = p === 4 ? side * 0.9 : side * 0.15;
+      }
+    }
+    this.head.rotation.y = pose.lookYaw ?? this.lookYaw ?? 0;
+    const wet = pose.wetStitches ?? this.wetStitches ?? 0;
+    for (const s of this.stitches) s.material = wet > 0.5 ? this.wetMat : this.stitchMat;
+  }
+}
+
+/** Decoy stuffed figure (same look, no AI). */
+export class TaxidermyDummy extends TaxidermistModel {}
+
+/** Tall thin figure with an impossibly wide glowing grin. */
+export class GrinnerModel extends Body {
+  constructor() {
+    super();
+    this.grin = 0;
+    const cloth = this.material(0x1a1816);
+    const pale = this.material(0xd8d0c4);
+    this.hips = this.joint(this.root, 0, 1.35, 0);
+    this.attach(this.hips, new THREE.CylinderGeometry(0.12, 0.18, 1.5, 6), cloth, 0, -0.55, 0);
+    this.head = this.joint(this.hips, 0, 0.55, 0);
+    this.attach(this.head, new THREE.BoxGeometry(0.28, 0.34, 0.26), pale);
+    this.face = this.attach(this.head, new THREE.BoxGeometry(0.22, 0.06, 0.04), new THREE.MeshBasicMaterial({ color: 0xfff2c8 }), 0, -0.04, 0.14);
+    this.legs = [-1, 1].map((side) => {
+      const hip = this.joint(this.hips, side * 0.08, -1.2, 0);
+      this.attach(hip, new THREE.BoxGeometry(0.1, 0.9, 0.1), cloth, 0, -0.4, 0);
+      return { side, hip };
+    });
+    this.arms = [-1, 1].map((side) => {
+      const shoulder = this.joint(this.hips, side * 0.2, 0.35, 0);
+      this.attach(shoulder, new THREE.BoxGeometry(0.08, 0.7, 0.08), pale, 0, -0.3, 0);
+      return { side, shoulder };
+    });
+  }
+  update(dt, pose) {
+    this.blend(dt, pose);
+    const grin = pose.grin ?? this.grin ?? 0;
+    this.face.scale.set(1 + grin * 1.4, 1, 1);
+    this.face.material.color.setHex(grin > 0.5 ? 0xfff5d0 : 0xc8c0b0);
+    const swing = Math.sin(this.phase) * Math.min(1, this.current.speed / 2);
+    for (const { side, hip } of this.legs) hip.rotation.x = side * swing * 0.35;
+    for (const { side, shoulder } of this.arms) shoulder.rotation.x = -side * swing * 0.25;
+  }
+}
+
+/** Ragdoll / bait puppet; strings glint upward from the shoulders. */
+export class PuppeteerModel extends Body {
+  constructor() {
+    super();
+    this.glint = 0;
+    this.hips = blockHumanoid(this, 0x3a3530, 0xb0a090);
+    this.root.scale.setScalar(0.95);
+    const stringMat = new THREE.MeshBasicMaterial({ color: 0xd8d0c0, transparent: true, opacity: 0.35 });
+    this.strings = [-0.2, 0.2].map((x) => {
+      const mesh = this.attach(this.spine, new THREE.CylinderGeometry(0.008, 0.008, 3.2, 4), stringMat, x, 1.8, 0);
+      return mesh;
+    });
+  }
+  update(dt, pose) {
+    this.blend(dt, pose);
+    const jerk = pose.jerk ?? 0;
+    this.hips.rotation.z = Math.sin(this.time * 14) * 0.08 * jerk;
+    this.hips.position.y = 0.9 + Math.sin(this.time * 11) * 0.04 * jerk;
+    const swing = Math.sin(this.phase + jerk);
+    for (const { side, hip } of this.legs) hip.rotation.x = side * swing * 0.5 + jerk * 0.2;
+    for (const { side, shoulder } of this.arms) {
+      shoulder.rotation.x = -0.8 - side * swing * 0.3;
+      if ((pose.wave ?? 0) > 0.5 && side > 0) shoulder.rotation.x = -2.2;
+    }
+    const glint = pose.glint ?? this.glint ?? 0;
+    for (const s of this.strings) {
+      s.visible = glint > 0.2;
+      s.material.opacity = 0.15 + glint * 0.55;
+    }
   }
 }
 

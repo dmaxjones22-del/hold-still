@@ -99,9 +99,10 @@ export class Moth extends Walker {
     }
     const items = this.game?.activeItems?.active ?? this.activeItems ?? [];
     for (const item of items) {
-      if (item.kind !== 'flare' || !item.landed) continue;
+      if (!item.landed) continue;
+      if (item.kind !== 'flare' && item.kind !== 'worklamp') continue;
       const at = item.mesh?.position ?? item;
-      lights.push({ x: at.x, z: at.z, kind: 'flare', weight: 1.6 });
+      lights.push({ x: at.x, z: at.z, kind: item.kind, weight: item.kind === 'worklamp' ? 1.8 : 1.6 });
     }
     const lamps = this.world?.lamps ?? this.lamps;
     for (const lamp of lamps) {

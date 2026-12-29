@@ -97,6 +97,11 @@ export class Player {
     this.lightBeforeHiding = false;
     this.stillFor = 0; // seconds since the last movement
     this.fidget = 0; // recent mouse movement, in pixels
+    this.heldFor = 0; // Puppeteer string snatch
+    this.mirrorFor = 0; // Hand Mirror raised
+    this.mirrorWatch = null; // Still One held in the mirror while walking away
+    this.saltsFor = 0; // Smelling Salts buff
+    this._shadowDrainImmune = false;
   }
 
   /** Number of bottles carried, kept for anything that still reads the old counter. */
@@ -127,13 +132,19 @@ export class Player {
     this.burst = Math.max(0, this.burst - dt * 2.6);
     this.burstCooldown = Math.max(0, this.burstCooldown - dt);
     this.fidget = Math.max(0, this.fidget - dt * 45);
+    this.heldFor = Math.max(0, this.heldFor - dt);
+    this.mirrorFor = Math.max(0, this.mirrorFor - dt);
+    // saltsFor is ticked in game via tickSalts (also clears slows).
     if (this.flashlightOn) {
       this.battery = Math.max(0, this.battery - dt / BATTERY_SECONDS);
       if (this.battery === 0) this.flashlightOn = false;
     }
     this.stillFor += dt;
     if (this.locker) this.recover(dt);
-    else this.move(dt, keys);
+    else if (this.heldFor > 0) {
+      this.velocity = { x: 0, z: 0 };
+      this.recover(dt);
+    } else this.move(dt, keys);
     this.updateCamera(dt);
     this.updateLight(dt);
   }
@@ -162,7 +173,7 @@ export class Player {
     const travelled = Math.hypot(this.x - from.x, this.z - from.z);
     if (travelled / dt > 0.2) this.stillFor = 0;
 
-    if (sprinting && !boosted) {
+    if (sprinting && !boosted && !(this.saltsFor > 0)) {
       this.stamina = Math.max(0, this.stamina - dt / STAMINA_SECONDS);
       if (this.stamina === 0) this.exhausted = true;
     } else {

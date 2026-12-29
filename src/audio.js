@@ -42,6 +42,19 @@ export class AudioEngine {
   suspend() { this.ctx?.suspend(); }
   resume() { this.ctx?.resume(); }
 
+  /** 0..1 muffling from The Hush — ducks master gain and adds a faint ring. */
+  set hushAmount(value) {
+    this._hushAmount = Math.min(1, Math.max(0, value ?? 0));
+    if (!this.ctx || !this.master) return;
+    const duck = 1 - this._hushAmount * 0.92;
+    this.master.gain.setTargetAtTime(0.85 * duck, this.ctx.currentTime, 0.15);
+    if (this._hushAmount > 0.2 && (!this._hushRingIn || this._hushRingIn < 0)) {
+      this._hushRingIn = 0.8;
+      this.tone({ type: 'sine', from: 4100, to: 3900, duration: 0.5, gain: 0.04 * this._hushAmount, echo: 0.9 });
+    }
+  }
+  get hushAmount() { return this._hushAmount ?? 0; }
+
   // ---------------------------------------------------------------- building blocks
 
   /** Impulse response of a big hard room: noise with an exponential tail. */
@@ -216,10 +229,12 @@ export class AudioEngine {
     ease(this.rattle.frequency, excited ? 31 : listening ? 9 : 17, 0.2);
     ease(this.strings.gain, chased ? 0.7 : 0, chased ? 0.3 : 0.9);
 
+    if (this._hushRingIn != null) this._hushRingIn -= dt;
+
     this.heartIn -= dt;
     if (this.heartIn <= 0) {
       this.heartIn = 1.15 - fear * 0.72;
-      if (fear > 0.12) this.heartbeat(fear);
+      if (fear > 0.12 && (this._hushAmount ?? 0) < 0.5) this.heartbeat(fear);
     }
     this.ambienceIn -= dt;
     if (this.ambienceIn <= 0) {

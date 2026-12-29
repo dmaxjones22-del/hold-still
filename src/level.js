@@ -11,7 +11,7 @@ export const WALL_HEIGHT = 3;
 //   ^ v < >  locker set into a wall, with its door facing that way
 //   C crates   H hospital bed   P generator with the fuse panel
 //   F wall cabinet that may hold a fuse   B battery   O bottle   * ceiling lamp
-//   N noisemaker   A adrenaline   (if a map has neither for one kind, items.js places that kind on empty floor)
+//   N music box   A adrenaline   (if a map has neither for one kind, items.js places that kind on empty floor)
 const MAP = [
   '###########v###############v###',
   '#H.H.H.#.#.....M....F#.#.....F#',

@@ -187,7 +187,7 @@ const tests = {
       inventory.select(Math.max(0, inventory.slots.indexOf(what)));
       game.act('use');
     }, kind);
-    for (const kind of ['noisemaker', 'soundgrenade', 'musicbox', 'flare', 'snare']) {
+    for (const kind of ['soundgrenade', 'musicbox', 'flare', 'snare', 'salts']) {
       await host.evaluate((what) => {
         const [remote] = window.holdStill.coop.remotes.values();
         remote.inventory[0] = what;

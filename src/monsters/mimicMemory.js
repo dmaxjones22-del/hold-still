@@ -9,7 +9,7 @@ const emptyPlayer = () => ({
   routes: {},
   flashlight: 0,
   sprints: 0,
-  lures: { bottle: 0, noisemaker: 0 },
+  lures: { bottle: 0, musicbox: 0 },
   lureSpots: {},
   escapes: {},
 });
@@ -71,7 +71,7 @@ function slot(mem, player) {
   habits.lockers ??= {};
   habits.hides ??= {};
   habits.routes ??= {};
-  habits.lures ??= { bottle: 0, noisemaker: 0 };
+  habits.lures ??= { bottle: 0, musicbox: 0 };
   habits.lureSpots ??= {};
   habits.escapes ??= {};
   habits.flashlight ??= 0;
@@ -94,7 +94,7 @@ export function observe(player, event, detail) {
     case 'sprint': habits.sprints += 1; break;
     case 'lure': {
       const kind = typeof detail === 'string' ? detail : detail?.kind;
-      if (kind === 'bottle' || kind === 'noisemaker') habits.lures[kind] = (habits.lures[kind] || 0) + 1;
+      if (kind === 'bottle' || kind === 'musicbox') habits.lures[kind] = (habits.lures[kind] || 0) + 1;
       else habits.lures.bottle = (habits.lures.bottle || 0) + 1;
       if (detail?.key) bump(habits.lureSpots, detail.key);
       break;
@@ -110,14 +110,14 @@ export function observe(player, event, detail) {
 export function counters(mem, key) {
   const habits = mem?.players?.[key] ?? emptyPlayer();
   const ranked = (map) => Object.entries(map || {}).sort((a, b) => b[1] - a[1]);
-  const lureTotal = (habits.lures?.bottle || 0) + (habits.lures?.noisemaker || 0);
+  const lureTotal = (habits.lures?.bottle || 0) + (habits.lures?.musicbox || 0);
   return {
     lockers: habits.lockers || {},
     hides: habits.hides || {},
     routes: habits.routes || {},
     flashlight: habits.flashlight || 0,
     sprints: habits.sprints || 0,
-    lures: habits.lures || { bottle: 0, noisemaker: 0 },
+    lures: habits.lures || { bottle: 0, musicbox: 0 },
     lureSpots: habits.lureSpots || {},
     escapes: habits.escapes || {},
     favouriteLockers: ranked(habits.lockers).map(([index]) => Number(index)).filter(Number.isInteger),

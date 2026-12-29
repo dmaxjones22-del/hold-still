@@ -8,9 +8,9 @@ export const BANISH_NAMES = {
   tenant: 'The Tenant',
   collector: 'The Collector',
   hostess: 'The Hostess',
-  patient: 'The Patient',
-  undertow: 'The Undertow',
-  weeper: 'The Weeper',
+  hush: 'The Hush',
+  shadow: 'The Second Shadow',
+  puppeteer: 'The Puppeteer',
   swarm: 'The Swarm',
 };
 

@@ -1,7 +1,7 @@
 // Checks what the host's browser sends before the game uses it. The host is another player, so nothing in it is trusted:
 // every value that comes out of here is a number, a flag, a known word, or plain text of limited length.
 import { INVENTORY_SIZE, isInventoryItem } from '../inventory.js';
-import { DEPLOYABLE } from '../items.js';
+import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { isCry } from '../monsters/sounds.js';
 import { MAX_PLAYERS } from './protocol.js';
 
@@ -127,9 +127,22 @@ export function readSnapshot(raw) {
     monster: readMonster(object(state.monster)),
     taken: list(state.taken, 500).filter(Number.isInteger),
     activeItems: list(state.activeItems, 40)
-      .filter((item) => isObject(item) && Number.isInteger(item.id) && DEPLOYABLE.includes(item.kind)).map(readActiveItem),
+      .filter((item) => isObject(item) && Number.isInteger(item.id)
+        && (DEPLOYABLE.includes(item.kind) || THROWABLE.includes(item.kind)))
+      .map(readActiveItem),
     cries: list(state.cries, 8).filter((cry) => isObject(cry) && isCry(cry.kind))
       .map((cry) => ({ kind: cry.kind, strength: number(cry.strength, 0, 1.5, 1) })),
+    hits: list(state.hits, 12).filter(isObject).map((hit) => ({
+      kind: text(hit.kind, 24),
+      monster: text(hit.monster, 24),
+      wildcard: hit.wildcard === true,
+      x: number(hit.x, -FAR, FAR),
+      z: number(hit.z, -FAR, FAR),
+      seconds: number(hit.seconds, 0, 30),
+      frenzy: number(hit.frenzy, 0, 30),
+      onWall: hit.onWall === true,
+      salts: hit.salts === true,
+    })),
     objectives: readObjectives(state.objectives),
     events: list(state.events, 50).filter(isObject).map((event) => ({
       to: Number.isInteger(event.to) ? event.to : null,

@@ -47,6 +47,25 @@ export const Sounds = {
     audio.tone({ at: at(monster), type: 'square', from: 220, to: 90, duration: 0.5, gain: 0.4, echo: 0.9 });
     audio.tone({ at: at(monster), type: 'sawtooth', from: 900, to: 300, duration: 0.8, gain: 0.35, attack: 0.05, echo: 0.8 });
   },
+  /** Claws dragging along wall plaster / ductwork. */
+  wallScrape(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.35, freq: 380, sweepTo: 160, type: 'bandpass', q: 2.2, gain: 2.8 * weight, attack: 0.05, echo: 0.7 });
+    for (let i = 0; i < 3; i++) {
+      audio.burst({ at: at(monster), duration: 0.05, freq: 2100, type: 'bandpass', q: 3, gain: 1.4 * weight, delay: i * 0.07, echo: 0.4 });
+    }
+  },
+  /** Soft knuckle taps on the ceiling when it hangs above you. */
+  ceilingTap(audio, monster, weight = 1) {
+    for (let i = 0; i < 2; i++) {
+      audio.burst({ at: at(monster), duration: 0.06, freq: 900, type: 'bandpass', q: 4, gain: 1.8 * weight, delay: i * 0.11, echo: 0.5 });
+    }
+    audio.tone({ at: at(monster), type: 'triangle', from: 220, to: 110, duration: 0.2, gain: 0.2 * weight, echo: 0.4 });
+  },
+  /** Body dropping from wall/ceiling onto the floor. */
+  wallFall(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.28, freq: 180, sweepTo: 60, gain: 5.5 * weight, echo: 0.8 });
+    audio.burst({ at: at(monster), duration: 0.1, freq: 1400, type: 'highpass', gain: 2.2 * weight, delay: 0.04, echo: 0.5 });
+  },
 
   mimicWhisper(audio, monster, weight = 1) {
     audio.tone({ at: at(monster), type: 'sawtooth', from: 180, to: 90, duration: 0.5, gain: 0.25 * weight, echo: 0.7 });
@@ -96,23 +115,42 @@ export const Sounds = {
     audio.tone({ at: at(monster), type: 'sawtooth', from: 900, to: 200, duration: 0.9, gain: 0.7 * weight, echo: 1 });
     audio.burst({ at: at(monster), duration: 0.4, freq: 1600, sweepTo: 200, gain: 4 * weight, echo: 0.9 });
   },
-  patientScratch(audio, monster, weight = 1) {
-    audio.burst({ at: at(monster), duration: 0.2, freq: 400, sweepTo: 180, gain: 2.2 * weight, echo: 0.5 });
+  hushRing(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 4200, to: 3800, duration: 0.6, gain: 0.08 * weight, echo: 0.9 });
+    audio.burst({ at: at(monster), duration: 0.2, freq: 900, type: 'bandpass', q: 4, gain: 0.6 * weight, echo: 0.4 });
   },
-  undertowWash(audio, monster, weight = 1) {
-    audio.burst({ at: at(monster), duration: 0.5, freq: 200, sweepTo: 80, type: 'lowpass', gain: 2.5 * weight, echo: 0.8 });
+  hushShatter(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.45, freq: 1600, sweepTo: 200, gain: 5 * weight, echo: 1 });
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 900, to: 80, duration: 0.5, gain: 0.5 * weight, echo: 0.8 });
   },
-  undertowDrain(audio, monster, weight = 1) {
-    audio.tone({ at: at(monster), type: 'triangle', from: 120, to: 40, duration: 0.9, gain: 0.4 * weight, echo: 0.7 });
+  shadowPeel(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'triangle', from: 90, to: 40, duration: 0.7, gain: 0.3 * weight, echo: 0.7 });
   },
-  undertowZap(audio, monster, weight = 1) {
-    audio.burst({ at: at(monster), duration: 0.3, freq: 2800, sweepTo: 400, gain: 5 * weight, echo: 0.9 });
+  shadowMerge(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 160, to: 60, duration: 0.9, gain: 0.28 * weight, echo: 0.6 });
   },
-  weeperSob(audio, monster, weight = 1) {
-    audio.tone({ at: at(monster), type: 'sine', from: 480, to: 320, duration: 0.55, gain: 0.3 * weight, echo: 1 });
+  puppetCall(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 420, to: 360, duration: 0.35, gain: 0.28 * weight, echo: 0.9 });
+    audio.burst({ at: at(monster), duration: 0.08, freq: 900, type: 'bandpass', gain: 0.8 * weight, echo: 0.3 });
   },
-  weeperQuiet(audio, monster, weight = 1) {
-    audio.tone({ at: at(monster), type: 'triangle', from: 360, to: 180, duration: 0.7, gain: 0.25 * weight, echo: 0.6 });
+  puppetSnap(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.2, freq: 700, sweepTo: 120, gain: 5 * weight, echo: 0.8 });
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 200, to: 60, duration: 0.4, gain: 0.4 * weight, echo: 0.6 });
+  },
+  puppetCut(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.15, freq: 2400, type: 'highpass', gain: 2.5 * weight, echo: 0.5 });
+    audio.tone({ at: at(monster), type: 'triangle', from: 600, to: 200, duration: 0.5, gain: 0.3 * weight, echo: 0.7 });
+  },
+  taxidermistBuzz(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.35, freq: 120, type: 'bandpass', q: 2, gain: 2.2 * weight, echo: 0.4 });
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 90, to: 70, duration: 0.4, gain: 0.18 * weight, echo: 0.3 });
+  },
+  taxidermistScrape(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.25, freq: 400, sweepTo: 180, gain: 3 * weight, echo: 0.6 });
+  },
+  grinnerGlint(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 1800, to: 2400, duration: 0.12, gain: 0.22 * weight, echo: 0.3 });
+    audio.burst({ at: at(monster), duration: 0.06, freq: 3200, type: 'bandpass', q: 6, gain: 1.4 * weight, echo: 0.2 });
   },
   swarmBuzz(audio, monster, weight = 1) {
     for (let i = 0; i < 5; i++) audio.burst({ at: at(monster), duration: 0.04, freq: 1800 + i * 80, type: 'bandpass', gain: 1.2 * weight, delay: i * 0.04, echo: 0.2 });
@@ -136,11 +174,14 @@ const CRIES = {
 };
 for (const kind of [
   'sniff', 'hollowCall', 'stoneLock', 'ventRattle', 'grateBurst',
+  'wallScrape', 'ceilingTap', 'wallFall',
   'mimicWhisper', 'rotDrip', 'rotCreak', 'hungerPulse', 'tallyInhale', 'tallyGasp',
   'hostessHum', 'mothFlutter', 'echoGlitch', 'collectorClick',
   'lullabyTune', 'lullabyWind', 'tenantJingle', 'tenantLock', 'facelessShriek', 'banishSting',
-  'patientScratch', 'undertowWash', 'undertowDrain', 'undertowZap',
-  'weeperSob', 'weeperQuiet', 'swarmBuzz', 'swarmBurn',
+  'hushRing', 'hushShatter', 'shadowPeel', 'shadowMerge',
+  'puppetCall', 'puppetSnap', 'puppetCut',
+  'taxidermistBuzz', 'taxidermistScrape', 'grinnerGlint',
+  'swarmBuzz', 'swarmBurn',
 ]) {
   CRIES[kind] = (monster, strength) => Sounds[kind](monster.audio, monster, strength);
 }

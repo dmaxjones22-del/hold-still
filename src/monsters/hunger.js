@@ -5,11 +5,11 @@ import { cry } from './sounds.js';
 
 const TICK = 0.45;
 export const FEEDABLE = new Set([
-  'bottle', 'battery', 'noisemaker', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare',
+  'bottle', 'battery', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare', 'salts', 'mirror', 'worklamp',
 ]);
 export const feedValue = (kind) => ({
-  bottle: 8, battery: 10, noisemaker: 9, adrenaline: 11,
-  soundgrenade: 16, musicbox: 16, flare: 12, snare: 14,
+  bottle: 8, battery: 10, adrenaline: 11,
+  soundgrenade: 16, musicbox: 16, flare: 12, snare: 14, salts: 10, mirror: 11, worklamp: 14,
 }[kind] ?? 0);
 
 /** Total feed value needed to wither it away (~4–6 items). */
@@ -185,7 +185,7 @@ export class Hunger extends Walker {
       }
       const exposed = (this.exposure.get(s) || 0) + dt;
       this.exposure.set(s, exposed);
-      s.rotSlow = exposed > 0.6 ? 0.55 : 0.8;
+        s.rotSlow = (s.saltsFor > 0) ? 1 : (exposed > 0.6 ? 0.55 : 0.8);
       if (this.game?.look) {
         this.game.look.tint.setRGB(0.2, 0.45, 0.15);
         this.game.look.tintAmount = Math.max(this.game.look.tintAmount, Math.min(0.5, exposed * 0.2));

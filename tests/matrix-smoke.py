@@ -4,7 +4,7 @@ Merged Hold Still test suite:
 1. Title screen layout check at 1366x768 and 1920x1080 + screenshots.
 2. Full 4x4x4 = 64-combination matrix smoke test (10 simulated seconds each, 0 console errors).
 3. Scripted mission completion on new maps (fuses/flooded, keycard/school, radio/mine, rescue/school) + rescue lose check.
-4. Monster x inventory noise checks (bottle & noisemaker vs Hollow, Crawler, Still One).
+4. Monster x inventory noise checks (bottle & music box vs Hollow, Crawler, Still One).
 5. Gameplay & survivor screenshots to test-results/ (or $SCREENS_DIR), as merged-*.png.
 """
 import json, math, os, sys, time
@@ -17,8 +17,8 @@ SCREENS = Path(os.environ.get("SCREENS_DIR", Path(__file__).resolve().parent.par
 SCREENS.mkdir(parents=True, exist_ok=True)
 
 MAPS = ["original", "flooded", "school", "mine"]
-MONSTERS = ["watcher", "still", "hollow", "crawler", "mimic", "tally", "moth", "lullaby"]
-WILDCARDS = ["hunger", "faceless", "tenant", "collector", "hostess", "echo", "patient", "undertow", "weeper", "swarm"]
+MONSTERS = ["watcher", "still", "hollow", "crawler", "mimic", "tally", "moth", "lullaby", "taxidermist", "grinner"]
+WILDCARDS = ["hunger", "faceless", "tenant", "collector", "hostess", "echo", "hush", "shadow", "puppeteer", "swarm"]
 MISSIONS = ["fuses", "keycard", "radio", "rescue"]
 
 failures = []
@@ -115,7 +115,7 @@ with sync_playwright() as pw:
                           game.update(dt, keys);
                         }
                         post.render(game.scene, game.camera, game.time, game.look);
-                        const invItems = game.world.items.filter(i => ['bottle','battery','noisemaker','adrenaline'].includes(i.kind) && !i.taken).length;
+                        const invItems = game.world.items.filter(i => ['bottle','battery','musicbox','adrenaline','salts'].includes(i.kind) && !i.taken).length;
                         const visibleFuses = game.world.items.filter(i => i.kind === 'fuse' && !i.taken).length;
                         const objThings = game.objectives.active ? game.objectives.things.length : 0;
                         return {
@@ -164,10 +164,12 @@ with sync_playwright() as pw:
           ("crawler", "collector", "rescue"),
           ("mimic", "hostess", "fuses"),  # faceless/echo blocked with mimic
           ("tally", "echo", "fuses"),
-          ("moth", "patient", "fuses"),
-          ("lullaby", "undertow", "fuses"),
-          ("watcher", "weeper", "rescue"),
+          ("moth", "hush", "fuses"),
+          ("lullaby", "shadow", "fuses"),
+          ("watcher", "puppeteer", "rescue"),
           ("still", "swarm", "fuses"),
+          ("taxidermist", "hunger", "fuses"),
+          ("grinner", "echo", "fuses"),
       ]
       for monster_id, wild_id, mode_id in samples:
           errs = []
@@ -395,7 +397,7 @@ with sync_playwright() as pw:
       }""")
       record("rescue-crawler-vent-and-lose", lose_res["safeInVent"] and lose_res["caughtOut"] and not errs, json.dumps(lose_res))
 
-      # ---- 4. Monster x Inventory Noise Checks (Noisemaker & Bottle) ----
+      # ---- 4. Monster x Inventory Noise Checks (Music Box & Bottle) ----
       for monster_id, should_react in [("hollow", True), ("crawler", True), ("still", False)]:
           errs.clear()
           goto_game(page, "flooded", monster_id, "keycard")
@@ -403,7 +405,7 @@ with sync_playwright() as pw:
             const g = window.holdStill.game;
             window.holdStill.renderer.setAnimationLoop(null);
             g.start();
-            g.player.inventory.add('noisemaker');
+            g.player.inventory.add('musicbox');
             g.player.inventory.select(0);
             const beforeState = g.monster.state;
             g.act('use');
@@ -412,12 +414,12 @@ with sync_playwright() as pw:
               kind: g.monster.kind,
               beforeState,
               afterState: g.monster.state,
-              lureSet: Boolean(g.monster.lureSpot || g.monster.goal),
-              activeNoisemakers: g.activeItems.active.length,
+              lureSet: Boolean(g.monster.lureSpot || g.monster.goal || g.monster.state === 'entranced'),
+              activeMusicBoxes: g.activeItems.active.length,
             };
           }""")
           ok = not errs and (nres["lureSet"] if should_react else not nres["lureSet"])
-          record(f"noisemaker-vs-{monster_id}", ok, json.dumps(nres))
+          record(f"musicbox-vs-{monster_id}", ok, json.dumps(nres))
 
       # ---- 5. Gameplay Screenshots of 3 different combinations ----
       combos = [
@@ -432,7 +434,7 @@ with sync_playwright() as pw:
             const { game: g, renderer, post } = window.holdStill;
             renderer.setAnimationLoop(null);
             g.player.inventory.add('bottle');
-            g.player.inventory.add('noisemaker');
+            g.player.inventory.add('salts');
             g.player.inventory.add('adrenaline');
             g.player.inventory.select(1);
             g.player.flashlightOn = true;

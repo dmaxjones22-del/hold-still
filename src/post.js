@@ -17,6 +17,7 @@ const fragmentShader = /* glsl */ `
   uniform float uGrain;
   uniform float uDistortion;
   uniform float uVignette;
+  uniform float uDesaturate;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -46,7 +47,10 @@ const fragmentShader = /* glsl */ `
     float luma = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = mix(vec3(luma) * vec3(0.92, 1.0, 1.0), colour, 0.55 + luma * 0.45);
 
-    colour *= 1.0 - edge * (1.05 + uFear * 1.1) * uVignette;
+    colour *= 1.0 - edge * (1.05 + uFear * 1.1 + uDesaturate * 0.8) * uVignette;
+    // Hush muffling: desaturate toward a cold grey.
+    float hushLuma = dot(colour, vec3(0.299, 0.587, 0.114));
+    colour = mix(colour, vec3(hushLuma) * vec3(0.85, 0.9, 0.95), uDesaturate);
     colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.045 + uFear * 0.05) * uGrain;
     colour = floor(colour * 32.0 + bayer4(pixel)) / 32.0;
 
@@ -77,6 +81,7 @@ export class PostProcess {
       uGrain: { value: 1 },
       uDistortion: { value: 1 },
       uVignette: { value: 1 },
+      uDesaturate: { value: 0 },
     };
     this.quad = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -127,6 +132,10 @@ export class PostProcess {
       const base = this._baseDistortion ?? this.uniforms.uDistortion.value;
       this._baseDistortion = base;
       this.uniforms.uDistortion.value = base * (1 - Math.min(1, Math.max(0, look.echoIgnore)) * 0.85);
+    }
+    this.uniforms.uDesaturate.value = Math.min(1, Math.max(0, look.desaturate ?? look.hush ?? 0));
+    if (look.shadowMerge > 0) {
+      this.uniforms.uVignette.value = Math.min(1.4, (this.uniforms.uVignette.value || 1) + look.shadowMerge * 0.35);
     }
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);

@@ -52,9 +52,10 @@ function instanced(geometry, material, matrices) {
 }
 
 export class World {
-  constructor(scene, level, onShatter) {
+  constructor(scene, level, onShatter, onFlight = null) {
     this.level = level;
     this.onShatter = onShatter;
+    this.onFlight = onFlight;
     this.group = new THREE.Group();
     scene.add(this.group);
     // Furniture that never moves goes in here, and gets merged once it is all in place.
@@ -363,7 +364,7 @@ export class World {
     this.group.add(mesh);
     const velocity = direction.clone().multiplyScalar(11);
     velocity.y += 2;
-    this.flying.push({ mesh, velocity });
+    this.flying.push({ mesh, velocity, hitMonster: false });
   }
 
   updateBottles(dt) {
@@ -375,6 +376,7 @@ export class World {
       if (!hit) {
         mesh.position.copy(next);
         mesh.rotation.x += dt * 14;
+        if (!bottle.hitMonster && this.onFlight?.(mesh.position)) bottle.hitMonster = true;
         continue;
       }
       this.group.remove(mesh);

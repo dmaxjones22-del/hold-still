@@ -90,7 +90,9 @@ export class StillOne extends Walker {
       const lit = s.flashlightOn || s.burst > 0.2 || underLamp;
       return s.camera && isWatched(s.camera, this.level, { x: this.x, z: this.z, centreHeight: 1.6 }, { range: lit ? 26 : DARK_SIGHT });
     });
-    const watched = this.pinned > 0 || held || seen;
+    // Hand Mirror lets you watch it while walking away.
+    const mirrored = survivors.some((s) => s.mirrorFor > 0 && s.mirrorWatch === this);
+    const watched = this.pinned > 0 || held || seen || mirrored;
     if (this.watched && !watched) this.unwatchedFor = 0;
     if (!this.watched && watched && this.stateTime > 0.5) cry(this, 'stoneLock');
     this.watched = watched;
@@ -124,8 +126,13 @@ export class StillOne extends Walker {
       return;
     }
     // Comes straight for you, a little faster the longer it has gone unseen.
-    const rush = 1 + Math.min(0.35, this.unwatchedFor * 0.08) + this.anger * 0.1;
-    this.walkTo(player, SPEED * rush, dt, REACH * 0.7);
+    // Salts frenzy amps the rush and weaves erratically while unseen.
+    const frenzy = this._frenzyRush ?? 1;
+    const rush = (1 + Math.min(0.35, this.unwatchedFor * 0.08) + this.anger * 0.1) * frenzy;
+    const target = frenzy > 1
+      ? { x: player.x + (Math.random() - 0.5) * 2.5, z: player.z + (Math.random() - 0.5) * 2.5 }
+      : player;
+    this.walkTo(target, SPEED * rush, dt, REACH * 0.7);
   }
 
   stepSound(weight) {

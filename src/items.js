@@ -1,42 +1,62 @@
 // Extra consumables: placement from the current map, models, and what using each item does.
-// Map legend: O bottle, B battery, N noisemaker, A adrenaline.
+// Map legend: O bottle, B battery, N music box, A adrenaline.
 // If a map has no N or A markers, those items are spread over its reachable empty floor cells.
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CELL, SIDES, WALL_HEIGHT } from './level.js';
 import {
-  ADRENALINE_SECONDS, BATTERY_CHARGE, FLARE_RANGE, FLARE_SECONDS, ITEMS, MUSIC_BOX_RANGE, MUSIC_BOX_SECONDS, NOISEMAKER_RADIUS,
-  NOISEMAKER_SECONDS, SNARE_RANGE, SNARE_SECONDS, SOUND_GRENADE_RANGE, SOUND_GRENADE_SECONDS,
+  ADRENALINE_SECONDS, BATTERY_CHARGE, FLARE_RANGE, FLARE_SECONDS, ITEMS, MIRROR_SECONDS, MUSIC_BOX_LURE,
+  MUSIC_BOX_RANGE, MUSIC_BOX_SECONDS, SNARE_RANGE, SNARE_SECONDS, SOUND_GRENADE_RANGE,
+  SOUND_GRENADE_SECONDS, WORK_LAMP_RANGE, WORK_LAMP_SECONDS,
 } from './inventory.js';
+import { tryHitThreats } from './monsters/hits.js';
+import { applySalts, shatterSalts } from './salts.js';
 
-/** What turns up in the special spots for each monster, repeated in order until the spots run out. */
+/**
+ * Special-spot fill order per main monster. Counters for that monster come first (guaranteed on every map),
+ * then a mix so every item can still appear. stockSpecials leaves only the matching kind visible per spot.
+ */
 const SPECIALS = {
-  watcher: ['soundgrenade'],
-  hollow: ['musicbox', 'soundgrenade'],
-  still: ['flare'],
-  crawler: ['snare'],
-  mimic: ['soundgrenade'],
-  tally: ['soundgrenade'],
-  moth: ['flare'],
-  lullaby: ['soundgrenade'],
-  // Wildcards (and legacy ids) — only used if stockSpecials is called with that kind in tests.
-  hunger: [],
-  rot: [],
-  hostess: ['soundgrenade'],
-  echo: [],
-  collector: ['soundgrenade'],
-  tenant: ['soundgrenade'],
-  faceless: ['flare'],
-  patient: ['soundgrenade'],
-  undertow: ['soundgrenade'],
-  weeper: ['musicbox'],
-  swarm: ['flare'],
+  watcher: ['musicbox', 'soundgrenade', 'bottle', 'salts'],
+  hollow: ['soundgrenade', 'musicbox', 'bottle', 'mirror'],
+  still: ['flare', 'battery', 'mirror', 'worklamp'],
+  crawler: ['snare', 'bottle', 'musicbox', 'flare'],
+  mimic: ['mirror', 'soundgrenade', 'bottle', 'salts'],
+  tally: ['adrenaline', 'battery', 'musicbox', 'salts'],
+  moth: ['flare', 'worklamp', 'battery', 'bottle'],
+  lullaby: ['musicbox', 'soundgrenade', 'bottle', 'adrenaline'],
+  taxidermist: ['worklamp', 'bottle', 'flare', 'mirror'],
+  grinner: ['salts', 'mirror', 'battery', 'flare'],
+  // Wildcards / tests
+  hunger: ['bottle', 'salts'],
+  hostess: ['soundgrenade', 'bottle'],
+  echo: ['mirror', 'salts'],
+  collector: ['soundgrenade', 'bottle'],
+  tenant: ['soundgrenade', 'bottle'],
+  faceless: ['bottle', 'flare'],
+  hush: ['musicbox', 'soundgrenade'],
+  shadow: ['salts', 'battery'],
+  puppeteer: ['bottle', 'mirror'],
+  swarm: ['flare', 'worklamp'],
 };
 const SPECIAL_SPOTS = 4;
 /** A missed or misused grenade is as loud as breaking glass. */
 const GRENADE_NOISE = 45;
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function nearestSurvivor(game, at, range) {
+  const coop = game.coop;
+  const list = coop?.livingSurvivors?.() ?? [game.player];
+  let best = null;
+  let bestD = range;
+  for (const s of list) {
+    if (!s || s.downed || s.escaped) continue;
+    const d = distance(s, at);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  return best;
+}
 
 export function extraItemSpawns(level, existing = []) {
   const starts = level.find('S');
@@ -113,30 +133,7 @@ function part(group, geometry, material, x, y, z) {
   return mesh;
 }
 
-let noisemakerTemplate;
 let adrenalineTemplate;
-
-function buildNoisemaker() {
-  if (!noisemakerTemplate) {
-    const g = new THREE.Group();
-    const red = mat(0xa83224, 0x3b0b05);
-    const metal = mat(0x9b927d, 0x211e15);
-    const face = mat(0xd9d2c0, 0x3d392d);
-    const dark = mat(0x171512);
-    const body = part(g, new THREE.CylinderGeometry(0.12, 0.12, 0.1, 12), red, 0, 0.15, 0);
-    body.rotation.x = Math.PI / 2;
-    const dial = part(g, new THREE.CylinderGeometry(0.095, 0.095, 0.012, 12), face, 0, 0.15, 0.056);
-    dial.rotation.x = Math.PI / 2;
-    part(g, new THREE.BoxGeometry(0.012, 0.065, 0.008), dark, 0, 0.175, 0.066);
-    part(g, new THREE.BoxGeometry(0.05, 0.012, 0.008), dark, 0.022, 0.15, 0.066);
-    for (const side of [-1, 1]) {
-      part(g, new THREE.SphereGeometry(0.055, 10, 6), metal, side * 0.09, 0.27, 0);
-      part(g, new THREE.BoxGeometry(0.025, 0.06, 0.06), metal, side * 0.075, 0.03, 0);
-    }
-    noisemakerTemplate = bake(g, []);
-  }
-  return noisemakerTemplate.clone();
-}
 
 function buildAdrenaline() {
   if (!adrenalineTemplate) {
@@ -160,6 +157,15 @@ function buildAdrenaline() {
   }
   return adrenalineTemplate.clone();
 }
+
+const buildSalts = () => copyOf('salts', (g) => {
+  const glass = mat(0xd8e4ec, 0x2a3540);
+  const cork = mat(0x8a6a3a, 0x2a1c08);
+  const salts = mat(0xf2f0e6, 0x5a5848);
+  part(g, new THREE.CylinderGeometry(0.055, 0.06, 0.16, 10), glass, 0, 0.12, 0);
+  part(g, new THREE.CylinderGeometry(0.04, 0.045, 0.04, 8), cork, 0, 0.22, 0);
+  part(g, new THREE.CylinderGeometry(0.045, 0.045, 0.06, 8), salts, 0, 0.08, 0);
+});
 
 const templates = {};
 /** Builds a prop once and hands out copies, which share its geometry and materials. */
@@ -212,12 +218,35 @@ const buildSnare = () => copyOf('snare', (g) => {
   }
 });
 
+const buildMirror = () => copyOf('mirror', (g) => {
+  const glass = mat(0xc8d4e0, 0x2a3540);
+  const frame = mat(0x6a5a3a, 0x1a1408);
+  part(g, new THREE.CylinderGeometry(0.14, 0.14, 0.03, 16), glass, 0, 0.18, 0).rotation.x = Math.PI / 2;
+  part(g, new THREE.TorusGeometry(0.15, 0.02, 6, 16), frame, 0, 0.18, 0).rotation.x = Math.PI / 2;
+  part(g, new THREE.BoxGeometry(0.04, 0.16, 0.03), frame, 0, 0.02, 0);
+});
+
+const buildWorkLamp = () => copyOf('worklamp', (g) => {
+  const steel = mat(0x6a6e72, 0x1a1c1e);
+  const bulb = mat(0xfff0c0, 0xffcc66);
+  part(g, new THREE.CylinderGeometry(0.12, 0.16, 0.08, 10), steel, 0, 0.04, 0);
+  part(g, new THREE.CylinderGeometry(0.03, 0.03, 0.35, 8), steel, 0, 0.24, 0);
+  part(g, new THREE.SphereGeometry(0.1, 10, 8), bulb, 0, 0.48, 0);
+  part(g, new THREE.CylinderGeometry(0.14, 0.1, 0.08, 10), steel, 0, 0.55, 0);
+});
+
 const BUILDERS = {
-  noisemaker: buildNoisemaker, adrenaline: buildAdrenaline, soundgrenade: buildSoundGrenade, musicbox: buildMusicBox, flare: buildFlare, snare: buildSnare,
+  adrenaline: buildAdrenaline, soundgrenade: buildSoundGrenade, musicbox: buildMusicBox,
+  flare: buildFlare, snare: buildSnare, salts: buildSalts, mirror: buildMirror, worklamp: buildWorkLamp,
 };
 
 /** Items that stay in play after they are used. The rest take effect at once. */
-export const DEPLOYABLE = ['noisemaker', 'soundgrenade', 'musicbox', 'flare', 'snare'];
+export const DEPLOYABLE = ['soundgrenade', 'musicbox', 'flare', 'snare', 'worklamp'];
+/** Everything that flies through the air and can score a direct hit. */
+export const THROWABLE = [
+  'bottle', 'soundgrenade', 'musicbox', 'flare', 'worklamp',
+  'battery', 'adrenaline', 'salts', 'mirror',
+];
 
 /** Called at the end of World.buildItems. */
 export function addExtraItems(world, add) {
@@ -307,6 +336,15 @@ export class ActiveItems {
     return item;
   }
 
+  /** Place a work lamp at the player's feet (also used when throw lands). */
+  setWorkLamp(who = this.game.player) {
+    if (this.isGuest) return;
+    this.add({ kind: 'worklamp', x: who.x, y: 0.05, z: who.z });
+    const item = this.active.at(-1);
+    item.landed = true;
+    this.land(item);
+  }
+
   throwItem(kind, origin = this.game.camera.position, direction = this.game.player.forward()) {
     if (this.isGuest) return;
     const velocity = direction.clone().multiplyScalar(11);
@@ -360,11 +398,56 @@ export class ActiveItems {
     const at = item.mesh.position;
     const { game } = this;
     if (!this.isGuest) this.tryFeedHunger(item.kind, at.x, at.z);
-    if (item.kind === 'noisemaker') this.ring(item);
-    else if (item.kind === 'soundgrenade') this.detonate(item);
-    else if (item.kind === 'flare') {
+    if (item.kind === 'soundgrenade') this.detonate(item);
+    else if (item.kind === 'musicbox') {
+      // First note + Hush overload on land; run() keeps the lure going.
+      if (!this.isGuest) {
+        for (const threat of game.threats?.() ?? [game.monster]) threat?.overload?.(at);
+        game.makeNoise(at.x, at.z, MUSIC_BOX_LURE);
+      }
+      game.audio.tone({ at, type: 'triangle', from: TUNE[0], duration: 0.8, gain: 0.5, echo: 0.7 });
+    } else if (item.kind === 'flare') {
       this.lightUp(item, 0xff4a2a);
       game.audio.burst({ at, duration: 0.5, freq: 3200, type: 'highpass', gain: 1.4, attack: 0.02 });
+    } else if (item.kind === 'worklamp') {
+      this.lightUp(item, 0xffe0a0);
+      game.audio.burst({ at, duration: 0.2, freq: 800, type: 'bandpass', gain: 0.8, attack: 0.02 });
+      game.hud.say('The lamp steadies the lights nearby.', 2.8);
+    } else if (item.kind === 'salts') {
+      shatterSalts(game, at);
+      // Near landing also gives the personal buff (throw at your feet).
+      const who = nearestSurvivor(game, at, 2.8);
+      if (who) applySalts(who, game);
+      item.mesh.visible = false;
+      item.elapsed = 0;
+      item._saltsCloud = true;
+    } else if (item.kind === 'battery') {
+      // Last-resort throw: charge if it lands near a survivor.
+      const who = nearestSurvivor(game, at, 2.8);
+      if (who?.chargeBattery) {
+        who.chargeBattery(BATTERY_CHARGE);
+        game.audio.burst({ at, duration: 0.06, freq: 1800, type: 'bandpass', gain: 0.3 });
+        game.hud.say('Battery — charged.', 2);
+      }
+      item.elapsed = 99;
+    } else if (item.kind === 'adrenaline') {
+      const who = nearestSurvivor(game, at, 2.8);
+      if (who) {
+        who.adrenaline = ADRENALINE_SECONDS;
+        who.stamina = 1;
+        who.exhausted = false;
+        who.lungs = 1;
+        who.gaspLock = 0;
+        game.hud.say('Adrenaline.', 2);
+      }
+      item.elapsed = 99;
+    } else if (item.kind === 'mirror') {
+      const who = nearestSurvivor(game, at, 2.8);
+      if (who) {
+        who.mirrorFor = MIRROR_SECONDS;
+        game.hud.say('The mirror catches what is behind you.', 2.5);
+      }
+      item.elapsed = 99;
     }
   }
 
@@ -391,10 +474,22 @@ export class ActiveItems {
       look.tint.setRGB(1, 1, 1);
       look.tintAmount = Math.max(look.tintAmount, 0.45);
     }
-    if (monster.deafen && monster.distanceTo(at) < SOUND_GRENADE_RANGE) {
-      if (!this.isGuest) monster.deafen(SOUND_GRENADE_SECONDS);
-      game.hud.say('It can’t hear anything. Move.', 3);
-    } else if (!this.isGuest) game.makeNoise(at.x, at.z, GRENADE_NOISE);
+    if (this.isGuest) return;
+    // Sound grenade counters the Hollow; also overloads the Hush up close.
+    let hit = false;
+    for (const threat of game.threats?.() ?? [monster]) {
+      if (!threat || threat.distanceTo(at) > SOUND_GRENADE_RANGE) continue;
+      if (threat.kind === 'hollow' && threat.stun) {
+        threat.stun(SOUND_GRENADE_SECONDS);
+        hit = true;
+      } else if (threat.deafen) {
+        threat.deafen(SOUND_GRENADE_SECONDS);
+        hit = true;
+      }
+      if (threat.overload?.(at)) hit = true;
+    }
+    if (hit) game.hud.say(monster.kind === 'hollow' ? 'It’s stunned. Move.' : 'It can’t hear anything. Move.', 3);
+    else game.makeNoise(at.x, at.z, GRENADE_NOISE);
   }
 
   /** Runs an item that has landed. Returns true once it is used up. */
@@ -411,8 +506,22 @@ export class ActiveItems {
         if (item.elapsed >= item.rings * 0.42) {
           audio.tone({ at, type: 'triangle', from: TUNE[item.rings % TUNE.length], duration: 0.8, gain: 0.5, echo: 0.7 });
           item.rings++;
+          if (!this.isGuest) game.makeNoise(at.x, at.z, MUSIC_BOX_LURE);
         }
-        if (!this.isGuest && monster.entrance && monster.distanceTo(at) < MUSIC_BOX_RANGE) monster.entrance(at, Math.max(0, MUSIC_BOX_SECONDS - item.elapsed));
+        if (!this.isGuest) {
+          // Lure noise-seekers; calm the Lullaby; Hollow entrance; Hush overload on each chime up close.
+          for (const threat of game.threats?.() ?? [monster]) {
+            if (!threat) continue;
+            if (threat.kind === 'lullaby' && threat.distanceTo(at) < MUSIC_BOX_RANGE) {
+              threat.wound = Math.max(threat.wound ?? 0, 0.85);
+              threat.calmFromBox = Math.max(threat.calmFromBox ?? 0, MUSIC_BOX_SECONDS - item.elapsed);
+            }
+            if (threat.entrance && threat.distanceTo(at) < MUSIC_BOX_RANGE) {
+              threat.entrance(at, Math.max(0, MUSIC_BOX_SECONDS - item.elapsed));
+            }
+            if (item.rings > 0 && item.rings % 3 === 0 && threat.overload) threat.overload(at);
+          }
+        }
         return item.elapsed >= MUSIC_BOX_SECONDS;
       case 'flare': {
         const left = FLARE_SECONDS - item.elapsed;
@@ -430,31 +539,42 @@ export class ActiveItems {
         }
         return left <= 0;
       }
+      case 'worklamp': {
+        const left = WORK_LAMP_SECONDS - item.elapsed;
+        if (light) light.intensity = (18 + Math.random() * 4) * Math.min(1, left / 3);
+        if (!this.isGuest) {
+          // Steady zone: kill flicker on nearby lamps; Taxidermist cannot move inside.
+          for (const lamp of game.world?.lamps ?? []) {
+            if (distance(lamp, at) < WORK_LAMP_RANGE) {
+              lamp.level = 1;
+              lamp.nextFlicker = 0.5;
+              lamp._workSteady = true;
+            }
+          }
+          if (monster?.kind === 'taxidermist' && monster.distanceTo(at) < WORK_LAMP_RANGE) {
+            monster.flickering = false;
+            monster.buzzIn = null;
+            monster.nextFlickerIn = Math.max(monster.nextFlickerIn ?? 0, 1.2);
+            if (monster.state === 'lunge') monster.enter('posed');
+          }
+        }
+        return left <= 0;
+      }
       case 'snare':
         if (item.sprung) return item.elapsed >= SNARE_SECONDS;
         if (this.isGuest || !monster.snare || monster.distanceTo(at) > SNARE_RANGE || !monster.snare(SNARE_SECONDS)) return false;
         this.spring(item);
         return false;
+      case 'salts':
+        // Cloud lifetime is owned by salts.js; the vial prop just despawns.
+        return item.elapsed > 0.15;
+      case 'battery':
+      case 'adrenaline':
+      case 'mirror':
+        return item.elapsed > 0.2;
       default:
         return false;
     }
-  }
-
-  ring(item) {
-    const { game } = this;
-    const at = item.mesh.position;
-    for (let i = 0; i < 6; i++) {
-      game.audio.tone({ at, type: 'square', from: i % 2 ? 1850 : 1450, duration: 0.09, gain: 0.18, delay: i * 0.09 });
-    }
-    item.rings++;
-    if (this.isGuest) return;
-    // Don't pull it into a new chase when it has already reached this noisemaker.
-    const monster = game.monster;
-    if (item.rings > 1 && monster.distanceTo(at) < 2) {
-      if (['alert', 'hunt'].includes(monster.state)) game.makeNoise(at.x, at.z, NOISEMAKER_RADIUS);
-      return;
-    }
-    game.makeNoise(at.x, at.z, NOISEMAKER_RADIUS);
   }
 
   update(dt) {
@@ -481,9 +601,13 @@ export class ActiveItems {
             mesh.position.y = WALL_HEIGHT - 0.3;
             velocity.y = Math.min(0, velocity.y);
           }
+          // Direct hit on any threat while flying (salts also start the cloud pipeline on contact).
+          if (!item._hitMonster) {
+            const hit = tryHitThreats(game, item.kind, mesh.position);
+            if (hit) item._hitMonster = true;
+          }
           if (mesh.position.y <= 0.04) {
             mesh.position.y = 0.04;
-            // Beds are solid for pathfinding; make sure the ringing spot can be reached.
             if (game.level.blocksMovement(game.level.cellAt(mesh.position.x, mesh.position.z))) {
               const near = game.level.nearestFloor(mesh.position.x, mesh.position.z);
               mesh.position.x = near.x;
@@ -497,17 +621,7 @@ export class ActiveItems {
         continue;
       }
       item.elapsed += dt;
-      if (item.kind !== 'noisemaker') {
-        if (this.run(item) && !this.isGuest) this.remove(item);
-        continue;
-      }
-      const base = item.baseX ?? (item.baseX = mesh.position.x);
-      mesh.position.x = base + Math.sin(item.elapsed * 70) * 0.012;
-      if (item.elapsed >= NOISEMAKER_SECONDS) {
-        if (!this.isGuest) this.remove(item);
-      } else if (item.elapsed >= item.rings * 1.5) {
-        this.ring(item);
-      }
+      if (this.run(item) && !this.isGuest) this.remove(item);
     }
   }
 }
@@ -530,33 +644,21 @@ export function useSelectedItem(game) {
       audio.throwBottle();
       world.throwBottle(game.camera.position, player.forward());
       break;
-    case 'battery': {
-      if (player.battery >= 0.999) return deny('Your flashlight is already fully charged.');
-      const wasDead = player.battery === 0;
-      player.chargeBattery(BATTERY_CHARGE);
-      if (wasDead && !player.locker) player.flashlightOn = true;
-      audio.burst({ duration: 0.06, freq: 1800, type: 'bandpass', gain: 0.3 });
-      audio.burst({ duration: 0.05, freq: 2600, type: 'bandpass', gain: 0.3, delay: 0.12 });
-      break;
-    }
-    case 'noisemaker':
     case 'soundgrenade':
     case 'musicbox':
     case 'flare':
+    case 'worklamp':
+    case 'battery':
+    case 'adrenaline':
+    case 'salts':
+    case 'mirror':
+      // All of these fly; battery / adrenaline / mirror / salts apply on a near landing.
       audio.throwBottle();
       game.activeItems.throwItem(kind);
       break;
     case 'snare':
       audio.burst({ duration: 0.15, freq: 1200, type: 'bandpass', q: 3, gain: 0.4 });
       game.activeItems.setSnare();
-      break;
-    case 'adrenaline':
-      if (player.adrenaline > 0) return deny('The adrenaline is still working.');
-      player.adrenaline = ADRENALINE_SECONDS;
-      player.stamina = 1;
-      player.exhausted = false;
-      player.crouching = false;
-      audio.burst({ duration: 0.55, freq: 900, sweepTo: 1600, type: 'bandpass', gain: 0.3, attack: 0.08 });
       break;
     default:
       return deny();
