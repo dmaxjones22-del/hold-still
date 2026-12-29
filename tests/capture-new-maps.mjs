@@ -33,7 +33,7 @@ const context = await browser.newContext({ viewport: { width: 1366, height: 768 
 
 for (const map of MAPS) {
   const page = await context.newPage();
-  await page.goto(`${BASE}/play/?debug&map=${map}&monster=listener&mode=fuses&force=1`, {
+  await page.goto(`${BASE}/?debug&map=${map}&monster=listener&mode=fuses&force=1`, {
     waitUntil: 'domcontentloaded',
     timeout: 60000,
   });
