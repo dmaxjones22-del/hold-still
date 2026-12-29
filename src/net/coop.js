@@ -264,6 +264,7 @@ export class CoopSession {
       eye: round(who.eye),
       flashlightOn: who.flashlightOn,
       burst: round(who.burst),
+      battery: round(who.battery),
       isStill: who.isStill,
       locker: level.lockers.indexOf(who.locker),
       fuses: who.fuses,
@@ -680,6 +681,7 @@ export class CoopSession {
     this.resolved = true;
     const result = { ...outcome, seconds: this.game.seconds, coop: true };
     this.game.setMode('over');
+    this.net.state(this.buildSnapshot()); // so the others' end screens show who got out
     this.net.gameOver(result);
     this.onEnded?.(result);
   }

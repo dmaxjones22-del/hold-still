@@ -158,6 +158,7 @@ export class RemotePlayer {
     this.flashlightOn = !!state.flashlightOn;
     this.isStill = !!state.isStill;
     this.burst = state.burst;
+    this.battery = state.battery;
     this.downed = !!state.downed;
     this.escaped = !!state.escaped;
     this.setLocker(lockers, state.locker);

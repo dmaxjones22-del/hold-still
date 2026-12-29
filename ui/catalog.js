@@ -1,0 +1,86 @@
+// Hold Still content catalog. Values mirror src/maps.js, src/monsters/index.js,
+// src/objectives.js and src/inventory.js. No imports from the game, so the preview runs alone.
+export const MAPS = [
+  { id: 'original', name: 'Hospital Basement', description: 'The original hospital basement.' },
+  { id: 'flooded', name: 'Blackwater Pump Station', description: 'A drowned pumping station built around three rings. Circle the rings to lose it; lockers are scarce, so use bottles.' },
+  { id: 'school', name: 'St. Agnes School', description: 'Closed after the last bell. Long corridors connect classrooms with several doors, and the hallways are lined with lockers.' },
+  { id: 'mine', name: 'Red Hollow Mine', description: 'Narrow, branching mine tunnels full of dead ends. Plan your way back out before you take a fuse, and hide when it closes in.' },
+];
+
+export const MONSTERS = [
+  { id: 'listener', name: 'The Listener', description: 'Blind, and listening. Hold still and it can’t find you. The squeal and sound grenades deafen it.' },
+  { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your eyes and your light on it. Flares hold it still.' },
+  { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.' },
+  { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Listen for the rattling. Glass pulls it away, snares hold it.' },
+];
+
+export const MISSIONS = [
+  { id: 'fuses', name: 'Fuse Run', description: 'Find 3 fuses, power the generator, and get out before it finds you.' },
+  { id: 'keycard', name: 'Keycard & Code', description: 'The exit has a card reader and a keypad. Find the keycard and the 3 code notes, then unlock the door.' },
+  { id: 'radio', name: 'The Crying Radio', description: 'Carry the crying radio to the relay cradle. It wails as you carry it, and it draws the monster.' },
+  { id: 'rescue', name: 'Bring Them Out', description: 'Find the survivor hiding in the dark. They follow you, and they are not quiet. Get you both to the exit.' },
+];
+
+const icon = (body, view = 24) => `<svg class="icon" viewBox="0 0 ${view} ${view}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+// These four are drawn on the 32-unit grid of src/inventory.js.
+const scaled = (body) => `<g transform="scale(.75)" stroke-width="2.1">${body}</g>`;
+
+const PATHS = {
+  soundgrenade: scaled('<rect x="11" y="11" width="10" height="17" rx="3"/><path d="M13 11V7h6v4M19 7l5 3v6M11 17h10M11 22h10M5 14c-2 3-2 7 0 10M27 19c1 2 1 4 0 6"/>'),
+  musicbox: scaled('<path d="M5 16h22v11H5zM5 16l3-7h19v7M13 23v-4l6-1v4"/><circle cx="12" cy="23" r="1.4"/><circle cx="18" cy="22" r="1.4"/>'),
+  flare: scaled('<path d="M7 27l12-12 3 3-12 12zM21 13l2-6M24 15l5-1M22 11l5-6"/>'),
+  snare: scaled('<path d="M4 20c2-9 22-9 24 0M4 20c2 8 22 8 24 0M8 15l2 4 3-6 3 6 3-6 3 6 2-4M8 25l2-4 3 5 3-5 3 5 3-5 2 4"/>'),
+  bottle: '<path d="M10 2h4v5l3 5v10H7V12l3-5z"/><path d="M7 14h10v5H7zM10 4h4"/>',
+  battery: '<rect x="6" y="5" width="12" height="17" rx="1"/><path d="M10 5V2h4v3M13 8l-3 6h4l-3 5"/>',
+  noisemaker: '<circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M3 7l3-4 4 2M21 7l-3-4-4 2M7 19l-2 3M17 19l2 3"/>',
+  adrenaline: '<path d="m5 15 10-10 4 4L9 19zM19 5l2-2M13 3l8 8M5 15l-3 6 7-2M11 9l2 2M14 6l2 2"/>',
+  light: '<path d="M8 10h8v12H8zM8 10 5 4h14l-3 6zM5 4h14M12 13v3"/>',
+  breath: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h6a2 2 0 1 1-2 2"/>',
+  noise: '<path d="M3 10v4M7 7v10M12 3v18M17 7v10M21 10v4"/>',
+  fuse: '<rect x="8" y="2" width="8" height="20" rx="1"/><path d="M8 6h8M8 18h8M12 6l-2 4h4l-2 4 2 4"/>',
+  arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  back: '<path d="M20 12H4m6-6-6 6 6 6"/>',
+  solo: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+  team: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 7 0 0 1 14 0v1M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 4 6"/>',
+  book: '<path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1zM12 5v15"/>',
+  settings: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--ink)"/><circle cx="15" cy="12" r="2" fill="var(--ink)"/><circle cx="8" cy="18" r="2" fill="var(--ink)"/>',
+  credits: '<path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/>',
+  exit: '<path d="M10 3H4v18h6M9 12h12m-4-4 4 4-4 4"/>',
+  play: '<path d="m7 4 13 8-13 8z"/>',
+  restart: '<path d="M3 10a9 9 0 1 1 2 8M3 3v7h7"/>',
+  display: '<rect x="2" y="3" width="20" height="14" rx="1"/><path d="M8 21h8M12 17v4"/>',
+  audio: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',
+  keyboard: '<rect x="2" y="5" width="20" height="14" rx="1"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"/>',
+  access: '<circle cx="12" cy="4" r="2"/><path d="M4 8h16M12 8v6m0 0-4 7m4-7 4 7"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="1"/><path d="M16 8V3H3v13h5"/>',
+  check: '<path d="m4 12 5 5L20 6"/>',
+  warn: '<path d="M12 3 2 21h20zM12 9v5M12 17h.01"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="1"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/>',
+  send: '<path d="m3 3 19 9-19 9 4-9zM7 12h15"/>',
+  chat: '<path d="M3 4h18v13H8l-5 4z"/>',
+  close: '<path d="m5 5 14 14M19 5 5 19"/>',
+  door: '<path d="M5 22V2h14v20M2 22h20M15 12h.01"/>',
+};
+export const ico = (name) => icon(PATHS[name] ?? PATHS.noise);
+
+export const ITEMS = {
+  bottle: { label: 'Bottle', description: 'Throw to distract it' },
+  battery: { label: 'Battery', description: 'Restores 50% flashlight charge' },
+  noisemaker: { label: 'Noisemaker', description: 'Throw to ring for 6 seconds' },
+  adrenaline: { label: 'Adrenaline', description: '4 seconds of fast, loud running' },
+  soundgrenade: { label: 'Sound grenade', description: 'Throw close to it to deafen it for 9 seconds' },
+  musicbox: { label: 'Music box', description: 'Throw it. The Hollow follows the tune for 14 seconds' },
+  flare: { label: 'Flare', description: 'Throw it. The Still One can’t move in its light' },
+  snare: { label: 'Snare', description: 'Set it at your feet. It holds The Crawler for 9 seconds' },
+};
+
+export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';
+
+export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, Number(n) || 0));
+export function clock(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+export const find = (list, id) => list.find((x) => x.id === id) ?? list[0];

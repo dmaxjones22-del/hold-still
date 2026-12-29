@@ -8,6 +8,10 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
+  <style>
+    /* The interface is drawn by /ui/. These stay in the page, hidden, because src/objectives.js writes to #hud. */
+    #hud, .screen { display: none !important; }
+  </style>
   <script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -65,7 +69,7 @@
     <a href="/">Back to the site</a>
   </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/boot.js"></script>
   <script>
     // Soft mobile gate: landing already warns; this catches direct /play links.
     if (matchMedia('(max-width: 720px), (pointer: coarse)').matches && !new URLSearchParams(location.search).has('force')) {

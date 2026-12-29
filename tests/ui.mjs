@@ -1,0 +1,495 @@
+// Goes through every screen of the interface with real clicks and keys, and checks that it shows and changes the real game.
+// Rendering is switched off and the game is stepped by a timer, because headless WebGL is far slower than real time.
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const PORT = Number(process.env.UI_TEST_PORT) || 18091;
+const BASE = `http://127.0.0.1:${PORT}`;
+const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
+const ONLY = process.argv[2];
+
+const failures = [];
+function check(name, ok, detail) {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ` :: ${JSON.stringify(detail)}`}`);
+  if (!ok) failures.push(name);
+}
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(page, fn, arg, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await page.evaluate(fn, arg).catch(() => false)) return true;
+    await wait(40);
+  }
+  return false;
+}
+
+let browser;
+const errors = [];
+
+async function openPage(path, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, ...options });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => {
+    const ready = setInterval(() => {
+      const hs = window.holdStill;
+      if (!hs) return;
+      clearInterval(ready);
+      hs.renderer.setAnimationLoop(null);
+      let last = performance.now();
+      setInterval(() => {
+        const now = performance.now();
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const { ui, coop } = hs;
+        const paused = !coop.active && (ui.screen === 'pause' || ui.returnTo === 'pause' && ['settings', 'howto'].includes(ui.screen));
+        if (dt > 0 && !paused) hs.game.update(dt, hs.input.keys);
+      }, 30);
+      window.isReady = true;
+    }, 5);
+  });
+  await page.goto(BASE + path);
+  await until(page, () => window.isReady, null, 30000);
+  return page;
+}
+
+const press = (page, action) => page.click(`[data-action="${action}"]`);
+const pick = (page, field, value) => page.click(`[data-pick="${field}"][data-value="${value}"]`);
+const screen = (page) => page.evaluate(() => window.holdStill.ui.screen);
+const onScreen = (page, name, ms) => until(page, (n) => window.holdStill?.ui.screen === n, name, ms);
+const hud = (page, part) => page.evaluate((name) => window.holdStill.ui.root.querySelector(`[data-h="${name}"]`).textContent, part);
+const hudShows = (page, part, text) => until(page, ([name, wanted]) =>
+  window.holdStill.ui.root.querySelector(`[data-h="${name}"]`).textContent.includes(wanted), [part, text], 3000);
+const slots = (page) => page.evaluate(() => [...window.holdStill.ui.root.querySelectorAll('.slot')]
+  .map((slot) => (slot.classList.contains('selected') ? '*' : '') + slot.dataset.item).join());
+const run = (page) => page.evaluate(() => {
+  const { game } = window.holdStill;
+  return [game.level.map?.id ?? 'original', game.monster.kind, game.objectives.mission, game.mode].join();
+});
+/** Keeps the monster out of it. */
+const park = (page) => page.evaluate(() => { const { monster } = window.holdStill.game; monster.update = () => {}; monster.updateParty = () => {}; });
+
+/** From the main menu into a solo run. */
+async function goIn(page, picks = {}) {
+  await press(page, 'solo');
+  for (const [field, value] of Object.entries(picks)) await pick(page, field, value);
+  await press(page, 'start-solo');
+  await onScreen(page, 'hud');
+  await park(page);
+}
+
+/** Presses [E] on something in the world, chosen by the text of a function. */
+const use = (page, find) => page.evaluate((source) => {
+  const { game } = window.holdStill;
+  game.target = Function('game', `return ${source}`)(game);
+  game.act('interact');
+}, find);
+
+const tests = {
+  async menus() {
+    const page = await openPage('/play/?debug');
+    check('menu: opens on the main menu', await screen(page) === 'menu');
+    const old = await page.evaluate(() => [...document.querySelectorAll('#hud, .screen')].filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none').map((el) => el.id));
+    check('menu: the old screens are hidden, and what the missions write to is still there', old.length === 0
+      && await page.evaluate(() => !!document.querySelector('#objective') && !!document.querySelector('#fuses')), old);
+    for (const [action, name, heading] of [
+      ['howto', 'howto', 'How to survive'], ['settings', 'settings', 'Settings'], ['credits', 'credits', ''],
+      ['coop', 'coop', 'Go in together'], ['solo', 'setup', 'Choose your descent'],
+    ]) {
+      await press(page, action);
+      const shown = await screen(page) === name && (await page.textContent(`.page-${name}`)).includes(heading);
+      await page.keyboard.press('Escape');
+      check(`menu: ${action} opens, and Esc goes back`, shown && await screen(page) === 'menu');
+    }
+    await press(page, 'howto');
+    const guide = await page.textContent('.item-guide');
+    check('how to: lists all eight items', ['Bottle', 'Battery', 'Noisemaker', 'Adrenaline', 'Sound grenade', 'Music box', 'Flare', 'Snare'].every((item) => guide.includes(item)), guide);
+    await press(page, 'back');
+    await press(page, 'coop');
+    await press(page, 'host');
+    check('menu: host setup has all three pickers and a name', await page.locator('[data-pick="map"]').count() === 4
+      && await page.locator('[data-pick="monster"]').count() === 4 && await page.locator('[data-pick="mission"]').count() === 4
+      && await page.locator('#hs-host-name').count() === 1);
+    await press(page, 'back');
+    await press(page, 'exit');
+    await press(page, 'cancel-modal');
+    check('menu: leaving for the website asks first', await screen(page) === 'menu');
+    await press(page, 'exit');
+    await press(page, 'confirm-modal');
+    await page.waitForURL(`${BASE}/`);
+    check('menu: and then leaves', true);
+    await page.context().close();
+  },
+
+  async settings() {
+    const page = await openPage('/play/?debug');
+    await press(page, 'settings');
+    for (const tab of ['graphics', 'audio', 'controls', 'gameplay', 'accessibility']) {
+      await page.click(`[data-tab="${tab}"]`);
+      check(`settings: ${tab} opens`, await page.locator(`[role="tab"][data-tab="${tab}"][aria-selected="true"]`).count() === 1
+        && await page.locator('.setting-row').count() > 0);
+    }
+    const slide = (id, value) => page.locator(`#hs-set-${id}`).fill(String(value));
+    await page.click('[data-tab="graphics"]');
+    await slide('fov', 90);
+    await slide('grain', 0);
+    await page.click('#hs-set-shadows');
+    await page.selectOption('#hs-set-resolution', 'high');
+    await page.click('[data-tab="audio"]');
+    await slide('master', 50);
+    await slide('music', 10);
+    await page.click('[data-tab="accessibility"]');
+    await page.click('#hs-set-reduceFlashing');
+    await slide('cameraShake', 20);
+    await slide('uiScale', 90);
+    await page.click('[data-tab="controls"]');
+    await page.click('[data-bind="forward"][data-index="0"]');
+    await page.keyboard.press('KeyI');
+    await page.click('[data-bind="interact"][data-index="0"]');
+    await page.keyboard.press('KeyG');
+    await page.click('[data-bind="flashlight"][data-index="0"]');
+    await page.keyboard.press('KeyC');
+    const swapped = await page.textContent('[data-bind="crouch"][data-index="0"]');
+    check('settings: taking a used key swaps the two', swapped === 'F', swapped);
+
+    await page.reload();
+    await until(page, () => window.isReady, null, 30000);
+    await goIn(page);
+    await until(page, () => Math.abs(window.holdStill.audio.master.gain.value - 0.425) < 0.01, null, 3000);
+    const applied = await page.evaluate(() => {
+      const { game, renderer, audio, ui, post } = window.holdStill;
+      return {
+        fov: game.camera.fov, shadows: renderer.shadowMap.enabled, master: audio.master.gain.value, music: audio.music.gain.value,
+        motion: game.player.cameraMotion, calm: game.player.reduceFlashing, scale: ui.hs.style.getPropertyValue('--ui-scale'),
+        grain: post.material?.uniforms.uGrain.value,
+      };
+    });
+    check('settings: survive a reload and reach the game', applied.fov === 90 && !applied.shadows && Math.abs(applied.master - 0.425) < 0.01
+      && Math.abs(applied.music - 0.1) < 0.02 && applied.motion === 0.2 && applied.calm && applied.scale === '0.9' && !applied.grain, applied);
+
+    const place = () => page.evaluate(() => { const { x, z } = window.holdStill.game.player; return { x, z }; });
+    const walked = async (key) => {
+      const from = await place();
+      await page.keyboard.down(key);
+      await wait(700);
+      await page.keyboard.up(key);
+      const to = await place();
+      return Math.hypot(to.x - from.x, to.z - from.z);
+    };
+    const [before, after] = [await walked('KeyW'), await walked('KeyI')];
+    check('keys: the new key walks, and the old one no longer does', before < 0.05 && after > 0.4, { before, after });
+    const lit = () => page.evaluate(() => window.holdStill.game.player.flashlightOn);
+    const wasLit = await lit();
+    await page.keyboard.press('KeyF');
+    const crept = await page.evaluate(() => window.holdStill.game.player.crouching);
+    const same = await lit();
+    await page.keyboard.press('KeyC');
+    check('keys: swapped keys do each other\'s job', same === wasLit && crept && await lit() !== wasLit);
+
+    await page.evaluate(() => {
+      const { game } = window.holdStill;
+      const item = game.world.items.find((it) => it.kind === 'bottle' && !it.taken);
+      const cell = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => ({ x: item.x + dx * 0.9, z: item.z + dz * 0.9 }))
+        .find(({ x, z }) => !game.level.blocksMovement(game.level.cellAt(x, z)));
+      Object.assign(game.player, cell, { yaw: Math.atan2(cell.x - item.x, cell.z - item.z), pitch: -0.6 });
+    });
+    await until(page, () => !!window.holdStill.game.target, null, 3000);
+    await wait(100);
+    const prompt = await hud(page, 'prompt');
+    await page.keyboard.press('KeyE');
+    const ignored = await slots(page);
+    await page.keyboard.press('KeyG');
+    await wait(100);
+    check('keys: the prompt names the new key, and only it picks things up', prompt.includes('G') && !ignored.includes('bottle')
+      && (await slots(page)).includes('bottle'), { prompt, ignored, now: await slots(page) });
+
+    await page.keyboard.press('Escape');
+    await press(page, 'settings');
+    await page.click('[data-tab="controls"]');
+    await press(page, 'reset-tab');
+    await press(page, 'confirm-modal');
+    await press(page, 'back');
+    await press(page, 'resume');
+    check('keys: resetting brings the old ones back', await walked('KeyS') > 0.3);
+    await page.context().close();
+  },
+
+  async solo() {
+    const page = await openPage('/play/?debug');
+    await goIn(page, { monster: 'hollow', mission: 'fuses' });
+    check('solo: starts what was picked', await run(page) === 'original,hollow,fuses,playing', await run(page));
+    check('hud: names the mission and starts with empty pockets', (await hud(page, 'objective')).includes('Fuse Run') && await slots(page) === '*,,', await slots(page));
+
+    await page.evaluate(() => { for (const kind of ['flare', 'snare', 'musicbox']) window.holdStill.game.player.inventory.add(kind); });
+    await page.keyboard.press('Digit2');
+    await wait(100);
+    check('hud: shows what is carried and what is selected', await slots(page) === 'flare,*snare,musicbox', await slots(page));
+    await page.mouse.wheel(0, 100);
+    await wait(100);
+    check('hud: the wheel moves the selection', await slots(page) === 'flare,snare,*musicbox', await slots(page));
+    await page.keyboard.press('KeyQ');
+    await wait(100);
+    check('hud: a used item leaves its slot', !(await slots(page)).includes('musicbox'), await slots(page));
+    await page.keyboard.press('KeyF');
+    await wait(100);
+    const off = await hud(page, 'equipment');
+    await page.evaluate(() => { window.holdStill.game.player.battery = 0.4; });
+    await wait(100);
+    const light = await page.textContent('[data-meter="battery"] .meter-value');
+    check('hud: flashlight and battery', /Flashlight Off/.test(off) && /^(39|40)%$/.test(light), { off, light });
+
+    await use(page, "game.world.items.find((item) => item.kind === 'fuse' && !item.taken)");
+    check('hud: a fuse in hand', await hudShows(page, 'equipment', '0 fitted · 1 carried') && (await hud(page, 'objective')).includes('Find fuses · 1/3'));
+    await use(page, "game.interactables.find((thing) => thing.kind === 'generator')");
+    check('hud: a fuse fitted', await hudShows(page, 'equipment', '1 fitted · 0 carried'), await hud(page, 'equipment'));
+
+    await page.keyboard.press('Escape');
+    check('pause: Esc pauses', await screen(page) === 'pause' && (await page.textContent('.pause-summary')).includes('Fuse Run'));
+    const seconds = () => page.evaluate(() => window.holdStill.game.seconds);
+    const from = await seconds();
+    await press(page, 'howto');
+    await press(page, 'back');
+    await press(page, 'settings');
+    await wait(300);
+    await press(page, 'back');
+    check('pause: time stands still, also in its settings', await seconds() === from && await screen(page) === 'pause');
+    await page.keyboard.press('Escape');
+    await wait(300);
+    check('pause: Esc goes back in', await screen(page) === 'hud' && await seconds() > from);
+    await page.keyboard.press('KeyP');
+    await press(page, 'restart');
+    await press(page, 'confirm-modal');
+    await wait(200);
+    check('pause: restarting starts again', await screen(page) === 'hud' && await seconds() < 2 && await slots(page) === '*,,');
+
+    await park(page);
+    await page.evaluate(() => window.holdStill.game.caught('chase'));
+    check('results: being caught', await onScreen(page, 'results', 15000) && await page.locator('.page-results.won').count() === 0);
+    await press(page, 'retry');
+    await park(page);
+    check('results: going back in', await run(page) === 'original,hollow,fuses,playing' && await screen(page) === 'hud');
+
+    await page.evaluate(() => {
+      const { game } = window.holdStill;
+      game.world.restorePower();
+      const [exit] = game.level.find('X');
+      Object.assign(game.player, { x: exit.x, z: exit.z });
+    });
+    const out = await onScreen(page, 'results', 15000);
+    const text = await page.textContent('.page-results');
+    check('results: getting out, with a best time', out && text.includes('You got out') && text.includes('New best time'), text);
+    await press(page, 'change-run');
+    check('results: choosing another run', await screen(page) === 'setup');
+    await press(page, 'back');
+    check('menu: shows the best time', /\d:\d\d/.test(await page.textContent('.menu-run')));
+
+    await goIn(page);
+    await page.keyboard.press('Escape');
+    await press(page, 'abandon');
+    await press(page, 'confirm-modal');
+    check('pause: abandoning goes to the menu', await screen(page) === 'menu' && (await run(page)).endsWith('title'), await run(page));
+    await page.context().close();
+  },
+
+  async missions() {
+    const page = await openPage('/play/?debug');
+    const again = async (mission) => {
+      await page.evaluate(() => window.holdStill.ui.emit('main-menu'));
+      await goIn(page, { mission });
+    };
+    await again('keycard');
+    await use(page, "game.objectives.things.find((thing) => thing.kind === 'keycard')");
+    await use(page, 'game.objectives.notes[0]');
+    check('keycard: the card and the notes', await hudShows(page, 'equipment', 'Keycard found') && await hudShows(page, 'objective', '1/3'), await hud(page, 'objective'));
+    await use(page, 'game.objectives.notes[1]');
+    await use(page, 'game.objectives.notes[2]');
+    await use(page, "({ kind: 'lockedExit', x: game.world.exit.x, z: game.world.exit.z })");
+    check('keycard: the exit unlocked', await hudShows(page, 'objective', 'Get to the exit'), await hud(page, 'objective'));
+
+    await again('radio');
+    await use(page, 'game.objectives.radioThing');
+    check('radio: carried', await hudShows(page, 'objective', 'it is crying'), await hud(page, 'objective'));
+    await use(page, 'game.objectives.cradleThing');
+    check('radio: in the cradle', await hudShows(page, 'equipment', 'In the cradle'), await hud(page, 'equipment'));
+
+    await again('rescue');
+    check('rescue: nobody yet', await hudShows(page, 'objective', 'Find the survivor'));
+    await use(page, 'game.objectives.survivorThing');
+    check('rescue: following, with a distance', await hudShows(page, 'objective', 'following you') && await hudShows(page, 'equipment', 'm away'), await hud(page, 'objective'));
+    await page.context().close();
+  },
+
+  async links() {
+    const page = await openPage('/play/?debug');
+    await press(page, 'solo');
+    await pick(page, 'monster', 'crawler');
+    await pick(page, 'mission', 'radio');
+    await pick(page, 'map', 'mine');
+    await press(page, 'start-solo');
+    await page.waitForURL(/map=mine/);
+    await until(page, () => window.isReady, null, 30000);
+    check('map: another map loads, and setup is waiting there', await onScreen(page, 'setup'));
+    await press(page, 'start-solo');
+    await onScreen(page, 'hud');
+    check('map: with everything as picked', await run(page) === 'mine,crawler,radio,playing', await run(page));
+    await page.context().close();
+
+    const linked = await openPage('/play/?debug&map=school&monster=still&mode=keycard');
+    const menu = await linked.textContent('.menu-run');
+    await goIn(linked);
+    check('links: ?map= ?monster= ?mode=', await run(linked) === 'school,still,keycard,playing' && /Still One/.test(menu) && /Keycard/.test(menu), [await run(linked), menu]);
+    await linked.context().close();
+
+    const invited = await openPage('/play/?debug&room=ABCD');
+    check('links: ?room= opens joining with the code filled in', await screen(invited) === 'coop' && await invited.inputValue('#hs-join-code') === 'ABCD');
+    await invited.click('.coop-card form button[type="submit"]');
+    const refused = await until(invited, () => window.holdStill.ui.root.querySelector('.page-coop [data-error]')?.textContent);
+    check('links: a wrong code says so', refused && await screen(invited) === 'coop');
+    await invited.context().close();
+    const hosting = await openPage('/play/?debug&host=1');
+    check('links: ?host=1 opens hosting', await screen(hosting) === 'setup' && await hosting.locator('#hs-host-name').count() === 1);
+    await hosting.context().close();
+
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const phone = await context.newPage();
+    await phone.goto(`${BASE}/play/`);
+    check('mobile: "play on desktop" covers everything', await phone.evaluate(() => !!document.elementFromPoint(195, 400)?.closest('#mobile-block')));
+    await context.close();
+  },
+
+  async coop() {
+    const host = await openPage('/play/?debug');
+    await press(host, 'coop');
+    await press(host, 'host');
+    await pick(host, 'mission', 'keycard');
+    await host.fill('#hs-host-name', 'Ada');
+    await press(host, 'create-room');
+    check('co-op: hosting opens the lobby', await onScreen(host, 'lobby'));
+    const code = (await host.textContent('.room-code')).trim();
+    const invite = await host.inputValue('#hs-invite');
+    check('co-op: with a code and an invite link', /^[A-Z0-9]{4}$/.test(code) && invite.includes(`room=${code}`), { code, invite });
+
+    const guest = await openPage('/play/?debug');
+    await press(guest, 'coop');
+    await guest.fill('#hs-join-name', 'Ben');
+    await guest.fill('#hs-join-code', code.toLowerCase());
+    await guest.click('.coop-card form button[type="submit"]');
+    check('co-op: joining by code', await onScreen(guest, 'lobby') && await until(host, () => window.holdStill.ui.lobby.players.length === 2));
+    const roster = await guest.textContent('.player-slots');
+    check('co-op: both are in the roster', roster.includes('Ada') && roster.includes('Ben') && roster.includes('Host'), roster);
+    check('co-op: only the host has the controls', await guest.locator('[data-action="start-coop"]').count() === 0 && await guest.isDisabled('#hs-lobby-monster')
+      && await host.isEnabled('#hs-lobby-monster'));
+    await host.selectOption('#hs-lobby-monster', 'crawler');
+    check('co-op: the guest sees the host change the run', await until(guest, () => window.holdStill.ui.root.querySelector('#hs-lobby-monster').value === 'crawler'));
+    await guest.fill('#hs-lobby-chat', 'ready');
+    await guest.press('#hs-lobby-chat', 'Enter');
+    check('co-op: lobby messages', await until(host, () => window.holdStill.ui.root.querySelector('.lobby-chat-log').textContent.includes('ready')));
+    await guest.click('[data-action="settings"]');
+    await host.selectOption('#hs-lobby-mission', 'fuses');
+    await wait(300);
+    check('co-op: a lobby change does not close open settings', await screen(guest) === 'settings');
+    await press(guest, 'back');
+
+    await press(host, 'start-coop');
+    for (const page of [host, guest]) await onScreen(page, 'hud');
+    await park(host);
+    check('co-op: both are in the same run', await run(host) === 'original,crawler,fuses,playing' && await run(guest) === await run(host), [await run(host), await run(guest)]);
+    check('co-op: the HUD lists the team', await hudShows(guest, 'team', 'Ada') && await hudShows(host, 'team', 'Ben') && (await hud(host, 'team')).includes('2 / 4'));
+
+    await guest.keyboard.press('Enter');
+    await guest.keyboard.type('over here');
+    const moved = await guest.evaluate(() => window.holdStill.input.keys.size);
+    await guest.keyboard.press('Enter');
+    check('co-op: a ping in the round', await hudShows(host, 'chat', 'over here') && moved === 0 && await screen(guest) === 'hud');
+
+    await host.evaluate(() => { [...window.holdStill.coop.remotes.values()][0].inventory[0] = 'flare'; });
+    check('co-op: the guest\'s slots follow the host', await until(guest, () => window.holdStill.ui.root.querySelector('.slot').dataset.item === 'flare'));
+
+    await guest.keyboard.press('Escape');
+    const from = await guest.evaluate(() => window.holdStill.game.seconds);
+    await wait(500);
+    const menu = await guest.textContent('.page-pause');
+    check('co-op: the menu says the game goes on, and it does', menu.includes('Co-op does not pause') && await guest.evaluate(() => window.holdStill.game.seconds) > from);
+    await press(guest, 'resume');
+
+    const start = await host.evaluate(() => { const { x, z } = window.holdStill.game.level.find('S')[0]; return { x, z }; });
+    await host.evaluate((spot) => Object.assign(window.holdStill.game.player, spot), start);
+    await guest.evaluate(({ x, z }) => Object.assign(window.holdStill.game.player, { x: x + 1, z }), start);
+    await host.evaluate(({ x, z }) => {
+      const { coop } = window.holdStill;
+      const [remote] = coop.remotes.values();
+      remote.moveTo(x + 1, z);
+      coop.downRemote(remote.id, 'chase');
+    }, start);
+    check('co-op: going down', await hudShows(guest, 'center', 'You are down') && await hudShows(host, 'team', 'Down') && await hudShows(host, 'prompt', 'Revive Ben'));
+    await host.keyboard.down('KeyE');
+    const bar = await until(host, () => {
+      const now = Number(window.holdStill.ui.root.querySelector('.revive-bar')?.getAttribute('aria-valuenow'));
+      return now > 20 && now < 100;
+    });
+    const up = await until(guest, () => !window.holdStill.coop.downed);
+    await host.keyboard.up('KeyE');
+    check('co-op: reviving, with progress', bar && up && await until(guest, () => !window.holdStill.ui.root.querySelector('.down-banner')));
+
+    await host.evaluate(() => window.holdStill.game.world.restorePower());
+    await until(guest, () => window.holdStill.game.level.exitOpen);
+    const exit = await host.evaluate(() => { const { x, z } = window.holdStill.game.level.find('X')[0]; return { x, z }; });
+    const leave = async (page) => {
+      if (page === guest) await host.evaluate(({ x, z }) => [...window.holdStill.coop.remotes.values()][0].moveTo(x, z), exit);
+      await page.evaluate((spot) => Object.assign(window.holdStill.game.player, spot), exit);
+    };
+    await leave(host);
+    check('co-op: out first, and waiting', await hudShows(host, 'center', 'Waiting for the rest'));
+    await leave(guest);
+    const done = await Promise.all([host, guest].map((page) => onScreen(page, 'results')));
+    const teams = await Promise.all([host, guest].map((page) => page.textContent('.result-team')));
+    check('co-op: both see who escaped', done.every(Boolean) && teams.every((team) => team.match(/Escaped/g)?.length === 2), teams);
+
+    await press(host, 'return-lobby');
+    check('co-op: back to the lobby together', await onScreen(host, 'lobby') && await onScreen(guest, 'lobby'));
+    await press(guest, 'leave-lobby');
+    await press(guest, 'confirm-modal');
+    check('co-op: leaving', await screen(guest) === 'menu' && await until(host, () => window.holdStill.ui.lobby.players.length === 1));
+    await goIn(guest);
+    check('co-op: solo still works afterwards', (await run(guest)).endsWith('playing') && !(await guest.evaluate(() => window.holdStill.ui.hud.state.coop)));
+
+    const third = await openPage(`/play/?debug&room=${code}`);
+    await third.click('.coop-card form button[type="submit"]');
+    await onScreen(third, 'lobby');
+    await press(host, 'start-coop');
+    await onScreen(third, 'hud');
+    await host.context().close();
+    check('co-op: the host leaving ends it with only the main menu to go to', await onScreen(third, 'results')
+      && await third.locator('[data-action="return-lobby"]').count() === 0);
+    await press(third, 'results-menu');
+    check('co-op: and the menu works', await screen(third) === 'menu');
+    await Promise.all([guest, third].map((page) => page.context().close()));
+  },
+};
+
+const server = spawn(process.execPath, ['server/index.mjs'], {
+  env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: ['ignore', 'ignore', 'inherit'],
+});
+try {
+  for (let i = 0; i < 100 && !(await fetch(`${BASE}/health`).then((r) => r.ok, () => false)); i++) await wait(100);
+  browser = await chromium.launch({
+    executablePath: CHROME,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
+  });
+  for (const [name, test] of Object.entries(tests)) {
+    if (ONLY && name !== ONLY) continue;
+    try {
+      await test();
+    } catch (error) {
+      check(`${name}: ran to the end`, false, String(error));
+    }
+  }
+  check('no page errors', errors.length === 0, errors.slice(0, 5));
+} finally {
+  await browser?.close();
+  server.kill();
+}
+console.log(failures.length ? `\n${failures.length} failed` : '\nThe interface holds.');
+process.exit(failures.length ? 1 : 0);

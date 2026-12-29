@@ -50,6 +50,7 @@ function readPlayer(raw) {
     pitch: number(raw.pitch, -1.6, 1.6),
     eye: number(raw.eye, 0, 3, 1.65),
     burst: number(raw.burst, 0, 1),
+    battery: number(raw.battery, 0, 1),
     flashlightOn: raw.flashlightOn === true,
     isStill: raw.isStill === true,
     downed: raw.downed === true,
@@ -127,6 +128,7 @@ export function readResult(raw) {
   const result = object(raw);
   return {
     escaped: result.escaped === true,
+    reason: result.reason === 'survivor' ? 'survivor' : undefined,
     seconds: number(result.seconds, 0, 1e6),
     title: text(result.title, 80) || 'The round is over',
     note: text(result.note, 300),

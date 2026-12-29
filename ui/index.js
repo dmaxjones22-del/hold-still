@@ -1,0 +1,920 @@
+import { MAPS, MONSTERS, MISSIONS, ITEMS, ico, esc, clamp, clock, find, LOGO_MARK } from './catalog.js';
+import { Settings, TABS, renderSettings, keyLabel, BINDINGS } from './settings.js';
+import { GameHud, missionView } from './hud.js';
+import fonts from './fonts.js';
+
+export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
+export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
+
+export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','results','credits','none'];
+const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup' };
+const TIPS = [
+  'Creeping is slow, but your footsteps carry much less far.',
+  'A flashlight burst uses a quarter of your battery.',
+  'The Listener is blind. Hold still when it gets close.',
+  'Lockers hide one person each.',
+  'A bottle breaks where you throw it, and that is where it goes.',
+];
+const btn = (action, label, cls = '', extra = '') =>
+  '<button type="button" class="btn ' + cls + '" data-action="' + action + '" ' + extra + '>' + label + '</button>';
+
+export class HoldStillUI {
+  constructor(options = {}) {
+    this.options = options;
+    this.listeners = new Map();
+    this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
+    this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
+    this.selection = { map:'original', monster:'listener', mission:'fuses', ...(options.selection ?? {}) };
+    this.setupMode = 'solo';
+    this.joinCode = options.room ?? '';
+    this.lobby = { code:'----', invite:'', hostId:null, playerId:null, players:[], settings:{...this.selection} };
+    this.result = { escaped:false, title:'It caught you', note:'', seconds:0 };
+    this.loading = { progress:0, label:'Going down…', tip:options.freezeTimers ? TIPS[0] : TIPS[Math.floor(Math.random() * TIPS.length)] };
+    this.tab = 'graphics';
+    this.screen = null;
+    this.returnTo = 'menu';
+    this.previous = null;
+    this.capturing = null;
+    this.pending = false;
+    this.errorText = '';
+
+    this.host = document.createElement('div');
+    this.host.id = 'hold-still-ui';
+    (options.parent ?? document.body).append(this.host);
+    this.root = this.host.attachShadow({ mode:'open' });
+
+    this.fontStyle = document.createElement('style');
+    this.fontStyle.id = 'hold-still-ui-fonts';
+    this.fontStyle.textContent = fonts;
+    if (!document.getElementById('hold-still-ui-fonts')) document.head.append(this.fontStyle);
+
+    for (const file of ['theme.css','ui.css']) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = new URL('./' + file, import.meta.url).href;
+      this.root.append(link);
+    }
+    const hs = document.createElement('div');
+    hs.className = 'hs';
+    hs.innerHTML = '<div class="view hud-view" hidden></div><div class="view screen-view"></div><div class="modal-layer"></div><div class="toasts" aria-live="polite"></div>';
+    this.root.append(hs);
+    this.hs = hs;
+    this.hudView = hs.querySelector('.hud-view');
+    this.view = hs.querySelector('.screen-view');
+    this.modal = hs.querySelector('.modal-layer');
+    this.hud = new GameHud(this, this.hudView);
+
+    // Change and submit events do not cross the shadow root to the host.
+    this.root.addEventListener('click', (e) => this.onClick(e));
+    this.root.addEventListener('input', (e) => this.onInput(e));
+    this.root.addEventListener('change', (e) => this.onChange(e));
+    this.root.addEventListener('submit', (e) => this.onSubmit(e));
+    this.root.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    this._key = (e) => this.onKey(e);
+    this._mouse = (e) => {
+      this.suppressClick = false;
+      if (!this.capturing) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.suppressClick = true;
+      clearTimeout(this.suppressTimer);
+      this.suppressTimer = setTimeout(() => { this.suppressClick = false; }, 300);
+      this.assignBinding('Mouse' + e.button);
+    };
+    this._fullscreen = () => {
+      const actual = !!document.fullscreenElement;
+      if (this.settings.values.fullscreen !== actual && this._wasFullscreen) {
+        this.settings.set('fullscreen', actual);
+        if (this.screen === 'settings') this.render();
+      }
+      this._wasFullscreen = actual;
+    };
+    this._storage = (e) => {
+      if (e.key === this.settings.storageKey) {
+        this.settings.load();
+        this.applySettings();
+        if (this.screen === 'settings') this.render();
+      }
+    };
+    window.addEventListener('keydown', this._key, true);
+    window.addEventListener('mousedown', this._mouse, true);
+    document.addEventListener('fullscreenchange', this._fullscreen);
+    window.addEventListener('storage', this._storage);
+
+    this.unsubscribe = this.settings.subscribe((values, changed) => {
+      this.applySettings();
+      if (changed === 'fullscreen') this.applyFullscreen(values.fullscreen);
+      this.emit('settings', { values, changed });
+      const saved = this.view.querySelector('[data-saved]');
+      if (saved) saved.textContent = this.settings.persisted ? 'Changes saved automatically' : 'Storage unavailable — changes last for this session';
+    });
+
+    this.applySettings();
+    this.show(options.initialScreen ?? 'menu');
+
+    this._restoreFullscreen = (e) => {
+      if (this.settings.values.fullscreen && !document.fullscreenElement) {
+        if (e.composedPath().some((n) => n instanceof Element && n.id === 'hs-set-fullscreen')) return;
+        this.applyFullscreen(true);
+      }
+    };
+    window.addEventListener('click', this._restoreFullscreen, { capture:true, once:true });
+  }
+
+  on(event, fn) {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event).add(fn);
+    return () => this.listeners.get(event)?.delete(fn);
+  }
+
+  emit(event, detail = {}) {
+    for (const fn of this.listeners.get(event) ?? []) fn(detail);
+    for (const fn of this.listeners.get('*') ?? []) fn({ event, detail });
+  }
+
+  setHandlers(handlers) {
+    for (const [event, fn] of Object.entries(handlers)) this.on(event, fn);
+    return this;
+  }
+
+  applySettings() {
+    const v = this.settings.values;
+    this.hs.style.setProperty('--ui-scale', String(v.uiScale / 100));
+    this.hs.style.setProperty('--sub', String(v.subtitleSize / 100));
+    this.hs.style.setProperty('--hud-opacity', String(v.hudOpacity / 100));
+    this.hs.dataset.colorblind = v.colorBlind;
+    this.hs.dataset.contrast = String(v.highContrast);
+    this.hs.dataset.readable = String(v.readableFont);
+    this.hs.dataset.motion = v.reducedMotion ? 'reduced' : 'full';
+    this.hs.dataset.crosshair = v.crosshairSize;
+    this.hs.dataset.flashing = v.reduceFlashing ? 'reduced' : 'full';
+    this.hud.refresh();
+  }
+
+  applyFullscreen(on) {
+    if (this.options.handleFullscreen === false) return;
+    try {
+      if (on && !document.fullscreenElement) {
+        const p = document.documentElement.requestFullscreen?.();
+        if (p) p.catch(() => this.syncFullscreen(false));
+        else this.syncFullscreen(false);
+      } else if (!on && document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    } catch { this.syncFullscreen(false); }
+  }
+
+  syncFullscreen(on) {
+    if (this.settings.values.fullscreen === on) return;
+    this.settings.values.fullscreen = on;
+    this.settings.commit('fullscreen-sync');
+    if (this.screen === 'settings') this.render();
+    this.toast('Fullscreen is not available here.', 'danger');
+  }
+
+  get blocksInput() {
+    return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0;
+  }
+
+  show(name, data = {}) {
+    if (name === 'host') data = { mode:'host', ...data };
+    name = ALIASES[name] ?? name;
+    if (!SCREENS.includes(name)) throw new Error('Unknown screen: ' + name);
+    this.capturing = null;
+    this.closeModal();
+    if (this.screen === 'hud' && name !== 'hud') this.hud.closeChat({ silent:true });
+    const sub = ['settings','howto','credits'];
+    if (sub.includes(name) && !sub.includes(this.screen)) this.returnTo = this.screen ?? 'menu';
+    if (data.tab) this.tab = data.tab;
+    if (data.mode) this.setupMode = data.mode;
+    if (name === 'menu') this.pending = false;
+    this.previous = this.screen;
+    this.screen = name;
+    this.errorText = '';
+    this.render();
+    this.emit('screen', { screen:name, previous:this.previous });
+    if (name !== 'hud' && name !== 'none' && name !== 'loading') {
+      const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.page');
+      target?.focus({ preventScroll:true });
+    } else {
+      this.root.activeElement?.blur?.();
+    }
+  }
+
+  back() {
+    if (this.modal.childElementCount) { this.closeModal(); return; }
+    switch (this.screen) {
+      case 'settings': case 'howto': case 'credits': this.show(this.returnTo || 'menu'); break;
+      case 'setup': case 'coop': this.show('menu'); break;
+      case 'pause': this.emit('resume', {}); break;
+      case 'lobby': this.confirmLeave(); break;
+      default: break;
+    }
+  }
+
+  setSelection(patch) {
+    Object.assign(this.selection, patch);
+    if (['menu','setup'].includes(this.screen)) this.render();
+  }
+
+  setLoading(patch = {}) {
+    Object.assign(this.loading, patch);
+    if (this.screen !== 'loading') { this.show('loading'); return; }
+    const p = Math.round(clamp(this.loading.progress) * 100);
+    const bar = this.view.querySelector('.loading-track');
+    if (bar) {
+      bar.setAttribute('aria-valuenow', String(p));
+      bar.firstElementChild.style.width = p + '%';
+      this.view.querySelector('[data-load-pct]').textContent = p + '%';
+      this.view.querySelector('[data-load-label]').textContent = this.loading.label;
+    }
+  }
+
+  setLobby(data) {
+    this.lobby = { ...this.lobby, ...data };
+    this.pending = false;
+    if (this.screen !== 'lobby') { this.show('lobby'); return; }
+    const input = this.view.querySelector('#hs-lobby-chat');
+    const draft = input?.value ?? '';
+    const focusId = this.root.activeElement?.id;
+    this.render();
+    const next = this.view.querySelector('#hs-lobby-chat');
+    if (next) next.value = draft;
+    if (focusId) this.root.getElementById(focusId)?.focus({preventScroll:true});
+  }
+
+  addChat(msg) {
+    this.hud.addChat(msg);
+    if (this.screen === 'lobby') {
+      const log = this.view.querySelector('.lobby-chat-log');
+      if (log) {
+        log.innerHTML = this.chatHtml();
+        log.scrollTop = log.scrollHeight;
+      }
+    }
+  }
+
+  clearChat() { this.hud.setChat([]); }
+
+  showResults(result) {
+    this.result = { ...this.selection, ...result };
+    this.show('results');
+  }
+
+  toast(text, type = 'info', seconds = 3.5) {
+    const box = this.hs.querySelector('.toasts');
+    const t = document.createElement('div');
+    t.className = 'toast ' + (type === 'danger' ? 'danger' : '');
+    t.setAttribute('role', type === 'danger' ? 'alert' : 'status');
+    t.innerHTML = ico(type === 'danger' ? 'warn' : 'check') + '<span>' + esc(text) + '</span>';
+    box.replaceChildren(t);
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => t.remove(), seconds * 1000);
+    if (['coop','setup'].includes(this.screen) && type === 'danger') {
+      this.pending = false;
+      this.errorText = text;
+      const err = this.view.querySelector('[data-error]');
+      if (err) err.textContent = text;
+      for (const b of this.view.querySelectorAll('[data-connect]')) b.disabled = false;
+    }
+  }
+
+  map(s = this.selection) { return find(this.catalog.maps, s.map); }
+  monster(s = this.selection) { return find(this.catalog.monsters, s.monster); }
+  mission(s = this.selection) { return find(this.catalog.missions, s.mission); }
+
+  image(mapId) {
+    const src = this.options.mapImages?.[mapId];
+    return src ? '<img src="' + esc(src) + '" alt="">' : '<span class="map-art map-art-' + esc(mapId) + '" aria-hidden="true"></span>';
+  }
+
+  logo(cls = '') {
+    return '<div class="logo ' + cls + '" aria-label="Hold Still"><span>Hold</span> <span>St<i>i</i>ll</span></div>';
+  }
+
+  header(label) {
+    return '<header class="topbar"><div class="brand">' + LOGO_MARK + '<span>HOLD STILL</span></div><div class="topbar-label">' + esc(label) + '</div></header>';
+  }
+
+  footer(right = '') {
+    return '<footer class="bottombar"><div><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Select ' +
+      (this.screen !== 'menu' ? '<kbd>Esc</kbd> Back' : '') + '</div><div>' + right + '</div></footer>';
+  }
+
+  summary(s = this.selection) {
+    return '<dl class="summary"><div><dt>Map</dt><dd>' + esc(this.map(s).name) + '</dd></div><div><dt>Monster</dt><dd>' +
+      esc(this.monster(s).name) + '</dd></div><div><dt>Mission</dt><dd>' + esc(this.mission(s).name) + '</dd></div></dl>';
+  }
+
+  render() {
+    const name = this.screen;
+    const overlay = name === 'pause';
+    this.hudView.hidden = !(name === 'hud' || overlay);
+    this.hudView.classList.toggle('behind', name !== 'hud');
+    this.hs.dataset.screen = name;
+    this.view.hidden = name === 'hud' || name === 'none';
+    if (this.view.hidden) { this.view.replaceChildren(); return; }
+    const oldScroll = this.view.querySelector('.settings-content')?.scrollTop ?? 0;
+    const same = !!this.view.querySelector('.page-' + name);
+    const method = 'render' + name[0].toUpperCase() + name.slice(1);
+    this.view.innerHTML = '<section class="page page-' + name + (name === 'results' && this.result.escaped ? ' won' : '') + '" tabindex="-1" aria-label="' + esc(name) + '">' + this[method]() + '</section>';
+    if (same) {
+      this.view.querySelector('.page').style.animation = 'none';
+      const sc = this.view.querySelector('.settings-content');
+      if (sc) sc.scrollTop = oldScroll;
+    }
+    this._rendered = name;
+    const log = this.view.querySelector('.lobby-chat-log');
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  renderMenu() {
+    const items = [
+      ['solo','Play solo','solo'],
+      ['coop','Play co-op','team'],
+      ['howto','How to survive','book'],
+      ['settings','Settings','settings'],
+      ['credits','Credits','credits'],
+      ['exit','Exit to website','exit'],
+    ];
+    return this.header('Solo / 2–4 player co-op') +
+      '<div class="menu-main"><div class="menu-left">' +
+      '<div class="eyebrow title-kicker"><span></span> First-person survival horror</div>' +
+      '<h1 class="main-title">' + this.logo() + '</h1>' +
+      '<p class="lede">Something down here is blind, and it is listening.<br>Hold still and it can’t find you.</p>' +
+      '<nav class="main-nav" aria-label="Main menu">' +
+      items.map(([a,l,i], n) => '<button type="button" class="nav-item ' + (n === 0 ? 'first' : '') + (a === 'exit' ? ' quit' : '') + '" data-action="' + a + '"' +
+        (n === 0 ? ' data-autofocus' : '') + '><span class="nav-index">0' + (n+1) + '</span><span>' + l + '</span>' + ico(i) + '</button>').join('') +
+      '</nav></div>' +
+      '<aside class="menu-run panel">' +
+      '<div class="run-image">' + this.image(this.selection.map) + '<span class="image-tag">Current run</span></div>' +
+      '<div class="run-body"><div class="eyebrow">' + esc(this.mission().name) + '</div><h2>' + esc(this.map().name) + '</h2>' +
+      '<dl class="mini-summary"><div><dt>Monster</dt><dd>' + esc(this.monster().name) + '</dd></div><div><dt>Best time</dt><dd>' +
+      esc(this.bestTime(this.selection) ?? '—') + '</dd></div></dl>' +
+      '<button type="button" class="text-link" data-action="solo">Change run ' + ico('arrow') + '</button></div></aside></div>' +
+      this.footer('<span class="warning">' + ico('warn') + ' Flashing lights and sudden loud noises. Best with headphones.</span>');
+  }
+
+  bestKey(s) { return [s.map, s.monster, s.mission, s.coop ? 'coop' : 'solo'].join(':'); }
+
+  bestSeconds(s) {
+    try {
+      const n = JSON.parse(localStorage.getItem('holdStill.ui.records.v1') || '{}')[this.bestKey(s)];
+      return typeof n === 'number' ? n : null;
+    } catch { return null; }
+  }
+
+  bestTime(s) {
+    const n = this.bestSeconds(s);
+    return n === null ? null : clock(n);
+  }
+
+  recordEscape(s) {
+    try {
+      const data = JSON.parse(localStorage.getItem('holdStill.ui.records.v1') || '{}');
+      const key = this.bestKey(s);
+      const previous = typeof data[key] === 'number' ? data[key] : null;
+      if (previous === null || s.seconds < previous) data[key] = s.seconds;
+      localStorage.setItem('holdStill.ui.records.v1', JSON.stringify(data));
+      return { best:data[key], isNew:previous === null || s.seconds < previous };
+    } catch { return { best:null, isNew:false }; }
+  }
+
+  renderSetup() {
+    const hosting = this.setupMode === 'host';
+    const s = this.selection;
+    const option = (field, entry) => {
+      const on = s[field] === entry.id;
+      return '<button type="button" class="choice-card ' + (on ? 'chosen' : '') + '" data-pick="' + field + '" data-value="' + esc(entry.id) + '" aria-pressed="' + on + '">' +
+        '<span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' + esc(entry.name) + '</b>' +
+        '<small>' + esc(entry.description ?? entry.blurb ?? '') + '</small></span></button>';
+    };
+    return this.header(hosting ? 'Co-op / Host a room' : 'Solo / Prepare to go in') +
+      '<div class="content"><div class="page-heading"><div><div class="eyebrow">' + (hosting ? 'Online co-op · 2–4 survivors' : 'Single player') + '</div>' +
+      '<h2>' + (hosting ? 'Host a room' : 'Choose your descent') + '</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<div class="setup-grid"><section class="setup-maps"><h3 class="section-title"><span>01</span> Map</h3><div class="map-grid">' +
+      this.catalog.maps.map((m) => '<button type="button" class="map-card ' + (m.id === s.map ? 'chosen' : '') + '" data-pick="map" data-value="' + esc(m.id) + '" aria-pressed="' + (m.id === s.map) + '">' +
+        '<span class="map-thumb">' + this.image(m.id) + '<span class="map-check">' + ico('check') + '</span></span><span class="map-name">' + esc(m.name) + '</span></button>').join('') +
+      '</div><p class="map-description">' + esc(this.map().description ?? '') + '</p></section>' +
+      '<section><h3 class="section-title"><span>02</span> What’s down there</h3><div class="choice-list">' +
+      this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div></section>' +
+      '<section><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
+      this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section></div>' +
+      '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
+      esc(this.map().name) + ' <span>/</span> ' + esc(this.monster().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
+      '<p class="form-error" data-error role="alert">' + esc(this.errorText) + '</p></div>' +
+      (hosting ? '<label class="inline-field"><span>Your name</span><input id="hs-host-name" maxlength="18" autocomplete="off" aria-label="Your name" placeholder="Your name" value="' + esc(this.settings.values.playerName) + '"></label>' : '') +
+      (hosting ? btn('create-room', (this.pending ? 'Creating room…' : 'Create room') + ico('arrow'), 'primary large', 'data-connect ' + (this.pending ? 'disabled' : '')) :
+        btn('start-solo','Go in ' + ico('arrow'),'primary large','data-autofocus')) +
+      '</div></div>' + this.footer(hosting ? 'The map is fixed once the room is created.' : 'Changing maps loads the selected building.');
+  }
+
+  renderCoop() {
+    return this.header('Online co-op') + '<div class="content narrow">' +
+      '<div class="page-heading"><div><div class="eyebrow">2–4 survivors</div><h2>Go in together</h2></div>' + btn('back',ico('back')+' Back','ghost') + '</div>' +
+      '<p class="lede small-lede">It’s easier with someone else down there. Not much easier.</p>' +
+      '<div class="coop-grid"><section class="panel coop-card"><div class="coop-icon">' + ico('team') + '</div><div class="eyebrow">Create a room</div><h3>Host co-op</h3>' +
+      '<p>Choose the map, the monster and the mission. Share the four-character code or an invite link with your friends.</p>' +
+      this.summary() + btn('host','Set up a room ' + ico('arrow'),'primary wide') + '</section>' +
+      '<section class="panel coop-card"><div class="coop-icon">' + ico('door') + '</div><div class="eyebrow">Have an invite?</div><h3>Join co-op</h3>' +
+      '<form data-form="join"><label class="field"><span>Your name</span><input id="hs-join-name" name="name" maxlength="18" autocomplete="off" value="' + esc(this.settings.values.playerName) + '"></label>' +
+      '<label class="field"><span>Room code</span><input id="hs-join-code" class="code-input" name="code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="ABCD" value="' + esc(this.joinCode) + '" aria-describedby="hs-code-help" data-autofocus></label>' +
+      '<p id="hs-code-help" class="help">Enter the 4-character code shared by the host.</p>' +
+      '<p class="form-error" data-error role="alert">' + esc(this.errorText) + '</p>' +
+      '<button class="btn primary wide" type="submit" data-connect ' + (this.pending ? 'disabled' : '') + '>' + (this.pending ? 'Joining…' : 'Join room') + ico('arrow') + '</button></form></section></div>' +
+      '</div>' + this.footer('Co-op requires a connection to the game server.');
+  }
+
+  chatHtml() {
+    return this.hud.chat.length ? this.hud.chat.slice(-30).map((m) => '<div class="chat-line ' + (m.name === 'System' ? 'system' : '') + '"><b>' + esc(m.name) + '</b><span>' + esc(m.text) + '</span></div>').join('') :
+      '<p class="muted empty-chat">No messages yet.</p>';
+  }
+
+  renderLobby() {
+    const l = this.lobby, s = l.settings ?? this.selection;
+    const isHost = l.hostId != null ? l.hostId === l.playerId : !!l.isHost;
+    const select = (field, list, disabled) => '<select id="hs-lobby-' + field + '" data-lobby="' + field + '" ' + (disabled ? 'disabled' : '') + '>' +
+      list.map((x) => '<option value="' + esc(x.id) + '" ' + (x.id === s[field] ? 'selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>';
+    const slots = Array.from({length:4}, (_,i) => {
+      const p = l.players[i];
+      if (!p) return '<li class="player-slot vacant"><span class="player-avatar">' + String(i+1).padStart(2,'0') + '</span><span>Waiting for a survivor…</span></li>';
+      const host = p.id === l.hostId || p.isHost;
+      return '<li class="player-slot ' + (host ? 'is-host' : '') + '"><span class="player-avatar">' + esc((p.name || '?').slice(0,1).toUpperCase()) + '</span>' +
+        '<div class="player-name"><b>' + esc(p.name) + '</b><small>' + (p.id === l.playerId ? 'You' : 'Connected') + '</small></div>' +
+        '<span class="badge ' + (host ? 'amber' : '') + '">' + (host ? 'Host' : 'Joined') + '</span></li>';
+    }).join('');
+    return this.header('Online co-op / Lobby') + '<div class="content lobby-content">' +
+      '<div class="page-heading"><div><div class="eyebrow">Survive together</div><h2>Co-op lobby</h2></div><div class="row">' +
+      btn('settings',ico('settings')+' Settings','ghost') + btn('leave-lobby',ico('exit')+' Leave','ghost') + '</div></div>' +
+      '<div class="lobby-grid"><div class="lobby-left">' +
+      '<section class="panel invite-panel"><div><div class="eyebrow">Room code</div><div class="room-code" aria-label="Room code ' + esc(l.code) + '">' +
+      [...String(l.code)].map((c) => '<span>' + esc(c) + '</span>').join('') + '</div></div>' +
+      '<div class="invite-copy"><label class="eyebrow" for="hs-invite">Invite link</label><div class="copy-row"><input id="hs-invite" readonly value="' + esc(l.invite) + '">' +
+      btn('copy-invite',ico('copy')+' Copy','primary small') + '</div><small class="muted">Share the code or link. Friends can also join from the website.</small></div></section>' +
+      '<section class="panel lobby-players"><div class="panel-title"><h3>Survivors</h3><span class="mono">' + l.players.length + ' / 4</span></div><ul class="player-slots">' + slots + '</ul></section>' +
+      '<section class="panel lobby-chat"><div class="panel-title"><h3>Team messages</h3>' + ico('chat') + '</div><div class="lobby-chat-log" aria-live="polite">' + this.chatHtml() + '</div>' +
+      '<form data-form="lobby-chat" class="chat-form"><label class="sr-only" for="hs-lobby-chat">Message your team</label><input id="hs-lobby-chat" maxlength="80" autocomplete="off" placeholder="Ping the team…"><button class="btn small" type="submit" aria-label="Send message">' + ico('send') + '</button></form></section>' +
+      '</div><div class="lobby-right"><section class="panel lobby-run"><div class="lobby-map-image">' + this.image(s.map) +
+      '<div><span class="eyebrow">' + (isHost ? 'Your run' : 'Host’s run') + '</span><h3>' + esc(this.map(s).name) + '</h3></div></div>' +
+      '<div class="lobby-fields"><label class="field"><span>Map ' + ico('lock') + '</span>' + select('map',this.catalog.maps,true) + '</label>' +
+      '<label class="field"><span>Monster</span>' + select('monster',this.catalog.monsters,!isHost) + '</label>' +
+      '<label class="field"><span>Mission</span>' + select('mission',this.catalog.missions,!isHost) + '</label></div>' +
+      '<div class="lobby-descriptions"><p><b>' + esc(this.monster(s).name) + '.</b> ' + esc(this.monster(s).description ?? this.monster(s).blurb ?? '') + '</p>' +
+      '<p><b>' + esc(this.mission(s).name) + '.</b> ' + esc(this.mission(s).description ?? this.mission(s).blurb ?? '') + '</p></div></section>' +
+      '<section class="panel lobby-rules"><h3>Co-op rules</h3><ul>' +
+      '<li>Pickups and mission objectives are shared.</li>' +
+      '<li>Each survivor has their own flashlight, breath and three inventory slots.</li>' +
+      '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for 3.2 seconds to revive them.</li>' +
+      '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
+      '</div></div><div class="lobby-actions"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission.' : 'The host chooses the run.') + '</span></p>' +
+      (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large','data-autofocus') : '<div class="waiting"><span class="pulse"></span>Waiting for the host to start</div>') +
+      '</div></div>';
+  }
+
+  renderLoading() {
+    const p = Math.round(clamp(this.loading.progress) * 100);
+    const s = this.loading.selection ?? this.selection;
+    return this.header('Loading') + '<div class="loading-main">' + this.logo('loading-logo') +
+      '<div class="eyebrow">Going into</div><h2>' + esc(this.map(s).name) + '</h2><p class="lede">' + esc(this.mission(s).description ?? this.mission(s).blurb ?? '') + '</p></div>' +
+      '<div class="loading-bottom"><div class="loading-meta"><span data-load-label>' + esc(this.loading.label) + '</span><span data-load-pct class="mono">' + p + '%</span></div>' +
+      '<div class="loading-track" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p + '"><i style="width:' + p + '%"></i></div>' +
+      '<div class="loading-tip"><span class="eyebrow">Tip</span><span>' + esc(this.loading.tip || TIPS[0]) + '</span></div></div>';
+  }
+
+  renderPause() {
+    const s = this.hud.state;
+    const coop = s.coop;
+    return this.header(coop ? 'Co-op / Game still running' : 'Solo / Paused') +
+      '<div class="pause-main"><div class="eyebrow">' + (coop ? 'The world hasn’t stopped' : 'Everything is quiet. For now.') + '</div>' +
+      '<h2>' + (coop ? 'Game menu' : 'Paused') + '</h2><p class="lede">' + (coop ? 'Your teammates are still down there.<br>Co-op does not pause.' : 'It’s waiting.') + '</p>' +
+      '<div class="pause-actions">' +
+      btn('resume',ico('play')+' Resume','primary large','data-autofocus') +
+      btn('settings',ico('settings')+' Settings') +
+      btn('howto',ico('book')+' How to survive') +
+      (!coop ? btn('restart',ico('restart')+' Restart run') : '') +
+      btn('abandon',ico('exit')+(coop ? ' Leave co-op' : ' Abandon run'),'danger-btn') +
+      '</div></div><aside class="pause-summary panel"><div class="eyebrow">Current run</div><h3>' + esc(this.mission(s).name) + '</h3>' +
+      '<div class="pause-time">' + clock(s.seconds) + '<small>elapsed</small></div>' + this.summary(s) +
+      '<ul class="pause-objectives">' + missionView(s).lines.map((l) => '<li class="' + (l.done ? 'done' : '') + '"><span class="check">' + (l.done ? '✓' : '') + '</span>' + esc(l.text) + '</li>').join('') + '</ul></aside>' +
+      this.footer(coop ? 'Room ' + esc(s.room) : '');
+  }
+
+  renderSettings() {
+    const tab = TABS.find((t) => t.id === this.tab) ?? TABS[0];
+    return this.header(this.returnTo === 'pause' && this.hud.state.coop ? 'Settings / Co-op still running' : 'Settings') +
+      '<div class="content settings-content-wrap"><div class="page-heading"><div><div class="eyebrow">Preferences</div><h2>Settings</h2></div>' +
+      btn('back',ico('back')+' Back','ghost') + '</div>' +
+      '<div class="settings-panel panel"><nav class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings categories">' +
+      TABS.map((t) => '<button type="button" role="tab" id="hs-tab-' + t.id + '" aria-controls="hs-settings-panel" aria-selected="' + (t.id === tab.id) + '" tabindex="' + (t.id === tab.id ? '0' : '-1') + '" data-tab="' + t.id + '" class="' + (t.id === tab.id ? 'active' : '') + '">' + ico(t.icon) + '<span>' + t.label + '</span></button>').join('') +
+      '<div class="settings-side-note">Saved in this browser on this device.</div></nav>' +
+      '<div class="settings-main"><div class="settings-content" id="hs-settings-panel" role="tabpanel" aria-labelledby="hs-tab-' + tab.id + '">' +
+      renderSettings(this.settings,tab.id) + '</div><div class="settings-foot"><span data-saved>' +
+      (this.settings.persisted ? 'Changes saved automatically' : 'Storage unavailable — changes last for this session') + '</span><div class="row">' +
+      btn('reset-tab','Reset this tab','ghost small') + btn('back','Done','primary small') + '</div></div></div></div>';
+  }
+
+  renderHowto() {
+    const k = (a) => this.settings.kbd(a);
+    const rows = [
+      [['forward','left','backward','right'].map(k).join(''), 'Move'],
+      [k('sprint'),'Run — loud, and uses breath'],
+      [k('crouch'),'Creep — slow and quiet'],
+      [k('interact'),'Pick up, hide in a locker, or hold to revive'],
+      [k('flashlight'),'Toggle flashlight'],
+      [k('burst'),'Flashlight burst — uses 25% battery'],
+      [['slot0','slot1','slot2'].map(k).join('')+' <kbd>Wheel</kbd>','Select an item'],
+      [k('throw'),'Use the selected item'],
+      [k('chat'),'Send a co-op message'],
+      ['<kbd>Esc</kbd> / '+k('pause'),'Pause or open the game menu'],
+    ];
+    return this.header('Field notes') + '<div class="content"><div class="page-heading"><div><div class="eyebrow">Field notes</div><h2>How to survive</h2></div>' +
+      btn('back',ico('back')+' Back','ghost') + '</div><div class="howto-grid">' +
+      '<section class="panel howto-panel"><h3>Controls</h3><div class="control-list">' + rows.map(([a,b]) => '<div><span class="keys">'+a+'</span><span>'+b+'</span></div>').join('') + '</div></section>' +
+      '<section class="panel howto-panel"><h3>What’s down there</h3>' + this.catalog.monsters.map((m) => '<article class="field-note"><h4>'+esc(m.name)+'</h4><p>'+esc(m.description ?? m.blurb ?? '')+'</p></article>').join('') +
+      '<h3 class="spaced">In your pockets</h3><div class="item-guide">' + Object.entries(this.catalog.items).map(([id,i]) => '<div>'+ico(id)+'<span><b>'+i.label+'</b><small>'+i.description+'</small></span></div>').join('') + '</div></section>' +
+      '</div></div>' + this.footer();
+  }
+
+  renderCredits() {
+    return this.header('Credits') + '<div class="content credits-content"><div class="credits-logo">' + LOGO_MARK + this.logo() + '</div>' +
+      '<p class="lede">Something down here is blind, and it is listening.</p>' +
+      '<div class="credits-grid">' +
+      '<div><span class="eyebrow">Game</span><b>Hold Still</b><p>A first-person browser horror game.</p></div>' +
+      '<div><span class="eyebrow">Source</span><b><a href="https://github.com/dmaxjones22-del/hold-still" target="_blank" rel="noopener noreferrer">dmaxjones22-del / hold-still</a></b><p>Released under the ISC License.</p></div>' +
+      '<div><span class="eyebrow">3D engine</span><b>Three.js</b><p>Real-time rendering in the browser.</p></div>' +
+      '<div><span class="eyebrow">Networking</span><b>Node.js &amp; ws</b><p>Online co-op for 2–4 survivors.</p></div>' +
+      '<div><span class="eyebrow">Sound</span><b>Procedural Web Audio</b><p>Sounds synthesized by the game.</p></div>' +
+      '<div><span class="eyebrow">Typography</span><b>Barlow &amp; IBM Plex Mono</b><p>SIL Open Font License.</p></div>' +
+      '</div>' + btn('back',ico('back')+' Back','primary') + '</div>' + this.footer('Version 1.1.0');
+  }
+
+  renderResults() {
+    const r = this.result;
+    const escaped = !!r.escaped;
+    const coop = !!r.coop;
+    const s = { ...this.hud.state, ...r };
+    let progress;
+    if (s.mission === 'keycard') progress = (Number(s.notesFound) || 0) + '/3';
+    else if (s.mission === 'radio') progress = s.radioPlaced ? 'Placed' : s.carryingRadio ? 'Carried' : 'Not found';
+    else if (s.mission === 'rescue') progress = escaped ? 'Rescued' : r.reason === 'survivor' ? 'Lost' : s.survivorFollowing ? 'Found' : 'Not found';
+    else progress = s.installed + '/' + (s.needed || 3);
+    const progressLabel = {fuses:'Fuses fitted',keycard:'Code notes',radio:'Radio',rescue:'Survivor'}[s.mission] ?? 'Fuses fitted';
+    const team = r.team ?? (coop ? s.team : []);
+    const primary = coop && !r.disconnected ? btn('return-lobby','Return to lobby '+ico('arrow'),'primary large','data-autofocus') :
+      coop ? btn('results-menu','Main menu '+ico('arrow'),'primary large','data-autofocus') :
+      btn('retry',ico('restart')+' Go back in','primary large','data-autofocus');
+    return this.header(escaped ? 'Run complete' : 'Run ended') + '<div class="results-main">' +
+      '<div class="eyebrow result-kicker">' + (escaped ? 'Escaped' : 'The end of this run') + '</div>' +
+      '<h2>' + esc(r.title || (escaped ? 'You got out' : 'It caught you')) + '</h2>' +
+      '<p class="lede">' + esc(r.note ?? '') + '</p>' +
+      '<div class="result-card panel"><div class="result-stats">' +
+      '<div><span class="eyebrow">Time</span><b>' + clock(r.seconds) + '</b></div>' +
+      '<div><span class="eyebrow">' + progressLabel + '</span><b>' + esc(progress) + '</b></div>' +
+      '<div><span class="eyebrow">Light remaining</span><b>' + Math.round(clamp(s.battery)*100) + '%</b></div>' +
+      '<div><span class="eyebrow">Best escape</span><b>' + (typeof r.best === 'number' ? clock(r.best) : '—') + '</b></div></div>' +
+      this.summary(s) +
+      (r.isNewBest && escaped ? '<div class="new-best">✓ New best time for this run</div>' : '') +
+      (coop && team.length ? '<div class="result-team">' + team.map((p) => '<div><span class="team-avatar">'+esc((p.name||'?').slice(0,1).toUpperCase())+'</span><b>'+esc(p.name)+'</b><span class="team-status '+esc(p.status)+'">'+esc(( {escaped:'Escaped',downed:'Down',active:'Survived',hiding:'Survived',creeping:'Survived'})[p.status] ?? p.status)+'</span></div>').join('') + '</div>' : '') +
+      '</div><div class="result-actions">' + primary +
+      (!coop ? btn('change-run','Choose another run') : '') +
+      (!(coop && r.disconnected) ? btn('results-menu',coop ? 'Leave co-op' : 'Main menu','ghost') : '') + '</div></div>';
+  }
+
+  confirm({ title, text, confirmLabel = 'Confirm', onConfirm }) {
+    this.lastFocus = this.root.activeElement;
+    this.modal.innerHTML = '<div class="modal-backdrop"><div class="modal panel" role="alertdialog" aria-modal="true" aria-labelledby="hs-modal-title" aria-describedby="hs-modal-text">' +
+      '<h2 id="hs-modal-title">'+esc(title)+'</h2><p id="hs-modal-text">'+esc(text)+'</p><div class="row end">' +
+      btn('cancel-modal','Cancel','ghost') + btn('confirm-modal',esc(confirmLabel),'primary') + '</div></div></div>';
+    this.modalConfirm = onConfirm;
+    this.view.inert = true;
+    this.modal.querySelector('[data-action="cancel-modal"]').focus();
+  }
+
+  closeModal() {
+    if (!this.modal) return;
+    const was = this.modal.childElementCount;
+    this.modal.replaceChildren();
+    this.modalConfirm = null;
+    if (this.view) this.view.inert = false;
+    if (was) this.lastFocus?.focus?.({preventScroll:true});
+  }
+
+  confirmLeave() {
+    this.confirm({title:'Leave the room?',text:'You will leave this co-op room and return to the main menu.',confirmLabel:'Leave room',onConfirm:()=>this.emit('leave-lobby',{})});
+  }
+
+  onClick(e) {
+    if (this.suppressClick) { this.suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
+    const target = e.composedPath()[0];
+    if (!(target instanceof Element)) return;
+    const el = target.closest('button, [data-action]');
+    if (!el || el.disabled) return;
+    this.clickSound();
+
+    if (el.dataset.bind) {
+      this.capturing = { action:el.dataset.bind, index:Number(el.dataset.index) };
+      el.classList.add('capturing');
+      el.textContent = 'Press a key…';
+      const note = this.view.querySelector('[data-bind-note]');
+      if (note) note.textContent = 'Press a keyboard key or mouse button. Esc cancels; Backspace clears this binding.';
+      return;
+    }
+    if (el.dataset.tab) { this.setTab(el.dataset.tab); return; }
+    if (el.dataset.setting && el.getAttribute('role') === 'switch') {
+      const on = el.getAttribute('aria-checked') !== 'true';
+      this.settings.set(el.dataset.setting,on);
+      el.setAttribute('aria-checked',String(this.settings.values[el.dataset.setting]));
+      const text = el.querySelector('.switch-text');
+      if (text) text.textContent = this.settings.values[el.dataset.setting] ? 'On' : 'Off';
+      return;
+    }
+    if (el.dataset.pick) {
+      const field = el.dataset.pick, value = el.dataset.value;
+      const nameInput = this.view.querySelector('#hs-host-name');
+      if (nameInput) this.settings.set('playerName', nameInput.value);
+      this.selection[field] = value;
+      this.emit('selection', {...this.selection, changed:field});
+      this.render();
+      const next = [...this.view.querySelectorAll('[data-pick]')].find((x)=>x.dataset.pick===field && x.dataset.value===value);
+      next?.focus({preventScroll:true});
+      return;
+    }
+    const action = el.dataset.action;
+    if (!action) return;
+    switch (action) {
+      case 'solo': this.show('setup',{mode:'solo'}); break;
+      case 'host': this.show('setup',{mode:'host'}); break;
+      case 'coop': this.show('coop'); break;
+      case 'settings': this.show('settings'); break;
+      case 'howto': this.show('howto'); break;
+      case 'credits': this.show('credits'); break;
+      case 'back': this.back(); break;
+      case 'exit':
+        this.confirm({title:'Exit to website?',text:'You will leave the game and return to the Hold Still website.',confirmLabel:'Exit',onConfirm:()=>this.emit('exit',{})});
+        break;
+      case 'start-solo': this.emit('solo',{...this.selection}); break;
+      case 'create-room': {
+        const name = this.view.querySelector('#hs-host-name')?.value.trim() || 'Survivor';
+        this.settings.set('playerName',name);
+        this.setPending(true);
+        this.emit('host',{...this.selection,name});
+        break;
+      }
+      case 'copy-invite': this.copyInvite(); break;
+      case 'start-coop': this.emit('start-coop',{...this.lobby.settings}); break;
+      case 'leave-lobby': this.confirmLeave(); break;
+      case 'resume': this.emit('resume',{}); break;
+      case 'restart':
+        this.confirm({title:'Restart this run?',text:'Your current progress will be lost.',confirmLabel:'Restart',onConfirm:()=>this.emit('restart',{...this.selection})});
+        break;
+      case 'abandon': {
+        const host = this.lobby.hostId != null ? this.lobby.hostId === this.lobby.playerId : this.lobby.isHost;
+        this.confirm({title:this.hud.state.coop?'Leave co-op?':'Abandon this run?',
+          text:this.hud.state.coop ? (host ? 'You are the host. Leaving ends the session for everyone.' : 'You will leave your teammates and return to the main menu.') : 'Your current progress will be lost.',
+          confirmLabel:this.hud.state.coop?'Leave co-op':'Abandon run',onConfirm:()=>this.emit('abandon',{coop:this.hud.state.coop})});
+        break;
+      }
+      case 'retry': this.emit('retry',{...this.selection}); break;
+      case 'change-run': this.emit('change-run',{}); break;
+      case 'return-lobby': this.emit('return-lobby',{}); break;
+      case 'results-menu': this.emit('main-menu',{coop:!!this.result.coop}); break;
+      case 'cancel-modal': this.closeModal(); break;
+      case 'confirm-modal': { const fn=this.modalConfirm; this.closeModal(); fn?.(); break; }
+      case 'reset-tab':
+        this.confirm({title:'Reset these settings?',text:'Restore the defaults for this settings tab.',confirmLabel:'Reset',
+          onConfirm:()=>{
+            const was=this.settings.values.fullscreen;
+            this.settings.reset(this.tab);
+            if(was!==this.settings.values.fullscreen) this.applyFullscreen(this.settings.values.fullscreen);
+            this.render();
+          }});
+        break;
+      case 'audio-test': this.clickSound(true); this.emit('audio-test',{}); break;
+      default: this.emit(action,{});
+    }
+  }
+
+  setPending(on) {
+    this.pending = on;
+    for (const b of this.view.querySelectorAll('[data-connect]')) b.disabled = on;
+    if (!on && ['coop','setup'].includes(this.screen)) this.render();
+  }
+
+  async copyInvite() {
+    const value = this.lobby.invite || '';
+    try {
+      await navigator.clipboard.writeText(value);
+      this.toast('Invite link copied');
+    } catch {
+      const input=this.view.querySelector('#hs-invite');
+      input?.focus(); input?.select();
+      this.toast('Select and copy the invite link.');
+    }
+  }
+
+  setTab(id) {
+    this.capturing=null;
+    this.tab=id;
+    this.render();
+    const sc=this.view.querySelector('.settings-content');
+    if(sc) sc.scrollTop=0;
+    this.root.getElementById('hs-tab-'+id)?.focus({preventScroll:true});
+  }
+
+  inputSetting(el) {
+    const id=el.dataset.setting;
+    if(!id) return;
+    const item=TABS.flatMap(t=>t.groups.flatMap(g=>g.items)).find(i=>i.id===id);
+    if(!item) return;
+    if(item.type==='range'){
+      const value=Number(el.value);
+      this.settings.set(id,value);
+      el.style.setProperty('--pct',((value-item.min)/(item.max-item.min)*100)+'%');
+      const output=el.parentElement.querySelector('output');
+      if(output) output.textContent=value+item.unit;
+      if(id==='subtitleSize'){
+        const sample=this.view.querySelector('.subtitle-sample');
+        if(sample) sample.style.setProperty('--sub',String(value/100));
+      }
+    } else {
+      this.settings.set(id,el.value);
+    }
+  }
+
+  onInput(e) {
+    const el=e.composedPath()[0];
+    if(!(el instanceof Element)) return;
+    if(el.id==='hs-join-code'){
+      el.value=el.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
+      this.joinCode=el.value;
+    }
+    if(el.matches('input[data-setting]')) this.inputSetting(el);
+  }
+
+  onChange(e) {
+    const el=e.composedPath()[0];
+    if(!(el instanceof Element)) return;
+    if(el.matches('select[data-setting]')) this.inputSetting(el);
+    if(el.dataset.lobby && ['monster','mission'].includes(el.dataset.lobby)){
+      const settings={...this.lobby.settings,[el.dataset.lobby]:el.value};
+      this.lobby.settings=settings;
+      this.emit('lobby-settings',settings);
+      this.setLobby({settings});
+    }
+  }
+
+  onSubmit(e) {
+    const form=e.composedPath()[0];
+    if(!(form instanceof HTMLFormElement)) return;
+    e.preventDefault();
+    if(form.dataset.form==='join'){
+      const name=form.elements.namedItem('name').value.trim() || 'Survivor';
+      const code=form.elements.namedItem('code').value.trim().toUpperCase();
+      if(!/^[A-Z0-9]{4}$/.test(code)){
+        this.toast('Enter the 4-character room code.','danger');
+        form.elements.namedItem('code').focus();
+        return;
+      }
+      this.settings.set('playerName',name);
+      this.joinCode=code;
+      this.setPending(true);
+      this.emit('join',{name,code});
+    } else if(form.dataset.form==='lobby-chat'){
+      const input=form.querySelector('input');
+      const text=input.value.trim().slice(0,80);
+      if(text){this.emit('chat',{text});input.value='';}
+    }
+  }
+
+  assignBinding(code) {
+    const c=this.capturing;
+    if(!c) return;
+    this.capturing=null;
+    const result=this.settings.bind(c.action,c.index,code);
+    this.render();
+    const note=this.view.querySelector('[data-bind-note]');
+    if(note){
+      note.textContent=result.message || (result.ok?'Binding saved for “'+BINDINGS[c.action][0]+'”.':'');
+      note.classList.toggle('error',!result.ok);
+    }
+    const b=this.view.querySelector('[data-bind="'+c.action+'"][data-index="'+c.index+'"]');
+    b?.focus({preventScroll:true});
+  }
+
+  onKey(e) {
+    const path=e.composedPath();
+    const inside=path.includes(this.host);
+    const target=path[0];
+    const editing=target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable);
+
+    if(this.capturing){
+      e.preventDefault(); e.stopImmediatePropagation();
+      if(e.repeat) return;
+      if(e.code==='Escape'||e.code==='Tab'){this.capturing=null;this.render();return;}
+      if(e.code==='Backspace'||e.code==='Delete'){this.assignBinding(null);return;}
+      this.assignBinding(e.code);
+      return;
+    }
+
+    if(this.screen==='hud' && this.hud.chatOpen){
+      if(e.code==='Escape'){
+        e.preventDefault();e.stopImmediatePropagation();
+        this.hud.closeChat();
+      } else {
+        // Allow default typing while keeping gameplay listeners from seeing the text.
+        e.stopPropagation();
+      }
+      return;
+    }
+
+    if(this.screen==='hud'){
+      if(editing && !inside) return;
+      const action=this.settings.actionFor(e.code);
+      if(e.code==='Escape'||action==='pause'){
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat)this.emit('pause',{});
+        return;
+      }
+      if(action==='chat' && this.hud.state.coop && this.settings.values.showChat){
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat)this.hud.openChat();
+      }
+      return;
+    }
+    if(this.screen==='none'||this.screen==='loading') return;
+    if(!inside && target !== document.body && target !== document.documentElement) return;
+
+    if(e.code==='Escape' || (this.screen==='pause' && this.settings.actionFor(e.code)==='pause')){
+      e.preventDefault();e.stopImmediatePropagation();
+      if(!e.repeat)this.back();
+      return;
+    }
+
+    const scope=this.modal.childElementCount ? this.modal : this.view;
+    if(e.code==='Tab' && this.modal.childElementCount){
+      const list=[...scope.querySelectorAll('button:not(:disabled),input,select,a[href]')];
+      const i=list.indexOf(this.root.activeElement);
+      if(e.shiftKey && i<=0){e.preventDefault();list.at(-1)?.focus();}
+      else if(!e.shiftKey && i===list.length-1){e.preventDefault();list[0]?.focus();}
+    }
+
+    if(target instanceof Element && target.matches('[role="tab"]') && ['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(e.code)){
+      e.preventDefault();
+      const i=TABS.findIndex(t=>t.id===this.tab);
+      let n=i;
+      if(e.code==='Home')n=0;
+      else if(e.code==='End')n=TABS.length-1;
+      else n=(i+(['ArrowDown','ArrowRight'].includes(e.code)?1:-1)+TABS.length)%TABS.length;
+      this.setTab(TABS[n].id);
+      return;
+    }
+
+    if(!editing && ['ArrowDown','ArrowUp'].includes(e.code)){
+      const list=[...scope.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href]')].filter(x=>x.offsetParent!==null);
+      if(list.length){
+        e.preventDefault();
+        const i=list.indexOf(this.root.activeElement);
+        const dir=e.code==='ArrowDown'?1:-1;
+        const n=i<0?(dir>0?0:list.length-1):(i+dir+list.length)%list.length;
+        list[n].focus();
+      }
+    }
+  }
+
+  clickSound(test=false) {
+    const v=this.settings.values;
+    const volume=(v.muted?0:v.master/100)*v.uiVolume/100;
+    if(volume<=0)return;
+    try{
+      this.audioCtx ??= new (window.AudioContext||window.webkitAudioContext)();
+      const ctx=this.audioCtx;
+      if(ctx.state==='suspended')ctx.resume();
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='sine';o.frequency.setValueAtTime(test?440:180,ctx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(test?660:110,ctx.currentTime+.045);
+      g.gain.setValueAtTime(.0001,ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.06*volume+.0001,ctx.currentTime+.005);
+      g.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+(test?.22:.06));
+      o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+(test?.24:.08));
+    }catch{/* Audio is optional. */}
+  }
+
+  destroy() {
+    window.removeEventListener('keydown',this._key,true);
+    window.removeEventListener('mousedown',this._mouse,true);
+    window.removeEventListener('click',this._restoreFullscreen,true);
+    window.removeEventListener('storage',this._storage);
+    document.removeEventListener('fullscreenchange',this._fullscreen);
+    this.unsubscribe();
+    clearTimeout(this.toastTimer);
+    this.hud.destroy();
+    this.audioCtx?.close().catch(()=>{});
+    this.host.remove();
+    this.fontStyle.remove();
+    this.listeners.clear();
+  }
+
+  // APPEND
+}
+export function createUI(options) { return new HoldStillUI(options); }

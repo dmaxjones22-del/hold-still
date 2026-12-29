@@ -77,11 +77,9 @@ try {
 
   async function enterPlay(page, setup) {
     await page.evaluate((fnBody) => {
-      const { game } = window.holdStill;
-      // Hide title / lobby chrome the way main.js does when playing.
-      for (const panel of document.querySelectorAll('.screen')) panel.classList.add('hidden');
-      document.querySelector('#hud')?.classList.remove('hidden');
+      const { game, ui } = window.holdStill;
       game.start();
+      ui.show('hud');
       // eslint-disable-next-line no-new-func
       Function('game', fnBody)(game);
       for (let i = 0; i < 8; i++) game.update(0.05, new Set());
@@ -150,7 +148,7 @@ try {
         coop.hostGame({ name: 'Host', map: 'original', monster: 'listener', mission: 'fuses' });
       });
     });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(2500); // it fades in, and frames are slow here
     await shot(page, 'coop-lobby');
     await page.close();
   }

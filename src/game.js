@@ -59,6 +59,7 @@ export class Game {
     this.activeItems = new ActiveItems(this);
     this.look = { fear: 0, fade: 0, tint: new THREE.Color(1, 1, 1), tintAmount: 0 };
     this.shownHints = new Set();
+    this.tutorialHints = true;
     this.time = 0;
     this.objectives = new Objectives(this);
     /** Set by main.js when a co-op session is active. */
@@ -75,8 +76,20 @@ export class Game {
   }
 
   showTitle() {
+    if (this.mode) this.clearRun();
     this.monster.reset();
     this.setMode('title');
+  }
+
+  /** Puts the building back as it was before a run, for the title view. */
+  clearRun() {
+    this.world.reset();
+    this.activeItems.reset();
+    this.objectives.heldRadio?.removeFromParent();
+    this.player.light.intensity = 0;
+    this._coopPrompt = null;
+    this.audio.hush();
+    Object.assign(this.look, { fade: 0, tintAmount: 0 });
   }
 
   start() {
@@ -126,7 +139,7 @@ export class Game {
       return;
     }
     const beat = Math.floor(this.modeTime / TITLE_BEAT);
-    this.world.blackout = this.modeTime % TITLE_BEAT < 0.4;
+    this.world.blackout = !this.player.reduceFlashing && this.modeTime % TITLE_BEAT < 0.4;
     monster.x = TITLE_STOPS[beat % TITLE_STOPS.length];
     monster.z = TITLE_VIEW.z;
     monster.heading = -Math.PI / 2;
@@ -142,7 +155,7 @@ export class Game {
     const { row, col } = this.level.map.title;
     const beat = Math.floor(this.modeTime / TITLE_BEAT);
     const view = { x: (col + 0.5) * 2, y: 1.5, z: (row + 0.5) * 2 };
-    this.world.blackout = this.modeTime % TITLE_BEAT < 0.4;
+    this.world.blackout = !this.player.reduceFlashing && this.modeTime % TITLE_BEAT < 0.4;
     monster.x = view.x + TITLE_STOPS[beat % TITLE_STOPS.length] - TITLE_VIEW.x;
     monster.z = view.z;
     monster.heading = -Math.PI / 2;
@@ -486,7 +499,7 @@ export class Game {
 
   /** Shows a tip the first time it becomes relevant. */
   hint(key, text) {
-    if (this.shownHints.has(key)) return;
+    if (!this.tutorialHints || this.shownHints.has(key)) return;
     this.shownHints.add(key);
     this.hud.say(text, 5);
   }
@@ -513,7 +526,7 @@ export class Game {
     player.yaw += Math.atan2(Math.sin(facing - player.yaw), Math.cos(facing - player.yaw)) * turn;
     player.pitch = lerp(player.pitch, 0, turn);
 
-    const shake = 0.05 * (1 - smoothstep(t, 0.9, 1.5));
+    const shake = 0.05 * player.cameraMotion * (1 - smoothstep(t, 0.9, 1.5));
     const jitter = () => (Math.random() - 0.5) * shake;
     camera.rotation.set(player.pitch + jitter(), player.yaw + jitter(), jitter() * 2);
 
@@ -523,7 +536,7 @@ export class Game {
     const gap = lerp(this.lungeFrom, 0.42, smoothstep(t, 0.05, 0.28)) + jitter();
     model.putFaceAt(camera.position.clone().addScaledVector(away, gap).setY(camera.position.y - 0.02));
 
-    player.lightFromBelow(Math.random() < 0.2 ? 1.2 : 7);
+    player.lightFromBelow(player.reduceFlashing ? 4 : Math.random() < 0.2 ? 1.2 : 7);
 
     look.fear = 1;
     look.tint.setRGB(0.35, 0, 0);

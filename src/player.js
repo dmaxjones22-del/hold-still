@@ -49,6 +49,10 @@ export class Player {
     this.hand.add(this.light, this.light.target);
     scene.add(this.hand);
 
+    /** Comfort settings: how much the view bobs and shakes (0..1), and whether bright flashes are softened. */
+    this.cameraMotion = 1;
+    this.reduceFlashing = false;
+
     this.hidingSpot = new THREE.Vector3();
     this.reset({ x: 0, z: 0 }, 0);
   }
@@ -100,12 +104,13 @@ export class Player {
     return this.stillFor > 0.15;
   }
 
-  look(dx, dy) {
+  /** `rawDx` and `rawDy` are the movement before mouse sensitivity, which mustn't change how much the monster notices. */
+  look(dx, dy, rawDx = dx, rawDy = dy) {
     if (this.locker && this.tuck < 1) return;
     this.yaw -= dx * SENSITIVITY;
     this.pitch = clamp(this.pitch - dy * SENSITIVITY, -1.45, 1.45);
     // Capped, because mice occasionally report one wild jump and that shouldn't kill anyone. Lockers muffle it.
-    this.fidget += Math.min(25, Math.hypot(dx, dy)) * (this.locker ? 0.6 : 1);
+    this.fidget += Math.min(25, Math.hypot(rawDx, rawDy)) * (this.locker ? 0.6 : 1);
     if (!this.locker) return;
     const outward = this.locker.yaw + Math.PI;
     this.yaw = outward + clamp(wrapAngle(this.yaw - outward), -0.55, 0.55);
@@ -242,10 +247,10 @@ export class Player {
       this.pitch = damp(this.pitch, 0, 9, dt);
     }
 
-    const swing = Math.sin(this.bob) * this.sway;
+    const swing = Math.sin(this.bob) * this.sway * this.cameraMotion;
     this.camera.position.set(
       this.x + Math.cos(this.yaw) * swing * 0.025,
-      this.eye - Math.abs(Math.cos(this.bob)) * this.sway * 0.05,
+      this.eye - Math.abs(Math.cos(this.bob)) * this.sway * 0.05 * this.cameraMotion,
       this.z - Math.sin(this.yaw) * swing * 0.025,
     );
     this.camera.position.lerp(this.hidingSpot, smoothstep(this.tuck, 0, 1));
@@ -270,9 +275,9 @@ export class Player {
     this.exposure = damp(this.exposure, clamp((clearance / BEAM_FULL_AT) ** 1.2, 0.07, 1), 7, dt);
 
     const failing = Math.max(this.interference, this.battery < 0.15 ? 0.6 : 0);
-    const flicker = Math.random() < failing * 0.3 ? 0.15 : 1;
+    const flicker = !this.reduceFlashing && Math.random() < failing * 0.3 ? 0.15 : 1;
     this.beam = damp(this.beam, this.flashlightOn ? BEAM_INTENSITY * flicker : 0, 24, dt);
-    this.light.intensity = this.beam * this.exposure + this.burst ** 2 * 700;
+    this.light.intensity = this.beam * this.exposure + this.burst ** 2 * (this.reduceFlashing ? 150 : 700);
     this.light.angle = BEAM_ANGLE + this.burst * 0.35;
   }
 }

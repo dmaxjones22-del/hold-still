@@ -39,6 +39,10 @@ def goto_game(page, map_id="original", monster_id="listener", mode_id="fuses"):
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_function("window.holdStill !== undefined", timeout=15000)
 
+def start_solo(page):
+    page.click('[data-action="solo"]')
+    page.click('[data-action="start-solo"]')
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True, executable_path="/usr/bin/google-chrome", args=[
         "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"
@@ -54,32 +58,24 @@ with sync_playwright() as pw:
           page.on("pageerror", lambda e: errs.append(str(e)))
           goto_game(page, "original", "listener", "fuses")
           page.wait_for_timeout(400)
-          layout = page.evaluate("""() => {
-            const ids = ['#map-picker', '#monster-picker', '#objective-picker', '#btn-solo', '.controls', '.warning'];
-            const rects = {};
-            for (const sel of ids) {
-              const el = document.querySelector(sel);
-              if (!el) { rects[sel] = null; continue; }
-              const r = el.getBoundingClientRect();
-              rects[sel] = { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) };
-            }
-            const ctrlText = document.querySelector('.controls')?.innerText || '';
-            const titleEl = document.querySelector('#screen-title');
-            return {
-              rects,
-              ctrlText,
-              scrollH: titleEl.scrollHeight,
-              clientH: titleEl.clientHeight,
-              winH: window.innerHeight,
-            };
-          }""")
-          fits = layout["scrollH"] <= layout["clientH"] + 2 and all(v and v["bottom"] <= h + 2 for v in layout["rects"].values())
-          has_inv_ctrl = ("1" in layout["ctrlText"] and "2" in layout["ctrlText"] and "3" in layout["ctrlText"] and "Wheel" in layout["ctrlText"] and "Use selected item" in layout["ctrlText"])
-          record(f"start-screen-{w}x{h}", fits and has_inv_ctrl and not errs, json.dumps({
-              "fits": fits, "scrollH": layout["scrollH"], "clientH": layout["clientH"],
-              "hasInvCtrl": has_inv_ctrl, "errors": errs
-          }))
+          def outside(selectors):
+              return page.evaluate("""(selectors) => selectors.filter((selector) => {
+                const found = [...window.holdStill.ui.root.querySelectorAll(selector)];
+                return !found.length || found.some((el) => {
+                  const r = el.getBoundingClientRect();
+                  return r.top < 0 || r.left < 0 || r.bottom > innerHeight + 2 || r.right > innerWidth + 2;
+                });
+              })""", selectors)
+          menu_out = outside([".nav-item", ".menu-run", ".warning"])
           page.screenshot(path=str(SCREENS / fname))
+          page.click('[data-action="solo"]')
+          setup_out = outside([".map-card", '[data-pick="monster"]', '[data-pick="mission"]', '[data-action="start-solo"]'])
+          page.evaluate("window.holdStill.ui.show('howto')")
+          controls = page.inner_text(".control-list")
+          has_inv_ctrl = all(text in controls for text in ("1", "2", "3", "Wheel", "Use the selected item"))
+          record(f"start-screen-{w}x{h}", not menu_out and not setup_out and has_inv_ctrl and not errs, json.dumps({
+              "menuOut": menu_out, "setupOut": setup_out, "hasInvCtrl": has_inv_ctrl, "errors": errs
+          }))
           ctx.close()
 
     if PART == "all" or PART.startswith("map:"):
@@ -208,16 +204,16 @@ with sync_playwright() as pw:
             }
             return {
               mode: g.mode,
-              escaped: document.getElementById('screen-end').classList.contains('escaped'),
-              title: document.getElementById('end-title').textContent,
-              note: document.getElementById('end-note').textContent,
+              escaped: window.holdStill.ui.screen === 'results' && window.holdStill.ui.result.escaped,
+              title: window.holdStill.ui.result.title,
+              note: window.holdStill.ui.result.note,
             };
           }""")
 
       # 3a. Fuses on flooded
       errs.clear()
       goto_game(page, "flooded", "hollow", "fuses")
-      page.click("#btn-solo")
+      start_solo(page)
       park_monster()
       for _ in range(3):
           approach_and_use("g.world.items.find(i => i.kind === 'fuse' && !i.taken)")
@@ -228,7 +224,7 @@ with sync_playwright() as pw:
       # 3b. Keycard on school
       errs.clear()
       goto_game(page, "school", "still", "keycard")
-      page.click("#btn-solo")
+      start_solo(page)
       park_monster()
       approach_and_use("g.objectives.things.find(t => t.kind === 'keycard')")
       for idx in range(3):
@@ -240,7 +236,7 @@ with sync_playwright() as pw:
       # 3c. Radio on mine
       errs.clear()
       goto_game(page, "mine", "crawler", "radio")
-      page.click("#btn-solo")
+      start_solo(page)
       park_monster()
       approach_and_use("g.objectives.radioThing")
       approach_and_use("g.objectives.cradleThing")
@@ -250,7 +246,7 @@ with sync_playwright() as pw:
       # 3d. Rescue on school (plus survivor curled & following screenshots!)
       errs.clear()
       goto_game(page, "school", "listener", "rescue")
-      page.click("#btn-solo")
+      start_solo(page)
       park_monster()
       # Position player facing curled survivor with flashlight on for merged-survivor-curled.png
       page.evaluate("""() => {
@@ -369,7 +365,7 @@ with sync_playwright() as pw:
       ]
       for map_id, monster_id, mode_id, fname in combos:
           goto_game(page, map_id, monster_id, mode_id)
-          page.click("#btn-solo")
+          start_solo(page)
           page.evaluate("""() => {
             const { game: g, renderer, post } = window.holdStill;
             renderer.setAnimationLoop(null);
