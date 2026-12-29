@@ -60,6 +60,8 @@ export function buildCrawlerSurfaces(level) {
   // Link nearby points: floor↔wall, wall↔wall, wall↔ceiling, ceiling↔ceiling, floor↔ceiling (drop).
   const link = (a, b) => {
     if (a === b) return;
+    // Points on two sides of a wall can be close together, and it crawls over walls, not through them.
+    if (!level.canWalk(points[a].x, points[a].z, points[b].x, points[b].z, 0)) return;
     if (!points[a].links.includes(b)) points[a].links.push(b);
     if (!points[b].links.includes(a)) points[b].links.push(a);
   };

@@ -139,9 +139,12 @@ export class Crawler extends Walker {
   }
 
   descendToFloor() {
-    const floor = this.level.nearestFloor(this.x, this.z);
-    this.x = floor.x;
-    this.z = floor.z;
+    // Straight down where there is floor below, rather than snapping to the middle of the cell.
+    if (this.level.blocksMovement(this.level.cellAt(this.x, this.z))) {
+      const floor = this.level.nearestFloor(this.x, this.z);
+      this.x = floor.x;
+      this.z = floor.z;
+    } else this.level.collide(this, 0.25);
     this.height = 0;
     this.surface = 'floor';
     this.normal = { x: 0, y: 1, z: 0 };
@@ -295,6 +298,7 @@ export class Crawler extends Walker {
     this.surfaceIndex = nearestSurfaceIndex(this.surfaces, this.x, this.height, this.z);
     this.surfacePath = findSurfacePath(this.surfaces, this.surfaceIndex, perch);
     if (!this.surfacePath.length) return;
+    this.surfacePath.unshift(this.surfaceIndex);
     this.clingFor = rand(3, 7);
     this.enter('climb');
     cry(this, 'wallScrape', 0.8);
@@ -306,10 +310,11 @@ export class Crawler extends Walker {
     this.scrape(dt, player);
 
     const party = survivors || [player];
-    if (party.some((s) => this.sees(s) && this.distanceTo(s) < 10)) {
+    const prey = party.find((s) => this.sees(s) && this.distanceTo(s) < 10 && this.canDropOn(s));
+    if (prey) {
       // Skitter across walls toward them, then drop.
       if (this.surface === 'ceiling' || this.height > 1.6) {
-        this.dropTarget = party.find((s) => this.sees(s)) || player;
+        this.dropTarget = prey;
         this.enter('drop');
         cry(this, 'wallScrape', 1.1);
         return;
@@ -349,6 +354,7 @@ export class Crawler extends Walker {
       this.surfaceIndex = nearestSurfaceIndex(this.surfaces, this.x, 0, this.z, 'floor');
       this.surfacePath = findSurfacePath(this.surfaces, this.surfaceIndex, perch);
       if (this.surfacePath.length) {
+        this.surfacePath.unshift(this.surfaceIndex);
         this.enter('climb');
         cry(this, 'wallScrape', 0.9);
         return;
@@ -358,7 +364,7 @@ export class Crawler extends Walker {
     if (this.surface !== 'floor') {
       this.followSurface(dt, CHASE_SPEED);
       this.scrape(dt, seen);
-      if (this.distanceTo(seen) < 5 && this.height > 1.2) {
+      if (this.distanceTo(seen) < 5 && this.height > 1.2 && this.canDropOn(seen)) {
         this.dropTarget = seen;
         this.enter('drop');
         return;
@@ -382,12 +388,22 @@ export class Crawler extends Walker {
     }
   }
 
+  /** It senses people through walls from up high, but can only fall on someone on its own side. */
+  canDropOn({ x, z }) {
+    return this.level.canSee(this.x, this.z, x, z);
+  }
+
   drop(dt, player, survivors = null) {
     const target = this.dropTarget || player;
     // Skitter above, then fall.
     if (this.height > 0.15) {
-      this.x += (target.x - this.x) * Math.min(1, dt * 3);
-      this.z += (target.z - this.z) * Math.min(1, dt * 3);
+      const x = this.x + (target.x - this.x) * Math.min(1, dt * 3);
+      const z = this.z + (target.z - this.z) * Math.min(1, dt * 3);
+      // They may have got round a corner since.
+      if (this.level.canWalk(this.x, this.z, x, z, 0)) {
+        this.x = x;
+        this.z = z;
+      }
       this.height = Math.max(0, this.height - dt * 9);
       this.speed = 4;
       this.scrape(dt, target);
@@ -422,11 +438,11 @@ export class Crawler extends Walker {
     const dx = next.x - this.x;
     const dy = next.y - this.height;
     const dz = next.z - this.z;
-    const dist = Math.hypot(dx, dy, dz) || 1;
-    const step = Math.min(speed * dt, dist);
-    this.x += (dx / dist) * step;
-    this.height += (dy / dist) * step;
-    this.z += (dz / dist) * step;
+    const dist = Math.hypot(dx, dy, dz);
+    const share = Math.min(1, (speed * dt) / (dist || 1));
+    this.x += dx * share;
+    this.height += dy * share;
+    this.z += dz * share;
     this.speed = speed;
     this.surface = next.surface;
     this.normal = { x: next.nx, y: next.ny, z: next.nz };

@@ -108,6 +108,14 @@ export class Level {
     return cell.char === 'X' ? !this.exitOpen : OPAQUE.includes(cell.char);
   }
 
+  /** True if a point is inside something, as opposed to beside it in the same cell. */
+  isInsideSolid(x, z) {
+    const cell = this.cellAt(x, z);
+    if (!this.blocksMovement(cell)) return false;
+    const [halfX, halfZ] = COLLIDER[cell?.char] ?? FULL_CELL;
+    return !cell || (Math.abs(x - cell.x) < halfX && Math.abs(z - cell.z) < halfZ);
+  }
+
   /** Pushes a circle at `body.x`, `body.z` out of anything solid it overlaps. */
   collide(body, radius) {
     const { row, col } = this.cellAt(body.x, body.z);

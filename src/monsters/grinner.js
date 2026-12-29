@@ -31,6 +31,7 @@ export class Grinner extends Walker {
     this.alive = 0;
     this.stunFor = STUN_SECONDS;
     this.target = null;
+    this.retreat = null;
     this.periphFor = 0;
     this.blinkIn = rand(6, 12);
     this.switchIn = rand(18, 30);
@@ -169,11 +170,13 @@ export class Grinner extends Walker {
       this.periphFor = 0;
       this.stareFor = 0;
       // Push back slightly.
-      const back = this.peripheralSpot(focus, Math.min(18, this.distanceTo(focus) + PUSH_BACK));
-      this.walkTo(back, SPEED.jump, dt, 0.5);
+      this.retreat ??= this.peripheralSpot(focus, Math.min(18, this.distanceTo(focus) + PUSH_BACK));
+      if (this.walkTo(this.retreat, SPEED.jump, dt, 0.5)) this.retreat = null;
       this.animate(dt, focus, false, true);
       return;
     }
+
+    this.retreat = null;
 
     if (peripheral) {
       this.visible = true;

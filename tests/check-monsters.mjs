@@ -138,7 +138,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
         }
         if (stride > 1.5) {
           stride = 0;
-          monster.hear?.(player.x, player.z, 15);
+          broadcastNoise([monster], player.x, player.z, 15);
         }
       }
       if (clock > nextThrow) {
@@ -154,8 +154,8 @@ for (const map of [null, ...Object.values(MAPS)]) {
       }
       was = { x: monster.x, z: monster.z };
       if (!['vent', 'seep', 'dormant', 'reach', 'posed', 'lunge', 'lurk'].includes(monster.state)) {
-        assert(!level.blocksMovement(level.cellAt(monster.x, monster.z)) || level.cellAt(monster.x, monster.z).char === 'H',
-          `${name}: inside something solid while in ${monster.state}`);
+        assert(!level.isInsideSolid(monster.x, monster.z),
+          `${name}: inside something solid (${level.cellAt(monster.x, monster.z)?.char}) while in ${monster.state} at ${monster.x.toFixed(2)},${monster.z.toFixed(2)}`);
       }
       walkingFor = monster.speed > 0.5 ? walkingFor + DT : 0;
       if (walkingFor === 0 || between(monster, anchor) > 0.6) {
