@@ -321,7 +321,7 @@ export class HoldStillUI {
     const oldScroll = this.view.querySelector('.settings-content')?.scrollTop ?? 0;
     const same = !!this.view.querySelector('.page-' + name);
     const method = 'render' + name[0].toUpperCase() + name.slice(1);
-    this.view.innerHTML = '<section class="page page-' + name + (name === 'results' && this.result.escaped ? ' won' : '') + '" tabindex="-1" aria-label="' + esc(name) + '">' + this[method]() + '</section>';
+    this.view.innerHTML = '<section class="page page-' + name + (name === 'results' && this.result.escaped ? ' won' + (this.result.mission === 'dawn' ? ' sunrise' : '') : '') + '" tabindex="-1" aria-label="' + esc(name) + '">' + this[method]() + '</section>';
     if (same) {
       this.view.querySelector('.page').style.animation = 'none';
       const sc = this.view.querySelector('.settings-content');
@@ -579,7 +579,7 @@ export class HoldStillUI {
       coop ? btn('results-menu','Main menu '+ico('arrow'),'primary large','data-autofocus') :
       btn('retry',ico('restart')+' Go back in','primary large','data-autofocus');
     return this.header(escaped ? 'Run complete' : 'Run ended') + '<div class="results-main">' +
-      '<div class="eyebrow result-kicker">' + (escaped ? 'Escaped' : 'The end of this run') + '</div>' +
+      '<div class="eyebrow result-kicker">' + (escaped ? (s.mission === 'dawn' ? 'Survived the night' : 'Escaped') : 'The end of this run') + '</div>' +
       '<h2>' + esc(r.title || (escaped ? 'You got out' : 'It caught you')) + '</h2>' +
       '<p class="lede">' + esc(r.note ?? '') + '</p>' +
       '<div class="result-card panel"><div class="result-stats">' +
