@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 // Picks a whole-number pixel size so the low-res image scales up without uneven rows.
-const TARGET_LINES = 300;
+const TARGET_LINES = { low: 180, original: 300, high: 600, native: Infinity };
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D uScene;
@@ -13,6 +13,10 @@ const fragmentShader = /* glsl */ `
   uniform float uFade;
   uniform vec3 uTint;
   uniform float uTintAmount;
+  uniform float uBrightness;
+  uniform float uGrain;
+  uniform float uDistortion;
+  uniform float uVignette;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -28,22 +32,22 @@ const fragmentShader = /* glsl */ `
     vec2 fromCentre = uv - 0.5;
     float edge = dot(fromCentre, fromCentre);
 
-    vec2 split = fromCentre * edge * (0.02 + uFear * 0.07);
+    vec2 split = fromCentre * edge * (0.02 + uFear * 0.07) * uDistortion;
     vec3 colour = vec3(
       texture2D(uScene, uv + split).r,
       texture2D(uScene, uv).g,
       texture2D(uScene, uv - split).b
     );
 
-    colour = 1.0 - exp(-colour * 1.15);
+    colour = 1.0 - exp(-colour * 1.15 * uBrightness);
     colour = pow(colour, vec3(1.0 / 2.2));
 
     // Cold, slightly drained shadows.
     float luma = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = mix(vec3(luma) * vec3(0.92, 1.0, 1.0), colour, 0.55 + luma * 0.45);
 
-    colour *= 1.0 - edge * (1.05 + uFear * 1.1);
-    colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.045 + uFear * 0.05);
+    colour *= 1.0 - edge * (1.05 + uFear * 1.1) * uVignette;
+    colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.045 + uFear * 0.05) * uGrain;
     colour = floor(colour * 32.0 + bayer4(pixel)) / 32.0;
 
     colour = mix(colour, uTint, uTintAmount);
@@ -69,6 +73,10 @@ export class PostProcess {
       uFade: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) },
       uTintAmount: { value: 0 },
+      uBrightness: { value: 1 },
+      uGrain: { value: 1 },
+      uDistortion: { value: 1 },
+      uVignette: { value: 1 },
     };
     this.quad = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -82,10 +90,24 @@ export class PostProcess {
     );
     this.quad.frustumCulled = false;
     this.camera = new THREE.Camera();
+    this.resolution = 'original';
+    this.maxTint = 1;
+  }
+
+  /** Picture settings. The numbers are multipliers, where 1 is the original look; `maxTint` caps full-screen flashes. */
+  configure({ resolution, brightness, grain, distortion, vignette, maxTint }) {
+    this.uniforms.uBrightness.value = brightness;
+    this.uniforms.uGrain.value = grain;
+    this.uniforms.uDistortion.value = distortion;
+    this.uniforms.uVignette.value = vignette;
+    this.maxTint = maxTint;
+    if (resolution === this.resolution) return;
+    this.resolution = resolution;
+    this.resize(window.innerWidth, window.innerHeight);
   }
 
   resize(width, height) {
-    const pixelSize = Math.max(1, Math.round(height / TARGET_LINES));
+    const pixelSize = Math.max(1, Math.round(height / TARGET_LINES[this.resolution]));
     this.renderer.setSize(width, height, false);
     this.target.setSize(Math.ceil(width / pixelSize), Math.ceil(height / pixelSize));
     this.uniforms.uPixelSize.value = pixelSize;
@@ -98,7 +120,7 @@ export class PostProcess {
     this.uniforms.uFear.value = look.fear;
     this.uniforms.uFade.value = look.fade;
     this.uniforms.uTint.value.copy(look.tint);
-    this.uniforms.uTintAmount.value = look.tintAmount;
+    this.uniforms.uTintAmount.value = Math.min(look.tintAmount, this.maxTint);
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);
     this.renderer.setRenderTarget(null);

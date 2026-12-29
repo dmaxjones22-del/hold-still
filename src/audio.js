@@ -28,8 +28,11 @@ export class AudioEngine {
     const samples = this.noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
-    this.echo = new ConvolverNode(ctx, { buffer: this.concreteEcho(2.6) });
-    this.echo.connect(new GainNode(ctx, { gain: 0.5 })).connect(this.master);
+    // One bus per volume setting. Each has its own echo, or turning one down would leave its echo behind.
+    const room = this.concreteEcho(2.6);
+    this.sfx = this.bus(room);
+    this.ambience = this.bus(room);
+    this.music = this.bus();
 
     this.buildAmbience();
     this.buildMonsterVoice();
@@ -52,6 +55,16 @@ export class AudioEngine {
     return buffer;
   }
 
+  bus(room) {
+    const bus = new GainNode(this.ctx);
+    bus.connect(this.master);
+    if (room) {
+      bus.echo = new ConvolverNode(this.ctx, { buffer: room });
+      bus.echo.connect(new GainNode(this.ctx, { gain: 0.5 })).connect(bus);
+    }
+    return bus;
+  }
+
   oscillator(type, frequency) {
     const osc = new OscillatorNode(this.ctx, { type, frequency });
     osc.start();
@@ -71,10 +84,10 @@ export class AudioEngine {
   }
 
   /** Where a sound plays: at a spot in the building, or in your head when `at` is omitted. */
-  output(at, echo) {
+  output(at, echo, bus = this.sfx) {
     const out = at ? this.panner(at) : new GainNode(this.ctx);
-    out.connect(this.master);
-    out.connect(new GainNode(this.ctx, { gain: echo })).connect(this.echo);
+    out.connect(bus);
+    out.connect(new GainNode(this.ctx, { gain: echo })).connect(bus.echo);
     return out;
   }
 
@@ -88,26 +101,26 @@ export class AudioEngine {
   }
 
   /** Filtered noise with a fast envelope: steps, hits, breath, glass. */
-  burst({ at, duration, freq, sweepTo = freq, type = 'lowpass', q = 1, gain = 0.5, attack = 0.003, delay = 0, echo = 0.3 }) {
+  burst({ at, duration, freq, sweepTo = freq, type = 'lowpass', q = 1, gain = 0.5, attack = 0.003, delay = 0, echo = 0.3, bus }) {
     if (!this.ctx) return;
     const { node, start, end } = this.envelope({ gain, attack, duration, delay });
     const source = new AudioBufferSourceNode(this.ctx, { buffer: this.noise, loop: true });
     const filter = new BiquadFilterNode(this.ctx, { type, frequency: freq, Q: q });
     filter.frequency.setValueAtTime(freq, start);
     filter.frequency.exponentialRampToValueAtTime(sweepTo, start + duration);
-    source.connect(filter).connect(node).connect(this.output(at, echo));
+    source.connect(filter).connect(node).connect(this.output(at, echo, bus));
     source.start(start, rand(0, 1.5));
     source.stop(end);
   }
 
   /** A single gliding note. */
-  tone({ at, type = 'sine', from, to = from, duration, gain = 0.3, attack = 0.005, delay = 0, echo = 0.3 }) {
+  tone({ at, type = 'sine', from, to = from, duration, gain = 0.3, attack = 0.005, delay = 0, echo = 0.3, bus }) {
     if (!this.ctx) return;
     const { node, start, end } = this.envelope({ gain, attack, duration, delay });
     const osc = new OscillatorNode(this.ctx, { type, frequency: from });
     osc.frequency.setValueAtTime(from, start);
     osc.frequency.exponentialRampToValueAtTime(to, start + duration);
-    osc.connect(node).connect(this.output(at, echo));
+    osc.connect(node).connect(this.output(at, echo, bus));
     osc.start(start);
     osc.stop(end);
   }
@@ -139,20 +152,20 @@ export class AudioEngine {
     const { ctx } = this;
     const drone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 170 });
     for (const [type, frequency] of [['sawtooth', 41], ['sawtooth', 43.3], ['triangle', 61.8]]) this.oscillator(type, frequency).connect(drone);
-    drone.connect(new GainNode(ctx, { gain: 0.045 })).connect(this.master);
+    drone.connect(new GainNode(ctx, { gain: 0.045 })).connect(this.ambience);
 
     // Air moving through the vents, rising and falling.
     const draught = new GainNode(ctx, { gain: 0.035 });
     this.oscillator('sine', 0.07).connect(new GainNode(ctx, { gain: 0.025 })).connect(draught.gain);
-    this.noiseLoop().connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 260, Q: 1.4 })).connect(draught).connect(this.master);
+    this.noiseLoop().connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 260, Q: 1.4 })).connect(draught).connect(this.ambience);
   }
 
   /** A wet clicking rattle that follows the monster around. */
   buildMonsterVoice() {
     const { ctx } = this;
     this.voice = this.panner({ x: 0, z: 0 });
-    this.voice.connect(this.master);
-    this.voice.connect(new GainNode(ctx, { gain: 0.35 })).connect(this.echo);
+    this.voice.connect(this.sfx);
+    this.voice.connect(new GainNode(ctx, { gain: 0.35 })).connect(this.sfx.echo);
     this.voiceLevel = new GainNode(ctx, { gain: 0 });
     this.voiceLevel.connect(this.voice);
 
@@ -169,7 +182,7 @@ export class AudioEngine {
   buildChaseStrings() {
     const { ctx } = this;
     this.strings = new GainNode(ctx, { gain: 0 });
-    this.strings.connect(this.master);
+    this.strings.connect(this.music);
     const tremble = new GainNode(ctx, { gain: 0.6 });
     this.oscillator('sine', 9.5).connect(new GainNode(ctx, { gain: 0.4 })).connect(tremble.gain);
     tremble.connect(this.strings);
@@ -232,15 +245,16 @@ export class AudioEngine {
   somethingFarAway(listener) {
     const angle = rand(0, Math.PI * 2);
     const at = { x: listener.x + Math.cos(angle) * 13, z: listener.z + Math.sin(angle) * 13 };
+    const bus = this.ambience;
     const kind = Math.floor(rand(0, 4));
     if (kind === 0) {
-      for (let i = 0; i < 3; i++) this.tone({ at, type: 'triangle', from: rand(180, 420), duration: 0.5, gain: 0.8, delay: i * rand(0.2, 0.5), echo: 1.2 });
+      for (let i = 0; i < 3; i++) this.tone({ at, bus, type: 'triangle', from: rand(180, 420), duration: 0.5, gain: 0.8, delay: i * rand(0.2, 0.5), echo: 1.2 });
     } else if (kind === 1) {
-      this.tone({ at, type: 'sawtooth', from: 90, to: 260, duration: 1.5, gain: 0.35, attack: 0.4, echo: 1.2 });
+      this.tone({ at, bus, type: 'sawtooth', from: 90, to: 260, duration: 1.5, gain: 0.35, attack: 0.4, echo: 1.2 });
     } else if (kind === 2) {
-      this.burst({ at, duration: 0.7, freq: 130, gain: 2.4, echo: 1.3 });
+      this.burst({ at, bus, duration: 0.7, freq: 130, gain: 2.4, echo: 1.3 });
     } else {
-      this.burst({ at, duration: 1.7, freq: 1900, sweepTo: 700, type: 'bandpass', q: 6, gain: 1.1, attack: 0.6, echo: 1.2 });
+      this.burst({ at, bus, duration: 1.7, freq: 1900, sweepTo: 700, type: 'bandpass', q: 6, gain: 1.1, attack: 0.6, echo: 1.2 });
     }
   }
 
