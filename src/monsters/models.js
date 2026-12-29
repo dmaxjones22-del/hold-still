@@ -114,10 +114,11 @@ export class StillOneModel extends Body {
 
     for (const { side, shoulder, elbow, hand } of this.arms) {
       // Hands over the face, always. Reaching, the arms come forward and the hands open towards you.
-      shoulder.rotation.x = lerp(2.35, 1.5, reach) + swing * 0.08 * moving * side + jerk();
-      shoulder.rotation.z = side * lerp(0.32, 0.12, reach);
-      elbow.rotation.x = lerp(2.5, 0.9, reach);
-      hand.rotation.x = lerp(0.2, -0.6, reach);
+      shoulder.rotation.x = lerp(-1.05, -1.45, reach) + swing * 0.08 * moving * side + jerk();
+      shoulder.rotation.z = -side * lerp(0.15, 0.05, reach);
+      elbow.rotation.x = lerp(-2.5, -0.35, reach);
+      elbow.rotation.z = -side * lerp(0.3, 0.05, reach);
+      hand.rotation.x = lerp(-0.2, -0.6, reach);
     }
     for (const { side, hip } of this.legs) hip.rotation.x = side * swing * 0.45 * moving;
   }
