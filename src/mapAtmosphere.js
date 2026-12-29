@@ -154,6 +154,7 @@ function starryNightSky(world, scene, tint = 'cool') {
 }
 
 function openCeiling(world) {
+  if (!world.shell) return;
   for (const { mesh, kind } of world.shell) {
     if (kind === 'ceiling') mesh.visible = false;
   }

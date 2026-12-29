@@ -13,12 +13,30 @@ const MAPS = ['forest', 'warehouse', 'hospital', 'farm', 'subway', 'lodge'];
 
 // Prefer a vantage that shows each map's signature silhouette, not just the title corridor.
 const VIEWS = {
-  forest: { from: 'P', dx: 0, dz: 5, yaw: Math.PI, pitch: 0.12, ambient: 0.72 },
-  warehouse: { from: 'S', dx: -10, dz: -6, yaw: 0, pitch: 0.48, ambient: 0.55 },
-  hospital: { from: 'P', dx: 0, dz: 4, yaw: Math.PI, pitch: 0.08, ambient: 0.55 },
-  farm: { from: 'M', dx: 4, dz: 0, yaw: -0.9, pitch: 0.35, ambient: 0.7 },
-  subway: { from: 'S', dx: 0, dz: -4, yaw: 0, pitch: 0.1, ambient: 0.55 },
-  lodge: { from: 'P', dx: 3, dz: 4, yaw: -0.4, pitch: 0.22, ambient: 0.5 },
+  forest: [
+    { from: 'P', dx: 0, dz: 5, yaw: Math.PI, pitch: 0.12, ambient: 0.72 },
+    { from: 'S', dx: 6, dz: -4, yaw: 2.2, pitch: 0.28, ambient: 0.65 },
+  ],
+  warehouse: [
+    { from: 'S', dx: -10, dz: -6, yaw: 0, pitch: 0.48, ambient: 0.55 },
+    { from: 'P', dx: 4, dz: 2, yaw: -1.2, pitch: 0.35, ambient: 0.5 },
+  ],
+  hospital: [
+    { from: 'P', dx: 0, dz: 4, yaw: Math.PI, pitch: 0.08, ambient: 0.55 },
+    { from: 'S', dx: -5, dz: 3, yaw: 0.6, pitch: 0.2, ambient: 0.5 },
+  ],
+  farm: [
+    { from: 'M', dx: 4, dz: 0, yaw: -0.9, pitch: 0.35, ambient: 0.7 },
+    { from: 'S', dx: 0, dz: -6, yaw: 0, pitch: 0.4, ambient: 0.68 },
+  ],
+  subway: [
+    { from: 'S', dx: 0, dz: -4, yaw: 0, pitch: 0.1, ambient: 0.55 },
+    { from: 'P', dx: -3, dz: 5, yaw: 2.8, pitch: 0.15, ambient: 0.52 },
+  ],
+  lodge: [
+    { from: 'P', dx: 3, dz: 4, yaw: -0.4, pitch: 0.22, ambient: 0.5 },
+    { from: 'S', dx: -8, dz: -2, yaw: 0.3, pitch: 0.38, ambient: 0.55 },
+  ],
 };
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -38,7 +56,9 @@ for (const map of MAPS) {
     timeout: 60000,
   });
   await page.waitForFunction(() => window.holdStill !== undefined, null, { timeout: 30000 });
-  const view = VIEWS[map];
+  const views = VIEWS[map].map((v) => ({ ...v }));
+  for (let i = 0; i < views.length; i++) {
+  const view = views[i];
   await page.evaluate((view) => {
     const { game, renderer, post, ui } = window.holdStill;
     renderer.setAnimationLoop(null);
@@ -71,11 +91,15 @@ for (const map of MAPS) {
     post.render(game.scene, game.camera, game.time, game.look);
   }, view);
   await page.waitForTimeout(400);
-  const file = `map-${map}.png`;
+  const suffix = i === 0 ? '' : '-b';
+  const file = `map-${map}${suffix}.png`;
   await page.screenshot({ path: path.join(OUT, file) });
   await page.screenshot({ path: path.join(ART, file) });
-  await page.screenshot({ path: path.join(__dirname, '..', 'assets', 'maps', `${map}.jpg`), type: 'jpeg', quality: 82 });
+  if (i === 0) {
+    await page.screenshot({ path: path.join(__dirname, '..', 'assets', 'maps', `${map}.jpg`), type: 'jpeg', quality: 82 });
+  }
   console.log('wrote', file);
+  }
   await page.close();
 }
 

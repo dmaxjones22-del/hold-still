@@ -349,11 +349,13 @@ export function decorateMap(world, scene) {
   scene.background.setHex(theme.fog);
 
   const tex = surfaces(style);
-  for (const { mesh, kind } of world.shell) {
-    mesh.material.map?.dispose();
-    mesh.material.map = tex[kind];
-    if (style === 'flooded' && kind === 'floor') mesh.material.roughness = 0.15;
-    mesh.material.needsUpdate = true;
+  if (world.shell) {
+    for (const { mesh, kind } of world.shell) {
+      mesh.material.map?.dispose();
+      mesh.material.map = tex[kind];
+      if (style === 'flooded' && kind === 'floor') mesh.material.roughness = 0.15;
+      mesh.material.needsUpdate = true;
+    }
   }
 
   const addWater = (addFn) => {

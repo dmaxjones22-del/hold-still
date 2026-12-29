@@ -7,6 +7,8 @@ import { surface } from './mapSurfaces.js';
 const OUTSIDE_WALL = 3.2;
 const DOOR_FRAME = 3; // lockers and the exit bring their own wall up to this height
 const STEPS_PER_CELL = 5;
+const DEFAULT_ZONE = { floor: 'slab', wall: 'cladding', ceiling: 'blockwork', outer: 'claddingOut', outerTop: OUTSIDE_WALL, steps: 'slab', skirt: 'cladding' };
+const zoneOf = (cell) => ({ ...DEFAULT_ZONE, ...cell?.zone });
 
 const placer = new THREE.Object3D();
 function matrixAt(x, y, z, rotX = 0, rotY = 0, rotZ = 0) {
@@ -36,7 +38,7 @@ export function buildZonedShell(world) {
   for (const cell of level.cells) {
     if (!world.isRoom(cell.row, cell.col)) continue;
     const { x, y, z, ramp } = cell;
-    const zone = cell.zone ?? { floor: 'slab', wall: 'cladding', ceiling: 'blockwork', outer: 'claddingOut', outerTop: OUTSIDE_WALL, steps: 'slab', skirt: 'cladding' };
+    const zone = zoneOf(cell);
     const turn = zone.grain ? 0 : ((cell.row * 7 + cell.col * 3) % 4) * (Math.PI / 2);
 
     if (ramp) {
@@ -56,14 +58,16 @@ export function buildZonedShell(world) {
       if (!next) continue;
       if (world.isRoom(next.row, next.col)) {
         // A drop down from a platform, then the wall above a lower ceiling.
-        if (next.y > y) panel(cell, side, y, next.y, next.zone.skirt ?? next.zone.wall);
-        const roof = cell.sky ? next.zone.outerTop ?? OUTSIDE_WALL : cell.top;
-        if (!next.sky && next.top < roof) panel(cell, side, next.top, roof, cell.sky ? next.zone.outer : zone.wall);
+        const nextZone = zoneOf(next);
+        if (next.y > y) panel(cell, side, y, next.y, nextZone.skirt ?? nextZone.wall);
+        const roof = cell.sky ? nextZone.outerTop ?? OUTSIDE_WALL : cell.top;
+        if (!next.sky && next.top < roof) panel(cell, side, next.top, roof, cell.sky ? nextZone.outer : zone.wall);
         continue;
       }
       const framed = next.char === 'X' || lockerAt.get(next) === cell;
       const from = framed ? y + DOOR_FRAME : y;
-      if (cell.sky) panel(cell, side, from, next.zone.outerTop ?? OUTSIDE_WALL, next.zone.outer ?? next.zone.wall);
+      const borderZone = zoneOf(next);
+      if (cell.sky) panel(cell, side, from, borderZone.outerTop ?? OUTSIDE_WALL, borderZone.outer ?? borderZone.wall);
       else panel(cell, side, from, cell.top, zone.wall);
     }
   }
