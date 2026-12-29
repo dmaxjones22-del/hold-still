@@ -1,4 +1,5 @@
 // Shared message helpers for Hold Still co-op.
+import { serverOverride } from './server.js';
 
 export const MAX_PLAYERS = 4;
 export const SNAPSHOT_HZ = 15;
@@ -11,15 +12,12 @@ const SESSION_KEY = 'holdStill.session';
 /** A saved session is only for the reload that switches maps, so it goes stale quickly. */
 const SESSION_MS = 60_000;
 
-export function wsUrl() {
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${location.host}/ws`;
-}
-
 export function roomLink(code) {
   // Always point invites at the game route so the marketing site can sit at /.
   const url = new URL('/play/', location.origin);
   url.searchParams.set('room', code);
+  const server = serverOverride();
+  if (server) url.searchParams.set('server', server); // the room is only there
   return url.toString();
 }
 
