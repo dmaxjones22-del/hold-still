@@ -3,7 +3,7 @@
 // If a map has no N or A markers, those items are spread over its reachable empty floor cells.
 import * as THREE from 'three';
 import { bake } from './bake.js';
-import { CELL, SIDES, WALL_HEIGHT } from './level.js';
+import { CELL, SIDES } from './level.js';
 import {
   ADRENALINE_SECONDS, BATTERY_CHARGE, FLARE_RANGE, FLARE_SECONDS, ITEMS, MIRROR_SECONDS, MUSIC_BOX_LURE,
   MUSIC_BOX_RANGE, MUSIC_BOX_SECONDS, SNARE_RANGE, SNARE_SECONDS, SOUND_GRENADE_RANGE,
@@ -333,7 +333,7 @@ export class ActiveItems {
       ?? this.lights.reduce((a, b) => (a.item.elapsed > b.item.elapsed ? a : b));
     slot.item = item;
     slot.light.color.setHex(colour);
-    slot.light.position.copy(item.mesh.position).setY(0.5);
+    slot.light.position.copy(item.mesh.position).setY(this.game.level.heightAt(item.mesh.position.x, item.mesh.position.z) + 0.5);
   }
 
   lightOf(item) {
@@ -378,7 +378,7 @@ export class ActiveItems {
     const { level } = this.game;
     const ahead = { x: who.x - Math.sin(who.yaw) * 0.9, z: who.z - Math.cos(who.yaw) * 0.9 };
     const { x, z } = level.canWalk(who.x, who.z, ahead.x, ahead.z, 0.25) ? ahead : who;
-    this.add({ kind: 'snare', x, y: 0, z });
+    this.add({ kind: 'snare', x, y: level.heightAt(x, z), z });
   }
 
   /** Host: what guests need to draw the items in play. */
@@ -616,8 +616,10 @@ export class ActiveItems {
             mesh.position.z = next.z;
           }
           mesh.position.y = next.y;
-          if (mesh.position.y > WALL_HEIGHT - 0.3) {
-            mesh.position.y = WALL_HEIGHT - 0.3;
+          const roof = game.level.topAt(mesh.position.x, mesh.position.z) - 0.3;
+          const ground = game.level.heightAt(mesh.position.x, mesh.position.z) + 0.04;
+          if (mesh.position.y > roof) {
+            mesh.position.y = roof;
             velocity.y = Math.min(0, velocity.y);
           }
           // Direct hit on any threat while flying (salts also start the cloud pipeline on contact).
@@ -625,12 +627,14 @@ export class ActiveItems {
             const hit = tryHitThreats(game, item.kind, mesh.position);
             if (hit) item._hitMonster = true;
           }
-          if (mesh.position.y <= 0.04) {
-            mesh.position.y = 0.04;
+          if (mesh.position.y <= ground) {
+            mesh.position.y = ground;
+            // Beds are solid for pathfinding; make sure the ringing spot can be reached.
             if (game.level.blocksMovement(game.level.cellAt(mesh.position.x, mesh.position.z))) {
               const near = game.level.nearestFloor(mesh.position.x, mesh.position.z);
               mesh.position.x = near.x;
               mesh.position.z = near.z;
+              mesh.position.y = near.y + 0.04;
             }
             item.landed = true;
             this.land(item);

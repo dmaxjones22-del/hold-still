@@ -64,6 +64,7 @@ export class Player {
     this.pitch = 0;
     this.velocity = { x: 0, z: 0 };
     this.eye = EYE_STANDING;
+    this.ground = this.level.heightAt(x, z);
     this.bob = 0;
     this.sway = 0;
     this.stride = 0;
@@ -210,7 +211,7 @@ export class Player {
     this.lightBeforeHiding = this.flashlightOn;
     this.flashlightOn = false;
     this.fidget = 0;
-    this.hidingSpot.set(locker.x - locker.dirX * 0.4, EYE_IN_LOCKER, locker.z - locker.dirZ * 0.4);
+    this.hidingSpot.set(locker.x - locker.dirX * 0.4, this.level.heightAt(locker.front.x, locker.front.z) + EYE_IN_LOCKER, locker.z - locker.dirZ * 0.4);
   }
 
   leaveLocker() {
@@ -257,6 +258,8 @@ export class Player {
 
   updateCamera(dt) {
     this.eye = damp(this.eye, this.crouching ? EYE_CROUCHING : EYE_STANDING, 9, dt);
+    // Smoothed, so stepping down off a ledge isn't a jolt.
+    this.ground = damp(this.ground, this.level.heightAt(this.x, this.z), 12, dt);
     this.tuck = clamp(this.tuck + (this.locker ? 1 : -1) * dt * 2.8, 0, 1);
     if (this.locker && this.tuck < 1) {
       // Turns around to face out while backing in.
@@ -267,7 +270,7 @@ export class Player {
     const swing = Math.sin(this.bob) * this.sway * this.cameraMotion;
     this.camera.position.set(
       this.x + Math.cos(this.yaw) * swing * 0.025,
-      this.eye - Math.abs(Math.cos(this.bob)) * this.sway * 0.05 * this.cameraMotion,
+      this.ground + this.eye - Math.abs(Math.cos(this.bob)) * this.sway * 0.05 * this.cameraMotion,
       this.z - Math.sin(this.yaw) * swing * 0.025,
     );
     this.camera.position.lerp(this.hidingSpot, smoothstep(this.tuck, 0, 1));

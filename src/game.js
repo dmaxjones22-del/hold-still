@@ -58,7 +58,6 @@ export class Game {
       onNoise: (x, z, radius) => this.playerNoise(radius),
     });
     this.monster = new Monster({ level: this.level, model: new MonsterModel(), audio, onCatch: (reason) => this.caught(reason) });
-    this.scene.add(this.monster.model.root);
     this.wildcards = [];
     this.wildcardInfos = [];
     this.wildcardIds = [];
@@ -69,6 +68,10 @@ export class Game {
     this.wildcardChance = 0.35;
     this.wildcardRevealed = false;
     this.banished = [];
+    // Monsters only know about x and z; this carries whichever one is out there up stairs and onto platforms.
+    this.monsterLift = new THREE.Group();
+    this.monsterLift.add(this.monster.model.root);
+    this.scene.add(this.monsterLift);
 
     this.interactables = [
       ...this.world.items,
@@ -226,8 +229,14 @@ export class Game {
     else if (this.mode === 'playing') this.updatePlaying(dt, keys);
     else if (this.mode === 'caught') this.updateCaught(dt);
     else if (this.mode === 'escaped') this.updateEscaped(dt, keys);
+    this.liftMonster(dt);
     this.world.eyeAdjustment = this.mode === 'playing' ? this.player.tuck : 0;
     this.world.update(dt, this.time, this.monster);
+  }
+
+  liftMonster(dt) {
+    const { position } = this.monsterLift;
+    position.y = damp(position.y, this.level.heightAt(this.monster.x, this.monster.z), 12, dt);
   }
 
   updateTitle(dt) {
@@ -252,7 +261,8 @@ export class Game {
     const { monster, camera } = this;
     const { row, col } = this.level.map.title;
     const beat = Math.floor(this.modeTime / TITLE_BEAT);
-    const view = { x: (col + 0.5) * 2, y: 1.5, z: (row + 0.5) * 2 };
+    const view = { x: (col + 0.5) * 2, z: (row + 0.5) * 2 };
+    view.y = this.level.heightAt(view.x, view.z) + 1.5;
     this.world.blackout = !this.player.reduceFlashing && this.modeTime % TITLE_BEAT < 0.4;
     monster.x = view.x + TITLE_STOPS[beat % TITLE_STOPS.length] - TITLE_VIEW.x;
     monster.z = view.z;
@@ -413,6 +423,7 @@ export class Game {
       const dz = thing.z - player.z;
       const distance = Math.hypot(dx, dz);
       if (thing.taken || distance > (thing.reach ?? REACH)) continue;
+      if (Math.abs(level.heightAt(thing.x, thing.z) - level.heightAt(player.x, player.z)) > 1.6) continue; // on another storey
       // Ignores pitch, so things on the floor don't need aiming at.
       const facing = distance < 0.5 ? 1 : (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / distance;
       const score = facing - distance * 0.12;

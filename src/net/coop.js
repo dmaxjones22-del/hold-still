@@ -246,7 +246,7 @@ export class CoopSession {
     for (const info of roster) {
       if (info.id === this.playerId) continue;
       if (this.remotes.has(info.id)) this.remotes.get(info.id).setName(info.name);
-      else this.remotes.set(info.id, new RemotePlayer(this.game.scene, info));
+      else this.remotes.set(info.id, new RemotePlayer(this.game.scene, info, this.game.level));
     }
   }
 
@@ -914,10 +914,10 @@ export class CoopSession {
     const target = living[this.spectateIndex % count];
     const { camera, player } = this.game;
     if (target) {
-      camera.position.set(target.x, target.eye || 1.65, target.z);
+      camera.position.set(target.x, target.ground + (target.eye || 1.65), target.z);
       camera.rotation.set(0, target.yaw, 0);
     } else {
-      camera.position.set(player.x, 0.6, player.z);
+      camera.position.set(player.x, player.ground + 0.6, player.z);
     }
     this.spectating = target?.name ?? null;
   }

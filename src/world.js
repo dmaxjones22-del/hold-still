@@ -3,9 +3,12 @@ import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CELL, SIDES, WALL_HEIGHT } from './level.js';
 import { decorateMap } from './mapDecor.js';
+import { buildZonedShell } from './mapShell.js';
 import * as props from './props.js';
 import { addExtraItems } from './items.js';
 import { ceilingTexture, floorTexture, scrawlTexture, smearTexture, wallTexture } from './textures.js';
+
+const wallH = (level) => level.wallHeight ?? WALL_HEIGHT;
 
 export const FUSES_NEEDED = 3;
 
@@ -102,6 +105,11 @@ export class World {
 
   buildShell() {
     const { level } = this;
+    if (level.map?.zones) {
+      buildZonedShell(this);
+      return;
+    }
+    const height = wallH(level);
     const lockerFronts = new Set(level.lockers.map((locker) => `${locker.x},${locker.z}`));
     const walls = [[], [], []];
     const floors = [[], []];
@@ -111,33 +119,48 @@ export class World {
       if (!this.isRoom(row, col)) continue;
       const quarterTurn = () => (Math.floor(Math.random() * 4) * Math.PI) / 2;
       pick(floors).push(matrixAt(x, 0, z, -Math.PI / 2, 0, quarterTurn()));
-      pick(ceilings).push(matrixAt(x, WALL_HEIGHT, z, Math.PI / 2, 0, quarterTurn()));
+      // Outdoor maps keep no ceiling — sky shows through.
+      if (!level.outdoor) pick(ceilings).push(matrixAt(x, height, z, Math.PI / 2, 0, quarterTurn()));
       for (const [dr, dc] of SIDES) {
         const wallX = x + (dc * CELL) / 2;
         const wallZ = z + (dr * CELL) / 2;
         const isExit = level.at(row + dr, col + dc).char === 'X';
         if (this.isRoom(row + dr, col + dc) || isExit || lockerFronts.has(`${wallX},${wallZ}`)) continue;
-        pick(walls).push(matrixAt(wallX, WALL_HEIGHT / 2, wallZ, 0, Math.atan2(-dc, -dr)));
+        pick(walls).push(matrixAt(wallX, height / 2, wallZ, 0, Math.atan2(-dc, -dr)));
       }
     }
 
-    const panel = new THREE.PlaneGeometry(CELL, WALL_HEIGHT);
+    const panel = new THREE.PlaneGeometry(CELL, height);
     const tile = new THREE.PlaneGeometry(CELL, CELL);
     // Record the shell so additional maps can apply their own surfaces.
     const firstShell = this.group.children.length;
-    for (const set of walls) this.group.add(instanced(panel, new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.85 }), set));
-    for (const set of floors) this.group.add(instanced(tile, new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.42 }), set));
-    for (const set of ceilings) this.group.add(instanced(tile, new THREE.MeshStandardMaterial({ map: ceilingTexture(), roughness: 1 }), set));
+    const kinds = [];
+    for (const set of walls) {
+      if (!set.length) continue;
+      this.group.add(instanced(panel, new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.85 }), set));
+      kinds.push('wall');
+    }
+    for (const set of floors) {
+      if (!set.length) continue;
+      this.group.add(instanced(tile, new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.42 }), set));
+      kinds.push('floor');
+    }
+    for (const set of ceilings) {
+      if (!set.length) continue;
+      this.group.add(instanced(tile, new THREE.MeshStandardMaterial({ map: ceilingTexture(), roughness: 1 }), set));
+      kinds.push('ceiling');
+    }
     if (level.map) {
-      this.shell = this.group.children.slice(firstShell).map((mesh, i) => ({
-        mesh, kind: i < walls.length ? 'wall' : i < walls.length + floors.length ? 'floor' : 'ceiling',
-      }));
+      this.shell = this.group.children.slice(firstShell).map((mesh, i) => ({ mesh, kind: kinds[i] }));
     }
   }
 
   /** Runs pipes along the ceiling of every corridor. */
   buildPipes() {
+    // Outdoor maps have open sky — no ductwork.
+    if (this.level.outdoor || this.level.map?.zones) return;
     const isRoom = (row, col) => this.isRoom(row, col);
+    const height = wallH(this.level);
     const isOpenArea = (row, col) => [[-1, -1], [-1, 1], [1, -1], [1, 1]]
       .some(([dr, dc]) => isRoom(row + dr, col) && isRoom(row, col + dc) && isRoom(row + dr, col + dc));
     const isCorridor = (row, col) => isRoom(row, col) && !isOpenArea(row, col);
@@ -146,12 +169,14 @@ export class World {
     const thin = [];
     for (const { row, col, x, z } of this.level.cells) {
       if (!isCorridor(row, col)) continue;
+      const pipeY = height - 0.2;
+      const thinY = height - 0.38;
       if (isCorridor(row, col - 1) && isCorridor(row, col + 1)) {
-        wide.push(matrixAt(x, 2.8, z - 0.82, 0, 0, Math.PI / 2));
-        thin.push(matrixAt(x, 2.62, z - 0.9, 0, 0, Math.PI / 2));
+        wide.push(matrixAt(x, pipeY, z - 0.82, 0, 0, Math.PI / 2));
+        thin.push(matrixAt(x, thinY, z - 0.9, 0, 0, Math.PI / 2));
       } else if (isCorridor(row - 1, col) && isCorridor(row + 1, col)) {
-        wide.push(matrixAt(x - 0.82, 2.8, z, Math.PI / 2));
-        thin.push(matrixAt(x - 0.9, 2.62, z, Math.PI / 2));
+        wide.push(matrixAt(x - 0.82, pipeY, z, Math.PI / 2));
+        thin.push(matrixAt(x - 0.9, thinY, z, Math.PI / 2));
       }
     }
     const material = new THREE.MeshStandardMaterial({ color: 0x4a4238, roughness: 0.6, metalness: 0.2 });
@@ -164,13 +189,13 @@ export class World {
   buildMarkings() {
     const decal = (map) => new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6 });
     for (const [row, col, [dr, dc], text] of this.level.map?.scrawls ?? SCRAWLS) {
-      const { x, z } = this.level.at(row, col);
+      const { x, y, z } = this.level.at(row, col);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.9), decal(scrawlTexture(text)));
-      this.place(mesh, x + dc * (CELL / 2 - 0.015), 1.85, z + dr * (CELL / 2 - 0.015), Math.atan2(-dc, -dr), this.group);
+      this.place(mesh, x + dc * (CELL / 2 - 0.015), y + 1.85, z + dr * (CELL / 2 - 0.015), Math.atan2(-dc, -dr), this.group);
     }
     for (const [x, z, turn] of this.level.map?.smears ?? SMEARS) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 2.6), decal(smearTexture()));
-      mesh.position.set(x, this.level.map?.theme.style === 'flooded' ? 0.045 : 0.012, z);
+      mesh.position.set(x, (this.level.map?.theme.style === 'flooded' || this.level.map?.theme.floodedTrack) ? 0.045 : this.level.heightAt(x, z) + 0.012, z);
       mesh.rotation.set(-Math.PI / 2, 0, turn);
       this.group.add(mesh);
     }
@@ -180,26 +205,29 @@ export class World {
     const { level } = this;
     for (const locker of level.lockers) {
       const { group, door } = props.buildLocker();
-      this.place(group, locker.x, 0, locker.z, locker.yaw);
+      this.place(group, locker.x, locker.front.y, locker.z, locker.yaw);
       locker.door = door;
     }
-    for (const { x, z } of level.find('C')) this.place(props.buildCrates(), x, 0, z);
-    level.find('H').forEach(({ x, z }, i) => this.place(props.buildBed(i === 1), x, 0, z));
+    for (const { x, y, z } of level.find('C')) this.place(props.buildCrates(), x, y, z);
+    level.find('H').forEach(({ x, y, z }, i) => this.place(props.buildBed(i === 1), x, y, z));
 
     const [spot] = level.find('P');
     this.generator = props.buildGenerator();
     this.generator.x = spot.x;
     this.generator.z = spot.z;
-    this.place(this.generator.group, spot.x, 0, spot.z);
+    this.place(this.generator.group, spot.x, spot.y, spot.z);
   }
 
   buildLamps() {
-    this.lamps = this.level.find('*').map(({ x, z }, i) => {
+    this.lamps = this.level.find('*').map((cell, i) => {
+      const { x, y, z } = cell;
+      // Under a high roof or the open sky a lamp hangs low enough to light the floor.
+      const height = Math.min(cell.top, y + (cell.zone?.lamp ?? wallH(this.level)));
       const { group, tubeMaterial } = props.buildLamp();
-      this.place(group, x, WALL_HEIGHT, z, i % 2 ? Math.PI / 2 : 0);
-      const light = new THREE.SpotLight(LAMP_COLOUR, 0, 11, 1.15, 0.7, 1.3);
-      light.position.set(x, WALL_HEIGHT - 0.15, z);
-      light.target.position.set(x, 0, z);
+      this.place(group, x, height, z, i % 2 ? Math.PI / 2 : 0);
+      const light = new THREE.SpotLight(LAMP_COLOUR, 0, Math.max(11, (height - y) * 3.2), 1.15, 0.7, 1.3);
+      light.position.set(x, height - 0.15, z);
+      light.target.position.set(x, y, z);
       light.castShadow = true;
       light.shadow.mapSize.set(512, 512);
       light.shadow.camera.near = 0.1;
@@ -208,14 +236,15 @@ export class World {
       light.shadow.autoUpdate = false;
       light.shadow.needsUpdate = true;
       this.group.add(light, light.target);
-      return { x, z, light, tubeMaterial, level: 1, nextFlicker: 0, haunted: false };
+      return { x, y: height, z, light, tubeMaterial, level: 1, nextFlicker: 0, haunted: false };
     });
   }
 
   buildItems() {
     const add = (kind, object, x, y, z, yaw) => {
-      this.items.push({ kind, x, y, z, object, taken: false });
-      this.place(object, x, 0, z, yaw, this.group);
+      const ground = this.level.heightAt(x, z);
+      this.items.push({ kind, x, y: ground + y, z, object, taken: false });
+      this.place(object, x, ground, z, yaw, this.group);
     };
     for (const { x, z } of this.level.find('B')) add('battery', props.buildBattery(), x + rand(-0.4, 0.4), 0.05, z + rand(-0.4, 0.4), rand(0, 6));
     for (const { x, z } of this.level.find('O')) add('bottle', props.buildBottle(), x + rand(-0.4, 0.4), 0.15, z + rand(-0.4, 0.4));
@@ -225,8 +254,8 @@ export class World {
     this.cabinets = this.level.find('F').map((cell) => {
       const [dr, dc] = SIDES.find(([r, c]) => this.level.at(cell.row + r, cell.col + c).char === '#');
       const { group, fuse } = props.buildCabinet();
-      this.place(group, cell.x + (dc * CELL) / 2, 0, cell.z + (dr * CELL) / 2, Math.atan2(-dc, -dr));
-      const item = { kind: 'fuse', x: cell.x + dc * 0.85, y: 1.4, z: cell.z + dr * 0.85, object: fuse, taken: false };
+      this.place(group, cell.x + (dc * CELL) / 2, cell.y, cell.z + (dr * CELL) / 2, Math.atan2(-dc, -dr));
+      const item = { kind: 'fuse', x: cell.x + dc * 0.85, y: cell.y + 1.4, z: cell.z + dr * 0.85, object: fuse, taken: false };
       this.items.push(item);
       return item;
     });
@@ -239,11 +268,11 @@ export class World {
     const [cell] = this.level.find('X');
     const z = cell.z - CELL / 2;
     this.exit = { ...props.buildExit(), x: cell.x, z, openness: 0 };
-    this.place(this.exit.group, cell.x, 0, z, Math.PI);
+    this.place(this.exit.group, cell.x, cell.y, z, Math.PI);
 
     const light = new THREE.SpotLight(0xdfeaff, 0, 24, 0.75, 0.5, 1.1);
-    light.position.set(cell.x, 2.1, z + 1.8);
-    light.target.position.set(cell.x, 0.6, z - 4);
+    light.position.set(cell.x, cell.y + 2.1, z + 1.8);
+    light.target.position.set(cell.x, cell.y + 0.6, z - 4);
     light.castShadow = true;
     light.shadow.mapSize.set(512, 512);
     light.shadow.camera.near = 0.1;
@@ -280,7 +309,7 @@ export class World {
     }
     shuffled.forEach((item, i) => this.setTaken(item, i >= FUSES_NEEDED));
     this.stocked = shuffled.slice(0, FUSES_NEEDED);
-    this.stocked.forEach((item, i) => this.fuseLights[i].position.set(item.x, 1.4, item.z));
+    this.stocked.forEach((item, i) => this.fuseLights[i].position.set(item.x, item.y, item.z));
 
     this.setInstalledFuses(0);
     for (const lamp of this.lamps) lamp.light.color.setHex(this.level.map?.theme.lamp ?? LAMP_COLOUR);
@@ -315,6 +344,25 @@ export class World {
 
   update(dt, time, monster) {
     if (this.water) this.water.offset.set(time * 0.025, time * 0.015);
+    if (this.snowParticles) {
+      const pos = this.snowParticles.geometry.attributes.position;
+      const depth = this.level.rows * CELL;
+      for (let i = 0; i < pos.count; i++) {
+        pos.array[i * 3 + 1] -= dt * (0.6 + (i % 5) * 0.15);
+        if (pos.array[i * 3 + 1] < -0.8) pos.array[i * 3 + 1] = 8 + (i % 7);
+        pos.array[i * 3] += Math.sin(time + i) * dt * 0.15;
+        if (pos.array[i * 3 + 2] > depth) pos.array[i * 3 + 2] = 0;
+      }
+      pos.needsUpdate = true;
+    }
+    if (this.atmosphereLights) {
+      for (const entry of this.atmosphereLights) {
+        if (entry.kind === 'blink') entry.light.intensity = entry.base * (Math.sin(time * 3.2) > 0.2 ? 1 : 0.08);
+        else if (entry.kind === 'fire') entry.light.intensity = entry.base * (0.75 + Math.sin(time * 11 + entry.light.position.x) * 0.25);
+        else if (entry.kind === 'flicker') entry.light.intensity = entry.base * (0.45 + Math.random() * 0.55);
+        else if (entry.kind === 'sodium') entry.light.intensity = entry.base * (0.85 + Math.sin(time * 2 + entry.light.position.z) * 0.15);
+      }
+    }
     this.updateLamps(dt, time, monster);
     this.updateBottles(dt);
     this.updateShards(dt);
@@ -339,7 +387,8 @@ export class World {
 
   updateLamps(dt, time, monster) {
     const alarm = 0.55 + 0.45 * Math.sin(time * 4.5);
-    this.ambient.intensity = (this.blackout ? 0.06 : this.powered ? 0.25 + alarm * 0.9 : 0.3) + this.eyeAdjustment * 0.75;
+    const skyFill = this.level.outdoor ? (this.outdoorSkyFill ?? 0) : 0;
+    this.ambient.intensity = (this.blackout ? 0.06 : this.powered ? 0.25 + alarm * 0.9 : 0.3) + this.eyeAdjustment * 0.75 + skyFill;
     for (const lamp of this.lamps) {
       const haunted = Math.hypot(monster.x - lamp.x, monster.z - lamp.z) < HAUNT_RANGE;
       // One extra redraw as it leaves, or its shadow would stay behind.
@@ -372,7 +421,7 @@ export class World {
       const { mesh, velocity } = bottle;
       velocity.y -= 12 * dt;
       const next = mesh.position.clone().addScaledVector(velocity, dt);
-      const hit = next.y < 0.06 || next.y > WALL_HEIGHT || this.level.blocksSight(this.level.cellAt(next.x, next.z));
+      const hit = next.y < this.level.heightAt(next.x, next.z) + 0.06 || next.y > this.level.topAt(next.x, next.z) || this.level.blocksSight(this.level.cellAt(next.x, next.z));
       if (!hit) {
         mesh.position.copy(next);
         mesh.rotation.x += dt * 14;
@@ -394,18 +443,19 @@ export class World {
     }));
     const mesh = props.buildShards(pieces.length);
     this.group.add(mesh);
-    this.shards.push({ mesh, pieces, age: 0 });
+    this.shards.push({ mesh, pieces, age: 0, floor: this.level.heightAt(origin.x, origin.z) + 0.02 });
   }
 
   updateShards(dt) {
     for (const burst of this.shards) {
       if (burst.age > 1.5) continue;
+      const floor = burst.floor;
       burst.age += dt;
       burst.pieces.forEach((piece, i) => {
         piece.velocity.y -= 12 * dt;
         piece.position.addScaledVector(piece.velocity, dt);
-        if (piece.position.y < 0.02) {
-          piece.position.y = 0.02;
+        if (piece.position.y < floor) {
+          piece.position.y = floor;
           piece.velocity.set(piece.velocity.x * 0.5, 0, piece.velocity.z * 0.5);
         }
         burst.mesh.setMatrixAt(i, matrixAt(piece.position.x, piece.position.y, piece.position.z, piece.spin, piece.spin * 2));

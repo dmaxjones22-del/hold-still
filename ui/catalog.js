@@ -5,6 +5,12 @@ export const MAPS = [
   { id: 'flooded', name: 'Blackwater Pump Station', description: 'A drowned pumping station built around three rings. Circle the rings to lose it; lockers are scarce, so use bottles.' },
   { id: 'school', name: 'St. Agnes School', description: 'Closed after the last bell. Long corridors connect classrooms with several doors, and the hallways are lined with lockers.' },
   { id: 'mine', name: 'Red Hollow Mine', description: 'Narrow, branching mine tunnels full of dead ends. Plan your way back out before you take a fuse, and hide when it closes in.' },
+  { id: 'forest', name: 'Blackpine Woods', description: 'A night forest of dense pines and fog. Tree lines and fallen logs form the walls. Hide in hollow logs, a tent, or the ranger cabin closet.' },
+  { id: 'warehouse', name: 'Dock 9 Warehouse', description: 'A huge industrial warehouse of tall shelving aisles, forklifts and a loading dock. Cold storage hums at the back. Hide in crates or the break-room lockers.' },
+  { id: 'hospital', name: 'Mercy Ward', description: 'An abandoned hospital floor of patient rooms, a dark operating theatre and a morgue. Fluorescents fail overhead. Wheelchairs and gurneys litter the halls.' },
+  { id: 'farm', name: 'Harrow Farm', description: 'A dusk farmstead: farmhouse, hayloft barn, corn-maze edge, silo and a dirt cellar. The fields close in after dark.' },
+  { id: 'subway', name: 'Line 4 Subway', description: 'A flooded-dark subway station: platforms, a stalled train you can walk through, maintenance tunnels and a ticket hall. Tight tunnels open onto wide platforms under flickering signs.' },
+  { id: 'lodge', name: 'Kestrel Ski Lodge', description: 'A snowed-in mountain lodge at night: great room and fireplace, guest rooms upstairs, kitchen, boiler room, and an outside deck with drifting snow and a chairlift station. The blizzard muffles sound outdoors.' },
 ];
 
 /** Selectable mains only. Wildcards are never listed here. */

@@ -10,6 +10,12 @@ const images = {
   flooded:'./preview-assets/flooded.jpg',
   school:'./preview-assets/school.jpg',
   mine:'./preview-assets/mine.jpg',
+  forest:'./preview-assets/flooded.jpg',
+  warehouse:'./preview-assets/mine.jpg',
+  hospital:'./preview-assets/hospital.jpg',
+  farm:'./preview-assets/school.jpg',
+  subway:'./preview-assets/flooded.jpg',
+  lodge:'./preview-assets/school.jpg',
 };
 const ui = createUI({
   mapImages:images,

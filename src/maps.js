@@ -1,5 +1,11 @@
 // Additional maps, using the same legend as the original map in level.js.
 // Exits must sit in the south border because the exit door faces north.
+import { farm } from './maps/farm.js';
+import { forest } from './maps/forest.js';
+import { hospital } from './maps/hospital.js';
+import { lodge } from './maps/lodge.js';
+import { subway } from './maps/subway.js';
+import { warehouse } from './maps/warehouse.js';
 
 export const MAPS = {
   flooded: {
@@ -140,6 +146,12 @@ export const MAPS = {
       '################X############',
     ],
   },
+  forest,
+  warehouse,
+  hospital,
+  farm,
+  subway,
+  lodge,
 }
 
 export const DEFAULT_MAP = 'original';
