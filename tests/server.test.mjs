@@ -294,12 +294,16 @@ test('lobby perk picks are unique and appear in teamPerks', async (t) => {
   const guest = await Client.open(server);
   const code = await host.host();
   await guest.join(code);
+  if (host.inbox.some((m) => m.type === 'lobby')) await host.next('lobby');
   host.send({ type: 'pickPerk', perkId: 'lightFeet' });
   const lobbyA = await host.next('lobby');
   assert.deepEqual(lobbyA.settings.teamPerks, ['lightFeet']);
   guest.send({ type: 'pickPerk', perkId: 'lightFeet' });
-  await guest.next('lobby');
+  if (host.inbox.some((m) => m.type === 'lobby')) await host.next('lobby');
   guest.send({ type: 'pickPerk', perkId: 'keenEars' });
-  const lobbyB = await guest.next('lobby');
-  assert.deepEqual(lobbyB.settings.teamPerks.sort(), ['keenEars', 'lightFeet'].sort());
+  let lobbyB = await guest.next('lobby');
+  while (lobbyB.settings.teamPerks.length < 2 && guest.inbox.some((m) => m.type === 'lobby')) {
+    lobbyB = await guest.next('lobby');
+  }
+  assert.deepEqual([...lobbyB.settings.teamPerks].sort(), ['keenEars', 'lightFeet']);
 });
