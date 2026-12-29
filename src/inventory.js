@@ -131,7 +131,7 @@ const STYLE = `#inventory-hud {
 }
 #inventory-hud .inventory-slots { display: flex; gap: 6px; }
 #inventory-hud .inventory-slot {
-  position: relative; width: 84px; height: 68px; padding: 9px 4px 4px;
+  position: relative; width: 94px; height: 68px; padding: 9px 4px 4px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   border: 1px solid rgba(217,210,192,.30); border-radius: 2px;
   background: rgba(5,5,5,.62); color: var(--bone);

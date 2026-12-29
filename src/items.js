@@ -345,11 +345,14 @@ export class ActiveItems {
         return left <= 0;
       }
       case 'snare':
+        if (item.sprung) return item.elapsed >= SNARE_SECONDS;
         if (!monster.snare || monster.distanceTo(at) > SNARE_RANGE || !monster.snare(SNARE_SECONDS)) return false;
         audio.burst({ at, duration: 0.12, freq: 2200, type: 'bandpass', gain: 5, echo: 0.8 });
         audio.tone({ at, type: 'square', from: 320, to: 110, duration: 0.25, gain: 0.8, echo: 0.6 });
         game.hud.say('It’s caught in the snare. Get away from it.', 3);
-        return true;
+        item.sprung = true;
+        item.elapsed = 0;
+        return false;
       default:
         return false;
     }

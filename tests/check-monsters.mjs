@@ -269,13 +269,14 @@ check('a snare catches the crawler, then it retreats', () => {
   drop(items, 'snare', { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
   step(3);
   assert.equal(monster.state, 'stunned');
-  assert.equal(items.active.length, 0);
+  assert.equal(items.active.length, 1, 'the snare stays shut around it');
   monster.stun();
   monster.hear(b.x, b.z, 60);
   step(5);
   assert.equal(monster.state, 'stunned');
   step(3);
   assert.equal(monster.state, 'vent');
+  assert.equal(items.active.length, 0);
   assert.equal(caught.length, 0);
 });
 
