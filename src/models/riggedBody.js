@@ -142,11 +142,14 @@ export class RiggedBody {
   syncAnimation(threat, pose = {}) {
     if (this._fallback || !threat) return;
     if (this._onceClip === 'kill' && this._current?.isRunning?.()) return;
+    if (this._onceClip === 'reveal_shriek' && this._current?.isRunning?.()) return;
     const clip = resolveMonsterClip(this.kind, threat);
     const mirror = this.kind === 'grinner' && clip.name === 'recoil';
     if (this._lastClipName !== clip.name) {
       this._lastClipName = clip.name;
       this.playClip(clip.name, { once: clip.once, speed: clip.speed ?? 1, mirror });
+      if (clip.once && clip.name === 'reveal_shriek') threat._playReveal = false;
+      if (clip.once && clip.name === 'lock') threat._playLock = false;
     } else if (clip.speed != null && this._current) {
       this._current.timeScale = clip.speed;
     }

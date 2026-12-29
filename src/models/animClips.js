@@ -14,6 +14,9 @@ function locomotion(threat, idle = 'idle', walk = 'walk', run = 'run') {
 
 export function resolveMonsterClip(kind, threat) {
   if (threat._playKill) return { name: 'kill', once: true, speed: 1, duration: 1.3 };
+  if (kind === 'faceless' && threat._playReveal) {
+    return { name: 'reveal_shriek', once: true, speed: 1 };
+  }
   const st = threat.state;
   if (st === 'stunned' || (threat.stunFor ?? 0) > 0) return { name: 'stunned' };
   if ((threat.snareHold ?? 0) > 0) return { name: 'snared' };
@@ -89,6 +92,34 @@ export function resolveMonsterClip(kind, threat) {
       if (st === 'reach') return { name: 'spread' };
       if (threat._feeding) return { name: 'feed' };
       return { name: threat.hunger > 0.5 ? 'pulse' : 'idle' };
+    case 'faceless':
+      if (threat.revealed && (st === 'charge' || st === 'attack')) {
+        return { name: 'charge', speed: Math.min(2, (threat.speed ?? 5) / 4) };
+      }
+      if (!threat.revealed) {
+        if ((threat.stillFor ?? 0) < 4.5) return { name: 'idle' };
+        return { name: 'drift', speed: Math.min(1.4, (threat.speed ?? 0.8) / 1.2) };
+      }
+      return { name: 'attack' };
+    case 'tenant':
+      if (threat.banished) return { name: 'trapped' };
+      if (threat._playLock) return { name: 'lock', once: true };
+      if (st === 'ambush') return { name: 'ambush_run', speed: Math.min(2, (threat.speed ?? 3.5) / 3) };
+      if (st === 'attack') return { name: 'attack' };
+      return locomotion(threat, 'idle', 'walk', 'walk');
+    case 'hostess':
+      if (st === 'resetting') return { name: 'reset' };
+      if (st === 'flee') return { name: 'flee', speed: Math.min(2, (threat.speed ?? 3) / 2.8) };
+      if (st === 'stalk') return { name: 'stalk', speed: Math.min(2, (threat.speed ?? 2.5) / 2.5) };
+      if (st === 'attack' || st === 'caught') return { name: 'attack' };
+      return { name: 'glide', speed: Math.min(1.6, (threat.speed ?? 1.5) / 2) };
+    case 'echo':
+      if (st === 'attack') return { name: 'attack' };
+      if ((threat.speed ?? 0) > RUN_AT) return { name: 'run', speed: Math.min(2, threat.speed / 4) };
+      if ((threat.speed ?? 0) > WALK_AT) {
+        return { name: 'walk_trail', speed: Math.min(2, threat.speed / 2.5) };
+      }
+      return { name: 'idle' };
     default:
       if (st === 'hunt' || st === 'attack') return { name: 'attack' };
       return locomotion(threat);

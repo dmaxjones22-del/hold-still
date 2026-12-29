@@ -25,11 +25,13 @@ globalThis.document = {
 };
 
 const {
-  preloadCharacterModels, hasTemplate, SURVIVOR_VARIANTS, MIMIC_VARIANTS, cloneTemplate,
+  preloadCharacterModels, loadKeys, hasTemplate, isRiggedTemplate,
+  SURVIVOR_VARIANTS, MIMIC_VARIANTS, FACELESS_VARIANTS, cloneTemplate,
 } = await import('../src/models/glbCache.js');
 const factories = await import('../src/models/modelFactories.js');
 
 await preloadCharacterModels();
+await loadKeys(['tenant', 'hostess', 'echo', ...FACELESS_VARIANTS]);
 
 for (const key of [
   'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
@@ -54,6 +56,9 @@ mimic.setRevealed(true);
 assert.equal(mimic.revealed, true);
 
 assert.equal(factories.createGrinnerModel().usesGlb, true);
+assert.ok(isRiggedTemplate('faceless'), 'faceless rigged');
+assert.ok(factories.createTenantModel().usesGlb);
+assert.ok(factories.createEchoModel().usesGlb);
 const { TallyModel } = await import('../src/monsters/models.js');
 const procedural = new TallyModel();
 assert.ok(procedural.root && procedural.face);

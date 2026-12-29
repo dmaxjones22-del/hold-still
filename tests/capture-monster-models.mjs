@@ -82,7 +82,7 @@ for (const spec of MONSTERS) {
     if (s.b === 'wake') m.enter?.('wake');
     if (s.b === 'lunge') { m.model && (m.model.grin = 1); m.enter?.('lunge'); }
     game.monsterLift.position.set(0, 0, 0);
-    m.model?._animThreat = m;
+    if (m.model) m.model._animThreat = m;
     for (let i = 0; i < 8; i++) m.animate?.(0.05);
     game.drawFrame?.(0.03);
     window.__capState = 'a';
@@ -108,7 +108,7 @@ for (const spec of MONSTERS) {
     if (s.b === 'wake') m.enter?.('wake');
     if (s.b === 'lunge') { m.model && (m.model.grin = 1); m.enter?.('lunge'); }
     if (s.b === 'scurry') m.enter?.('chase');
-    m.model?._animThreat = m;
+    if (m.model) m.model._animThreat = m;
     for (let i = 0; i < 12; i++) m.animate?.(0.05);
     game.drawFrame?.(0.03);
   }, { spec });

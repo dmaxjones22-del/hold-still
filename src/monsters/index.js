@@ -15,6 +15,7 @@ import {
   createMimicModel, createTallyModel, createMothModel, createLullabyModel,
   createTaxidermistModel, createGrinnerModel,
   createCollectorModel, createPuppeteerModel, createHungerModel,
+  createFacelessModel, createTenantModel, createHostessModel, createEchoModel,
 } from '../models/modelFactories.js';
 import { ensureRunModels } from '../models/glbCache.js';
 import { Mimic } from './mimic.js';
@@ -34,8 +35,6 @@ import { Swarm } from './swarm.js';
 import { Taxidermist } from './taxidermist.js';
 import { Grinner } from './grinner.js';
 import {
-  HostessModel, EchoModel,
-  TenantModel, FacelessModel,
   HushModel, ShadowModel, SwarmModel,
 } from './models.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
@@ -121,13 +120,13 @@ export const WILDCARD_ROSTER = [
     id: 'faceless',
     name: 'The Faceless',
     blurb: 'Looks like a survivor until a light hits its face.',
-    make: (options) => new Faceless({ ...options, model: new FacelessModel() }),
+    make: (options) => new Faceless({ ...options, model: createFacelessModel() }),
   },
   {
     id: 'tenant',
     name: 'The Tenant',
     blurb: 'It locks and unlocks doors, herding you toward it.',
-    make: (options) => new Tenant({ ...options, model: new TenantModel() }),
+    make: (options) => new Tenant({ ...options, model: createTenantModel() }),
   },
   {
     id: 'collector',
@@ -139,13 +138,13 @@ export const WILDCARD_ROSTER = [
     id: 'hostess',
     name: 'The Hostess',
     blurb: 'It tidies the dark behind you: doors, lights, progress.',
-    make: (options) => new Hostess({ ...options, model: new HostessModel() }),
+    make: (options) => new Hostess({ ...options, model: createHostessModel() }),
   },
   {
     id: 'echo',
     name: 'The Echo',
     blurb: 'A copy of you, a few seconds behind. Never double back.',
-    make: (options) => new Echo({ ...options, model: new EchoModel() }),
+    make: (options) => new Echo({ ...options, model: createEchoModel() }),
   },
   {
     id: 'hush',

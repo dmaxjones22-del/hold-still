@@ -145,6 +145,7 @@ export class Tenant extends Walker {
       if (pickL) {
         pickL.locked = true;
         pickL.open = false;
+        this._playLock = true;
         cry(this, 'tenantLock', 0.7);
         if (!this.notice) this.notice = 'A latch clicks somewhere in the dark.';
       }
@@ -231,6 +232,7 @@ export class Tenant extends Walker {
     this.model.root.position.z = this.z;
     this.model.root.rotation.y = this.heading;
     this.model.update?.(dt, {
+      threat: this,
       speed: this.speed,
       reach: this.state === 'ambush' ? 1 : 0,
       jaw: this.state === 'ambush' ? 0.4 : 0.1,

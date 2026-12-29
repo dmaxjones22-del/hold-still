@@ -5,13 +5,14 @@ import { RiggedBody } from './riggedBody.js';
 import { resolveRescueSurvivorClip, resolveSurvivorClip } from './animClips.js';
 import {
   attachProp, cloneInstance, cloneTaxidermyPose, cloneTemplate, hasTemplate,
-  isRiggedTemplate, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
+  isRiggedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
 } from './glbCache.js';
 import { WatcherModel } from '../monsters/watcherModel.js';
 import {
   StillOneModel, HollowModel, CrawlerModel, MimicModel, TallyModel, MothModel,
   LullabyModel, TaxidermistModel, TaxidermyDummy, GrinnerModel,
   HungerModel, CollectorModel, PuppeteerModel,
+  FacelessModel, TenantModel, HostessModel, EchoModel,
 } from '../monsters/models.js';
 import { SurvivorModel } from '../survivor.js';
 import { skinTexture } from '../textures.js';
@@ -383,4 +384,69 @@ export function createHungerModel() {
   }
   if (hasTemplate('hunger')) return new GlbBody('hunger');
   return new HungerModel();
+}
+
+export class FacelessRiggedBody extends RiggedBody {
+  constructor() {
+    super(FACELESS_VARIANTS[0], { kind: 'faceless', Procedural: FacelessModel });
+    this.variant = 0;
+    this.revealed = false;
+    this.label = makeNameSprite('Stranger');
+    this.root.add(this.label);
+  }
+
+  _swap(key) {
+    this.rig.clear();
+    this.assetKey = key;
+    const inst = hasTemplate(key) ? cloneInstance(key) : null;
+    if (inst?.root) {
+      this.mesh = inst.root;
+      this.rig.add(this.mesh);
+      this.mixer = inst.mixer;
+      this.actions = inst.actions ?? {};
+      this._lastClipName = null;
+    }
+    if (this._face) this.root.remove(this._face);
+    this._face = attachFaceAnchor(this.root, key);
+  }
+
+  setVariant(index = 0) {
+    this.variant = index % FACELESS_VARIANTS.length;
+    if (!this.revealed) this._swap(FACELESS_VARIANTS[this.variant]);
+  }
+
+  setDisguise({ name, variant = 0 }) {
+    this.setVariant(variant);
+    this.root.remove(this.label);
+    this.label.material.map?.dispose();
+    this.label.material.dispose();
+    this.label = makeNameSprite(name);
+    this.root.add(this.label);
+  }
+
+  update(dt, pose) {
+    super.update(dt, pose);
+    this.label.visible = !this.revealed && (pose.blank ?? 0) < 0.5;
+  }
+}
+
+export function createFacelessModel() {
+  if (hasTemplate('faceless') && isRiggedTemplate('faceless')) {
+    return new FacelessRiggedBody();
+  }
+  if (hasTemplate('faceless')) return new GlbBody('faceless');
+  const m = new FacelessModel();
+  return m;
+}
+
+export function createTenantModel() {
+  return withFallback('tenant', TenantModel);
+}
+
+export function createHostessModel() {
+  return withFallback('hostess', HostessModel);
+}
+
+export function createEchoModel() {
+  return withFallback('echo', EchoModel);
 }

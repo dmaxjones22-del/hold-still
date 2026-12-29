@@ -33,10 +33,18 @@ export const TARGET_HEIGHT = {
   collector: 2.1,
   puppeteer: 2.2,
   hunger: 1.4,
+  faceless: 1.77,
+  'faceless-grey': 1.77,
+  'faceless-olive': 1.77,
+  'faceless-rust': 1.77,
+  tenant: 1.85,
+  hostess: 1.82,
+  echo: 1.77,
 };
 
 export const SURVIVOR_VARIANTS = ['survivor', 'survivor-grey', 'survivor-olive', 'survivor-rust'];
 export const MIMIC_VARIANTS = ['mimic', 'mimic-grey', 'mimic-olive', 'mimic-rust'];
+export const FACELESS_VARIANTS = ['faceless', 'faceless-grey', 'faceless-olive', 'faceless-rust'];
 
 export const PROP_KEYS = [
   'collector-nest',
@@ -236,6 +244,10 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false }) {
       keys.add('hunger-patch-tongues');
       keys.add('hunger-patch-swallowed');
     }
+    if (id === 'faceless') for (const k of FACELESS_VARIANTS) keys.add(k);
+    if (id === 'tenant') keys.add('tenant');
+    if (id === 'hostess') keys.add('hostess');
+    if (id === 'echo') keys.add('echo');
   }
   if (coop) for (const k of SURVIVOR_VARIANTS) keys.add(k);
   return [...keys];

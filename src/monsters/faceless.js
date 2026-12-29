@@ -1,6 +1,7 @@
 // The Faceless — looks like a survivor until a flashlight hits its face, then it shrieks and charges.
 // Wildcard-only in normal play. Tells: never speaks, stands too still, no blink.
 import { Walker, between, pick, rand, isWatched } from './common.js';
+import { survivorVariantIndex } from '../models/glbCache.js';
 import { cry } from './sounds.js';
 
 const SPEED = { calm: 0.55, charge: 5.0 };
@@ -30,8 +31,18 @@ export class Faceless extends Walker {
     this.goal = null;
     this.banished = false;
     this.banishProgress = 0;
-    this.model?.setDisguise?.({ name: this.disguiseName });
-    if (this.model) this.model.blank = 0;
+    const roster = this.game?.coop?.roster;
+    let variant = (Math.random() * 4) | 0;
+    if (roster?.length) {
+      const who = pick(roster);
+      variant = survivorVariantIndex(roster, who.id);
+    }
+    this.disguiseVariant = variant;
+    this.model?.setDisguise?.({ name: this.disguiseName, variant });
+    if (this.model) {
+      this.model.blank = 0;
+      this.model.revealed = false;
+    }
     this.enter('calm');
   }
 
@@ -72,7 +83,11 @@ export class Faceless extends Walker {
     if (this.revealed) return;
     this.revealed = true;
     this.blank = 1;
-    if (this.model) this.model.blank = 1;
+    this._playReveal = true;
+    if (this.model) {
+      this.model.blank = 1;
+      this.model.revealed = true;
+    }
     this.enter('charge');
     cry(this, 'facelessShriek', 1.2);
     if (!this.notice) this.notice = 'Something that looked human is not.';
@@ -128,6 +143,7 @@ export class Faceless extends Walker {
     this.model.root.rotation.y = this.heading;
     this.model.blank = this.blank;
     this.model.update?.(dt, {
+      threat: this,
       speed: this.speed,
       reach: this.revealed ? 1 : 0,
       jaw: this.revealed ? 0.8 : 0,
