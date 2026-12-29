@@ -2,7 +2,7 @@
 //
 // The host's browser runs the world. Other players send where they are (`pose`) and what they want to do (`action`).
 // The host checks each request, applies it, and everyone else takes the result from the next snapshot (`state`).
-import { isInventoryItem } from '../inventory.js';
+import { isInventoryItem, isMissionItem } from '../inventory.js';
 import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { GRACE_SECONDS } from '../monster.js';
 import { applyHitEvent } from '../monsters/hits.js';
@@ -246,7 +246,7 @@ export class CoopSession {
     for (const info of roster) {
       if (info.id === this.playerId) continue;
       if (this.remotes.has(info.id)) this.remotes.get(info.id).setName(info.name);
-      else this.remotes.set(info.id, new RemotePlayer(this.game.scene, info));
+      else this.remotes.set(info.id, new RemotePlayer(this.game.scene, info, this.game.level));
     }
   }
 
@@ -401,7 +401,10 @@ export class CoopSession {
     const { game } = this;
     const { player, level, audio } = game;
     if (state.downed && !this.downed) this._enterDownedLocal();
-    if (!state.downed && this.downed) this._standUp();
+    if (!state.downed && this.downed) {
+      this._standUp();
+      if (between(player, state) > 1) game.wakeAt(state); // not revived on the spot, but sent back to a checkpoint
+    }
     this.downed = state.downed;
     if (state.escaped && !this.escaped) this._enterEscapedLocal();
     this.escaped = state.escaped;
@@ -542,7 +545,8 @@ export class CoopSession {
     if (between(at, target) > (target.reach ?? REACH) + REACH_SLACK) return;
     if (target.kind !== 'generator' && !game.level.canSee(at.x, at.z, target.x, target.z)) return;
 
-    if (isInventoryItem(target.kind)) {
+    // Mission items look like ordinary ones, but the mission decides what taking them means.
+    if (isInventoryItem(target.kind) && !game.objectives.things.includes(target)) {
       const free = remote.inventory.indexOf(null);
       if (free < 0) {
         this.tell(remote.id, 'Inventory full. Use an item to free a slot.', 2.5, true);
@@ -583,6 +587,8 @@ export class CoopSession {
   _hostUse(remote, { slot, kind }) {
     if (!isInventoryItem(kind) || remote.inventory[slot] !== kind) return;
     if (remote.hidden && kind !== 'battery') return;
+    if (kind === 'camera') this.game.objectives.handleUse({ ...remote.at, yaw: remote.aim, id: remote.id });
+    if (isMissionItem(kind)) return; // never used up from the pocket
     remote.inventory[slot] = null;
     if (kind === 'snare') this.game.activeItems.setSnare({ ...remote.at, yaw: remote.yaw });
     else if (kind === 'bottle' || DEPLOYABLE.includes(kind) || THROWABLE.includes(kind)) {
@@ -636,7 +642,7 @@ export class CoopSession {
   /** Host marks a remote as downed when the monster catches them. */
   downRemote(id, reason) {
     const remote = this.remotes.get(id);
-    if (!remote || !remote.living) return;
+    if (!remote || !remote.living || this.game.objectives.protects(remote.at)) return;
     if (remote.locker) {
       this.game.lockerNoise(remote.locker);
       remote.setLocker(this.game.level.lockers, -1);
@@ -691,9 +697,27 @@ export class CoopSession {
     const members = [{ downed: this.downed, escaped: this.escaped }, ...this.remotes.values()];
     if (members.some((p) => !p.downed && !p.escaped)) return;
     if (members.some((p) => p.escaped)) {
-      this._finish({ escaped: true, title: 'You got out', note: `The team escaped in ${clock(this.game.seconds)}.` });
+      const [title, note] = this.game.objectives.extra?.ending(this.game.objectives) ?? ['You got out', `The team escaped in ${clock(this.game.seconds)}.`];
+      this._finish({ escaped: true, title, note });
     } else {
+      const spot = this.game.objectives.recover();
+      if (spot) {
+        this._wakeEveryone(spot);
+        return;
+      }
       this._finish({ escaped: false, reason: reason || 'chase', title: 'No one made it', note: 'Everyone was caught. It is still down there.' });
+    }
+  }
+
+  /** Host: the whole team was down, and the mission has them start again here. */
+  _wakeEveryone(spot) {
+    this.revives.clear();
+    this.downed = false;
+    this._standUp();
+    this.game.wakeAt(spot);
+    for (const remote of this.remotes.values()) {
+      remote.downed = false;
+      remote.moveTo(spot.x, spot.z);
     }
   }
 
@@ -765,6 +789,19 @@ export class CoopSession {
     this.reviveProgress = own ? (now - own.startedAt) / 1000 / REVIVE_SECONDS : 0;
   }
 
+  /** Host: where a teammate is holding [E] on this thing, or null. Their word counts only if they could really reach it. */
+  holderOf(thing) {
+    const now = performance.now();
+    for (const remote of this.remotes.values()) {
+      const { at, holding } = remote;
+      if (!holding || holding.what !== thing.kind || holding.index !== (thing.index ?? 0)) continue;
+      if (!remote.living || remote.hidden || now - remote.poseAt > HOLD_TIMEOUT_MS) continue;
+      if (between(at, thing) > (thing.reach ?? REACH) + REACH_SLACK || !this.game.level.canSee(at.x, at.z, thing.x, thing.z)) continue;
+      return at;
+    }
+    return null;
+  }
+
   /** Where a downed player lies, or null if that player isn't down. */
   _downedPlace(id) {
     if (id === this.playerId) return this.downed ? this.game.player : null;
@@ -813,7 +850,7 @@ export class CoopSession {
       this.poseAcc += dt;
       if (this.poseAcc >= 1 / POSE_HZ) {
         this.poseAcc = 0;
-        this._sendPose();
+        this._sendPose(keys);
       }
       this._followMonster(dt);
       this.game.objectives.follow(dt);
@@ -822,8 +859,9 @@ export class CoopSession {
     if (this.out) this._updateSpectate(keys);
   }
 
-  _sendPose() {
+  _sendPose(keys) {
     const { player } = this.game;
+    const held = this.game.objectives.heldTarget(keys);
     this.net.pose({
       x: round(player.x),
       z: round(player.z),
@@ -837,6 +875,7 @@ export class CoopSession {
       stamina: round(player.stamina),
       battery: round(player.battery),
       revivingId: this.reviveTarget?.id ?? null,
+      holding: held && { what: held.kind, index: held.index ?? 0 },
     });
   }
 
@@ -914,10 +953,10 @@ export class CoopSession {
     const target = living[this.spectateIndex % count];
     const { camera, player } = this.game;
     if (target) {
-      camera.position.set(target.x, target.eye || 1.65, target.z);
+      camera.position.set(target.x, target.ground + (target.eye || 1.65), target.z);
       camera.rotation.set(0, target.yaw, 0);
     } else {
-      camera.position.set(player.x, 0.6, player.z);
+      camera.position.set(player.x, player.ground + 0.6, player.z);
     }
     this.spectating = target?.name ?? null;
   }

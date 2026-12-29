@@ -1,4 +1,4 @@
-// Monster brain. It is blind, so everything it does starts with a sound. Its body lives in monsterModel.js.
+// Legacy Monster brain (listener alias uses Hollow; roster uses watcher.js). Blind sound-hunter. Body in monsterModel.js.
 //
 //   patrol -> alert (heard something) -> hunt (charges at the sound) -> listen -> search -> patrol
 //   search -> peek (listens at a locker)        any -> stunned (deafened)

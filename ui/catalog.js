@@ -5,6 +5,12 @@ export const MAPS = [
   { id: 'flooded', name: 'Blackwater Pump Station', description: 'A drowned pumping station built around three rings. Circle the rings to lose it; lockers are scarce, so use bottles.' },
   { id: 'school', name: 'St. Agnes School', description: 'Closed after the last bell. Long corridors connect classrooms with several doors, and the hallways are lined with lockers.' },
   { id: 'mine', name: 'Red Hollow Mine', description: 'Narrow, branching mine tunnels full of dead ends. Plan your way back out before you take a fuse, and hide when it closes in.' },
+  { id: 'forest', name: 'Blackpine Woods', description: 'A night forest of dense pines and fog. Tree lines and fallen logs form the walls. Hide in hollow logs, a tent, or the ranger cabin closet.' },
+  { id: 'warehouse', name: 'Dock 9 Warehouse', description: 'A huge industrial warehouse of tall shelving aisles, forklifts and a loading dock. Cold storage hums at the back. Hide in crates or the break-room lockers.' },
+  { id: 'hospital', name: 'Mercy Ward', description: 'An abandoned hospital floor of patient rooms, a dark operating theatre and a morgue. Fluorescents fail overhead. Wheelchairs and gurneys litter the halls.' },
+  { id: 'farm', name: 'Harrow Farm', description: 'A dusk farmstead: farmhouse, hayloft barn, corn-maze edge, silo and a dirt cellar. The fields close in after dark.' },
+  { id: 'subway', name: 'Line 4 Subway', description: 'A flooded-dark subway station: platforms, a stalled train you can walk through, maintenance tunnels and a ticket hall. Tight tunnels open onto wide platforms under flickering signs.' },
+  { id: 'lodge', name: 'Kestrel Ski Lodge', description: 'A snowed-in mountain lodge at night: great room and fireplace, guest rooms upstairs, kitchen, boiler room, and an outside deck with drifting snow and a chairlift station. The blizzard muffles sound outdoors.' },
 ];
 
 /** Selectable mains only. Wildcards are never listed here. */
@@ -26,6 +32,12 @@ export const MISSIONS = [
   { id: 'keycard', name: 'Keycard & Code', description: 'The exit has a card reader and a keypad. Find the keycard and the 3 code notes, then unlock the door.' },
   { id: 'radio', name: 'The Crying Radio', description: 'Carry the crying radio to the relay cradle. It wails as you carry it, and it draws the monster.' },
   { id: 'rescue', name: 'Bring Them Out', description: 'Find the survivor hiding in the dark. They follow you, and they are not quiet. Get you both to the exit.' },
+  { id: 'dawn', name: 'Dawn', description: 'Survive until sunrise. There is nowhere to go and nothing to find, and it gets worse as the light comes.' },
+  { id: 'getaway', name: 'Getaway', description: 'Find two fuel cans and the keys for the car by the exit, then start it. The engine takes a while, and it is loud.' },
+  { id: 'evidence', name: 'Evidence', description: 'Find the camera, photograph five anomalies, and get the proof out. Every flash gives you away.' },
+  { id: 'beacons', name: 'Beacons', description: 'Light three signal fires. Then last a minute until the helicopter comes, or run for the extraction point.' },
+  { id: 'supply', name: 'Supply Run', description: 'It can’t enter the safe room. Bring four medicines back there, one at a time. Each one saves a checkpoint.' },
+  { id: 'lockdown', name: 'Lockdown', description: 'Set the switches on two breaker panels in the right order, then force the blast door while the alarms scream.' },
 ];
 
 const icon = (body, view = 24) => `<svg class="icon" viewBox="0 0 ${view} ${view}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -79,7 +91,7 @@ export const ITEMS = {
   soundgrenade: { label: 'Sound Grenade', description: 'Big burst — stuns the Watcher and the Hollow' },
   musicbox: { label: 'Music Box', description: 'Lures noise-seekers; keeps the Lullaby calm' },
   flare: { label: 'Flare', description: 'Freezes the Still One; thrown, decoys the Moth' },
-  snare: { label: 'Snare', description: 'Place at a vent exit — holds the Crawler' },
+  snare: { label: 'Snare', description: 'Floor jaws — holds any monster that steps on them' },
   salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — or throw a stun-then-frenzy cloud' },
   mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic' },
   worklamp: { label: 'Work Lamp', description: 'Steadies lights — stops the Taxidermist; baits the Moth' },

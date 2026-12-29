@@ -13,6 +13,7 @@ import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
 import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfRevive } from './salts.js';
+import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -58,7 +59,6 @@ export class Game {
       onNoise: (x, z, radius) => this.playerNoise(radius),
     });
     this.monster = new Monster({ level: this.level, model: new MonsterModel(), audio, onCatch: (reason) => this.caught(reason) });
-    this.scene.add(this.monster.model.root);
     this.wildcards = [];
     this.wildcardInfos = [];
     this.wildcardIds = [];
@@ -69,6 +69,10 @@ export class Game {
     this.wildcardChance = 0.35;
     this.wildcardRevealed = false;
     this.banished = [];
+    // Monsters only know about x and z; this carries whichever one is out there up stairs and onto platforms.
+    this.monsterLift = new THREE.Group();
+    this.monsterLift.add(this.monster.model.root);
+    this.scene.add(this.monsterLift);
 
     this.interactables = [
       ...this.world.items,
@@ -226,8 +230,14 @@ export class Game {
     else if (this.mode === 'playing') this.updatePlaying(dt, keys);
     else if (this.mode === 'caught') this.updateCaught(dt);
     else if (this.mode === 'escaped') this.updateEscaped(dt, keys);
+    this.liftMonster(dt);
     this.world.eyeAdjustment = this.mode === 'playing' ? this.player.tuck : 0;
     this.world.update(dt, this.time, this.monster);
+  }
+
+  liftMonster(dt) {
+    const { position } = this.monsterLift;
+    position.y = damp(position.y, this.level.heightAt(this.monster.x, this.monster.z), 12, dt);
   }
 
   updateTitle(dt) {
@@ -252,7 +262,8 @@ export class Game {
     const { monster, camera } = this;
     const { row, col } = this.level.map.title;
     const beat = Math.floor(this.modeTime / TITLE_BEAT);
-    const view = { x: (col + 0.5) * 2, y: 1.5, z: (row + 0.5) * 2 };
+    const view = { x: (col + 0.5) * 2, z: (row + 0.5) * 2 };
+    view.y = this.level.heightAt(view.x, view.z) + 1.5;
     this.world.blackout = !this.player.reduceFlashing && this.modeTime % TITLE_BEAT < 0.4;
     monster.x = view.x + TITLE_STOPS[beat % TITLE_STOPS.length] - TITLE_VIEW.x;
     monster.z = view.z;
@@ -280,6 +291,7 @@ export class Game {
     const isAuthority = !coop?.active || coop.isHost;
     if (isAuthority) {
       const survivors = coop?.livingSurvivors?.() ?? [player];
+      this.objectives.beforeMonster();
       for (const threat of this.threats()) {
         for (const s of survivors) {
           if (threat.kind === 'tally' && typeof threat.breathe === 'function') {
@@ -288,6 +300,10 @@ export class Game {
         }
         threat.game = this;
         threat.world = this.world;
+        if (tickSnarePin(threat, dt)) {
+          threat.animate?.(dt);
+          continue;
+        }
         // Salts stun → frenzy takes over AI while active.
         if (tickSaltsThreat(threat, dt, survivors, this)) {
           if (threat.banished) continue;
@@ -310,6 +326,7 @@ export class Game {
           if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
         }
       }
+      this.objectives.afterMonster();
     } else {
       for (const threat of this.threats()) {
         tickSaltsThreat(threat, dt, [player], this);
@@ -330,7 +347,7 @@ export class Game {
     tickSaltsClouds(this, dt);
     coop?.update(dt, keys);
     if (this.mode !== 'playing') return; // the team's round ended during that step
-    if (isAuthority) this.objectives.update(dt);
+    if (isAuthority) this.objectives.update(dt, keys);
     if (this.mode !== 'playing') return;
     look.fade = damp(look.fade, 0, 1.6, dt);
     if (coop?.out) {
@@ -362,8 +379,13 @@ export class Game {
     player.subjectDistance = this.isInFront(monster) ? distance : Infinity;
     this.loudness = Math.max(0, this.loudness - dt * 1.4);
 
+    const seesYou = monster.weakSight && typeof monster.seesPlayer === 'function' && monster.seesPlayer(player);
     if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
-    else if (chased) this.hint('seen', 'It has seen you. Holding still won’t help. Get into a locker, or break a bottle somewhere else.');
+    else if (chased && monster.weakSight) {
+      this.hint('watcher', seesYou
+        ? 'It spotted you. Go dark, break line of sight, or lure it away.'
+        : 'It heard you. Stay still in the dark and it may not see you.');
+    } else if (chased) this.hint('seen', 'It has seen you. Holding still won’t help. Get into a locker, or break a bottle somewhere else.');
     for (const locker of this.level.lockers) if (locker.open && player.tuck === (player.locker ? 1 : 0)) locker.open = false;
 
     this.target = this.findTarget();
@@ -379,7 +401,9 @@ export class Game {
       bottles: player.bottles,
       player,
       prompt,
-      holdStill: inEarshot || (chased && monster.blind && distance < 9),
+      holdStill: inEarshot
+        || (chased && monster.blind && distance < 9)
+        || (chased && monster.weakSight && !seesYou && player.isStill && distance < 9),
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
     this.audio.update(dt, {
@@ -413,6 +437,7 @@ export class Game {
       const dz = thing.z - player.z;
       const distance = Math.hypot(dx, dz);
       if (thing.taken || distance > (thing.reach ?? REACH)) continue;
+      if (Math.abs(level.heightAt(thing.x, thing.z) - level.heightAt(player.x, player.z)) > 1.6) continue; // on another storey
       // Ignores pitch, so things on the floor don't need aiming at.
       const facing = distance < 0.5 ? 1 : (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / distance;
       const score = facing - distance * 0.12;
@@ -510,6 +535,13 @@ export class Game {
     else if (action === 'flashlight') this.toggleFlashlight();
     else if (action === 'burst') this.fireBurst();
     else if (action === 'throw' || action === 'use') {
+      // Camera flash: host applies the photo for guests via reportUse (slot is not cleared).
+      if (this.objectives.handleUse()) {
+        if (player.inventory.current === 'camera' && coop?.active && !coop.isHost) {
+          coop.reportUse(player.inventory.selected, 'camera');
+        }
+        return;
+      }
       const { selected, current } = player.inventory;
       if (useSelectedItem(this)) coop?.reportUse(selected, current);
     }
@@ -749,15 +781,30 @@ export class Game {
   // ---------------------------------------------------------------- endings
 
   caught(reason) {
+    if (this.objectives.protects(this.player)) return;
     // Smelling salts in a slot: one-shot self-revive.
     if (trySelfRevive(this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.
     if (this.coop?.active && this.coop.onLocalCaught(reason)) return;
+    const spot = this.objectives.recover();
+    if (spot) {
+      this.audio.caught();
+      this.wakeAt(spot);
+      return;
+    }
     this.reason = reason;
     this.lungeFrom = clamp(this.monster.distanceTo(this.player) - 0.6, 1.1, 2.4);
     if (this.player.locker) this.player.locker.open = true;
     this.audio.caught();
     this.setMode('caught');
+  }
+
+  /** Comes round somewhere else, out of the dark. */
+  wakeAt({ x, z }) {
+    const { player } = this;
+    if (player.locker) player.leaveLocker();
+    Object.assign(player, { x, z, velocity: { x: 0, z: 0 }, fidget: 0 });
+    this.look.fade = 1;
   }
 
   /** It turns you around to face it, lunges, and everything goes dark. */

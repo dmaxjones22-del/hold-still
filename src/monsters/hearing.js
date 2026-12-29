@@ -5,7 +5,7 @@
 /** How far each kind hears relative to the Watcher (mul 1 = baseline). */
 export const HEARING = {
   // Blind sound-hunters — farthest ears.
-  watcher: { mul: 1.0, note: 'Baseline. Blind; listens across the map.' },
+  watcher: { mul: 1.0, note: 'Baseline hearing; hunts by sound first, with poor sight up close.' },
   hollow: { mul: 1.55, note: 'Hears further than anything.' },
   // Sound-aware movers.
   crawler: { mul: 0.7, note: 'Hears vents and loud lures; ignores quiet steps far away.' },

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CELL, SIDES, WALL_HEIGHT } from './level.js';
+import { applyAtmosphere } from './mapAtmosphere.js';
 
 let seed = 17;
 const rand = (a = 0, b = 1) => {
@@ -115,6 +116,176 @@ function surfaces(style) {
       }),
     };
   }
+  if (style === 'forest') {
+    return {
+      wall: texture(128, 192, (ctx, w, h) => {
+        fill(ctx, '#243428', w, h);
+        for (let i = 0; i < 28; i++) {
+          const x = rand(0, w), v = rand(-18, 18);
+          ctx.fillStyle = 'rgb(' + (52 + v) + ',' + (68 + v) + ',' + (44 + v) + ')';
+          ctx.fillRect(x, 0, rand(8, 18), h);
+          ctx.fillStyle = 'rgba(12,22,14,.45)';
+          ctx.fillRect(x + 2, 0, 3, h);
+        }
+        stains(ctx, 'rgba(8,18,10,.55)', 14);
+      }),
+      // Slightly lighter needles/dirt so moonlight and sky fill can read the ground.
+      floor: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#3a3424', w, h);
+        for (let i = 0; i < 40; i++) {
+          ctx.fillStyle = rand() < .5 ? 'rgba(75,65,40,.55)' : 'rgba(35,45,28,.4)';
+          ctx.fillRect(rand(0, w), rand(0, h), rand(2, 8), rand(2, 6));
+        }
+        stains(ctx, 'rgba(10,16,8,.45)', 12);
+      }),
+      ceiling: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#0c140f', w, h);
+        stains(ctx, 'rgba(4,10,6,.8)', 10);
+      }),
+    };
+  }
+  if (style === 'warehouse') {
+    return {
+      wall: texture(128, 192, (ctx, w, h) => {
+        fill(ctx, '#6a6254', w, h);
+        for (let y = 0; y < h; y += 24) {
+          ctx.fillStyle = 'rgba(40,36,28,.35)';
+          ctx.fillRect(0, y, w, 2);
+        }
+        for (let i = 0; i < 10; i++) {
+          ctx.fillStyle = 'rgba(180,120,40,.12)';
+          ctx.fillRect(rand(0, w), rand(0, h), rand(20, 50), rand(8, 20));
+        }
+        stains(ctx, 'rgba(30,22,12,.55)', 14);
+      }),
+      floor: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#3a3832', w, h);
+        ctx.strokeStyle = 'rgba(200,140,40,.25)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+        stains(ctx, 'rgba(20,16,10,.6)', 16);
+      }),
+      ceiling: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#4a463c', w, h);
+        ctx.fillStyle = '#2a2820';
+        for (const p of [0, 64]) { ctx.fillRect(p, 0, 3, h); ctx.fillRect(0, p, w, 3); }
+        stains(ctx, 'rgba(40,30,15,.5)', 8);
+      }),
+    };
+  }
+  if (style === 'hospital') {
+    return {
+      wall: texture(128, 192, (ctx, w, h) => {
+        fill(ctx, '#c8cfc4', w, h);
+        ctx.fillStyle = '#8a9a8e';
+        ctx.fillRect(0, 118, w, h - 118);
+        ctx.fillStyle = '#d8e0d4';
+        ctx.fillRect(0, 112, w, 6);
+        for (let i = 0; i < 16; i++) {
+          ctx.fillStyle = 'rgba(120,140,110,.2)';
+          ctx.fillRect(rand(0, w), rand(0, 110), rand(4, 18), rand(10, 40));
+        }
+        stains(ctx, 'rgba(90,40,40,.35)', 10);
+      }),
+      floor: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#6a7268', w, h);
+        for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 32) {
+          ctx.fillStyle = ((x + y) / 32) % 2 ? 'rgba(90,98,88,.4)' : 'rgba(70,78,68,.35)';
+          ctx.fillRect(x, y, 32, 32);
+        }
+        stains(ctx, 'rgba(40,50,40,.45)', 10);
+      }),
+      ceiling: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#9aa494', w, h);
+        stains(ctx, 'rgba(60,50,40,.4)', 12);
+        ctx.fillStyle = 'rgba(30,40,30,.5)';
+        ctx.fillRect(40, 40, 48, 12);
+      }),
+    };
+  }
+  if (style === 'farm') {
+    return {
+      wall: texture(128, 192, (ctx, w, h) => {
+        fill(ctx, '#6a4a2a', w, h);
+        for (let y = 0; y < h; y += 14) {
+          const v = rand(-12, 12);
+          ctx.fillStyle = 'rgb(' + (120 + v) + ',' + (78 + v) + ',' + (42 + v) + ')';
+          ctx.fillRect(0, y + 1, w, 12);
+          ctx.fillStyle = 'rgba(40,24,12,.45)';
+          ctx.fillRect(0, y, w, 1);
+        }
+        stains(ctx, 'rgba(30,18,8,.55)', 12);
+      }),
+      floor: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#3a2e1c', w, h);
+        for (let i = 0; i < 50; i++) {
+          ctx.fillStyle = 'rgba(' + (70 + rand(-10, 20)) + ',' + (52 + rand(-10, 15)) + ',' + (28 + rand(-8, 12)) + ',.5)';
+          ctx.fillRect(rand(0, w), rand(0, h), rand(3, 10), rand(2, 5));
+        }
+        stains(ctx, 'rgba(20,14,8,.55)', 10);
+      }),
+      ceiling: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#4a3824', w, h);
+        stains(ctx, 'rgba(25,16,8,.65)', 14);
+      }),
+    };
+  }
+  if (style === 'subway') {
+    return {
+      wall: texture(128, 192, (ctx, w, h) => {
+        fill(ctx, '#2a343c', w, h);
+        for (let y = 0; y < h; y += 20) {
+          ctx.fillStyle = 'rgba(180,190,200,.08)';
+          ctx.fillRect(0, y, w, 2);
+        }
+        for (let i = 0; i < 12; i++) {
+          ctx.fillStyle = 'rgba(60,120,180,.15)';
+          ctx.fillRect(rand(0, w), rand(20, 100), rand(30, 60), rand(12, 24));
+        }
+        ctx.fillStyle = 'rgba(10,40,30,.55)';
+        ctx.fillRect(0, 140, w, h - 140);
+        stains(ctx, 'rgba(8,20,28,.7)', 14);
+      }),
+      floor: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#3a444c', w, h);
+        ctx.strokeStyle = 'rgba(220,200,80,.2)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+        stains(ctx, 'rgba(10,30,35,.65)', 16);
+      }),
+      ceiling: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#1a2228', w, h);
+        stains(ctx, 'rgba(5,15,20,.75)', 10);
+      }),
+    };
+  }
+  if (style === 'lodge') {
+    return {
+      wall: texture(128, 192, (ctx, w, h) => {
+        fill(ctx, '#5a3e28', w, h);
+        for (let y = 0; y < h; y += 16) {
+          const v = rand(-10, 14);
+          ctx.fillStyle = 'rgb(' + (110 + v) + ',' + (72 + v) + ',' + (42 + v) + ')';
+          ctx.fillRect(0, y + 1, w, 14);
+        }
+        ctx.fillStyle = '#2a4050';
+        ctx.fillRect(0, 0, w, 28);
+        stains(ctx, 'rgba(40,25,12,.5)', 10);
+      }),
+      floor: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#4a3420', w, h);
+        for (let x = 0; x < w; x += 18) {
+          ctx.fillStyle = 'rgba(80,55,30,.4)';
+          ctx.fillRect(x, 0, 16, h);
+        }
+        stains(ctx, 'rgba(30,20,10,.45)', 8);
+      }),
+      ceiling: texture(128, 128, (ctx, w, h) => {
+        fill(ctx, '#3a2e22', w, h);
+        stains(ctx, 'rgba(20,14,8,.6)', 12);
+      }),
+    };
+  }
   const rock = (base, count) => texture(128, 128, (ctx, w, h) => {
     fill(ctx, 'rgb(' + base.map(v => Math.round(v * .55)).join(',') + ')', w, h);
     for (let i = 0; i < count; i++) {
@@ -178,11 +349,57 @@ export function decorateMap(world, scene) {
   scene.background.setHex(theme.fog);
 
   const tex = surfaces(style);
-  for (const { mesh, kind } of world.shell) {
-    mesh.material.map?.dispose();
-    mesh.material.map = tex[kind];
-    if (style === 'flooded' && kind === 'floor') mesh.material.roughness = 0.15;
-    mesh.material.needsUpdate = true;
+  if (world.shell) {
+    for (const { mesh, kind } of world.shell) {
+      mesh.material.map?.dispose();
+      mesh.material.map = tex[kind];
+      if (style === 'flooded' && kind === 'floor') mesh.material.roughness = 0.15;
+      mesh.material.needsUpdate = true;
+    }
+  }
+
+  const addWater = (addFn) => {
+    const ripple = texture(128, 128, (ctx, w, h) => {
+      fill(ctx, '#397c72', w, h);
+      ctx.strokeStyle = 'rgba(170,220,205,.35)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 18; i++) {
+        ctx.beginPath();
+        ctx.ellipse(rand(0, w), rand(0, h), rand(5, 22), rand(2, 7), 0, 0, Math.PI * 1.5);
+        ctx.stroke();
+      }
+    });
+    const waterMat = new THREE.MeshStandardMaterial({
+      map: ripple, color: 0x79b8aa, transparent: true, opacity: .48,
+      roughness: .12, metalness: .25, depthWrite: false,
+    });
+    const waterGroup = new THREE.Group();
+    for (const { row, col, x, z } of level.cells) {
+      if (!world.isRoom(row, col)) continue;
+      const water = addFn(new THREE.PlaneGeometry(CELL, CELL), waterMat, x, .035, z, waterGroup);
+      water.rotation.x = -Math.PI / 2;
+    }
+    bake(waterGroup, []);
+    world.group.add(waterGroup);
+    world.water = ripple;
+  };
+
+  // Signature landmarks / sky / tall racks live in mapAtmosphere — skip the light per-cell pass for those styles.
+  const ATMOSPHERE = new Set(['forest', 'warehouse', 'hospital', 'farm', 'subway', 'lodge']);
+  if (ATMOSPHERE.has(style)) {
+    applyAtmosphere(world, scene, style);
+    if (style === 'subway' && theme.floodedTrack) {
+      const addFn = (geometry, material, x, y, z, parent) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        return mesh;
+      };
+      addWater(addFn);
+    }
+    return;
   }
 
   const details = new THREE.Group();
@@ -211,6 +428,16 @@ export function decorateMap(world, scene) {
   const rail = mat(0x55514b, { metalness: .45, roughness: .45 });
   const moss = mat(0x294b32);
   const paper = mat(0xa69c7e);
+  const pine = mat(0x243528);
+  const bark = mat(0x3a2a18);
+  const steel = mat(0x6a6860, { metalness: .55, roughness: .4 });
+  const sodium = mat(0xc47a28, { emissive: 0x3a2008, emissiveIntensity: .15 });
+  const tile = mat(0xb8c0b4);
+  const hay = mat(0xb89648);
+  const corn = mat(0x8a9a3a);
+  const sign = mat(0xc8d0a0, { emissive: 0x3a4020, emissiveIntensity: .2 });
+  const snow = mat(0xd8e4f0, { roughness: .95 });
+  const ember = mat(0xc45a20, { emissive: 0x802010, emissiveIntensity: .4 });
 
   const boards = style === 'school' ? Array.from({ length: 3 }, (_, i) => mat(0xffffff, { map: board('board', i) })) : [];
   const drawings = style === 'school' ? Array.from({ length: 3 }, (_, i) => mat(0xffffff, { map: board('drawing', i) })) : [];
@@ -297,34 +524,126 @@ export function decorateMap(world, scene) {
         for (const offset of [-.65, 0, .65]) add(new THREE.BoxGeometry(1.05, .025, .15), darkWood, 0, .012, offset, track);
         details.add(track);
       }
+    } else if (style === 'forest') {
+      for (const side of SIDES) {
+        const [dr, dc] = side;
+        if (level.at(row + dr, col + dc)?.char !== '#') continue;
+        const n = (row * 17 + col * 11 + dr * 3 + dc * 5) % 9;
+        if (n === 0 && !used.has([row, col, dr, dc].join(','))) {
+          const p = new THREE.Group();
+          add(new THREE.CylinderGeometry(.18, .22, WALL_HEIGHT, 6), bark, 0, WALL_HEIGHT / 2, .2, p);
+          add(new THREE.ConeGeometry(.55, .9, 6), pine, 0, WALL_HEIGHT - .2, .2, p);
+          wallItem(cell, side, p);
+        } else if (n === 2) {
+          const p = new THREE.Group();
+          const log = add(new THREE.CylinderGeometry(.12, .14, 1.1, 6), bark, 0, .12, .25, p);
+          log.rotation.z = Math.PI / 2;
+          wallItem(cell, side, p);
+        }
+      }
+      if ((row + col) % 7 === 0 && rand() < .45) {
+        add(new THREE.ConeGeometry(.4, .7, 5), pine, x + rand(-.4, .4), .35, z + rand(-.4, .4));
+      }
+    } else if (style === 'warehouse') {
+      const nsAisle = world.isRoom(row - 1, col) && world.isRoom(row + 1, col)
+        && !world.isRoom(row, col - 1) && !world.isRoom(row, col + 1);
+      if (nsAisle && row % 2 === 0) {
+        for (const side of [-.82, .82]) {
+          add(new THREE.BoxGeometry(.28, 2.2, CELL * .85), steel, x + side, 1.1, z);
+          add(new THREE.BoxGeometry(.26, .07, CELL * .8), rust, x + side, .65, z);
+          add(new THREE.BoxGeometry(.26, .07, CELL * .8), rust, x + side, 1.4, z);
+        }
+      }
+      if ((row * 3 + col) % 11 === 0) {
+        add(new THREE.BoxGeometry(.5, .15, .5), sodium, x, WALL_HEIGHT - .2, z);
+      }
+      if (rand() < .08) {
+        add(new THREE.BoxGeometry(.7, .45, .5), rust, x + rand(-.5, .5), .22, z + rand(-.5, .5));
+      }
+    } else if (style === 'hospital') {
+      for (const side of SIDES) {
+        const [dr, dc] = side;
+        if (level.at(row + dr, col + dc)?.char !== '#' || used.has([row, col, dr, dc].join(','))) continue;
+        const n = (row * 11 + col * 5 + dr + dc) % 8;
+        if (n === 0) {
+          const p = new THREE.Group();
+          add(new THREE.PlaneGeometry(.5, .7), tile, 0, 1.5, .02, p);
+          wallItem(cell, side, p);
+        } else if (n === 3) {
+          const p = new THREE.Group();
+          add(new THREE.BoxGeometry(.08, .9, .08), rail, 0, .9, .1, p);
+          add(new THREE.BoxGeometry(.5, .08, .08), rail, 0, 1.2, .1, p);
+          wallItem(cell, side, p);
+        }
+      }
+      if (rand() < .1) {
+        const chair = add(new THREE.BoxGeometry(.45, .55, .45), rail, x + rand(-.6, .6), .28, z + rand(-.6, .6));
+        chair.rotation.y = rand(0, 6);
+      }
+    } else if (style === 'farm') {
+      for (const side of SIDES) {
+        const [dr, dc] = side;
+        if (level.at(row + dr, col + dc)?.char !== '#') continue;
+        const n = (row * 9 + col * 13 + dr * 2 + dc) % 8;
+        if (n === 0 && !used.has([row, col, dr, dc].join(','))) {
+          const p = new THREE.Group();
+          add(new THREE.BoxGeometry(.12, WALL_HEIGHT, .12), wood, -.35, WALL_HEIGHT / 2, .1, p);
+          add(new THREE.BoxGeometry(.12, WALL_HEIGHT, .12), wood, .35, WALL_HEIGHT / 2, .1, p);
+          add(new THREE.BoxGeometry(.9, .12, .12), wood, 0, WALL_HEIGHT - .15, .1, p);
+          wallItem(cell, side, p);
+        }
+      }
+      if ((row + col) % 4 === 0 && row > 12 && col < 10) {
+        add(new THREE.CylinderGeometry(.04, .05, 1.4, 5), corn, x + rand(-.5, .5), .7, z + rand(-.5, .5));
+      }
+      if (rand() < .12) {
+        add(new THREE.BoxGeometry(.6, .35, .4), hay, x + rand(-.5, .5), .18, z + rand(-.5, .5));
+      }
+    } else if (style === 'subway') {
+      for (const side of SIDES) {
+        const [dr, dc] = side;
+        if (level.at(row + dr, col + dc)?.char !== '#' || used.has([row, col, dr, dc].join(','))) continue;
+        const n = (row * 7 + col * 11 + dr + dc) % 10;
+        if (n === 0) {
+          const p = new THREE.Group();
+          add(new THREE.BoxGeometry(1.2, .35, .06), sign, 0, 2.1, .05, p);
+          wallItem(cell, side, p);
+        } else if (n === 3) {
+          const p = new THREE.Group();
+          add(new THREE.CylinderGeometry(.06, .06, WALL_HEIGHT, 6), rail, 0, WALL_HEIGHT / 2, .12, p);
+          wallItem(cell, side, p);
+        }
+      }
+      // Stalled-train feel on the open central platform rows.
+      if (row >= 10 && row <= 12 && col > 4 && col < 28 && (col % 4 === 0)) {
+        add(new THREE.BoxGeometry(.15, 2.2, CELL * .9), steel, x - .9, 1.1, z);
+        add(new THREE.BoxGeometry(.15, 2.2, CELL * .9), steel, x + .9, 1.1, z);
+      }
+      if ((row + col) % 6 === 0) {
+        add(new THREE.BoxGeometry(.4, .05, CELL), rail, x, .02, z);
+      }
+    } else if (style === 'lodge') {
+      for (const side of SIDES) {
+        const [dr, dc] = side;
+        if (level.at(row + dr, col + dc)?.char !== '#') continue;
+        const n = (row * 5 + col * 9 + dr * 2 + dc) % 9;
+        if (n === 0 && !used.has([row, col, dr, dc].join(','))) {
+          const p = new THREE.Group();
+          add(new THREE.BoxGeometry(.9, 1.1, .08), wood, 0, 1.4, .06, p);
+          add(new THREE.BoxGeometry(.5, .35, .06), ember, 0, 1.15, .1, p);
+          wallItem(cell, side, p);
+        }
+      }
+      if (row >= 10 && row <= 12 && rand() < .2) {
+        add(new THREE.SphereGeometry(.12, 6, 4), snow, x + rand(-.7, .7), .06, z + rand(-.7, .7));
+      }
+      if ((row + col) % 8 === 0) {
+        add(new THREE.BoxGeometry(.08, 1.6, .08), wood, x + rand(-.6, .6), .8, z + rand(-.6, .6));
+      }
     }
   }
 
   bake(details, []);
 
-  if (style === 'flooded') {
-    const ripple = texture(128, 128, (ctx, w, h) => {
-      fill(ctx, '#397c72', w, h);
-      ctx.strokeStyle = 'rgba(170,220,205,.35)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 18; i++) {
-        ctx.beginPath();
-        ctx.ellipse(rand(0, w), rand(0, h), rand(5, 22), rand(2, 7), 0, 0, Math.PI * 1.5);
-        ctx.stroke();
-      }
-    });
-    const waterMat = new THREE.MeshStandardMaterial({
-      map: ripple, color: 0x79b8aa, transparent: true, opacity: .48,
-      roughness: .12, metalness: .25, depthWrite: false,
-    });
-    const waterGroup = new THREE.Group();
-    for (const { row, col, x, z } of level.cells) {
-      if (!world.isRoom(row, col)) continue;
-      const water = add(new THREE.PlaneGeometry(CELL, CELL), waterMat, x, .035, z, waterGroup);
-      water.rotation.x = -Math.PI / 2;
-    }
-    bake(waterGroup, []);
-    world.group.add(waterGroup);
-    world.water = ripple;
-  }
+  if (style === 'flooded') addWater(add);
 }

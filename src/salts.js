@@ -365,7 +365,7 @@ function applyFrenzyLook(threat, amount) {
   if (amount > 0.5) model.hitFlash = Math.max(model.hitFlash ?? 0, 0.35 + Math.sin((threat.alive ?? 0) * 18) * 0.25);
 }
 
-function clearFrenzyLook(threat) {
+export function clearFrenzyLook(threat) {
   const model = threat.model;
   if (!model?._saltsMats) return;
   for (const mat of model._saltsMats) {

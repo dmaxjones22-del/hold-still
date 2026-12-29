@@ -321,7 +321,7 @@ export class HoldStillUI {
     const oldScroll = this.view.querySelector('.settings-content')?.scrollTop ?? 0;
     const same = !!this.view.querySelector('.page-' + name);
     const method = 'render' + name[0].toUpperCase() + name.slice(1);
-    this.view.innerHTML = '<section class="page page-' + name + (name === 'results' && this.result.escaped ? ' won' : '') + '" tabindex="-1" aria-label="' + esc(name) + '">' + this[method]() + '</section>';
+    this.view.innerHTML = '<section class="page page-' + name + (name === 'results' && this.result.escaped ? ' won' + (this.result.mission === 'dawn' ? ' sunrise' : '') : '') + '" tabindex="-1" aria-label="' + esc(name) + '">' + this[method]() + '</section>';
     if (same) {
       this.view.querySelector('.page').style.animation = 'none';
       const sc = this.view.querySelector('.settings-content');
@@ -402,7 +402,7 @@ export class HoldStillUI {
       '</div><p class="map-description">' + esc(this.map().description ?? '') + '</p></section>' +
       '<section class="setup-monsters"><h3 class="section-title"><span>02</span> What’s down there</h3><div class="choice-list">' +
       this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div><p class="map-description">' + esc(this.monster().description ?? this.monster().blurb ?? '') + '</p></section>' +
-      '<section><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
+      '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section></div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
       esc(this.map().name) + ' <span>/</span> ' + esc(this.monster().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
@@ -447,7 +447,8 @@ export class HoldStillUI {
         '<div class="player-name"><b>' + esc(p.name) + '</b><small>' + (p.id === l.playerId ? 'You' : 'Connected') + '</small></div>' +
         '<span class="badge ' + (host ? 'amber' : '') + '">' + (host ? 'Host' : 'Joined') + '</span></li>';
     }).join('');
-    return this.header('Online co-op / Lobby') + '<div class="content lobby-content">' +
+    return this.header('Online co-op / Lobby') + '<div class="content lobby-shell">' +
+      '<div class="lobby-scroll lobby-content">' +
       '<div class="page-heading"><div><div class="eyebrow">Survive together</div><h2>Co-op lobby</h2></div><div class="row">' +
       btn('settings',ico('settings')+' Settings','ghost') + btn('leave-lobby',ico('exit')+' Leave','ghost') + '</div></div>' +
       '<div class="lobby-grid"><div class="lobby-left">' +
@@ -470,7 +471,8 @@ export class HoldStillUI {
       '<li>Each survivor has their own flashlight, breath and three inventory slots.</li>' +
       '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for 3.2 seconds to revive them.</li>' +
       '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
-      '</div></div><div class="lobby-actions"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission.' : 'The host chooses the run.') + '</span></p>' +
+      '</div></div></div>' +
+      '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission.' : 'The host chooses the run.') + '</span></p>' +
       (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large','data-autofocus') : '<div class="waiting"><span class="pulse"></span>Waiting for the host to start</div>') +
       '</div></div>';
   }
@@ -563,14 +565,24 @@ export class HoldStillUI {
     if (s.mission === 'keycard') progress = (Number(s.notesFound) || 0) + '/3';
     else if (s.mission === 'radio') progress = s.radioPlaced ? 'Placed' : s.carryingRadio ? 'Carried' : 'Not found';
     else if (s.mission === 'rescue') progress = escaped ? 'Rescued' : r.reason === 'survivor' ? 'Lost' : s.survivorFollowing ? 'Found' : 'Not found';
+    else if (s.mission === 'dawn') progress = s.dawnWon || escaped ? 'Sunrise' : clock(s.dawnLeft || 0);
+    else if (s.mission === 'getaway') progress = s.vehicleStarted ? 'Started' : (s.fuelLoaded || 0) + '/' + (s.fuelNeeded || 2);
+    else if (s.mission === 'evidence') progress = (Number(s.photos) || 0) + '/' + (s.photosNeeded || 5);
+    else if (s.mission === 'beacons') progress = (Number(s.beaconsLit) || 0) + '/' + (s.beaconsNeeded || 3);
+    else if (s.mission === 'supply') progress = (Number(s.delivered) || 0) + '/' + (s.medicineNeeded || 4);
+    else if (s.mission === 'lockdown') progress = s.doorOpen ? 'Open' : (Number(s.breakersSolved) || 0) + '/' + (s.breakersNeeded || 2);
     else progress = s.installed + '/' + (s.needed || 3);
-    const progressLabel = {fuses:'Fuses fitted',keycard:'Code notes',radio:'Radio',rescue:'Survivor'}[s.mission] ?? 'Fuses fitted';
+    const progressLabel = {
+      fuses: 'Fuses fitted', keycard: 'Code notes', radio: 'Radio', rescue: 'Survivor',
+      dawn: 'Dawn', getaway: 'Vehicle', evidence: 'Photos', beacons: 'Beacons',
+      supply: 'Medicine', lockdown: 'Breakers',
+    }[s.mission] ?? 'Fuses fitted';
     const team = r.team ?? (coop ? s.team : []);
     const primary = coop && !r.disconnected ? btn('return-lobby','Return to lobby '+ico('arrow'),'primary large','data-autofocus') :
       coop ? btn('results-menu','Main menu '+ico('arrow'),'primary large','data-autofocus') :
       btn('retry',ico('restart')+' Go back in','primary large','data-autofocus');
     return this.header(escaped ? 'Run complete' : 'Run ended') + '<div class="results-main">' +
-      '<div class="eyebrow result-kicker">' + (escaped ? 'Escaped' : 'The end of this run') + '</div>' +
+      '<div class="eyebrow result-kicker">' + (escaped ? (s.mission === 'dawn' ? 'Survived the night' : 'Escaped') : 'The end of this run') + '</div>' +
       '<h2>' + esc(r.title || (escaped ? 'You got out' : 'It caught you')) + '</h2>' +
       '<p class="lede">' + esc(r.note ?? '') + '</p>' +
       '<div class="result-card panel"><div class="result-stats">' +

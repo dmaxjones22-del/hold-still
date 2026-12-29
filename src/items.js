@@ -3,13 +3,16 @@
 // If a map has no N or A markers, those items are spread over its reachable empty floor cells.
 import * as THREE from 'three';
 import { bake } from './bake.js';
-import { CELL, SIDES, WALL_HEIGHT } from './level.js';
+import { CELL, SIDES } from './level.js';
 import {
   ADRENALINE_SECONDS, BATTERY_CHARGE, FLARE_RANGE, FLARE_SECONDS, ITEMS, MIRROR_SECONDS, MUSIC_BOX_LURE,
-  MUSIC_BOX_RANGE, MUSIC_BOX_SECONDS, SNARE_RANGE, SNARE_SECONDS, SOUND_GRENADE_RANGE,
+  MUSIC_BOX_RANGE, MUSIC_BOX_SECONDS, SOUND_GRENADE_RANGE,
   SOUND_GRENADE_SECONDS, WORK_LAMP_RANGE, WORK_LAMP_SECONDS,
 } from './inventory.js';
 import { tryHitThreats } from './monsters/hits.js';
+import {
+  SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, animateSnareClamp, trySnareThreats,
+} from './snareTrap.js';
 import { applySalts, shatterSalts } from './salts.js';
 
 /**
@@ -333,7 +336,7 @@ export class ActiveItems {
       ?? this.lights.reduce((a, b) => (a.item.elapsed > b.item.elapsed ? a : b));
     slot.item = item;
     slot.light.color.setHex(colour);
-    slot.light.position.copy(item.mesh.position).setY(0.5);
+    slot.light.position.copy(item.mesh.position).setY(this.game.level.heightAt(item.mesh.position.x, item.mesh.position.z) + 0.5);
   }
 
   lightOf(item) {
@@ -378,13 +381,14 @@ export class ActiveItems {
     const { level } = this.game;
     const ahead = { x: who.x - Math.sin(who.yaw) * 0.9, z: who.z - Math.cos(who.yaw) * 0.9 };
     const { x, z } = level.canWalk(who.x, who.z, ahead.x, ahead.z, 0.25) ? ahead : who;
-    this.add({ kind: 'snare', x, y: 0, z });
+    this.add({ kind: 'snare', x, y: level.heightAt(x, z), z });
   }
 
   /** Host: what guests need to draw the items in play. */
   snapshot() {
-    return this.active.map(({ id, kind, mesh, landed, sprung }) => ({
-      id, kind, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, landed, sprung: Boolean(sprung),
+    return this.active.map(({ id, kind, mesh, landed, sprung, snareVictimWildcard }) => ({
+      id, kind, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, landed,
+      sprung: Boolean(sprung), snareVictimWildcard: Boolean(snareVictimWildcard),
     }));
   }
 
@@ -399,6 +403,7 @@ export class ActiveItems {
         item.landed = true;
         this.land(item);
       }
+      if (entry.snareVictimWildcard) item.snareVictimWildcard = true;
       if (entry.sprung && !item.sprung) this.spring(item);
     }
   }
@@ -580,8 +585,15 @@ export class ActiveItems {
         return left <= 0;
       }
       case 'snare':
-        if (item.sprung) return item.elapsed >= SNARE_SECONDS;
-        if (this.isGuest || !monster.snare || monster.distanceTo(at) > SNARE_RANGE || !monster.snare(SNARE_SECONDS)) return false;
+        if (item.sprung) {
+          animateSnareClamp(item.mesh, item.elapsed);
+          const hold = item.snareVictimWildcard ? SNARE_WILDCARD_HOLD_SECONDS : SNARE_HOLD_SECONDS;
+          return item.elapsed >= hold;
+        }
+        if (this.isGuest) return false;
+        const victim = trySnareThreats(game, at);
+        if (!victim) return false;
+        item.snareVictimWildcard = !!victim.wildcard;
         this.spring(item);
         return false;
       case 'salts':
@@ -616,8 +628,10 @@ export class ActiveItems {
             mesh.position.z = next.z;
           }
           mesh.position.y = next.y;
-          if (mesh.position.y > WALL_HEIGHT - 0.3) {
-            mesh.position.y = WALL_HEIGHT - 0.3;
+          const roof = game.level.topAt(mesh.position.x, mesh.position.z) - 0.3;
+          const ground = game.level.heightAt(mesh.position.x, mesh.position.z) + 0.04;
+          if (mesh.position.y > roof) {
+            mesh.position.y = roof;
             velocity.y = Math.min(0, velocity.y);
           }
           // Direct hit on any threat while flying (salts also start the cloud pipeline on contact).
@@ -625,12 +639,14 @@ export class ActiveItems {
             const hit = tryHitThreats(game, item.kind, mesh.position);
             if (hit) item._hitMonster = true;
           }
-          if (mesh.position.y <= 0.04) {
-            mesh.position.y = 0.04;
+          if (mesh.position.y <= ground) {
+            mesh.position.y = ground;
+            // Beds are solid for pathfinding; make sure the ringing spot can be reached.
             if (game.level.blocksMovement(game.level.cellAt(mesh.position.x, mesh.position.z))) {
               const near = game.level.nearestFloor(mesh.position.x, mesh.position.z);
               mesh.position.x = near.x;
               mesh.position.z = near.z;
+              mesh.position.y = near.y + 0.04;
             }
             item.landed = true;
             this.land(item);
@@ -679,6 +695,12 @@ export function useSelectedItem(game) {
       audio.burst({ duration: 0.15, freq: 1200, type: 'bandpass', q: 3, gain: 0.4 });
       game.activeItems.setSnare();
       break;
+    case 'medicine':
+      return deny('Take medicine to the safe room and press [E].');
+    case 'fuel':
+      return deny('Pour it into the car by the exit with [E].');
+    case 'carkeys':
+      return deny('Put them in the car by the exit with [E].');
     default:
       return deny();
   }

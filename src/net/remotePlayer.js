@@ -52,7 +52,8 @@ function box(w, h, d, colour) {
 }
 
 export class RemotePlayer {
-  constructor(scene, { id, name }) {
+  constructor(scene, { id, name }, level) {
+    this.level = level;
     this.id = id;
     this.name = name || 'Survivor';
     this.root = new THREE.Group();
@@ -113,6 +114,7 @@ export class RemotePlayer {
     this.inventory = Array(INVENTORY_SIZE).fill(null);
     this.ack = 0; // last action of theirs the host has dealt with
     this.revivingId = null;
+    this.holding = null; // the mission thing they are holding [E] on, as { what, index }
     this.reviveProgress = 0;
     this.poseAt = 0;
     this.travel = 0; // metres they may still move, which refills with time
@@ -129,10 +131,14 @@ export class RemotePlayer {
   moveTo(x, z) {
     this.x = this._tx = x;
     this.z = this._tz = z;
+    this.ground = this.level.heightAt(x, z);
   }
 
   /** Where the host last accepted them to be, without the smoothing used for drawing. */
   get at() { return { x: this._tx, z: this._tz }; }
+
+  /** Which way they last said they were facing, without the smoothing used for drawing. */
+  get aim() { return this._tyaw; }
 
   setLocker(lockers, index) {
     this.lockerIndex = lockers[index] ? index : -1;
@@ -181,6 +187,8 @@ export class RemotePlayer {
     this.fidget = number(pose.fidget, 0, 200, 0);
     this.flashlightOn = pose.flashlightOn === true && !this.hidden;
     this.revivingId = Number.isInteger(pose.revivingId) ? pose.revivingId : null;
+    const { what, index } = pose.holding ?? {};
+    this.holding = typeof what === 'string' && Number.isInteger(index) ? { what, index } : null;
     const moved = this.living && !this.hidden ? this.stepTowards(pose, level, elapsed) : 0;
     // Someone who is visibly walking can't claim to be holding still.
     this.isStill = pose.isStill !== false && moved / elapsed < 0.6;
@@ -207,7 +215,7 @@ export class RemotePlayer {
 
   aimCamera() {
     this.camera = {
-      position: { x: this._tx, y: this.eye, z: this._tz },
+      position: { x: this._tx, y: this.level.heightAt(this._tx, this._tz) + this.eye, z: this._tz },
       quaternion: yawPitchQuat(this._tyaw, this.pitch),
       fov: 74,
       aspect: 16 / 9,
@@ -220,13 +228,14 @@ export class RemotePlayer {
     const dz = this._tz - this.z;
     this.x += dx * blend;
     this.z += dz * blend;
+    this.ground += (this.level.heightAt(this.x, this.z) - this.ground) * blend;
     let turn = this._tyaw - this.yaw;
     while (turn > Math.PI) turn -= Math.PI * 2;
     while (turn < -Math.PI) turn += Math.PI * 2;
     this.yaw += turn * blend;
 
     this.root.visible = !this.hidden && !this.escaped;
-    this.root.position.set(this.x, this.downed ? -0.55 : 0, this.z);
+    this.root.position.set(this.x, this.ground + (this.downed ? -0.55 : 0), this.z);
     this.root.rotation.y = this.yaw;
     this.body.rotation.x = this.downed ? Math.PI / 2 : 0;
 

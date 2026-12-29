@@ -12,6 +12,7 @@ const THREE = await import('three');
 const { Level } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
 const { Watcher, FIDGET_LIMIT, GRACE_SECONDS } = await import('../src/monsters/watcher.js');
+const { watcherSeesPlayer, WATCHER_SIGHT_RANGE } = await import('../src/monsters/watcherSight.js');
 const { Hollow } = await import('../src/monsters/hollow.js');
 const { StillOne } = await import('../src/monsters/stillOne.js');
 const { Crawler } = await import('../src/monsters/crawler.js');
@@ -32,8 +33,11 @@ const { Taxidermist } = await import('../src/monsters/taxidermist.js');
 const { Grinner } = await import('../src/monsters/grinner.js');
 const { Swarm, SWARM_FLARE_HITS } = await import('../src/monsters/swarm.js');
 const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/items.js');
-const { ITEMS, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
+const { ITEMS, isMissionItem, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
 const { exposeToSalts, tickSaltsThreat } = await import('../src/salts.js');
+const {
+  catchInSnare, SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS,
+} = await import('../src/snareTrap.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
 const {
   rollWildcards, compatibleWildcards, WILDCARD_POOL, INCOMPATIBLE, AFFINITY, homeChance,
@@ -94,6 +98,7 @@ function setup(kind, map = null, table = KINDS) {
 }
 
 const lookAt = (player, { x, z }) => { player.yaw = Math.atan2(-(x - player.x), -(z - player.z)); };
+const faceMonsterAt = (monster, { x, z }) => { monster.heading = Math.atan2(x - monster.x, z - monster.z); };
 const putAt = (body, { x, z }) => { body.x = x; body.z = z; };
 function drop(items, kind, { x, z }) {
   if (kind === 'snare') items.setSnare();
@@ -198,7 +203,8 @@ check('roster is ten selectable mains', () => {
 });
 
 check('inventory is exactly ten carryables including salts', () => {
-  assert.deepEqual(Object.keys(ITEMS).sort(), [
+  const carry = Object.keys(ITEMS).filter((kind) => !isMissionItem(kind)).sort();
+  assert.deepEqual(carry, [
     'adrenaline', 'battery', 'bottle', 'flare', 'mirror', 'musicbox', 'salts', 'snare', 'soundgrenade', 'worklamp',
   ].sort());
   assert.ok(!Object.hasOwn(ITEMS, 'noisemaker'));
@@ -344,6 +350,59 @@ check('salts frenzy scales down for wildcards', () => {
   assert.ok(monster.saltsStunFor < SALTS_CLOUD_STUN);
   assert.ok(monster.saltsFrenzyPending < SALTS_FRENZY_MIN);
   assert.ok(monster.saltsFrenzyPending > SALTS_FRENZY_MIN * 0.5);
+});
+
+check('snare: holds the Watcher on the floor', () => {
+  const { monster } = setup('watcher');
+  const at = { x: monster.x + 0.2, z: monster.z + 0.2 };
+  putAt(monster, at);
+  monster.enter('hunt');
+  assert.ok(catchInSnare(monster, at, SNARE_HOLD_SECONDS));
+  assert.equal(monster.state, 'stunned');
+  assert.ok((monster.stunFor ?? 0) >= SNARE_HOLD_SECONDS - 0.01);
+});
+
+check('snare: holds the Grinner', () => {
+  const { monster } = setup('grinner');
+  const at = { x: monster.x, z: monster.z };
+  monster.enter('stalk');
+  assert.ok(catchInSnare(monster, at, SNARE_HOLD_SECONDS));
+  assert.equal(monster.state, 'stunned');
+});
+
+check('snare: holds the Hunger wildcard briefly', () => {
+  const { monster } = setup('hunger', null, WILDCARDS);
+  monster.wildcard = true;
+  const at = { x: monster.x, z: monster.z };
+  assert.ok(catchInSnare(monster, at, SNARE_WILDCARD_HOLD_SECONDS));
+  assert.ok((monster.snareHold ?? 0) >= SNARE_WILDCARD_HOLD_SECONDS - 0.01);
+  assert.equal(monster.state, 'dormant');
+});
+
+check('snare: crawler on a wall does not trip the trap', () => {
+  const { monster } = setup('crawler');
+  monster.surface = 'wall';
+  monster.height = 2;
+  monster.enter('climb');
+  assert.ok(!catchInSnare(monster, { x: monster.x, z: monster.z }, SNARE_HOLD_SECONDS));
+  monster.surface = 'floor';
+  monster.enter('prowl');
+  assert.ok(catchInSnare(monster, { x: monster.x, z: monster.z }, SNARE_HOLD_SECONDS));
+  assert.equal(monster.state, 'stunned');
+});
+
+check('snare: still catches a frenzied monster', () => {
+  const { monster, player, game } = setup('watcher');
+  game.threats = () => [monster];
+  game.seconds = 0;
+  exposeToSalts(monster, game);
+  while ((monster.saltsStunFor ?? 0) > 0) tickSaltsThreat(monster, 0.1, [player], game);
+  tickSaltsThreat(monster, 0.05, [player], game);
+  assert.ok((monster.frenzyFor ?? 0) > 0);
+  const at = { x: monster.x, z: monster.z };
+  assert.ok(catchInSnare(monster, at, SNARE_HOLD_SECONDS));
+  assert.equal(monster.frenzyFor ?? 0, 0);
+  assert.equal(monster.state, 'stunned');
 });
 
 check('hunger feeds and goes dormant', () => {
@@ -524,7 +583,62 @@ check('banish: hostess three flashlight catches', () => {
 });
 
 check('advice to hold still only comes from the blind ones', () => {
-  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['watcher', 'hollow']);
+  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['hollow']);
+  assert.equal(setup('watcher').monster.weakSight, true);
+});
+
+check('watcher sight: moving survivor in front within range', () => {
+  const { level, monster, player } = setup('watcher');
+  const base = level.floor.find((cell) => level.floor.some((other) => {
+    const d = between(cell, other);
+    return d >= 4.5 && d <= WATCHER_SIGHT_RANGE - 0.5 && level.canSee(cell.x, cell.z, other.x, other.z);
+  }));
+  putAt(monster, base);
+  const target = level.floor.find((cell) => {
+    const d = between(cell, base);
+    return d >= 5 && d <= 6.5 && level.canSee(base.x, base.z, cell.x, cell.z);
+  });
+  putAt(player, target);
+  faceMonsterAt(monster, player);
+  player.isStill = false;
+  player.flashlightOn = false;
+  assert.ok(watcherSeesPlayer(monster, player, level));
+  monster.enter('patrol');
+  monster.update(0.05, player);
+  assert.equal(monster.state, 'alert');
+});
+
+check('watcher sight: still and unlit at six metres stays unseen', () => {
+  const { level, monster, player } = setup('watcher');
+  const base = level.floor.find((cell) => level.floor.some((other) => between(cell, other) >= 5.5 && level.canSee(cell.x, cell.z, other.x, other.z)));
+  putAt(monster, base);
+  const target = level.floor.find((cell) => {
+    const d = between(cell, base);
+    return d >= 5.5 && d <= 6.5 && level.canSee(base.x, base.z, cell.x, cell.z);
+  });
+  putAt(player, target);
+  faceMonsterAt(monster, player);
+  player.isStill = true;
+  player.flashlightOn = false;
+  player.fidget = 0;
+  assert.ok(!watcherSeesPlayer(monster, player, level));
+});
+
+check('watcher sight: nothing behind the creature', () => {
+  const { level, monster, player } = setup('watcher');
+  const base = level.floor[20];
+  putAt(monster, base);
+  const ahead = level.floor.find((cell) => between(cell, base) >= 5 && between(cell, base) <= 6 && level.canSee(base.x, base.z, cell.x, cell.z));
+  faceMonsterAt(monster, ahead);
+  putAt(player, level.floor.find((cell) => {
+    const d = between(cell, base);
+    if (d < 4 || d > 6) return false;
+    const toCell = Math.atan2(cell.x - base.x, cell.z - base.z);
+    return Math.abs(Math.atan2(Math.sin(toCell - monster.heading), Math.cos(toCell - monster.heading))) > 1.2
+      && level.canSee(base.x, base.z, cell.x, cell.z);
+  }));
+  player.isStill = false;
+  assert.ok(!watcherSeesPlayer(monster, player, level));
 });
 
 check('ten wildcards in the pool; ten selectable mains', () => {

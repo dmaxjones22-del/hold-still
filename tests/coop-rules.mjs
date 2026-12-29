@@ -131,6 +131,44 @@ const pressOnLocker = (page, index, kind = 'locker') => page.evaluate(([i, what]
 
 const takenOn = (page, i) => page.evaluate((n) => window.holdStill.game.world.items[n].taken, i);
 
+/** A fresh room for one mission, already playing. */
+async function missionRound(mission) {
+  const { page: host, code } = await hostRoom(`&mode=${mission}`);
+  const guest = await joinRoom(code);
+  await startRound(host, guest);
+  return { host, guest, close: () => Promise.all([host, guest].map((page) => page.context().close())) };
+}
+const mission = (page, source) => page.evaluate((code) => Function('o', 'game', 'coop', `return ${code}`)(
+  window.holdStill.game.objectives, window.holdStill.game, window.holdStill.coop), source);
+const missionIs = (page, source, ms = 3000) => until(page, (code) => Function('o', 'game', 'coop', `return ${code}`)(
+  window.holdStill.game.objectives, window.holdStill.game, window.holdStill.coop), source, ms);
+/** The guest walks up to a mission thing, given as code, and presses [E] on it. */
+async function guestPress({ host, guest }, thing) {
+  await place(host, guest, await mission(guest, `({ x: ${thing}.x, z: ${thing}.z })`));
+  await guest.evaluate((code) => {
+    const { game } = window.holdStill;
+    game.target = Function('o', `return ${code}`)(game.objectives);
+    game.act('interact');
+  }, thing);
+  await wait(250);
+}
+/** Puts someone at a mission thing and has them hold [E] until it is done, or the time runs out. */
+async function holdUntil({ host }, page, thing, done, ms) {
+  await place(host, page, await mission(page, `({ x: ${thing}.x, z: ${thing}.z })`));
+  await page.evaluate(() => window.holdStill.input.keys.add('KeyE'));
+  const ok = await missionIs(host, done, ms);
+  await page.evaluate(() => window.holdStill.input.keys.delete('KeyE'));
+  return ok;
+}
+const endOn = async (page) => {
+  await until(page, () => window.ends.length > 0);
+  return page.evaluate(() => { const [end] = window.ends; return end && { escaped: end.escaped, title: end.title }; });
+};
+const bothSee = async ({ host, guest }, title) => {
+  const seen = [await endOn(host), await endOn(guest)];
+  return [seen.every((end) => end?.escaped && end.title === title), seen];
+};
+
 const tests = {
   async pickups({ host, guest }) {
     await startRound(host, guest);
@@ -470,6 +508,127 @@ const tests = {
       let last = performance.now();
       window.stepper = setInterval(() => { const now = performance.now(); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (dt > 0) game.update(dt, input.keys); }, 30);
     });
+  },
+
+  async getaway() {
+    const round = await missionRound('getaway');
+    const { host, guest } = round;
+    for (const thing of ['o.fuelThings[0]', 'o.fuelThings[1]', 'o.keysThing']) await guestPress(round, thing);
+    const carried = [(await selfOn(guest)).inventory, (await remoteOn(host)).inventory];
+    check('getaway: a guest can carry both cans and the keys', carried.every((slots) => [...slots].sort().join() === 'carkeys,fuel,fuel'), carried);
+    for (let i = 0; i < 3; i++) await guestPress(round, 'o.vehicleThing');
+    check('getaway: and put them in the car', await missionIs(host, 'o.fuelLoaded === 2 && o.keysLoaded') && await missionIs(guest, 'o.fuelLoaded === 2 && o.keysLoaded'));
+
+    await place(host, guest, await mission(guest, '({ x: o.vehicleThing.x, z: o.vehicleThing.z })'));
+    await guest.evaluate(() => window.holdStill.input.keys.add('KeyE'));
+    const cranking = await missionIs(host, 'o.startHold.progress > 0.2') && await missionIs(guest, 'o.startHold.progress > 0.2');
+    await guest.evaluate(() => window.holdStill.input.keys.delete('KeyE'));
+    check('getaway: a guest holding [E] turns the engine over, on both screens', cranking);
+    check('getaway: letting go starts it again from nothing', await missionIs(host, 'o.startHold.progress === 0 && !o.vehicleStarted'));
+    const started = await holdUntil(round, guest, 'o.vehicleThing', 'o.vehicleStarted', 9000);
+    check('getaway: holding it all the way opens the exit for everyone', started && await missionIs(guest, 'o.exitUnlocked && game.level.exitOpen'));
+    const exit = await mission(host, "(({ x, z }) => ({ x, z }))(game.level.find('X')[0])");
+    await place(host, guest, exit);
+    await place(host, host, exit);
+    const [ok, seen] = await bothSee(round, 'You got away');
+    check('getaway: both players see its own ending', ok, seen);
+    await round.close();
+  },
+
+  async evidence() {
+    const round = await missionRound('evidence');
+    const { host, guest } = round;
+    await guestPress(round, 'o.cameraThing');
+    check('evidence: a guest can take the camera', (await selfOn(guest)).inventory.includes('camera') && await missionIs(guest, 'o.hudState().hasCamera'));
+    for (let i = 0; i < 5; i++) {
+      await place(host, guest, await mission(guest, `({ x: o.anomalies[${i}].x, z: o.anomalies[${i}].z })`));
+      await guest.evaluate(() => { const { game } = window.holdStill; game.player.inventory.select(game.player.inventory.slots.indexOf('camera')); game.act('use'); });
+      await wait(1100);
+    }
+    const photos = [await mission(host, 'o.hudState().photos'), await mission(guest, 'o.hudState().photos')];
+    check('evidence: the guest photographs all five, and keeps the camera', photos.join() === '5,5' && (await remoteOn(host)).inventory.includes('camera'), photos);
+    check('evidence: what was photographed stays in view for the guest', await mission(guest, 'o.anomalies.every((a) => a.object.visible)'));
+    await guestPress(round, "o.interactables().find((t) => t.kind === 'lockedExit')");
+    check('evidence: the guest unlocks the exit', await missionIs(host, 'o.exitUnlocked') && await missionIs(guest, 'o.exitUnlocked'));
+
+    // The one carrying the camera leaves for good.
+    await guest.context().close();
+    await host.evaluate(() => { const { coop } = window.holdStill; for (const remote of coop.remotes.values()) remote.inventory.fill(null); });
+    check('evidence: a camera that left with its owner turns up again', await missionIs(host, '!o.cameraThing.taken'));
+    await host.context().close();
+  },
+
+  async beacons() {
+    const round = await missionRound('beacons');
+    const { host, guest } = round;
+    const lit = [];
+    for (let i = 0; i < 3; i++) lit.push(await holdUntil(round, i === 1 ? host : guest, `o.beaconThings[${i}]`, `o.beaconThings[${i}].taken`, 7000));
+    check('beacons: host and guest light the fires between them', lit.every(Boolean) && await missionIs(guest, 'o.waitStarted && o.beaconThings.every((b) => b.taken)'), lit);
+    await place(host, guest, await mission(guest, '({ x: o.extractThing.x, z: o.extractThing.z })'));
+    check('beacons: a guest who reaches extraction is out, and the host plays on', await missionIs(guest, 'coop.escaped') && await mission(host, "game.mode === 'playing' && !coop.escaped"));
+    await host.evaluate(() => { window.holdStill.game.objectives.waitLeft = 0.3; });
+    const [ok, seen] = await bothSee(round, 'The helicopter came');
+    check('beacons: the helicopter takes everyone else', ok, seen);
+    await round.close();
+  },
+
+  async lockdown() {
+    const round = await missionRound('lockdown');
+    const { host, guest } = round;
+    for (const panel of [0, 1]) {
+      await guestPress(round, `o.things[${panel * 3}]`);
+      const order = await mission(host, `o.breakers[${panel}].order`);
+      check(`lockdown: panel ${panel + 1} reads the same for both`, await missionIs(guest, `o.breakers[${panel}].revealed && o.breakers[${panel}].order.join() === '${order.join()}'`), order);
+      for (const number of order) await guestPress(round, `o.things[${panel * 3 + number}]`);
+      check(`lockdown: the guest sets panel ${panel + 1}`, await missionIs(host, `o.breakers[${panel}].solved`) && await missionIs(guest, `o.breakers[${panel}].solved`));
+    }
+    const open = await holdUntil(round, guest, 'o.blastThing', 'o.doorOpen', 11000);
+    check('lockdown: the guest forces the door for everyone', open && await missionIs(guest, 'o.doorOpen && game.level.exitOpen'));
+    await round.close();
+  },
+
+  async supply() {
+    const round = await missionRound('supply');
+    const { host, guest } = round;
+    const guestId = await mission(guest, 'coop.playerId');
+    await guestPress(round, 'o.medicineThings[0]');
+    await guestPress(round, 'o.medicineThings[1]');
+    check('supply: a guest carries one medicine at a time', (await remoteOn(host)).inventory.filter((kind) => kind === 'medicine').length === 1
+      && await mission(guest, '!o.medicineThings[1].taken'));
+    await guestPress(round, 'o.dropThing');
+    check('supply: delivering it saves a checkpoint for both', await missionIs(host, 'o.delivered === 1 && o.checkpoint') && await missionIs(guest, 'o.delivered === 1 && o.checkpoint'));
+    await host.evaluate((id) => window.holdStill.coop.downRemote(id, 'chase'), guestId);
+    check('supply: nobody can be caught in the safe room', !(await remoteOn(host)).downed);
+
+    const away = await mission(host, '({ x: o.medicineThings[2].x, z: o.medicineThings[2].z })');
+    await place(host, guest, away);
+    await place(host, host, away);
+    const catchBoth = () => host.evaluate((id) => { const { coop, game } = window.holdStill; coop.downRemote(id, 'chase'); game.caught('chase'); }, guestId);
+    await catchBoth();
+    const inside = 'o.protects(game.player) && !coop.downed && !o.checkpoint';
+    check('supply: with the whole team down, everyone wakes in the safe room', await missionIs(host, inside) && await missionIs(guest, inside),
+      [await selfOn(host), await selfOn(guest)]);
+    await wait(600);
+    check('supply: and the host agrees where the guest is', await mission(host, 'o.protects([...coop.remotes.values()][0].at)'));
+    await place(host, guest, away);
+    await place(host, host, away);
+    await catchBoth();
+    const ends = [await endOn(host), await endOn(guest)];
+    check('supply: the second time is the end', ends.every((end) => end && !end.escaped), ends);
+    await round.close();
+  },
+
+  async dawn() {
+    const round = await missionRound('dawn');
+    const { host, guest } = round;
+    await host.evaluate(() => { window.holdStill.game.objectives.dawnElapsed = 200; });
+    check('dawn: the guest sees the same clock', await missionIs(guest, 'Math.abs(o.dawnElapsed - 200) < 3'), await mission(guest, 'o.dawnElapsed'));
+    await host.evaluate((id) => window.holdStill.coop.downRemote(id, 'chase'), await mission(guest, 'coop.playerId'));
+    await host.evaluate(() => { const { objectives: o } = window.holdStill.game; o.dawnElapsed = o.dawnDuration - 0.3; });
+    const [ok, seen] = await bothSee(round, 'Sunrise');
+    check('dawn: one survivor at sunrise wins it for both', ok, seen);
+    check('dawn: the end screen shows the sunrise', await guest.evaluate(() => !!window.holdStill.ui.root.querySelector('.page-results.sunrise')));
+    await round.close();
   },
 
   async cries() {

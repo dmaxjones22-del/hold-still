@@ -12,7 +12,9 @@ export const MUSIC_BOX_LURE = 45; // how far the tune pulls noise-seekers
 export const FLARE_RANGE = 6;
 export const FLARE_SECONDS = 16;
 export const SNARE_RANGE = 1;
-export const SNARE_SECONDS = 9;
+/** Seconds the trap holds a main monster before the jaws spend. */
+export const SNARE_SECONDS = 3.5;
+export const SNARE_WILDCARD_SECONDS = 2.5;
 export const MIRROR_SECONDS = 8;
 export const WORK_LAMP_RANGE = 8;
 export const WORK_LAMP_SECONDS = 30;
@@ -71,8 +73,8 @@ export const ITEMS = {
   },
   snare: {
     label: 'Snare',
-    description: 'Place at a vent exit — holds the Crawler',
-    hint: 'Set the snare at a vent or crawlspace exit. When the Crawler crosses it, it is held fast.',
+    description: 'Armed jaws on the floor — holds any monster that steps on them',
+    hint: 'Set a snare on open floor. Anything that walks over it is clamped for a few seconds, then the trap is spent. The Crawler only trips floor snares and retreats afterward.',
     icon: svg('<path d="M4 20c2-9 22-9 24 0M4 20c2 8 22 8 24 0M8 15l2 4 3-6 3 6 3-6 3 6 2-4M8 25l2-4 3 5 3-5 3 5 3-5 2 4"/>'),
   },
   salts: {
@@ -93,8 +95,35 @@ export const ITEMS = {
     hint: 'Place the work lamp. Within 8 m the lights stay steady for 30 seconds, so the Taxidermist cannot move. It also draws the Moth.',
     icon: svg('<path d="M10 28h12M12 28V16l4-8 4 8v12M16 8V4M11 16h10"/><circle cx="16" cy="16" r="3"/>'),
   },
+  // Mission-only pickups (modes place them; no map legend letter, no auto-spawn).
+  medicine: {
+    label: 'Medicine',
+    description: 'Deliver to the safe room',
+    hint: 'Carry the medicine back to the safe room, one at a time.',
+    icon: svg('<rect x="10" y="4" width="12" height="24" rx="2"/><path d="M14 10h4M16 8v8M10 18h12"/>'),
+  },
+  camera: {
+    label: 'Camera',
+    description: 'Aim at an anomaly and use to photograph',
+    hint: 'Select the camera. Aim at a glowing anomaly and use it (right-click / Q). The flash is loud.',
+    icon: svg('<rect x="4" y="10" width="24" height="14" rx="2"/><circle cx="16" cy="17" r="5"/><path d="M10 10l2-4h8l2 4M22 14h3"/>'),
+  },
+  fuel: {
+    label: 'Fuel can',
+    description: 'Pour into the getaway vehicle',
+    hint: 'Carry the fuel can to the vehicle and use [E] to pour it in.',
+    icon: svg('<path d="M8 6h12l4 4v16H8zM12 6V3h6v3M20 12h4v8"/><path d="M12 14h6"/>'),
+  },
+  carkeys: {
+    label: 'Car keys',
+    description: 'Needed to start the vehicle',
+    hint: 'The car is by the exit. Put the keys in with [E].',
+    icon: svg('<circle cx="12" cy="14" r="5"/><path d="M16 14h10l-2 3M22 14v5M25 14v3"/>'),
+  },
 };
 
+/** Carried for a mission: delivered or aimed, never used up. */
+export const isMissionItem = (kind) => ['medicine', 'camera', 'fuel', 'carkeys'].includes(kind);
 export const isInventoryItem = (kind) => Object.hasOwn(ITEMS, kind ?? '');
 
 export class Inventory {

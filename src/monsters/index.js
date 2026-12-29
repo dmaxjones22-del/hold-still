@@ -46,7 +46,7 @@ export const ROSTER = [
   {
     id: 'watcher',
     name: 'The Watcher',
-    blurb: 'Blind, and listening — the original. Hold still and it can’t find you. The squeal and sound grenades deafen it.',
+    blurb: 'Half-blind, and listening — the original. It sees poorly and hunts mostly by sound. Hold still in the dark and it may pass you by. Sound grenades deafen it.',
     make: (options) => new Watcher({ ...options, model: new WatcherModel() }),
   },
   {
@@ -206,13 +206,13 @@ export function setMonster(game, id) {
   const previous = game.monster;
   if (previous?.kind === entry.id && !previous.wildcard) return previous;
   previous?.clearDecoys?.();
-  if (previous?.model?.root) game.scene.remove(previous.model.root);
+  if (previous?.model?.root) game.monsterLift.remove(previous.model.root);
   const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
   monster.kind = entry.id;
   monster.anger = previous?.anger ?? 0;
   wireMonster(monster, game);
   game.monster = monster;
-  game.scene.add(monster.model.root);
+  game.monsterLift.add(monster.model.root);
   game.monsterInfo = entry;
   return monster;
 }

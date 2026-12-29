@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Level, SIDES } from '../src/level.js';
 import { MAPS } from '../src/maps.js';
 
-const allowed = new Set('#.SMX^v<>CHPFBO*');
+const allowed = new Set('#.SMX^v<>CHPFBO*NA+/,=%T-|');
 const facing = { '^': SIDES[0], v: SIDES[1], '<': SIDES[2], '>': SIDES[3] };
 const label = (c) => c && (c.char + '(' + c.row + ',' + c.col + ')');
 
@@ -28,7 +28,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
   for (const cell of level.cells) {
     assert(allowed.has(cell.char), name + ': unknown character ' + label(cell));
     const border = cell.row === 0 || cell.col === 0 || cell.row === level.rows - 1 || cell.col === level.cols - 1;
-    if (border) assert('#X^v<>'.includes(cell.char), name + ': open border at ' + label(cell));
+    if (border) assert('#X^v<>%T-|'.includes(cell.char), name + ': open border at ' + label(cell));
   }
   const [start] = level.find('S');
   const [monster] = level.find('M');
@@ -69,6 +69,17 @@ for (const map of [null, ...Object.values(MAPS)]) {
     }
     const x = (map.title.col + .5) * 2, z = (map.title.row + .5) * 2;
     assert(level.canWalk(x, z, x + 16, z, .35), name + ': title camera view is blocked');
+    // Optional mode-anchor spots (dawn/getaway/evidence/beacons/supply/lockdown) must be walkable.
+    if (map.anchors) {
+      const spots = [
+        map.anchors.vehicle, map.anchors.safeRoom, map.anchors.blastDoor,
+        ...(map.anchors.beacons ?? []), ...(map.anchors.breakers ?? []), ...(map.anchors.anomalies ?? []),
+      ].filter(Boolean);
+      for (const spot of spots) {
+        const cell = level.at(spot.row, spot.col);
+        assert(cell && fromPlayer.has(cell), name + ': anchor ' + (spot.id ?? '?') + ' unreachable');
+      }
+    }
   }
 
   level.exitOpen = true;

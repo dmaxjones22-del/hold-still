@@ -142,6 +142,7 @@ function readObjectives(raw) {
     speed: number(raw.survivor.speed, 0, 50),
   } : null;
   return {
+    mission: text(raw.mission, 32) || undefined,
     taken: list(raw.taken, 50).map((taken) => taken === true),
     exitUnlocked: raw.exitUnlocked === true,
     code: Array.from({ length: 3 }, (_, i) => whole(list(raw.code, 3)[i], 0, 9)),
@@ -150,6 +151,29 @@ function readObjectives(raw) {
     radioPlaced: raw.radioPlaced === true,
     wails: whole(raw.wails, 0, 1e6),
     survivor,
+    dawnElapsed: number(raw.dawnElapsed, 0, 1e6),
+    dawnDuration: number(raw.dawnDuration, 1, 1e6, 1),
+    dawnWon: raw.dawnWon === true,
+    fuelLoaded: whole(raw.fuelLoaded, 0, 10),
+    keysLoaded: raw.keysLoaded === true,
+    vehicleStarted: raw.vehicleStarted === true,
+    startProgress: number(raw.startProgress, 0, 1),
+    flashes: whole(raw.flashes, 0, 1e6),
+    flashSpot: place(object(raw.flashSpot)),
+    waitLeft: number(raw.waitLeft, 0, 1e6),
+    waitStarted: raw.waitStarted === true,
+    rescueArrived: raw.rescueArrived === true,
+    holdProgress: list(raw.holdProgress, 10).map((progress) => number(progress, 0, 1)),
+    delivered: whole(raw.delivered, 0, 20),
+    checkpoint: raw.checkpoint === true,
+    doorOpen: raw.doorOpen === true,
+    blastProgress: number(raw.blastProgress, 0, 1),
+    breakers: list(raw.breakers, 8).map(object).map((breaker) => ({
+      order: Array.from({ length: 3 }, (_, i) => whole(list(breaker.order, 3)[i], 0, 2)),
+      progress: whole(breaker.progress, 0, 3),
+      solved: breaker.solved === true,
+      revealed: breaker.revealed === true,
+    })),
   };
 }
 
@@ -162,6 +186,7 @@ function readActiveItem(raw) {
     y: number(raw.y, -5, 20),
     landed: raw.landed === true,
     sprung: raw.sprung === true,
+    snareVictimWildcard: raw.snareVictimWildcard === true,
   };
 }
 
