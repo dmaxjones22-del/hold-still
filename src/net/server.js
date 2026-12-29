@@ -30,9 +30,12 @@ export function serverOverride() {
   return socketUrl(given) ? given : null;
 }
 
-/** The co-op server on another site, or null when this site runs its own. */
+/**
+ * The co-op server on another site, or null when this site runs its own. The setting is for the published game: a
+ * server run on this computer has rooms of its own, and the published one refuses pages from here.
+ */
 function remoteUrl() {
-  return socketUrl(serverOverride()) ?? socketUrl(window.HOLD_STILL_COOP_URL);
+  return socketUrl(serverOverride()) ?? (isLocal(location.hostname) ? null : socketUrl(window.HOLD_STILL_COOP_URL));
 }
 
 export function wsUrl() {

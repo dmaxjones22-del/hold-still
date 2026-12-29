@@ -1,10 +1,12 @@
 // Co-op with the game on one origin and the co-op server on another, as published: finding the server, waking it up,
 // playing a round, and changing maps. Rendering is off and a timer steps the game, as in coop-rules.mjs.
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const PORT = Number(process.env.REMOTE_TEST_PORT) || 18092;
-const SITE = `http://127.0.0.1:${PORT}`;
+const SITE = `http://game.test:${PORT}`; // the setting is ignored on localhost, so the browser is given a name for it
+const LOCAL = `http://127.0.0.1:${PORT}`;
 const COOP_PORT = PORT + 1;
 const COOP = `http://127.0.0.1:${COOP_PORT}`;
 const STRANGER = `http://localhost:${PORT}`; // the same pages, but not an origin the co-op server knows
@@ -41,9 +43,8 @@ async function openPage(url, configured = '') {
   page.on('pageerror', (e) => errors.push(String(e)));
   if (configured) {
     await page.route('**/site-config.js', async (route) => {
-      const response = await route.fetch();
-      const body = (await response.text()).replace("HOLD_STILL_COOP_URL = ''", `HOLD_STILL_COOP_URL = '${configured}'`);
-      await route.fulfill({ response, body });
+      const body = (await readFile('site-config.js', 'utf8')).replace(/HOLD_STILL_COOP_URL = '.*'/, `HOLD_STILL_COOP_URL = '${configured}'`);
+      await route.fulfill({ contentType: 'text/javascript', body });
     });
   }
   await page.addInitScript(() => {
@@ -71,10 +72,10 @@ const toast = (page) => page.evaluate(() => window.holdStill.ui.root.querySelect
 
 try {
   start('server/index.mjs', { PORT: String(PORT) });
-  for (let i = 0; i < 100 && !(await health(SITE)); i++) await wait(100);
+  for (let i = 0; i < 100 && !(await health(LOCAL)); i++) await wait(100);
   browser = await chromium.launch({
     executablePath: CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--host-resolver-rules=MAP game.test 127.0.0.1'],
   });
 
   // The co-op server is asleep at first.
@@ -93,7 +94,7 @@ try {
   check('asleep: and gets a room once it is up', await onScreen(host, 'lobby', 15000), await toast(host));
   check('host: connects to the address in site-config.js', await socket(host) === `ws://127.0.0.1:${COOP_PORT}/ws`, await socket(host));
   await wait(300);
-  const rooms = [(await health(COOP)).rooms, (await health(SITE)).rooms];
+  const rooms = [(await health(COOP)).rooms, (await health(LOCAL)).rooms];
   check('host: the room is on the co-op server, once, and not on the site', rooms.join() === '1,0', rooms);
 
   // The guest gets there by ?server=, without the setting, and has to change maps on the way in.
@@ -155,11 +156,11 @@ try {
   }), `ws://127.0.0.1:${COOP_PORT}/ws`);
   check('origins: a page on another site is refused', refused);
 
-  const plain = await openPage(`${SITE}/play/?debug&server=javascript:alert(1)`);
+  const plain = await openPage(`${LOCAL}/play/?debug&server=javascript:alert(1)`, COOP);
   await plain.click('[data-action="coop"]');
   await plain.click('[data-action="host"]');
   await plain.click('[data-action="create-room"]');
-  check('fallback: with nothing usable set, the site itself is the server', await onScreen(plain, 'lobby') && await socket(plain) === `ws://127.0.0.1:${PORT}/ws`, await socket(plain));
+  check('local: the setting is ignored on localhost, and so is an unusable ?server=', await onScreen(plain, 'lobby') && await socket(plain) === `ws://127.0.0.1:${PORT}/ws`, await socket(plain));
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 } catch (error) {
   check('ran to the end', false, String(error));

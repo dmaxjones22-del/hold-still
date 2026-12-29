@@ -6,5 +6,5 @@ window.HOLD_STILL_SITE = {
   playPath: '/play/',
 };
 // Address of the co-op server when it runs on another host, such as 'https://hold-still-coop.onrender.com'.
-// Empty means this site runs it. See docs/COOP-HOSTING.md.
+// Empty means this site runs it, and so does a page on localhost. See docs/COOP-HOSTING.md.
 window.HOLD_STILL_COOP_URL = 'https://hold-still-coop-inf2.onrender.com';

@@ -31,6 +31,8 @@ Do this once `render.yaml` is on `main`.
 
 To try the server before step 9, once a version of the game with this setting is published, open `https://hold-still-58cb.apps.grok.bot/play/?server=` with the address on the end.
 
+The setting only affects the published game. On localhost the game uses the server it came from, unless you add `?server=`.
+
 ## What the free plan means
 
 - The server stops after 15 minutes without players, and takes about a minute to start again. The game says so and waits.
