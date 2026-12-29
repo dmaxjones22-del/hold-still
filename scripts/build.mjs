@@ -8,4 +8,6 @@ await mkdir('dist');
 for (const name of [...PUBLIC_FILES, ...PUBLIC_DIRS]) {
   if (existsSync(name)) await cp(name, `dist/${name}`, { recursive: true });
 }
+// The game's old address, which invite links still use.
+await cp('index.html', 'dist/play/index.html');
 console.log('build: dist ready');

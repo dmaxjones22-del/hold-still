@@ -59,6 +59,7 @@ export class HoldStillUI {
     hs.innerHTML = '<div class="view hud-view" hidden></div><div class="view screen-view"></div><div class="modal-layer"></div><div class="toasts" aria-live="polite"></div>';
     this.root.append(hs);
     this.hs = hs;
+    this.setInputMode('keys');
     this.hudView = hs.querySelector('.hud-view');
     this.view = hs.querySelector('.screen-view');
     this.modal = hs.querySelector('.modal-layer');
@@ -70,6 +71,8 @@ export class HoldStillUI {
     this.root.addEventListener('change', (e) => this.onChange(e));
     this.root.addEventListener('submit', (e) => this.onSubmit(e));
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.root.addEventListener('pointermove', (e) => this.onPointer(e));
+    this.root.addEventListener('pointerdown', () => this.setInputMode('mouse'));
 
     this._key = (e) => this.onKey(e);
     this._mouse = (e) => {
@@ -195,7 +198,7 @@ export class HoldStillUI {
     this.render();
     this.emit('screen', { screen:name, previous:this.previous });
     if (name !== 'hud' && name !== 'none' && name !== 'loading') {
-      const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.page');
+      const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.content') ?? this.view.querySelector('.page');
       target?.focus({ preventScroll:true });
     } else {
       this.root.activeElement?.blur?.();
@@ -325,6 +328,7 @@ export class HoldStillUI {
       if (sc) sc.scrollTop = oldScroll;
     }
     this._rendered = name;
+    this.view.querySelector('.content')?.setAttribute('tabindex', '-1'); // it scrolls, so Page Down needs it to take focus
     const log = this.view.querySelector('.lobby-chat-log');
     if (log) log.scrollTop = log.scrollHeight;
   }
@@ -336,7 +340,6 @@ export class HoldStillUI {
       ['howto','How to survive','book'],
       ['settings','Settings','settings'],
       ['credits','Credits','credits'],
-      ['exit','Exit to website','exit'],
     ];
     return this.header('Solo / 2–4 player co-op') +
       '<div class="menu-main"><div class="menu-left">' +
@@ -344,7 +347,7 @@ export class HoldStillUI {
       '<h1 class="main-title">' + this.logo() + '</h1>' +
       '<p class="lede">Something down here is blind, and it is listening.<br>Hold still and it can’t find you.</p>' +
       '<nav class="main-nav" aria-label="Main menu">' +
-      items.map(([a,l,i], n) => '<button type="button" class="nav-item ' + (n === 0 ? 'first' : '') + (a === 'exit' ? ' quit' : '') + '" data-action="' + a + '"' +
+      items.map(([a,l,i], n) => '<button type="button" class="nav-item" data-action="' + a + '"' +
         (n === 0 ? ' data-autofocus' : '') + '><span class="nav-index">0' + (n+1) + '</span><span>' + l + '</span>' + ico(i) + '</button>').join('') +
       '</nav></div>' +
       '<aside class="menu-run panel">' +
@@ -451,7 +454,7 @@ export class HoldStillUI {
       '<section class="panel invite-panel"><div><div class="eyebrow">Room code</div><div class="room-code" aria-label="Room code ' + esc(l.code) + '">' +
       [...String(l.code)].map((c) => '<span>' + esc(c) + '</span>').join('') + '</div></div>' +
       '<div class="invite-copy"><label class="eyebrow" for="hs-invite">Invite link</label><div class="copy-row"><input id="hs-invite" readonly value="' + esc(l.invite) + '">' +
-      btn('copy-invite',ico('copy')+' Copy','primary small') + '</div><small class="muted">Share the code or link. Friends can also join from the website.</small></div></section>' +
+      btn('copy-invite',ico('copy')+' Copy','primary small') + '</div><small class="muted">Share the code or link. Friends can also enter the code under Play co-op.</small></div></section>' +
       '<section class="panel lobby-players"><div class="panel-title"><h3>Survivors</h3><span class="mono">' + l.players.length + ' / 4</span></div><ul class="player-slots">' + slots + '</ul></section>' +
       '<section class="panel lobby-chat"><div class="panel-title"><h3>Team messages</h3>' + ico('chat') + '</div><div class="lobby-chat-log" aria-live="polite">' + this.chatHtml() + '</div>' +
       '<form data-form="lobby-chat" class="chat-form"><label class="sr-only" for="hs-lobby-chat">Message your team</label><input id="hs-lobby-chat" maxlength="80" autocomplete="off" placeholder="Ping the team…"><button class="btn small" type="submit" aria-label="Send message">' + ico('send') + '</button></form></section>' +
@@ -538,11 +541,12 @@ export class HoldStillUI {
   }
 
   renderCredits() {
+    const source = this.options.sourceUrl;
     return this.header('Credits') + '<div class="content credits-content"><div class="credits-logo">' + LOGO_MARK + this.logo() + '</div>' +
       '<p class="lede">Something down here is blind, and it is listening.</p>' +
       '<div class="credits-grid">' +
       '<div><span class="eyebrow">Game</span><b>Hold Still</b><p>A first-person browser horror game.</p></div>' +
-      '<div><span class="eyebrow">Source</span><b><a href="https://github.com/dmaxjones22-del/hold-still" target="_blank" rel="noopener noreferrer">dmaxjones22-del / hold-still</a></b><p>Released under the ISC License.</p></div>' +
+      (source ? '<div><span class="eyebrow">Source</span><b><a href="' + esc(source) + '" target="_blank" rel="noopener noreferrer">Source on GitHub</a></b><p>Released under the ISC License.</p></div>' : '') +
       '<div><span class="eyebrow">3D engine</span><b>Three.js</b><p>Real-time rendering in the browser.</p></div>' +
       '<div><span class="eyebrow">Networking</span><b>Node.js &amp; ws</b><p>Online co-op for 2–4 survivors.</p></div>' +
       '<div><span class="eyebrow">Sound</span><b>Procedural Web Audio</b><p>Sounds synthesized by the game.</p></div>' +
@@ -605,6 +609,21 @@ export class HoldStillUI {
     this.confirm({title:'Leave the room?',text:'You will leave this co-op room and return to the main menu.',confirmLabel:'Leave room',onConfirm:()=>this.emit('leave-lobby',{})});
   }
 
+  /** What the player is using, 'mouse' or 'keys'. Only that one highlights things, so two never look picked at once. */
+  setInputMode(mode) { this.hs.dataset.input = mode; }
+
+  /** Focus follows the mouse, so that Enter and the arrow keys carry on from the item it was last on. */
+  onPointer(e) {
+    // The browser also reports a move when the page changes under a mouse that is lying still.
+    const still = this.pointer?.x === e.clientX && this.pointer.y === e.clientY;
+    this.pointer = { x:e.clientX, y:e.clientY };
+    if (still || this.screen === 'hud') return;
+    this.setInputMode('mouse');
+    if (this.capturing || this.root.activeElement?.matches('input, select')) return;
+    const item = e.composedPath()[0].closest?.('button:not(:disabled), a[href]');
+    if (item && item !== this.root.activeElement) item.focus({ preventScroll:true });
+  }
+
   onClick(e) {
     if (this.suppressClick) { this.suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
     const target = e.composedPath()[0];
@@ -651,9 +670,6 @@ export class HoldStillUI {
       case 'howto': this.show('howto'); break;
       case 'credits': this.show('credits'); break;
       case 'back': this.back(); break;
-      case 'exit':
-        this.confirm({title:'Exit to website?',text:'You will leave the game and return to the Hold Still website.',confirmLabel:'Exit',onConfirm:()=>this.emit('exit',{})});
-        break;
       case 'start-solo': this.emit('solo',{...this.selection}); break;
       case 'create-room': {
         const name = this.view.querySelector('#hs-host-name')?.value.trim() || 'Survivor';
@@ -812,6 +828,7 @@ export class HoldStillUI {
     const inside=path.includes(this.host);
     const target=path[0];
     const editing=target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable);
+    if (!editing || ['Tab','Escape'].includes(e.code)) this.setInputMode('keys');
 
     if(this.capturing){
       e.preventDefault(); e.stopImmediatePropagation();

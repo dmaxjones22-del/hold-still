@@ -172,7 +172,7 @@ function takePending() {
 }
 
 function settingsUrl({ map, monster, mission, room }) {
-  const url = new URL('/play/', location.origin);
+  const url = new URL('/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
   if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
@@ -327,7 +327,6 @@ ui.setHandlers({
   chat: ({ text }) => coop.chat(text),
   'chat-open': syncInput,
   'chat-close': syncInput,
-  exit: () => location.assign('/'),
 });
 
 coop.onLobby = (msg) => {

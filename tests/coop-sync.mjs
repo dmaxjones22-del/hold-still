@@ -53,7 +53,7 @@ async function openClient(browser, name) {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('requestfailed', (r) => errors.push('reqfail: ' + r.url() + ' ' + r.failure()?.errorText));
-  const resp =   await page.goto(`${BASE}/play/?debug&map=original&monster=watcher&mode=fuses&force=1`, {
+  const resp =   await page.goto(`${BASE}/?debug&map=original&monster=watcher&mode=fuses&force=1`, {
     waitUntil: 'networkidle',
     timeout: 45000,
   });

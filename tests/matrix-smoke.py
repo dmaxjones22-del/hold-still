@@ -40,7 +40,7 @@ def goto_game(page, map_id="original", monster_id="watcher", mode_id="fuses", wi
         params.append("wildcard=off")
     elif wildcard:
         params.append(f"wildcard={wildcard}")
-    url = f"{BASE}/play/?" + "&".join(params)
+    url = f"{BASE}/?" + "&".join(params)
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_function("window.holdStill !== undefined", timeout=15000)
 

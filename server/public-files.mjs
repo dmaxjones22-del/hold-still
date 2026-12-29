@@ -1,6 +1,6 @@
 // The only files visitors may fetch. Used by the local static server and by the build that fills dist/.
 export const PUBLIC_FILES = ['index.html', 'favicon.svg', 'og.jpg', 'site-config.js'];
-export const PUBLIC_DIRS = ['play', 'src', 'ui', 'css', 'vendor', 'media', 'assets'];
+export const PUBLIC_DIRS = ['src', 'ui', 'css', 'vendor', 'assets'];
 
 /** Turns a decoded URL path into a repo-relative public path, or null if it isn't public. */
 export function publicPath(pathname) {
