@@ -9,9 +9,9 @@ import WebSocket from 'ws';
 
 let nextPort = 18100;
 
-async function startServer(t, env = {}) {
+async function startServer(t, env = {}, entry = 'server/index.mjs') {
   const port = nextPort++;
-  const child = spawn(process.execPath, ['server/index.mjs'], {
+  const child = spawn(process.execPath, [entry], {
     env: { ...process.env, DATABASE_URL: '', ...env, PORT: String(port) },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
@@ -161,6 +161,35 @@ test('only public files are served', async (t) => {
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
   assert.match(health.ip, /127\.0\.0\.1|::1/);
+});
+
+test('the co-op server on its own serves only its rooms, to the sites on its list', async (t) => {
+  const game = 'https://game.example';
+  const server = await startServer(t, { ALLOWED_ORIGINS: `${game}/, https://other.example`, CLIENT_IP_HEADER: 'CF-Connecting-IP' }, 'server/coop.mjs');
+  const ask = (headers) => fetch(`${server.http}/health`, { headers });
+  assert.equal((await ask({ origin: game })).headers.get('access-control-allow-origin'), game);
+  assert.equal((await ask({ origin: 'https://evil.example' })).headers.get('access-control-allow-origin'), null);
+  assert.equal((await (await ask({ 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '203.0.113.1' })).json()).ip, '203.0.113.9');
+  assert.doesNotMatch(await (await fetch(`${server.http}/play/`)).text(), /<html/);
+
+  for (const origin of ['https://evil.example', 'https://game.example.evil.example', 'null']) {
+    const refused = new WebSocket(server.ws, { origin });
+    const [error] = await once(refused, 'error');
+    assert.match(error.message, /403/, origin);
+  }
+  const host = await Client.open(server, { origin: game });
+  const guest = await Client.open(server, { origin: 'https://other.example' });
+  await guest.join(await host.host());
+
+  // The join limit goes by the address the proxy vouches for, whatever the visitor claims.
+  const answers = [];
+  for (let i = 0; i < 21; i++) {
+    const guesser = await Client.open(server, { origin: game, headers: { 'cf-connecting-ip': '203.0.113.5', 'x-forwarded-for': `198.51.100.${i}` } });
+    guesser.send({ type: 'join', code: 'ZZZZ' });
+    answers.push((await guesser.next('error')).message);
+  }
+  assert.equal(answers[19], 'Room not found');
+  assert.match(answers[20], /Too many attempts/);
 });
 
 test('a dropped player gets their place back, and loses it after the grace period', async (t) => {
