@@ -52,12 +52,12 @@ export function setMonster(game, id) {
   const entry = ROSTER.find((item) => item.id === id) ?? ROSTER[0];
   const previous = game.monster;
   if (previous?.kind === entry.id) return previous;
-  game.scene.remove(previous.model.root);
+  game.monsterLift.remove(previous.model.root);
   const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
   monster.kind = entry.id;
   monster.anger = previous.anger ?? 0;
   game.monster = monster;
-  game.scene.add(monster.model.root);
+  game.monsterLift.add(monster.model.root);
   game.monsterInfo = entry;
   return monster;
 }

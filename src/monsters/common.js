@@ -18,7 +18,7 @@ export function isWatched(camera, level, monster, { slack = 0.12, range = Infini
   const flat = Math.hypot(dx, dz);
   if (flat > range) return false;
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-  const toIt = new THREE.Vector3(dx, (monster.centreHeight ?? 1.2) - camera.position.y, dz).normalize();
+  const toIt = new THREE.Vector3(dx, level.heightAt(monster.x, monster.z) + (monster.centreHeight ?? 1.2) - camera.position.y, dz).normalize();
   const halfFov = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
   const limit = Math.cos(Math.min(Math.PI / 2, halfFov + slack + Math.atan2(0.35, flat)));
   if (forward.dot(toIt) < limit) return false;

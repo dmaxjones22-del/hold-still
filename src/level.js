@@ -11,6 +11,8 @@ export const WALL_HEIGHT = 3;
 //   ^ v < >  locker set into a wall, with its door facing that way
 //   C crates   H hospital bed   P generator with the fuse panel
 //   F wall cabinet that may hold a fuse   B battery   O bottle   * ceiling lamp
+//   + doorway   / stairs   , floor that items and objectives never spawn on
+//   = low prop you can see over   % tall prop   T tree   - and | fences and railings, running east-west and north-south
 //   N noisemaker   A adrenaline   (if a map has neither for one kind, items.js places that kind on empty floor)
 const MAP = [
   '###########v###############v###',
@@ -40,11 +42,14 @@ export const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 const DIAGONALS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
 const LOCKER_FACING = { '^': SIDES[0], v: SIDES[1], '<': SIDES[2], '>': SIDES[3] };
-const SOLID = '#^v<>CHP';
-const OPAQUE = '#^v<>CP';
+const SOLID = '#^v<>CHP=%T-|';
+const OPAQUE = '#^v<>CP%T';
+/** Headroom under a doorway, and the ceiling given to places under the open sky. */
+const DOOR_HEIGHT = 2.4;
+const SKY = 40;
 
 // Half extents [x, z] for things that don't fill their whole cell.
-const COLLIDER = { C: [0.8, 0.8], H: [0.5, 0.95], P: [0.8, 0.8] };
+const COLLIDER = { C: [0.8, 0.8], H: [0.5, 0.95], P: [0.8, 0.8], T: [0.8, 0.8], '-': [1, 0.5], '|': [0.5, 1] };
 const FULL_CELL = [CELL / 2, CELL / 2];
 
 export class Level {
@@ -62,6 +67,7 @@ export class Level {
       if (line.length !== this.cols) throw new Error(`Map row ${row} is ${line.length} wide, expected ${this.cols}`);
       return [...line].map((char, col) => ({ row, col, char, x: (col + 0.5) * CELL, z: (row + 0.5) * CELL }));
     });
+    this.shapeRooms();
     for (const marker of 'SMXP') {
       if (this.find(marker).length !== 1) throw new Error(`The map needs exactly one ${marker}`);
     }
@@ -81,6 +87,42 @@ export class Level {
         yaw: Math.atan2(dc, dr),
       };
     });
+  }
+
+  /**
+   * Gives every cell a floor height `y`, a ceiling height `top` and the zone it belongs to. A map without `zones` is one
+   * flat storey. Zones are listed from general to specific as { at: [row, col, row, col], y, top, ...surfaces }, both
+   * corners included; no `top` means open sky. Ramps slope from `from` at their first row or column to `to` at their last.
+   */
+  shapeRooms() {
+    const { zones, ramps = [] } = this.map ?? {};
+    const covers = ({ at: [top, left, bottom, right] }, { row, col }) => row >= top && row <= bottom && col >= left && col <= right;
+    for (const cell of this.cells) {
+      const zone = zones?.findLast((entry) => covers(entry, cell)) ?? null;
+      cell.zone = zone;
+      cell.ramp = ramps.find((entry) => covers(entry, cell)) ?? null;
+      cell.y = zone?.y ?? 0;
+      if (cell.ramp) cell.y = Math.min(this.rampHeight(cell.ramp, cell.x - 1, cell.z - 1), this.rampHeight(cell.ramp, cell.x + 1, cell.z + 1));
+      cell.sky = zone ? zone.top === undefined : this.outdoor;
+      cell.top = cell.sky ? SKY : zone ? zone.top : this.wallHeight;
+      if (cell.char === '+' && !cell.sky) cell.top = Math.min(cell.top, cell.y + (zone?.door ?? DOOR_HEIGHT));
+    }
+  }
+
+  rampHeight({ at: [top, left, bottom, right], axis, from, to }, x, z) {
+    const [start, end, place] = axis === 'row' ? [top, bottom + 1, z / CELL] : [left, right + 1, x / CELL];
+    return from + (to - from) * Math.min(1, Math.max(0, (place - start) / (end - start)));
+  }
+
+  /** Height of the floor at a point: 0 everywhere, except on maps with raised or sunken places. */
+  heightAt(x, z) {
+    const cell = this.cellAt(x, z);
+    return cell?.ramp ? this.rampHeight(cell.ramp, x, z) : cell?.y ?? 0;
+  }
+
+  /** Height of the ceiling at a point. */
+  topAt(x, z) {
+    return this.cellAt(x, z)?.top ?? this.wallHeight;
   }
 
   at(row, col) {

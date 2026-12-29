@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Level, SIDES } from '../src/level.js';
 import { MAPS } from '../src/maps.js';
 
-const allowed = new Set('#.SMX^v<>CHPFBO*');
+const allowed = new Set('#.SMX^v<>CHPFBO*NA+/,=%T-|');
 const facing = { '^': SIDES[0], v: SIDES[1], '<': SIDES[2], '>': SIDES[3] };
 const label = (c) => c && (c.char + '(' + c.row + ',' + c.col + ')');
 
@@ -28,7 +28,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
   for (const cell of level.cells) {
     assert(allowed.has(cell.char), name + ': unknown character ' + label(cell));
     const border = cell.row === 0 || cell.col === 0 || cell.row === level.rows - 1 || cell.col === level.cols - 1;
-    if (border) assert('#X^v<>'.includes(cell.char), name + ': open border at ' + label(cell));
+    if (border) assert('#X^v<>%T-|'.includes(cell.char), name + ': open border at ' + label(cell));
   }
   const [start] = level.find('S');
   const [monster] = level.find('M');

@@ -52,7 +52,8 @@ function box(w, h, d, colour) {
 }
 
 export class RemotePlayer {
-  constructor(scene, { id, name }) {
+  constructor(scene, { id, name }, level) {
+    this.level = level;
     this.id = id;
     this.name = name || 'Survivor';
     this.root = new THREE.Group();
@@ -129,6 +130,7 @@ export class RemotePlayer {
   moveTo(x, z) {
     this.x = this._tx = x;
     this.z = this._tz = z;
+    this.ground = this.level.heightAt(x, z);
   }
 
   /** Where the host last accepted them to be, without the smoothing used for drawing. */
@@ -207,7 +209,7 @@ export class RemotePlayer {
 
   aimCamera() {
     this.camera = {
-      position: { x: this._tx, y: this.eye, z: this._tz },
+      position: { x: this._tx, y: this.level.heightAt(this._tx, this._tz) + this.eye, z: this._tz },
       quaternion: yawPitchQuat(this._tyaw, this.pitch),
       fov: 74,
       aspect: 16 / 9,
@@ -220,13 +222,14 @@ export class RemotePlayer {
     const dz = this._tz - this.z;
     this.x += dx * blend;
     this.z += dz * blend;
+    this.ground += (this.level.heightAt(this.x, this.z) - this.ground) * blend;
     let turn = this._tyaw - this.yaw;
     while (turn > Math.PI) turn -= Math.PI * 2;
     while (turn < -Math.PI) turn += Math.PI * 2;
     this.yaw += turn * blend;
 
     this.root.visible = !this.hidden && !this.escaped;
-    this.root.position.set(this.x, this.downed ? -0.55 : 0, this.z);
+    this.root.position.set(this.x, this.ground + (this.downed ? -0.55 : 0), this.z);
     this.root.rotation.y = this.yaw;
     this.body.rotation.x = this.downed ? Math.PI / 2 : 0;
 

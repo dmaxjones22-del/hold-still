@@ -317,14 +317,14 @@ export class Objectives {
   }
 
   placeProp(object, cell, y = 0) {
-    object.position.set(cell.x, y, cell.z);
+    object.position.set(cell.x, cell.y + y, cell.z);
     this.group.add(object);
     return object;
   }
 
   glow(cell, colour, y = 0.6) {
     const light = new THREE.PointLight(colour, 1.2, 3.5, 1.8);
-    light.position.set(cell.x, y, cell.z);
+    light.position.set(cell.x, cell.y + y, cell.z);
     this.group.add(light);
     return light;
   }
@@ -478,7 +478,7 @@ export class Objectives {
       this.wails = state.wails;
     } else if (this.mission === 'rescue') {
       Object.assign(this.survivor, state.survivor);
-      this.survivorModel.group.position.set(state.survivor.x, 0, state.survivor.z);
+      this.survivorModel.group.position.set(state.survivor.x, this.game.level.heightAt(state.survivor.x, state.survivor.z), state.survivor.z);
       this.survivorModel.group.rotation.y = state.survivor.yaw;
     }
   }
@@ -576,7 +576,7 @@ export class Objectives {
       survivor.speed = speed;
       this.survivorModel.group.rotation.y = Math.atan2(dx, dz);
     }
-    this.survivorModel.group.position.set(survivor.x, 0, survivor.z);
+    this.survivorModel.group.position.set(survivor.x, level.heightAt(survivor.x, survivor.z), survivor.z);
     this.poseSurvivor('stand', dt);
 
     // Their footsteps and frightened breathing carry.
@@ -738,7 +738,7 @@ export class Objectives {
 
   standRadioInCradle() {
     this.radio.visible = true;
-    this.radio.position.set(this.cradleThing.x, 0.95, this.cradleThing.z);
+    this.radio.position.set(this.cradleThing.x, this.cradleThing.cell.y + 0.95, this.cradleThing.z);
     if (this.radioStand) this.radioStand.visible = false;
   }
 
