@@ -1,135 +1,352 @@
-// Line 4 Subway
+const R = (s) => s;
 export const subway = {
-  id: 'subway',
-  name: 'Line 4 Subway',
-  description: "A flooded-dark subway station: platforms, a stalled train you can walk through, maintenance tunnels and a ticket hall. Tight tunnels open onto wide platforms under flickering signs.",
-  generatorHint: "The generator is in the maintenance bay beside the stalled train.",
-  theme: {
-    style: 'subway',
-    lamp: 10137800,
-    ambient: 3820120,
-    fog: 528408,
-    fogDensity: 0.07,
-    ambience: {"drone":48,"draught":280,"gain":0.048},
-    floodedTrack: true,
+  "id": "subway",
+  "name": "Line 4 Subway",
+  "description": "A flooded-dark subway station: platforms, a stalled train you can walk through, maintenance tunnels and a ticket hall.",
+  "generatorHint": "The generator is in the maintenance bay beside the stalled train.",
+  "theme": {
+    "style": "subway",
+    "wallHeight": 6.4,
+    "lamp": 10137800,
+    "ambient": 3820120,
+    "fog": 792612,
+    "fogDensity": 0.038,
+    "ambience": {
+      "drone": 48,
+      "draught": 280,
+      "gain": 0.048
+    },
+    "floodedTrack": true
   },
-  startYaw: 0,
-  title: { row: 12, col: 2 },
-  scrawls: [
-    [23, 8, [1, 0], "LINE 4\nCLOSED"],
-    [6, 12, [0, 1], "MAINT\nBAY"],
-    [4, 9, [0, 1], "TRAIN\nSTALLED"],
-    [15, 31, [0, 1], "TICKET\nHALL"],
-    [7, 14, [0, -1], "3 FUSES"],
-    [22, 1, [0, -1], "HOLD\nSTILL"],
+  "startYaw": 0,
+  "title": {
+    "row": 14,
+    "col": 8
+  },
+  "scrawls": [
+    [
+      1,
+      2,
+      [
+        -1,
+        0
+      ],
+      "LINE 4\nCLOSED"
+    ],
+    [
+      1,
+      7,
+      [
+        -1,
+        0
+      ],
+      "MAINT\nBAY"
+    ],
+    [
+      1,
+      20,
+      [
+        -1,
+        0
+      ],
+      "TRAIN\nSTALLED"
+    ],
+    [
+      1,
+      25,
+      [
+        -1,
+        0
+      ],
+      "TICKET\nHALL"
+    ],
+    [
+      1,
+      37,
+      [
+        -1,
+        0
+      ],
+      "3 FUSES"
+    ],
+    [
+      1,
+      42,
+      [
+        -1,
+        0
+      ],
+      "HOLD\nSTILL"
+    ]
   ],
-  smears: [[15,11,0.3],[41,19,-0.5],[27,33,0.6],[51,41,-0.2],[33,47,0.4]],
-  // Named spots for upcoming modes (dawn/getaway/evidence/beacons/supply/lockdown).
-  anchors: {
+  "smears": [
+    [
+      24,
+      18,
+      0.3
+    ],
+    [
+      44,
+      28,
+      -0.5
+    ],
+    [
+      18,
+      60,
+      0.4
+    ]
+  ],
+  "anchors": {
     "vehicle": {
-      "row": 23,
-      "col": 16,
+      "row": 9,
+      "col": 22,
       "id": "vehicle",
       "label": "Stalled train car (getaway)"
     },
     "safeRoom": {
       "row": 7,
-      "col": 15,
+      "col": 16,
       "id": "safe-room",
-      "label": "Ticket booth / staff room"
+      "label": "Safe room"
     },
     "blastDoor": {
-      "row": 22,
-      "col": 15,
+      "row": 26,
+      "col": 18,
       "id": "blast-door",
-      "label": "Platform blast shutter at exit"
+      "label": "Blast shutter"
     },
     "beacons": [
       {
         "row": 4,
-        "col": 4,
+        "col": 3,
         "id": "beacon-a",
-        "label": "North platform beacon"
+        "label": "Beacon A"
       },
       {
         "row": 11,
-        "col": 20,
+        "col": 25,
         "id": "beacon-b",
-        "label": "Central concourse beacon"
+        "label": "Beacon B"
       },
       {
         "row": 16,
-        "col": 15,
+        "col": 18,
         "id": "beacon-c",
-        "label": "Maintenance tunnel beacon"
+        "label": "Beacon C"
       },
       {
         "row": 21,
         "col": 4,
         "id": "beacon-d",
-        "label": "South platform beacon"
+        "label": "Beacon D"
       }
     ],
     "breakers": [
       {
         "row": 7,
-        "col": 18,
+        "col": 20,
         "id": "breaker-main",
-        "label": "Track power breaker"
+        "label": "Main breaker"
       },
       {
-        "row": 17,
+        "row": 20,
         "col": 2,
         "id": "breaker-aux",
-        "label": "Ticket hall lights breaker"
+        "label": "Aux breaker"
       }
     ],
     "anomalies": [
       {
-        "row": 6,
-        "col": 15,
+        "row": 5,
+        "col": 16,
         "id": "anomaly-1",
-        "label": "Flooded track anomaly"
+        "label": "Anomaly 1"
       },
       {
-        "row": 14,
+        "row": 15,
         "col": 8,
         "id": "anomaly-2",
-        "label": "Tunnel bend anomaly"
+        "label": "Anomaly 2"
       },
       {
-        "row": 18,
-        "col": 26,
+        "row": 21,
+        "col": 30,
         "id": "anomaly-3",
-        "label": "Signage cluster anomaly"
+        "label": "Anomaly 3"
       }
     ]
   },
-  grid: [
-    '#################################',
-    '#F....O...#.......#.......#....F#',
-    '#.....C...#...*...#.......#.....#',
-    '###.###...#####...#####...###.###',
-    '#>........#...............#.....#',
-    '#..C......#..###.....###..#C..O.#',
-    '#.........#..#.........#..#.....#',
-    '#F....v...#..#...*.P...#..#...*.#',
-    '#.........#..#.........#..#.....#',
-    '###.###.....###.....###....##.###',
-    '#...............................#',
-    '#.*.......M.....................#',
-    '#...............................#',
-    '####.....###.....###.....########',
-    '#.....#..#...#...#...#..#......F#',
-    '#.C...#..#...#...#...#..#..C....#',
-    '#.....#..#...#.*.#...#..#.......#',
-    '#F....#..###.....###....#.......#',
-    '#.....#.................#....B..#',
-    '###.###...#####...#####..###.####',
-    '#....v....#.......#.......#.....#',
-    '#..B......#...*...#.......#....B#',
-    '#.........#.......#.......#.....#',
-    '#.........*.S...B...............#',
-    '####################^##X#########',
+  "zones": [
+    {
+      "at": [
+        1,
+        1,
+        16,
+        43
+      ],
+      "y": 0,
+      "top": 6.4,
+      "floor": "tunnel",
+      "wall": "tunnel",
+      "ceiling": "blockwork",
+      "outer": "tunnel",
+      "outerTop": 3.2
+    },
+    {
+      "at": [
+        5,
+        7,
+        16,
+        37
+      ],
+      "y": 1,
+      "top": 5.5,
+      "floor": "platform",
+      "wall": "platformEdge",
+      "ceiling": "carCeiling"
+    },
+    {
+      "at": [
+        8,
+        11,
+        10,
+        33
+      ],
+      "y": 0,
+      "top": 3.2,
+      "floor": "ballast",
+      "wall": "tunnel",
+      "ceiling": "carCeiling"
+    },
+    {
+      "at": [
+        8,
+        12,
+        10,
+        32
+      ],
+      "y": 1,
+      "top": 3.2,
+      "floor": "carFloor",
+      "wall": "carCeiling",
+      "ceiling": "carCeiling"
+    },
+    {
+      "at": [
+        22,
+        8,
+        26,
+        36
+      ],
+      "y": 3,
+      "top": 6.4,
+      "floor": "vault",
+      "wall": "stationTile",
+      "ceiling": "blockwork"
+    },
+    {
+      "at": [
+        27,
+        21,
+        30,
+        23
+      ],
+      "y": 5,
+      "floor": "platform",
+      "wall": "stationTile",
+      "outer": "stationTile",
+      "outerTop": 3.2
+    }
   ],
+  "ramps": [
+    {
+      "at": [
+        4,
+        13,
+        7,
+        13
+      ],
+      "axis": "row",
+      "from": 1,
+      "to": 0
+    },
+    {
+      "at": [
+        4,
+        31,
+        7,
+        31
+      ],
+      "axis": "row",
+      "from": 1,
+      "to": 0
+    },
+    {
+      "at": [
+        18,
+        13,
+        21,
+        14
+      ],
+      "axis": "row",
+      "from": 1,
+      "to": 3
+    },
+    {
+      "at": [
+        18,
+        30,
+        21,
+        31
+      ],
+      "axis": "row",
+      "from": 1,
+      "to": 3
+    },
+    {
+      "at": [
+        27,
+        21,
+        30,
+        23
+      ],
+      "axis": "row",
+      "from": 3,
+      "to": 5
+    }
+  ],
+  "grid": [
+    "#############################################",
+    "#F.%%...C###########.......F#########..%.%.F#",
+    "#........+.........+..*.P...+.......+.......#",
+    "#.....O..####.######C.......####.####.B....C#",
+    "###/#########+#########+#v######+########/###",
+    "###/###F.......=....=........=......C..######",
+    "###/###...%...*..%....M.....%..*...%..#######",
+    "###/###.....O........................###/####",
+    "#..........%==+===+=======+===+==%..........#",
+    "#..........%,,,,B,,,,,*,,,,,O,,,,%..........#",
+    "#..........%==+===+=======+===+==%..........#",
+    "###.###.%...%...%...%...%...%...%...%.###.###",
+    "#.........................................B.#",
+    "#...........................................#",
+    "#######.................O.............#######",
+    "#######....%..*...%........%..*...%...#######",
+    "#######..B.......=..=.....=..........F#######",
+    "########,####,,#######^#######,,#############",
+    "########/####//###############//#############",
+    "########/####//###############//#############",
+    "#F.==.##/####//###############//#############",
+    "#.....##/####//###############//#############",
+    "#..*..##....................O........########",
+    "#=....##==+========+=+=+=+========+==########",
+    "#.....++...........*..........==.....########",
+    "#...B.##....%%........S.......==.....########",
+    "#C....##F.......=..........=.....O..F########",
+    "##############^######///#####################",
+    "#####################///#####################",
+    "#####################///#####################",
+    "#####################///#####################",
+    "######################X######################"
+  ]
 };

@@ -1,32 +1,111 @@
-// Dock 9 Warehouse
-const R = (s) => s; // 41-wide rows — keep every line the same length
+const R = (s) => s;
 export const warehouse = {
-  id: 'warehouse',
-  name: 'Dock 9 Warehouse',
-  description: "A huge industrial warehouse of tall shelving aisles, forklifts and a loading dock. Cold storage hums at the back. Hide in crates or the break-room lockers.",
-  generatorHint: "The generator is beside the loading dock, under the mezzanine office.",
-  theme: {
-    style: 'warehouse',
-    wallHeight: 5.5,
-    lamp: 16755268,
-    ambient: 5914672,
-    fog: 1708552,
-    fogDensity: 0.055,
-    ambience: {"drone":52,"draught":320,"gain":0.04},
+  "id": "warehouse",
+  "name": "Dock 9 Warehouse",
+  "description": "A huge industrial warehouse of tall shelving aisles, forklifts and a loading dock. Cold storage hums at the back. Hide in crates or the break-room lockers.",
+  "generatorHint": "The generator is in the power room on the mezzanine office wing.",
+  "theme": {
+    "style": "warehouse",
+    "wallHeight": 8,
+    "lamp": 16755268,
+    "ambient": 5914672,
+    "fog": 1708552,
+    "fogDensity": 0.028,
+    "ambience": {
+      "drone": 52,
+      "draught": 320,
+      "gain": 0.04
+    }
   },
-  startYaw: 0,
-  title: { row: 11, col: 2 },
-  scrawls: [
-    [29, 8, [1, 0], "LOADING\nDOCK 9"],
-    [7, 12, [0, 1], "COLD\nSTORAGE"],
-    [2, 11, [0, -1], "AISLE\nB"],
-    [14, 33, [0, -1], "BREAK\nROOM"],
-    [8, 14, [1, 0], "3 FUSES"],
-    [28, 1, [0, -1], "HOLD\nSTILL"],
+  "startYaw": 0,
+  "title": {
+    "row": 15,
+    "col": 2
+  },
+  "scrawls": [
+    [
+      1,
+      2,
+      [
+        -1,
+        0
+      ],
+      "LOADING\nDOCK 9"
+    ],
+    [
+      1,
+      8,
+      [
+        -1,
+        0
+      ],
+      "BREAK\nROOM"
+    ],
+    [
+      1,
+      13,
+      [
+        -1,
+        0
+      ],
+      "COLD\nSTORAGE"
+    ],
+    [
+      1,
+      18,
+      [
+        -1,
+        0
+      ],
+      "AISLE\nB"
+    ],
+    [
+      1,
+      23,
+      [
+        -1,
+        0
+      ],
+      "3 FUSES"
+    ],
+    [
+      1,
+      28,
+      [
+        -1,
+        0
+      ],
+      "HOLD\nSTILL"
+    ]
   ],
-  smears: [[9,7,0.2],[41,13,-0.6],[25,27,0.5],[51,37,-0.2],[29,45,0.9],[60,50,0.4]],
-  // Named spots for upcoming modes (dawn/getaway/evidence/beacons/supply/lockdown).
-  anchors: {
+  "smears": [
+    [
+      26,
+      18,
+      0.3
+    ],
+    [
+      44,
+      40,
+      -0.5
+    ],
+    [
+      12,
+      8,
+      0.4
+    ],
+    [
+      58,
+      28,
+      0.2
+    ],
+    [
+      8,
+      52,
+      -0.3
+    ]
+  ],
+  "anchors": {
     "vehicle": {
       "row": 28,
       "col": 20,
@@ -37,38 +116,38 @@ export const warehouse = {
       "row": 7,
       "col": 16,
       "id": "safe-room",
-      "label": "Cold storage / break room"
+      "label": "Safe room"
     },
     "blastDoor": {
       "row": 28,
       "col": 18,
       "id": "blast-door",
-      "label": "Dock blast shutter"
+      "label": "Blast shutter"
     },
     "beacons": [
       {
         "row": 4,
         "col": 4,
         "id": "beacon-a",
-        "label": "Aisle A beacon"
+        "label": "Beacon A"
       },
       {
         "row": 11,
-        "col": 24,
+        "col": 23,
         "id": "beacon-b",
-        "label": "Concourse beacon"
+        "label": "Beacon B"
       },
       {
         "row": 16,
         "col": 18,
         "id": "beacon-c",
-        "label": "Mezzanine beacon"
+        "label": "Beacon C"
       },
       {
         "row": 21,
         "col": 4,
         "id": "beacon-d",
-        "label": "South aisle beacon"
+        "label": "Beacon D"
       }
     ],
     "breakers": [
@@ -76,13 +155,13 @@ export const warehouse = {
         "row": 7,
         "col": 20,
         "id": "breaker-main",
-        "label": "Dock power panel"
+        "label": "Main breaker"
       },
       {
         "row": 18,
         "col": 2,
         "id": "breaker-aux",
-        "label": "Sodium light breaker"
+        "label": "Aux breaker"
       }
     ],
     "anomalies": [
@@ -90,53 +169,126 @@ export const warehouse = {
         "row": 5,
         "col": 16,
         "id": "anomaly-1",
-        "label": "Cold storage anomaly"
+        "label": "Anomaly 1"
       },
       {
         "row": 15,
         "col": 8,
         "id": "anomaly-2",
-        "label": "Shelving maze anomaly"
+        "label": "Anomaly 2"
       },
       {
         "row": 21,
         "col": 30,
         "id": "anomaly-3",
-        "label": "Break room anomaly"
+        "label": "Anomaly 3"
       }
     ]
   },
-  grid: [
-    R('#########################################'),
-    R('#F.C..O...#.#.#.#.#.#.#.#.#.#.#.#.#....F#'),
-    R('#.........#.#.#.#.#.#.#.#.#.#.#.#.#.....#'),
-    R('###.#.#...#.#.#...#.#.#...#.#.#...#.#.###'),
-    R('#>........#.......................#.....#'),
-    R('#..C......#..###.....###.....###..#C..O.#'),
-    R('#.........#..#.........#.........#.#....#'),
-    R('#F....v...#..#...*.P...#...*.....#.#..*.#'),
-    R('#.........#..#.........#.........#.#....#'),
-    R('###.#.#.....###.....###.....###....#.#.##'),
-    R('#.......................................#'),
-    R('#.*.......M.............................#'),
-    R('#.......................................#'),
-    R('####.#.#.###.#.#.###.#.#.###.#.#.########'),
-    R('#.....#..#...#...#...#...#...#..#......F#'),
-    R('#.C...#..#...#...#...#...#...#..#..C....#'),
-    R('#.....#..#...#.*.#...#.*.#...#..#.......#'),
-    R('#F....#..###.....###.....###....#.......#'),
-    R('#.....#.........................#....B..#'),
-    R('###.#.#...#.#.#.#.#.#.#.#.#.#.#..###.####'),
-    R('#....v....#.......#.......#.......#.....#'),
-    R('#..B......#...*...#.......#.......#....B#'),
-    R('#.........#.......#.......#.......#.....#'),
-    R('#.......................................#'),
-    R('#...................C...................#'),
-    R('#.......................................#'),
-    R('#..B....................................#'),
-    R('#....................................B..#'),
-    R('#.........*.S...B.......................#'),
-    R('#.......................................#'),
-    R('#######################^##X##############'),
+  "zones": [
+    {
+      "at": [
+        1,
+        1,
+        24,
+        30
+      ],
+      "y": 0,
+      "top": 8,
+      "floor": "slab",
+      "wall": "cladding",
+      "ceiling": "blockwork",
+      "outer": "claddingOut",
+      "outerTop": 3.2,
+      "lamp": 5.5
+    },
+    {
+      "at": [
+        1,
+        31,
+        8,
+        39
+      ],
+      "y": 3,
+      "top": 8,
+      "floor": "carpet",
+      "wall": "officeWall",
+      "ceiling": "blockwork",
+      "skirt": "cladding"
+    },
+    {
+      "at": [
+        9,
+        31,
+        12,
+        39
+      ],
+      "y": 0,
+      "top": 8,
+      "floor": "acoustic",
+      "wall": "freezer",
+      "ceiling": "blockwork",
+      "skirt": "cladding"
+    },
+    {
+      "at": [
+        25,
+        1,
+        30,
+        39
+      ],
+      "y": 0,
+      "floor": "asphalt",
+      "wall": "claddingOut",
+      "outer": "claddingOut",
+      "outerTop": 3.2
+    }
   ],
+  "ramps": [
+    {
+      "at": [
+        9,
+        32,
+        12,
+        32
+      ],
+      "axis": "row",
+      "from": 3,
+      "to": 0
+    }
+  ],
+  "grid": [
+    "#########################################",
+    "#F...%%%..%%%.............F..........F###",
+    "#....%....%%%.............#..........####",
+    "#...........................#........####",
+    "#.C..........................#.......####",
+    "#.......*....................#..==..#####",
+    "#...............M..............#....#####",
+    "#..............................#...######",
+    "#..%..%..%..%..%..%..%..%.......#..######",
+    "#..%..%..%..%..%..%..%..%.......#/#######",
+    "#..%..%..,..%..%..%..,..%.......#....####",
+    "#..%..%..%..%..%..%..%..%.......#....####",
+    "#..%..%..%..%..%..%..%..%.......#....####",
+    "#...............................+....####",
+    "#...............................#....####",
+    "#.....*..........*..........*....##v#####",
+    "#...............................#....####",
+    "#..%..%..%..%..%..%..%..%.......+....####",
+    "#..%..%..%..%..%..%..%..%.......>....####",
+    "#..%..%..,..%..%..%..,..%.......#F...####",
+    "#..%..%..%..%..%..%..%..%.......####^####",
+    "#...............................#....####",
+    "#....O.....C....S...=...........+....####",
+    "#F..............................#P..C####",
+    "#...............................#....####",
+    "########+####++##########+###############",
+    "#......%,%.........%............%%....###",
+    "#......%,%.........%............%%....###",
+    "#......%,%....*....%............%%..B.###",
+    "#......%%%.........%............%%....###",
+    "#F....................................###",
+    "######################X##################"
+  ]
 };

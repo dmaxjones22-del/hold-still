@@ -1,134 +1,252 @@
-// Mercy Ward
+const R = (s) => s;
 export const hospital = {
-  id: 'hospital',
-  name: 'Mercy Ward',
-  description: "An abandoned hospital floor of patient rooms, a dark operating theatre and a morgue. Fluorescents fail overhead. Wheelchairs and gurneys litter the halls.",
-  generatorHint: "The generator is behind the nurses station at the ward centre.",
-  theme: {
-    style: 'hospital',
-    lamp: 13953232,
-    ambient: 6978160,
-    fog: 791568,
-    fogDensity: 0.048,
-    ambience: {"drone":44,"draught":240,"gain":0.045},
+  "id": "hospital",
+  "name": "Mercy Ward",
+  "description": "An abandoned hospital floor of patient rooms, a dark operating theatre and a morgue. Fluorescents fail overhead.",
+  "generatorHint": "The generator is behind the nurses station at the ward centre.",
+  "theme": {
+    "style": "hospital",
+    "wallHeight": 6,
+    "lamp": 13953232,
+    "ambient": 6978160,
+    "fog": 1320992,
+    "fogDensity": 0.034,
+    "ambience": {
+      "drone": 44,
+      "draught": 240,
+      "gain": 0.045
+    }
   },
-  startYaw: 0,
-  title: { row: 12, col: 2 },
-  scrawls: [
-    [23, 8, [1, 0], "WARD\nCLOSED"],
-    [6, 12, [0, 1], "OR\nTHEATRE"],
-    [4, 9, [0, 1], "MORGUE\nONLY"],
-    [15, 31, [0, 1], "NURSES\nSTATION"],
-    [7, 14, [0, -1], "3 FUSES"],
-    [22, 1, [0, -1], "HOLD\nSTILL"],
+  "startYaw": 0,
+  "title": {
+    "row": 18,
+    "col": 2
+  },
+  "scrawls": [
+    [
+      1,
+      3,
+      [
+        -1,
+        0
+      ],
+      "WARD\nCLOSED"
+    ],
+    [
+      1,
+      9,
+      [
+        -1,
+        0
+      ],
+      "OR\nTHEATRE"
+    ],
+    [
+      1,
+      16,
+      [
+        -1,
+        0
+      ],
+      "MORGUE\nONLY"
+    ],
+    [
+      1,
+      22,
+      [
+        -1,
+        0
+      ],
+      "NURSES\nSTATION"
+    ],
+    [
+      1,
+      27,
+      [
+        -1,
+        0
+      ],
+      "3 FUSES"
+    ],
+    [
+      1,
+      32,
+      [
+        -1,
+        0
+      ],
+      "HOLD\nSTILL"
+    ]
   ],
-  smears: [[11,9,0.4],[39,15,-0.3],[23,29,0.7],[49,33,-0.5],[31,41,0.2]],
-  // Named spots for upcoming modes (dawn/getaway/evidence/beacons/supply/lockdown).
-  anchors: {
+  "smears": [
+    [
+      20,
+      8,
+      0.4
+    ],
+    [
+      40,
+      30,
+      -0.3
+    ],
+    [
+      12,
+      52,
+      0.5
+    ]
+  ],
+  "anchors": {
     "vehicle": {
-      "row": 23,
+      "row": 26,
       "col": 16,
       "id": "vehicle",
       "label": "Ambulance bay (getaway)"
     },
     "safeRoom": {
       "row": 7,
-      "col": 15,
+      "col": 16,
       "id": "safe-room",
-      "label": "Nurses station / OR prep"
+      "label": "Safe room"
     },
     "blastDoor": {
-      "row": 22,
-      "col": 15,
+      "row": 27,
+      "col": 18,
       "id": "blast-door",
-      "label": "Ward blast doors"
+      "label": "Blast shutter"
     },
     "beacons": [
       {
         "row": 4,
         "col": 4,
         "id": "beacon-a",
-        "label": "Morgue corridor beacon"
+        "label": "Beacon A"
       },
       {
         "row": 11,
-        "col": 20,
+        "col": 24,
         "id": "beacon-b",
-        "label": "Ward centre beacon"
+        "label": "Beacon B"
       },
       {
         "row": 16,
-        "col": 15,
+        "col": 18,
         "id": "beacon-c",
-        "label": "Patient wing beacon"
+        "label": "Beacon C"
       },
       {
         "row": 21,
-        "col": 4,
+        "col": 5,
         "id": "beacon-d",
-        "label": "South hall beacon"
+        "label": "Beacon D"
       }
     ],
     "breakers": [
       {
         "row": 7,
-        "col": 18,
+        "col": 20,
         "id": "breaker-main",
-        "label": "OR power panel"
+        "label": "Main breaker"
       },
       {
-        "row": 17,
+        "row": 18,
         "col": 2,
         "id": "breaker-aux",
-        "label": "Ward lights breaker"
+        "label": "Aux breaker"
       }
     ],
     "anomalies": [
       {
-        "row": 6,
-        "col": 15,
+        "row": 5,
+        "col": 16,
         "id": "anomaly-1",
-        "label": "Operating theatre anomaly"
+        "label": "Anomaly 1"
       },
       {
-        "row": 14,
+        "row": 15,
         "col": 8,
         "id": "anomaly-2",
-        "label": "Patient room anomaly"
+        "label": "Anomaly 2"
       },
       {
-        "row": 18,
-        "col": 26,
+        "row": 21,
+        "col": 30,
         "id": "anomaly-3",
-        "label": "Morgue anomaly"
+        "label": "Anomaly 3"
       }
     ]
   },
-  grid: [
-    '#################################',
-    '#F.H..O.H.#.......#....H..#....F#',
-    '#.........#...*...#.......#.....#',
-    '###.###...#####...#####...###.###',
-    '#>........#...............#.....#',
-    '#..H......#..###.....###..#H..O.#',
-    '#.........#..#.........#..#.....#',
-    '#F....v...#..#...*.P...#..#...*.#',
-    '#.........#..#.........#..#.....#',
-    '###.###.....###.....###....##.###',
-    '#...............................#',
-    '#.*.......M.....................#',
-    '#...............................#',
-    '####.....###.....###.....########',
-    '#..H..#..#...#...#...#..#......F#',
-    '#.....#..#...#...#...#..#..H....#',
-    '#.....#..#...#.*.#...#..#.......#',
-    '#F....#..###.....###....#.......#',
-    '#.....#.................#....B..#',
-    '###.###...#####...#####..###.####',
-    '#....v....#.......#.......#.....#',
-    '#..B......#...*...#.......#....B#',
-    '#.........#.......#.......#.....#',
-    '#.........*.S...B...............#',
-    '####################^##X#########',
+  "zones": [
+    {
+      "at": [
+        1,
+        1,
+        26,
+        35
+      ],
+      "y": 0,
+      "top": 6,
+      "floor": "vinyl",
+      "wall": "wardWall",
+      "ceiling": "blockwork",
+      "outer": "wardWall",
+      "outerTop": 3.2
+    },
+    {
+      "at": [
+        1,
+        1,
+        5,
+        9
+      ],
+      "y": 0,
+      "top": 6,
+      "floor": "vinyl",
+      "wall": "theatreTile",
+      "ceiling": "blockwork"
+    },
+    {
+      "at": [
+        1,
+        25,
+        5,
+        35
+      ],
+      "y": 0,
+      "top": 5.5,
+      "floor": "morgueFloor",
+      "wall": "morgueTile",
+      "ceiling": "blockwork"
+    }
   ],
+  "grid": [
+    "#####################################",
+    "#F=.....=.#..==#.H.H.H.H#..........F#",
+    "#.........#....#........#...........#",
+    "#...=.*...+....#........#...=.*.=...#",
+    "#.........#...B#..O.....#...........#",
+    "#.......=.#....#......C.#=........B.#",
+    "####++######+######++#########++#####",
+    "#...................................#",
+    "#.B...............*...M.............#",
+    "#####+#####..###########..###.###+###",
+    "#.H.H..H.H#..#.........#..#..H.#..H##",
+    "#.........#..+....P.O..+..+....#...##",
+    "#....*..O.#..#F.......C#..#....#B..##",
+    "#.=======.+..###########..###########",
+    "#.H.H.H.H.#..#.........#..#..H.#..H##",
+    "#.........#..#.........#..+....#...##",
+    "#F........#..>..*=.=...#..#....#..F##",
+    "#####+#####..#.=======.#..#######+###",
+    "#.....*.....................*.......#",
+    "#..............O....................#",
+    "#######+######.........#######++#####",
+    "#.H.H.....#.............==#.........#",
+    "#.........#====...........#.........#",
+    "#.........#...=...===..=..#.........#",
+    "#..=......+...=..*........+.O.......#",
+    "#..H......#.......===..=..#####+#####",
+    "#.....B...#.....S.....O...#####,#####",
+    "#F......C.#=.............F#####,#####",
+    "##################X##################"
+  ]
 };

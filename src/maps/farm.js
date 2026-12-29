@@ -1,136 +1,320 @@
-// Harrow Farm
+const R = (s) => s;
 export const farm = {
-  id: 'farm',
-  name: 'Harrow Farm',
-  description: "A dusk farmstead: farmhouse, hayloft barn, corn-maze edge, silo and a dirt cellar. The fields close in after dark.",
-  generatorHint: "The generator is in the barn, under the hayloft stairs.",
-  theme: {
-    style: 'farm',
-    outdoor: true,
-    lamp: 16764023,
-    ambient: 4864040,
-    fog: 1708040,
-    fogDensity: 0.06,
-    ambience: {"drone":36,"draught":140,"gain":0.05},
-    outdoorMuffle: 0.35,
+  "id": "farm",
+  "name": "Harrow Farm",
+  "description": "A dusk farmstead: farmhouse, hayloft barn, corn edge, silo and a dirt cellar. The fields close in after dark.",
+  "generatorHint": "The generator is in the barn, under the hayloft stairs.",
+  "theme": {
+    "style": "farm",
+    "outdoor": true,
+    "lamp": 16764023,
+    "ambient": 4864040,
+    "fog": 1709088,
+    "fogDensity": 0.048,
+    "ambience": {
+      "drone": 36,
+      "draught": 140,
+      "gain": 0.05
+    },
+    "outdoorMuffle": 0.35
   },
-  startYaw: 0,
-  title: { row: 12, col: 2 },
-  scrawls: [
-    [23, 8, [1, 0], "KEEP OUT\nHARROW"],
-    [6, 12, [0, 1], "BARN\nLOFT"],
-    [4, 9, [0, 1], "CELLAR\nDOWN"],
-    [15, 31, [0, 1], "SILO\nEMPTY"],
-    [7, 14, [0, -1], "3 FUSES"],
-    [22, 1, [0, -1], "HOLD\nSTILL"],
+  "startYaw": 0,
+  "title": {
+    "row": 14,
+    "col": 12
+  },
+  "scrawls": [
+    [
+      1,
+      27,
+      [
+        1,
+        0
+      ],
+      "KEEP OUT\nHARROW"
+    ],
+    [
+      1,
+      33,
+      [
+        1,
+        0
+      ],
+      "BARN\nLOFT"
+    ],
+    [
+      1,
+      38,
+      [
+        1,
+        0
+      ],
+      "CELLAR\nDOWN"
+    ],
+    [
+      1,
+      43,
+      [
+        1,
+        0
+      ],
+      "SILO\nEMPTY"
+    ],
+    [
+      2,
+      17,
+      [
+        0,
+        -1
+      ],
+      "3 FUSES"
+    ],
+    [
+      3,
+      3,
+      [
+        -1,
+        0
+      ],
+      "HOLD\nSTILL"
+    ]
   ],
-  smears: [[13,11,-0.4],[43,17,0.6],[27,31,-0.2],[53,39,0.3],[35,47,-0.7]],
-  // Named spots for upcoming modes (dawn/getaway/evidence/beacons/supply/lockdown).
-  anchors: {
+  "smears": [
+    [
+      16,
+      12,
+      -0.4
+    ],
+    [
+      48,
+      44,
+      0.6
+    ],
+    [
+      24,
+      70,
+      -0.2
+    ]
+  ],
+  "anchors": {
     "vehicle": {
-      "row": 23,
-      "col": 16,
+      "row": 11,
+      "col": 22,
       "id": "vehicle",
-      "label": "Barn truck / tractor (getaway)"
+      "label": "Tractor (getaway)"
     },
     "safeRoom": {
       "row": 7,
-      "col": 15,
+      "col": 17,
       "id": "safe-room",
-      "label": "Farmhouse cellar safe room"
+      "label": "Safe room"
     },
     "blastDoor": {
-      "row": 22,
-      "col": 15,
+      "row": 28,
+      "col": 18,
       "id": "blast-door",
-      "label": "Barn blast doors"
+      "label": "Blast shutter"
     },
     "beacons": [
       {
         "row": 4,
         "col": 4,
         "id": "beacon-a",
-        "label": "Farmhouse beacon"
+        "label": "Beacon A"
       },
       {
         "row": 11,
-        "col": 20,
+        "col": 24,
         "id": "beacon-b",
-        "label": "Yard beacon"
+        "label": "Beacon B"
       },
       {
         "row": 16,
-        "col": 15,
+        "col": 18,
         "id": "beacon-c",
-        "label": "Corn edge beacon"
+        "label": "Beacon C"
       },
       {
-        "row": 21,
+        "row": 22,
         "col": 4,
         "id": "beacon-d",
-        "label": "Silo path beacon"
+        "label": "Beacon D"
       }
     ],
     "breakers": [
       {
         "row": 7,
-        "col": 18,
+        "col": 21,
         "id": "breaker-main",
-        "label": "Barn generator panel"
+        "label": "Main breaker"
       },
       {
-        "row": 17,
+        "row": 18,
         "col": 2,
         "id": "breaker-aux",
-        "label": "Farmhouse breaker"
+        "label": "Aux breaker"
       }
     ],
     "anomalies": [
       {
-        "row": 6,
-        "col": 15,
+        "row": 5,
+        "col": 17,
         "id": "anomaly-1",
-        "label": "Barn loft anomaly"
+        "label": "Anomaly 1"
       },
       {
-        "row": 14,
+        "row": 16,
         "col": 8,
         "id": "anomaly-2",
-        "label": "Corn maze anomaly"
+        "label": "Anomaly 2"
       },
       {
-        "row": 18,
-        "col": 26,
+        "row": 21,
+        "col": 30,
         "id": "anomaly-3",
-        "label": "Silo anomaly"
+        "label": "Anomaly 3"
       }
     ]
   },
-  grid: [
-    '#################################',
-    '#F....O...#.......#.......#....F#',
-    '#.....C...#...*...#.......#.....#',
-    '###.###...#####...#####...###.###',
-    '#>........#...............#.....#',
-    '#..C......#..###.....###..#C..O.#',
-    '#.........#..#.........#..#.....#',
-    '#F....v...#..#...*.P...#..#...*.#',
-    '#.........#..#.........#..#.....#',
-    '###.###.....###.....###....##.###',
-    '#...............................#',
-    '#.*.......M.....................#',
-    '#...............................#',
-    '####.....###.....###.....########',
-    '#.#.#.#..#...#...#...#..#......F#',
-    '#.C.#.#..#...#...#...#..#..C....#',
-    '#.#.#.#..#...#.*.#...#..#.......#',
-    '#F....#..###.....###....#.......#',
-    '#.....#.................#....B..#',
-    '###.###...#####...#####..###.####',
-    '#....v....#.......#.......#.....#',
-    '#..B......#...*...#.......#....B#',
-    '#.........#.......#.......#.....#',
-    '#.........*.S...B...............#',
-    '####################^##X#########',
+  "zones": [
+    {
+      "at": [
+        0,
+        0,
+        33,
+        46
+      ],
+      "y": 0,
+      "floor": "grass",
+      "wall": "siding",
+      "outer": "siding",
+      "outerTop": 2.4
+    },
+    {
+      "at": [
+        2,
+        2,
+        12,
+        16
+      ],
+      "y": 0,
+      "top": 5,
+      "floor": "planks",
+      "wall": "siding",
+      "ceiling": "planks"
+    },
+    {
+      "at": [
+        3,
+        10,
+        6,
+        13
+      ],
+      "y": -2.6,
+      "top": -0.3,
+      "floor": "earth",
+      "wall": "earth",
+      "ceiling": "earth"
+    },
+    {
+      "at": [
+        2,
+        27,
+        13,
+        42
+      ],
+      "y": 0,
+      "top": 6,
+      "floor": "straw",
+      "wall": "barnRed",
+      "ceiling": "barnBoards"
+    },
+    {
+      "at": [
+        3,
+        38,
+        12,
+        41
+      ],
+      "y": 3,
+      "top": 6,
+      "floor": "straw",
+      "wall": "barnBoards",
+      "ceiling": "barnBoards",
+      "skirt": "barnRed"
+    },
+    {
+      "at": [
+        16,
+        2,
+        32,
+        18
+      ],
+      "y": 0,
+      "floor": "soil",
+      "wall": "siding",
+      "outer": "siding",
+      "outerTop": 2.4
+    }
   ],
+  "ramps": [
+    {
+      "at": [
+        4,
+        15,
+        7,
+        15
+      ],
+      "axis": "row",
+      "from": 0,
+      "to": -2.6
+    },
+    {
+      "at": [
+        3,
+        33,
+        6,
+        36
+      ],
+      "axis": "col",
+      "from": 3,
+      "to": 0
+    }
+  ],
+  "grid": [
+    "|---------------------------------------------|",
+    "|TTTTTTTTTTTTTTTTT......B...................T.|",
+    "|T###############..T.......#####.###########..|",
+    "|T#.H..H.#%..F+,#......%%..#..|T|TTTTTTTTT#...|",
+    "|T>......#..O.#/#......%%..#..|T|----|TTTT#...|",
+    "|T#..B...#.*.F#/#..........#.M|T|..P.|TTTT#...|",
+    "|T#.....%#%%..#/#..........#-..-.....|TT==#...|",
+    "|T###+#########/#...=......+.........|TTTT#...|",
+    "|T#=...==#====..#..........+...*..C.|TTTT#F..||",
+    "|T#......+......#..........#-..-.....|TTTT#..T|",
+    "|T#..=.*.#..=.*.+.....%%...#..|..|...|TTT##...|",
+    "|T#F.....#......#..........#..|..|..=|TTTT#..C|",
+    "|T##=#+#=##^#=###.T........#F.|..B..=|T==T#...|",
+    "|T......................%%.##^####+########...|",
+    "|..O................*.......................C.|",
+    "|-----..------------...-------------..--------|",
+    "|..................|....|.........*...........|",
+    "|.%%%.%%%%%%%.%%%%%|....|....................||",
+    "|...............O..|.........................||",
+    "|.%%%%%%%.%%%%%%%.%|....|....................||",
+    "|......................|.....................||",
+    "|.%.%%%%%%%%.%%%%%%|....|....................||",
+    "|.........B........|....|.....................|",
+    "|.%%%%%.%%%%%%%.%%%|....|..........=.........||",
+    "|..................|....|.....................|",
+    "|.%%.%%%%%.%%%%%%%%|=........................||",
+    "|.....................*.|.....................|",
+    "|.%%%%%%.%%%%%%%.%%|....|..C..................|",
+    "|..................|....|........B...........||",
+    "|.%%%%.%%%%%%.%%%%%|..S.|....................||",
+    "|..................|....|.....................|",
+    "|..................|..........................|",
+    "|.......................|.....................|",
+    "|--------------------#X#----------------------|"
+  ]
 };

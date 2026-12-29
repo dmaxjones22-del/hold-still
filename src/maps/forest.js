@@ -1,136 +1,310 @@
-// Blackpine Woods
+const R = (s) => s;
 export const forest = {
-  id: 'forest',
-  name: 'Blackpine Woods',
-  description: "A night forest of dense pines and fog. Tree lines and fallen logs form the walls. Hide in hollow logs, a tent, or the ranger cabin closet.",
-  generatorHint: "The generator sits by the ranger cabin, humming under the trees.",
-  theme: {
-    style: 'forest',
-    outdoor: true,
-    lamp: 11060440,
-    ambient: 4487264,
-    fog: 2373696,
-    fogDensity: 0.045,
-    ambience: {"drone":38,"draught":180,"gain":0.05},
-    outdoorMuffle: 0.4,
+  "id": "forest",
+  "name": "Blackpine Woods",
+  "description": "A night forest of dense pines and fog. Tree lines form the walls. Hide in a tent, the ranger cabin, or hollow logs.",
+  "generatorHint": "The generator sits by the ranger cabin, humming under the trees.",
+  "theme": {
+    "style": "forest",
+    "outdoor": true,
+    "lamp": 11060440,
+    "ambient": 4487264,
+    "fog": 1386552,
+    "fogDensity": 0.026,
+    "ambience": {
+      "drone": 38,
+      "draught": 180,
+      "gain": 0.05
+    },
+    "outdoorMuffle": 0.4
   },
-  startYaw: 0,
-  title: { row: 12, col: 2 },
-  scrawls: [
-    [23, 8, [1, 0], "STAY ON\nTHE PATH"],
-    [6, 12, [0, 1], "RANGER\nCABIN"],
-    [4, 9, [0, 1], "BRIDGE\nOUT"],
-    [15, 31, [0, 1], "TOWER\nAHEAD"],
-    [7, 14, [0, -1], "3 FUSES"],
-    [22, 1, [0, -1], "HOLD\nSTILL"],
+  "startYaw": 0,
+  "title": {
+    "row": 18,
+    "col": 12
+  },
+  "scrawls": [
+    [
+      7,
+      17,
+      [
+        1,
+        0
+      ],
+      "STAY ON\nTHE PATH"
+    ],
+    [
+      7,
+      22,
+      [
+        1,
+        0
+      ],
+      "RANGER\nCABIN"
+    ],
+    [
+      11,
+      35,
+      [
+        1,
+        0
+      ],
+      "BRIDGE\nOUT"
+    ],
+    [
+      12,
+      16,
+      [
+        0,
+        1
+      ],
+      "TOWER\nAHEAD"
+    ],
+    [
+      12,
+      24,
+      [
+        0,
+        1
+      ],
+      "3 FUSES"
+    ],
+    [
+      23,
+      5,
+      [
+        1,
+        0
+      ],
+      "HOLD\nSTILL"
+    ]
   ],
-  smears: [[7,9,-0.5],[45,11,0.3],[21,25,0.8],[55,35,-0.4],[33,43,0.1]],
-  // Named spots for upcoming modes (dawn/getaway/evidence/beacons/supply/lockdown).
-  anchors: {
+  "smears": [
+    [
+      18,
+      24,
+      -0.5
+    ],
+    [
+      42,
+      62,
+      0.3
+    ],
+    [
+      8,
+      14,
+      0.6
+    ]
+  ],
+  "anchors": {
     "vehicle": {
-      "row": 23,
-      "col": 16,
+      "row": 30,
+      "col": 24,
       "id": "vehicle",
-      "label": "Service truck at trailhead (getaway)"
+      "label": "Service truck (getaway)"
     },
     "safeRoom": {
-      "row": 7,
-      "col": 15,
+      "row": 11,
+      "col": 20,
       "id": "safe-room",
       "label": "Ranger cabin safe room"
     },
     "blastDoor": {
-      "row": 22,
-      "col": 15,
+      "row": 34,
+      "col": 21,
       "id": "blast-door",
-      "label": "Trail gate / blast shutters"
+      "label": "Trail gate"
     },
     "beacons": [
       {
         "row": 4,
         "col": 4,
         "id": "beacon-a",
-        "label": "Campsite beacon"
+        "label": "Beacon A"
       },
       {
         "row": 11,
-        "col": 20,
+        "col": 24,
         "id": "beacon-b",
-        "label": "Central clearing beacon"
+        "label": "Beacon B"
       },
       {
         "row": 16,
-        "col": 15,
+        "col": 18,
         "id": "beacon-c",
-        "label": "Tower path beacon"
+        "label": "Beacon C"
       },
       {
         "row": 21,
-        "col": 4,
+        "col": 5,
         "id": "beacon-d",
-        "label": "South trail beacon"
+        "label": "Beacon D"
       }
     ],
     "breakers": [
       {
         "row": 7,
-        "col": 18,
+        "col": 20,
         "id": "breaker-main",
-        "label": "Cabin generator panel"
+        "label": "Main breaker"
       },
       {
-        "row": 17,
-        "col": 2,
+        "row": 18,
+        "col": 3,
         "id": "breaker-aux",
-        "label": "Radio tower breaker"
+        "label": "Aux breaker"
       }
     ],
     "anomalies": [
       {
-        "row": 6,
-        "col": 15,
+        "row": 5,
+        "col": 16,
         "id": "anomaly-1",
-        "label": "Cabin clearing anomaly"
+        "label": "Anomaly 1"
       },
       {
-        "row": 14,
+        "row": 15,
         "col": 8,
         "id": "anomaly-2",
-        "label": "Thicket anomaly"
+        "label": "Anomaly 2"
       },
       {
-        "row": 18,
-        "col": 26,
+        "row": 21,
+        "col": 29,
         "id": "anomaly-3",
-        "label": "Creek bank anomaly"
+        "label": "Anomaly 3"
       }
     ]
   },
-  grid: [
-    '#################################',
-    '#F....O...##......#......##....F#',
-    '#.....C...#...*...#.......#.....#',
-    '###.###...#####...#####...###.###',
-    '#>........#...............#.....#',
-    '#..C......#..###.....###..#C..O.#',
-    '#.........#..#.........#..#.....#',
-    '#F....v...#..#...*.P...#..#...*.#',
-    '#.........#..#.........#..#.....#',
-    '###.###.....###.....###....##.###',
-    '#...............................#',
-    '#.*.......M.....................#',
-    '#...............................#',
-    '####.....###.....###.....########',
-    '#.....#..#...#...#...#..#......F#',
-    '#.C...#..#...#...#...#..#..C....#',
-    '#.....#..#...#.*.#...#..#.......#',
-    '#F....#..###.....###....#.......#',
-    '#.....#.................#....B..#',
-    '###.###...#####...#####..###.####',
-    '#.........#.......#.......#.....#',
-    '#..B......#...*...#.......#....B#',
-    '#.........#.......#.......#.....#',
-    '#.........*.S...B...............#',
-    '####################^##X#########',
+  "zones": [
+    {
+      "at": [
+        0,
+        0,
+        35,
+        44
+      ],
+      "y": 0,
+      "floor": "needles",
+      "wall": "mud",
+      "outer": "mud",
+      "outerTop": 2.8
+    },
+    {
+      "at": [
+        4,
+        3,
+        11,
+        11
+      ],
+      "y": 0,
+      "floor": "meadow",
+      "wall": "mud",
+      "outer": "mud",
+      "outerTop": 2.8
+    },
+    {
+      "at": [
+        3,
+        34,
+        14,
+        42
+      ],
+      "y": 0,
+      "floor": "meadow",
+      "wall": "mud",
+      "outer": "mud",
+      "outerTop": 2.8
+    },
+    {
+      "at": [
+        1,
+        29,
+        34,
+        31
+      ],
+      "y": -0.6,
+      "floor": "creekBed",
+      "wall": "mud",
+      "outer": "mud",
+      "outerTop": 2.8
+    },
+    {
+      "at": [
+        8,
+        17,
+        14,
+        25
+      ],
+      "y": 0,
+      "top": 5,
+      "floor": "planks",
+      "wall": "logs",
+      "ceiling": "planks"
+    },
+    {
+      "at": [
+        4,
+        38,
+        6,
+        40
+      ],
+      "y": 5,
+      "floor": "planks",
+      "wall": "logs",
+      "outer": "logsOut",
+      "outerTop": 2.8
+    }
   ],
+  "ramps": [
+    {
+      "at": [
+        7,
+        39,
+        11,
+        39
+      ],
+      "axis": "row",
+      "from": 5,
+      "to": 0
+    }
+  ],
+  "grid": [
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTT....TTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTT....TTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTT....TT...----,,.T",
+    "TTT...........TTTTTTTTTTTTTT..TT,,TT..T|...|T",
+    "TTT..%......TTT...T............,,T...|.B.|,.T",
+    "TTT.%..=.TB.TTT............T...,,T...|...|.TT",
+    "TTT.O.........C.T............TT,,T...../--,.T",
+    "TTT..=.=.=.......##v######.....,,.....|/|..TT",
+    "TTT.....*.%.TTT..#=.=F#.H#.O.=.,,..T..|/|..TT",
+    "TTT...=..%.TTT..<.....B.....TT,,T....|./|..TT",
+    "TTT.........TTT.T#..*....+...T,,TT....|./|..T",
+    "TTT..TT..TTTTTT..#=.P.>..#...T,,TT.#F.*.T..TT",
+    "TTT..TT..TTTTTT..#C...#F=#.T.,,TTT.#.....T.TT",
+    "TTT..TT..TTT..T..#=#+##=##...,,TTT.........TT",
+    "TTT..TT..TTT..T..............,,TTTTTT..TTTTTT",
+    "TTT..TT..TTT..T...........T..T,,TTTTT..TTTTTT",
+    "TTT.......=...................,,..........TTT",
+    "TTT...........*............*..,,.O........TTT",
+    "TTTTT=.TTTTTTTTTTT.......TTTT,,TTTTT..TTTTTTT",
+    "TTTTT..TTTTTTTTTTT....=..TTT,,TTTTTT..TTTTTTT",
+    "TTTTT..TTTTTTTTTTT.T.M...TTT,,TTTTTT..TTTTTTT",
+    "TTT..........TTTTTT.....T.TT,,TTT..........TT",
+    "TTT......T...TTTTTT.........,,.............TT",
+    "TTT..#>......TTTTTT.........,,O......##^T..TT",
+    "TTT..#v....T.TTTTTTTT..TTTTTT,,TT....v##...TT",
+    "TTT..F..........TTTTT..TTTTTT,,TT...=.F....TT",
+    "TTT...*.=........TTTT..TTTTTTT,,T.....*..C.TT",
+    "TTT..T....B..TT..TTTT..TTTTTTT,,T.T...B....TT",
+    "TTT..........TT.............TT,,T..........TT",
+    "TTTTT..TTTTTTT...T..*..%.T....,,....TTTTTTTTT",
+    "TTTTT..TTTTTTT.........%......,,.=..TTTTTTTTT",
+    "TTTTT................S.F#..TTT,,TTTTTTTTTTTTT",
+    "TTTTT......O......=.....<..TTT,,TTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTTTTTTT.TTTTTTTTT,,TTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTTTTTT#X#TTTTTTTTTTTTTTTTTTTTTT"
+  ]
 };

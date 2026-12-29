@@ -35,7 +35,8 @@ export function buildZonedShell(world) {
 
   for (const cell of level.cells) {
     if (!world.isRoom(cell.row, cell.col)) continue;
-    const { x, y, z, zone, ramp } = cell;
+    const { x, y, z, ramp } = cell;
+    const zone = cell.zone ?? { floor: 'slab', wall: 'cladding', ceiling: 'blockwork', outer: 'claddingOut', outerTop: OUTSIDE_WALL, steps: 'slab', skirt: 'cladding' };
     const turn = zone.grain ? 0 : ((cell.row * 7 + cell.col * 3) % 4) * (Math.PI / 2);
 
     if (ramp) {

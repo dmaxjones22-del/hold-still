@@ -1,76 +1,145 @@
-// Kestrel Ski Lodge
-const R = (s) => s; // 41-wide rows — keep every line the same length
+const R = (s) => s;
 export const lodge = {
-  id: 'lodge',
-  name: 'Kestrel Ski Lodge',
-  description: "A snowed-in mountain lodge at night: great room and fireplace, guest rooms upstairs, kitchen, boiler room, and an outside deck with drifting snow and a chairlift station. The blizzard muffles sound outdoors.",
-  generatorHint: "The generator is in the boiler room behind the kitchen.",
-  theme: {
-    style: 'lodge',
-    wallHeight: 5.5,
-    lamp: 16765072,
-    ambient: 4872296,
-    fog: 1713200,
-    fogDensity: 0.08,
-    ambience: {"drone":32,"draught":120,"gain":0.055},
-    blizzard: true,
-    outdoorMuffle: 0.55,
+  "id": "lodge",
+  "name": "Kestrel Ski Lodge",
+  "description": "A snowed-in mountain lodge: great room and fireplace, guest rooms upstairs, kitchen, boiler room, and an outside deck with drifting snow and a chairlift station.",
+  "generatorHint": "The generator is in the boiler room behind the kitchen.",
+  "theme": {
+    "style": "lodge",
+    "wallHeight": 8,
+    "lamp": 16765072,
+    "ambient": 4872296,
+    "fog": 1714232,
+    "fogDensity": 0.042,
+    "ambience": {
+      "drone": 32,
+      "draught": 120,
+      "gain": 0.055
+    },
+    "blizzard": true,
+    "outdoorMuffle": 0.55
   },
-  startYaw: 0,
-  title: { row: 12, col: 2 },
-  scrawls: [
-    [29, 8, [1, 0], "KESTREL\nLODGE"],
-    [7, 12, [0, 1], "BOILER\nROOM"],
-    [5, 12, [0, 1], "GREAT\nROOM"],
-    [14, 33, [0, -1], "CHAIR\nLIFT"],
-    [8, 14, [1, 0], "3 FUSES"],
-    [28, 1, [0, -1], "HOLD\nSTILL"],
+  "startYaw": 0,
+  "title": {
+    "row": 28,
+    "col": 12
+  },
+  "scrawls": [
+    [
+      17,
+      13,
+      [
+        0,
+        -1
+      ],
+      "KESTREL\nLODGE"
+    ],
+    [
+      21,
+      1,
+      [
+        -1,
+        0
+      ],
+      "BOILER\nROOM"
+    ],
+    [
+      21,
+      6,
+      [
+        -1,
+        0
+      ],
+      "GREAT\nROOM"
+    ],
+    [
+      21,
+      30,
+      [
+        -1,
+        0
+      ],
+      "CHAIR\nLIFT"
+    ],
+    [
+      21,
+      35,
+      [
+        -1,
+        0
+      ],
+      "3 FUSES"
+    ],
+    [
+      26,
+      1,
+      [
+        0,
+        -1
+      ],
+      "HOLD\nSTILL"
+    ]
   ],
-  smears: [[11,13,-0.3],[39,21,0.5],[25,35,-0.6],[49,43,0.2],[31,49,-0.4],[58,52,0.3]],
-  // Named spots for upcoming modes (dawn/getaway/evidence/beacons/supply/lockdown).
-  anchors: {
+  "smears": [
+    [
+      30,
+      26,
+      -0.3
+    ],
+    [
+      50,
+      18,
+      0.5
+    ],
+    [
+      22,
+      40,
+      -0.4
+    ]
+  ],
+  "anchors": {
     "vehicle": {
-      "row": 28,
-      "col": 20,
+      "row": 30,
+      "col": 33,
       "id": "vehicle",
-      "label": "Chairlift station / snowcat (getaway)"
+      "label": "Chairlift / snowcat (getaway)"
     },
     "safeRoom": {
       "row": 7,
-      "col": 16,
+      "col": 17,
       "id": "safe-room",
-      "label": "Boiler / staff safe room"
+      "label": "Boiler safe room"
     },
     "blastDoor": {
       "row": 28,
       "col": 18,
       "id": "blast-door",
-      "label": "Main lodge blast shutters"
+      "label": "Blast shutter"
     },
     "beacons": [
       {
-        "row": 4,
-        "col": 4,
+        "row": 7,
+        "col": 17,
         "id": "beacon-a",
-        "label": "Great room beacon"
+        "label": "Beacon A"
       },
       {
         "row": 11,
         "col": 24,
         "id": "beacon-b",
-        "label": "Deck beacon"
+        "label": "Beacon B"
       },
       {
         "row": 16,
         "col": 18,
         "id": "beacon-c",
-        "label": "Upstairs hall beacon"
+        "label": "Beacon C"
       },
       {
         "row": 21,
         "col": 4,
         "id": "beacon-d",
-        "label": "Kitchen beacon"
+        "label": "Beacon D"
       }
     ],
     "breakers": [
@@ -78,67 +147,224 @@ export const lodge = {
         "row": 7,
         "col": 20,
         "id": "breaker-main",
-        "label": "Boiler electrical panel"
+        "label": "Main breaker"
       },
       {
-        "row": 18,
-        "col": 2,
+        "row": 21,
+        "col": 3,
         "id": "breaker-aux",
-        "label": "Lodge lights breaker"
+        "label": "Aux breaker"
       }
     ],
     "anomalies": [
       {
-        "row": 5,
-        "col": 16,
+        "row": 7,
+        "col": 17,
         "id": "anomaly-1",
-        "label": "Fireplace anomaly"
+        "label": "Anomaly 1"
       },
       {
-        "row": 15,
-        "col": 8,
+        "row": 17,
+        "col": 13,
         "id": "anomaly-2",
-        "label": "Guest room anomaly"
+        "label": "Anomaly 2"
       },
       {
         "row": 21,
         "col": 30,
         "id": "anomaly-3",
-        "label": "Chairlift anomaly"
+        "label": "Anomaly 3"
       }
     ]
   },
-  grid: [
-    R('#########################################'),
-    R('#F.H..O...#.......#.......#.......#....F#'),
-    R('#.....C...#...*...#.......#.......#.....#'),
-    R('###.###...#####...#####...#####...###.###'),
-    R('#>........#.......................#.....#'),
-    R('#..C......#..###.....###.....###..#C..O.#'),
-    R('#.........#..#.........#.........#.#....#'),
-    R('#F....v...#..#...*.P...#...*.....#.#..*.#'),
-    R('#.........#..#.........#.........#.#....#'),
-    R('###.###.....###.....###.....###....##.###'),
-    R('#.......................................#'),
-    R('#.*.......M.............................#'),
-    R('#.......................................#'),
-    R('####.....###.....###.....###.....########'),
-    R('#..H..#..#...#...#...#...#...#..#......F#'),
-    R('#.....#..#...#...#...#...#...#..#..C....#'),
-    R('#.....#..#...#.*.#...#.*.#...#..#.......#'),
-    R('#F....#..###.....###.....###....#.......#'),
-    R('#.....#.........................#....B..#'),
-    R('###.###...#####...#####...#####..###.####'),
-    R('#....v....#.......#.......#.......#.....#'),
-    R('#..B......#...*...#.......#.......#....B#'),
-    R('#.........#.......#.......#.......#.....#'),
-    R('#.......................................#'),
-    R('#...................C...................#'),
-    R('#.......................................#'),
-    R('#..B..............H.....................#'),
-    R('#....................................B..#'),
-    R('#.........*.S...B.......................#'),
-    R('#.......................................#'),
-    R('#######################^##X##############'),
+  "zones": [
+    {
+      "at": [
+        1,
+        1,
+        32,
+        41
+      ],
+      "y": 0,
+      "floor": "snow",
+      "wall": "logsOut",
+      "outer": "logsOut",
+      "outerTop": 3.2
+    },
+    {
+      "at": [
+        8,
+        13,
+        20,
+        29
+      ],
+      "y": 0,
+      "top": 8,
+      "floor": "planks",
+      "wall": "logs",
+      "ceiling": "rafters"
+    },
+    {
+      "at": [
+        1,
+        13,
+        6,
+        29
+      ],
+      "y": 3,
+      "top": 8,
+      "floor": "carpet",
+      "wall": "plaster",
+      "ceiling": "planks",
+      "skirt": "logs"
+    },
+    {
+      "at": [
+        6,
+        13,
+        7,
+        29
+      ],
+      "y": 0,
+      "top": 3,
+      "floor": "planks",
+      "wall": "logs",
+      "ceiling": "planks"
+    },
+    {
+      "at": [
+        1,
+        31,
+        6,
+        41
+      ],
+      "y": 0,
+      "top": 6,
+      "floor": "lino",
+      "wall": "kitchenTile",
+      "ceiling": "planks"
+    },
+    {
+      "at": [
+        1,
+        1,
+        9,
+        11
+      ],
+      "y": 0,
+      "top": 6,
+      "floor": "planks",
+      "wall": "logs",
+      "ceiling": "planks"
+    },
+    {
+      "at": [
+        11,
+        1,
+        20,
+        11
+      ],
+      "y": 0,
+      "top": 6,
+      "floor": "planks",
+      "wall": "logs",
+      "ceiling": "planks"
+    },
+    {
+      "at": [
+        22,
+        8,
+        24,
+        34
+      ],
+      "y": 0,
+      "floor": "snow",
+      "wall": "logsOut",
+      "outer": "logsOut",
+      "outerTop": 2.8
+    },
+    {
+      "at": [
+        25,
+        1,
+        31,
+        41
+      ],
+      "y": -0.8,
+      "floor": "snow",
+      "wall": "logsOut",
+      "outer": "logsOut",
+      "outerTop": 2.8
+    }
   ],
+  "ramps": [
+    {
+      "at": [
+        7,
+        13,
+        10,
+        13
+      ],
+      "axis": "row",
+      "from": 3,
+      "to": 0
+    },
+    {
+      "at": [
+        7,
+        29,
+        10,
+        29
+      ],
+      "axis": "row",
+      "from": 3,
+      "to": 0
+    },
+    {
+      "at": [
+        25,
+        20,
+        25,
+        22
+      ],
+      "axis": "col",
+      "from": 0,
+      "to": -0.8
+    }
+  ],
+  "grid": [
+    "###########################################",
+    "#####%####H#########################%%%%###",
+    "###########################################",
+    "###########################################",
+    "###########################################",
+    "###########################################",
+    "################---------------############",
+    "################|............M|############",
+    "####C###########|B.....*......|############",
+    "################|......=......|############",
+    "################|B.....=......|############",
+    "################|......=......|############",
+    "##%%%%#%%%######|......%......|############",
+    "################|......=......|############",
+    "################|..............|###########",
+    "########===#####|......==.==...|###########",
+    "#############====.............|############",
+    "##%%%%#######.O.=...*....=....|############",
+    "########==###...=........=....|############",
+    "###########C#.................|############",
+    "#############=======+++=======#############",
+    "#.T.....|................=........|...T####",
+    "#.......|..=..=.............=..=..|....T###",
+    "#..T....|.......B.................|...T####",
+    "#.......------------///------------...T####",
+    "#.T...................................T####",
+    "#...........O...........==..T.........T####",
+    "#....%%......T....#F.*................T####",
+    "#.........T...........P.........#####F..T##",
+    "#.............%......S...............###TT#",
+    "#.T..........................##F#F#F##CTT##",
+    "#........T.....T.............T........T####",
+    "#TTTTTTTTTTTTTTTTTTT#X#TTTTTTTTTTTTTTTTTT##"
+  ]
 };
