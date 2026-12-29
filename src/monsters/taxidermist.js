@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Walker, between, pick, rand, isWatched } from './common.js';
 import { cry } from './sounds.js';
-import { TaxidermyDummy } from './models.js';
+import { createTaxidermyDummy } from '../models/modelFactories.js';
 
 const SPEED = { lunge: 5.2, relocate: 0 };
 const CATCH_DISTANCE = 1.2;
@@ -74,7 +74,7 @@ export class Taxidermist extends Walker {
     for (let i = 0; i < this.poses.length; i++) {
       if (i === this.realIndex) continue;
       const pose = this.poses[i];
-      const dummy = new TaxidermyDummy();
+      const dummy = createTaxidermyDummy(pose.pose % 3);
       dummy.root.position.set(pose.x, 0, pose.z);
       dummy.root.rotation.y = pose.yaw;
       dummy.setPose(pose.pose);

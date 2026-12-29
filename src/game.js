@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Level } from './level.js';
 import { FIDGET_LIMIT, Monster } from './monster.js';
-import { MonsterModel } from './monsterModel.js';
+import { createWatcherModel } from './models/modelFactories.js';
 import { Player } from './player.js';
 import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
@@ -58,7 +58,7 @@ export class Game {
       audio,
       onNoise: (x, z, radius) => this.playerNoise(radius),
     });
-    this.monster = new Monster({ level: this.level, model: new MonsterModel(), audio, onCatch: (reason) => this.caught(reason) });
+    this.monster = new Monster({ level: this.level, model: createWatcherModel(), audio, onCatch: (reason) => this.caught(reason) });
     this.wildcards = [];
     this.wildcardInfos = [];
     this.wildcardIds = [];

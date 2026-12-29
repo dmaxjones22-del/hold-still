@@ -10,4 +10,6 @@ for (const name of [...PUBLIC_FILES, ...PUBLIC_DIRS]) {
 }
 // The game's old address, which invite links still use.
 await cp('index.html', 'dist/play/index.html');
+const blend = 'dist/assets/models/blend';
+if (existsSync(blend)) await rm(blend, { recursive: true, force: true });
 console.log('build: dist ready');

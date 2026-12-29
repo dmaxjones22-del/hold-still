@@ -4,6 +4,7 @@
 //
 //   patrol -> mimic / stalk -> ambush -> hunt        burst or sound grenade -> stunned (brief)
 import { Walker, between, pick, rand } from './common.js';
+import { survivorVariantIndex } from '../models/glbCache.js';
 import { cry } from './sounds.js';
 import { counters, loadMemory, observe, playerKey } from './mimicMemory.js';
 
@@ -69,6 +70,7 @@ export class Mimic extends Walker {
     if (this.revealed) return;
     this.revealed = true;
     this.hint = 'No reflection. That one is not on your team.';
+    this.model?.setRevealed?.(true);
     this.model && (this.model.blank = 1);
     cry(this, 'mimicWhisper', 1.2);
     this.enter('hunt');
@@ -199,7 +201,10 @@ export class Mimic extends Walker {
     const survivor = this.game?.objectives?.survivor;
     this.copied = mate || survivor || this.lastPlayer;
     const name = mate?.name || (survivor ? 'Survivor' : 'Survivor');
-    this.disguise = { name, yaw: this.copied?.yaw ?? 0, gait: mate ? 0.18 : 0.22 };
+    const roster = this.game?.coop?.players ?? [];
+    const variant = survivorVariantIndex(roster, mate?.id ?? this.game?.coop?.playerId);
+    this.model?.setDisguise?.({ name, variant });
+    this.disguise = { name, variant, yaw: this.copied?.yaw ?? 0, gait: mate ? 0.18 : 0.22 };
     this.enter('mimic');
     cry(this, 'mimicWhisper');
   }
