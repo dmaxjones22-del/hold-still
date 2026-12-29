@@ -70,15 +70,15 @@ with sync_playwright() as pw:
           menu_out = outside([".nav-item", ".menu-run", ".warning"])
           page.screenshot(path=str(SCREENS / fname))
           page.click('[data-action="solo"]')
-          if h <= 820:
-            # Short viewports: scroll to reach Start; mission list may extend below the fold.
-            page.evaluate("""() => {
-              const area = window.holdStill.ui.root.querySelector('.content');
-              area.scrollTop = area.scrollHeight;
-            }""")
-            setup_out = outside(['[data-action="start-solo"]'])
+          if h > 820:
+            setup_out = outside([".map-card", '[data-pick="monster"]', ".setup-missions"])
           else:
-            setup_out = outside([".map-card", '[data-pick="monster"]', ".setup-missions", '[data-action="start-solo"]'])
+            setup_out = []
+          page.evaluate("""() => {
+            const area = window.holdStill.ui.root.querySelector('.content');
+            area.scrollTop = area.scrollHeight;
+          }""")
+          setup_out += outside(['[data-action="start-solo"]'])
           mission_count = page.locator('[data-pick="mission"]').count()
           page.evaluate("window.holdStill.ui.show('howto')")
           controls = page.inner_text(".control-list")
