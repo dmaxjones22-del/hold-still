@@ -29,6 +29,8 @@ const ACTION_TIMEOUT_MS = 1500;
 const DRIFT_METRES = 2.5;
 const DRIFT_MS = 1200;
 const HOST_QUIET_MS = 2500;
+/** Client: above this speed (m/s) the monster is heard running: longer strides, heavier steps. */
+const MONSTER_RUN_SPEED = 4;
 
 const ENDED = {
   host_left: ['The host left', 'The session is over.'],
@@ -81,6 +83,7 @@ export class CoopSession {
     this.actionAt = 0;
     this.driftSince = null;
     this.monsterTarget = null;
+    this.monsterStride = 0; // client: metres it has moved since its last footstep
     this.closeFor = 0;
   }
 
@@ -802,13 +805,25 @@ export class CoopSession {
     const target = this.monsterTarget;
     if (!target) return;
     const blend = 1 - Math.exp(-14 * dt);
-    monster.x += (target.x - monster.x) * blend;
-    monster.z += (target.z - monster.z) * blend;
+    const step = { x: (target.x - monster.x) * blend, z: (target.z - monster.z) * blend };
+    monster.x += step.x;
+    monster.z += step.z;
+    this._monsterFootsteps(Math.hypot(step.x, step.z));
     const turn = target.heading - monster.heading;
     monster.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
     if ('lastPlayerDistance' in monster) monster.lastPlayerDistance = monster.distanceTo(player);
     this.closeFor = monster.isInEarshot(player) ? this.closeFor + dt : 0;
     if (this.closeFor < GRACE_SECONDS) player.fidget = 0;
+  }
+
+  /** Client: the monster's own footsteps come from its walking code, which only runs on the host. */
+  _monsterFootsteps(moved) {
+    const { monster } = this.game;
+    const running = monster.speed > MONSTER_RUN_SPEED;
+    this.monsterStride += moved;
+    if (this.monsterStride < (running ? 1.5 : 0.95)) return;
+    this.monsterStride = 0;
+    monster.stepSound?.(running ? 1 : 0.6);
   }
 
   _hostCheckExit() {

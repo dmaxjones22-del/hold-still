@@ -39,7 +39,7 @@ async function openPage(path, viewport = { width: 1280, height: 720 }) {
       clearInterval(ready);
       hs.renderer.setAnimationLoop(null);
       let last = performance.now();
-      setInterval(() => {
+      window.stepper = setInterval(() => {
         const now = performance.now();
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
@@ -395,6 +395,78 @@ const tests = {
       return new Promise((resolve) => { setTimeout(() => resolve(net.ws !== old && net.connected && drops === 0), 800); });
     });
     check('reconnect: moving to a fresh connection goes unnoticed', swapped);
+  },
+
+  async presence({ host, guest }) {
+    await startRound(host, guest);
+    const start = await START(host);
+    await place(host, guest, start);
+    for (const [yaw, pitch] of [[0, 0], [Math.PI / 2, 0.4], [2.5, -0.5]]) {
+      await guest.evaluate((aim) => {
+        const { player } = window.holdStill.game;
+        Object.assign(player, aim);
+        if (!player.flashlightOn) player.toggleFlashlight();
+      }, { yaw, pitch });
+      await wait(900);
+      const beam = await host.evaluate(() => {
+        const [r] = window.holdStill.coop.remotes.values();
+        r.root.updateMatrixWorld(true);
+        const from = r.light.getWorldPosition(r.light.position.clone());
+        const to = r.lightTarget.getWorldPosition(from.clone()).sub(from).normalize();
+        return { off: Math.hypot(from.x - r.x, from.z - r.z), x: to.x, y: to.y, z: to.z, on: r.light.intensity > 0 };
+      });
+      const wanted = { x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) };
+      const miss = Math.hypot(beam.x - wanted.x, beam.y - wanted.y, beam.z - wanted.z);
+      check(`beam: a teammate's flashlight points where they look (yaw ${yaw.toFixed(1)}, pitch ${pitch})`, beam.on && beam.off < 0.3 && miss < 0.1, { beam, wanted });
+    }
+
+    await guest.evaluate(() => {
+      const { monster } = window.holdStill.game;
+      window.steps = [];
+      monster.stepSound = (weight) => { window.steps.push(weight); };
+    });
+    const walk = async (speed) => {
+      await guest.evaluate(() => { window.steps.length = 0; });
+      await host.evaluate((pace) => {
+        const { monster } = window.holdStill.game;
+        const from = performance.now();
+        const { x } = monster;
+        monster.speed = pace;
+        monster.updateParty = () => { monster.x = x + Math.min(3, (performance.now() - from) / 1000) * pace; };
+      }, speed);
+      await wait(3600);
+      return guest.evaluate(() => [...window.steps]);
+    };
+    const walking = await walk(2);
+    const running = await walk(5);
+    check('footsteps: a guest hears it walk and run', walking.length >= 4 && walking.length <= 7 && walking.every((w) => w === 0.6)
+      && running.length >= 7 && running.length <= 11 && running.every((w) => w === 1), { walking, running });
+    const still = await guest.evaluate(() => { window.steps.length = 0; return new Promise((resolve) => { setTimeout(() => resolve(window.steps.length), 1000); }); });
+    check('footsteps: and hears nothing when it stands still', still === 0, still);
+
+    // As in a hidden tab: no frames, so only the game's own fallback can move the round on.
+    const setHidden = (hidden) => host.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await host.evaluate(() => { clearInterval(window.stepper); });
+    await wait(300);
+    const clock = () => guest.evaluate(() => window.holdStill.coop.latestState.seconds); // as sent by the host
+    const frozen = await clock();
+    await wait(800);
+    const stopped = await clock() - frozen;
+    await setHidden(true);
+    await wait(300);
+    const from = await clock();
+    await wait(2000);
+    const ran = await clock() - from;
+    await setHidden(false);
+    check('hidden host: the round goes on for the guest', stopped < 0.1 && ran > 1.6 && ran < 2.4, { stopped, ran });
+    await host.evaluate(() => {
+      const { game, input } = window.holdStill;
+      let last = performance.now();
+      window.stepper = setInterval(() => { const now = performance.now(); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (dt > 0) game.update(dt, input.keys); }, 30);
+    });
   },
 
   async text() {
