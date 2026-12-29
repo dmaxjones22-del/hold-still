@@ -2,6 +2,7 @@
 // Decor only — never changes collision or the grid. Uses InstancedMesh where density is high.
 import * as THREE from 'three';
 import { bake } from './bake.js';
+import { enrichZonedVenue } from './decor/zonedVenue.js';
 import { CELL, SIDES, WALL_HEIGHT } from './level.js';
 
 const OUTDOOR = new Set(['forest', 'farm']);
@@ -149,7 +150,7 @@ function starryNightSky(world, scene, tint = 'cool') {
   world.group.add(moon);
 
   // World.ambient picks this up so darkness is never pure black outdoors.
-  world.outdoorSkyFill = cool ? 0.12 : 0.1;
+  world.outdoorSkyFill = cool ? 0.12 : 0.32;
   return { mesh, hemi, moon };
 }
 
@@ -192,6 +193,8 @@ export function applyAtmosphere(world, scene, style) {
   else if (style === 'farm') decorateFarm(world, scene, root, add);
   else if (style === 'subway') decorateSubway(world, scene, root, add);
   else if (style === 'lodge') decorateLodge(world, scene, root, add);
+
+  if (level.map?.zones) enrichZonedVenue(world, root, add, style);
 
   bake(root, world.atmosphereMoving ?? []);
 }
@@ -731,25 +734,19 @@ function decorateSubway(world, scene, root, add) {
     }
   }
 
-  // Walk-through train car with stripe and open ends.
-  const carZ = 11.5 * CELL;
-  const carX = 32;
-  add(new THREE.BoxGeometry(11, 2.7, 2.7), steel, carX, 1.45, carZ);
-  add(new THREE.BoxGeometry(11.05, 0.25, 2.75), amber, carX, 2.0, carZ);
-  add(new THREE.BoxGeometry(10.4, 2.2, 0.08), glass, carX, 1.5, carZ - 1.3);
-  add(new THREE.BoxGeometry(10.4, 2.2, 0.08), glass, carX, 1.5, carZ + 1.3);
-  for (const dx of [-4.8, -1.6, 1.6, 4.8]) {
-    add(new THREE.BoxGeometry(1.5, 0.45, 0.5), seat, carX + dx, 0.55, carZ - 0.75);
-    add(new THREE.BoxGeometry(1.5, 0.45, 0.5), seat, carX + dx, 0.55, carZ + 0.75);
-    add(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6), steel, carX + dx, 1.55, carZ);
+  if (!level.map?.zones) {
+    const carZ = 11.5 * CELL;
+    const carX = 32;
+    add(new THREE.BoxGeometry(11, 2.7, 2.7), steel, carX, 1.45, carZ);
+    add(new THREE.BoxGeometry(11.05, 0.25, 2.75), amber, carX, 2.0, carZ);
+    for (const dx of [-4.8, -1.6, 1.6, 4.8]) {
+      add(new THREE.BoxGeometry(1.5, 0.45, 0.5), seat, carX + dx, 0.55, carZ - 0.75);
+      add(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6), steel, carX + dx, 1.55, carZ);
+    }
+    const trainLight = new THREE.PointLight(0xffeecc, 12, 14, 1.5);
+    trainLight.position.set(carX - 5.2, 1.2, carZ);
+    world.group.add(trainLight);
   }
-  // Headlights / taillights
-  add(new THREE.BoxGeometry(0.15, 0.2, 0.15), mat(0xffffcc, { emissive: 0xffffaa, emissiveIntensity: 2 }), carX - 5.4, 1.1, carZ - 0.6);
-  add(new THREE.BoxGeometry(0.15, 0.2, 0.15), mat(0xffffcc, { emissive: 0xffffaa, emissiveIntensity: 2 }), carX - 5.4, 1.1, carZ + 0.6);
-  add(new THREE.BoxGeometry(0.15, 0.25, 0.5), mat(0xff2020, { emissive: 0xff1010, emissiveIntensity: 1.5 }), carX + 5.4, 1.2, carZ);
-  const trainLight = new THREE.PointLight(0xffeecc, 12, 14, 1.5);
-  trainLight.position.set(carX - 5.2, 1.2, carZ);
-  world.group.add(trainLight);
 
   // Ticket booth near the south/start area.
   const [start] = level.find('S');
