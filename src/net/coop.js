@@ -560,6 +560,14 @@ export class CoopSession {
   _hostUse(remote, { slot, kind }) {
     if (!isInventoryItem(kind) || remote.inventory[slot] !== kind) return;
     if (remote.hidden && kind !== 'battery') return;
+    // Mission carryables are delivered with [E], not consumed here.
+    if (kind === 'medicine' || kind === 'fuel' || kind === 'carkeys') return;
+    if (kind === 'camera') {
+      this.game.objectives.extra?.handleUse?.(this.game.objectives, {
+        x: remote.at.x, z: remote.at.z, yaw: remote.yaw, id: remote.id,
+      });
+      return;
+    }
     remote.inventory[slot] = null;
     if (kind === 'snare') this.game.activeItems.setSnare({ ...remote.at, yaw: remote.yaw });
     else if (kind === 'bottle' || DEPLOYABLE.includes(kind)) this.game.throwFor(remote, kind);

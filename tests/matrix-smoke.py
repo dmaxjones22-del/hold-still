@@ -18,7 +18,7 @@ SCREENS.mkdir(parents=True, exist_ok=True)
 
 MAPS = ["original", "flooded", "school", "mine"]
 MONSTERS = ["listener", "still", "hollow", "crawler"]
-MISSIONS = ["fuses", "keycard", "radio", "rescue"]
+MISSIONS = ["fuses", "keycard", "radio", "rescue", "dawn", "getaway", "evidence", "beacons", "supply", "lockdown"]
 
 failures = []
 
@@ -69,23 +69,27 @@ with sync_playwright() as pw:
           menu_out = outside([".nav-item", ".menu-run", ".warning"])
           page.screenshot(path=str(SCREENS / fname))
           page.click('[data-action="solo"]')
-          setup_out = outside([".map-card", '[data-pick="monster"]', '[data-pick="mission"]', '[data-action="start-solo"]'])
+          # Mission list scrolls when there are many modes — only the column and start control must stay on-screen.
+          setup_out = outside([".map-card", '[data-pick="monster"]', ".setup-missions", '[data-action="start-solo"]'])
+          mission_count = page.locator('[data-pick="mission"]').count()
           page.evaluate("window.holdStill.ui.show('howto')")
           controls = page.inner_text(".control-list")
           has_inv_ctrl = all(text in controls for text in ("1", "2", "3", "Wheel", "Use the selected item"))
-          record(f"start-screen-{w}x{h}", not menu_out and not setup_out and has_inv_ctrl and not errs, json.dumps({
-              "menuOut": menu_out, "setupOut": setup_out, "hasInvCtrl": has_inv_ctrl, "errors": errs
+          record(f"start-screen-{w}x{h}", not menu_out and not setup_out and has_inv_ctrl and mission_count >= 10 and not errs, json.dumps({
+              "menuOut": menu_out, "setupOut": setup_out, "hasInvCtrl": has_inv_ctrl,
+              "missionCount": mission_count, "errors": errs
           }))
           ctx.close()
 
     if PART == "all" or PART.startswith("map:"):
       run_maps = [PART.split(":", 1)[1]] if PART.startswith("map:") else MAPS
-      # ---- 2. Full 4x4x4 = 64-combination Matrix Smoke Test ----
+      # ---- 2. Full 4x4x10 matrix smoke (maps × monsters × missions) ----
       # One context per map (since changing map reloads, while monster & mission can switch via URL)
       ctx = browser.new_context(viewport={"width": 1280, "height": 720})
       page = ctx.new_page()
       matrix_passed = 0
       matrix_failed = []
+      combos = len(run_maps) * len(MONSTERS) * len(MISSIONS)
       t0 = time.time()
       for map_id in run_maps:
           for monster_id in MONSTERS:
@@ -131,7 +135,7 @@ with sync_playwright() as pw:
                           and res["mission"] == mode_id
                           and res["invItems"] >= 10
                           and (res["visibleFuses"] == 0 if mode_id != "fuses" else res["visibleFuses"] >= 3)
-                          and (res["objThings"] > 0 if mode_id != "fuses" else True)
+                          and (res["objThings"] > 0 if mode_id not in ("fuses", "dawn") else True)
                           and res["seconds"] >= 9.5
                       )
                       if ok:
@@ -144,7 +148,7 @@ with sync_playwright() as pw:
                       page.remove_listener("console", on_con)
                       page.remove_listener("pageerror", on_err)
 
-      record(f"matrix-{PART} ({time.time()-t0:.1f}s)", len(matrix_failed) == 0, f"{matrix_passed}/{len(run_maps)*16} passed; failed={matrix_failed[:3]}")
+      record(f"matrix-{PART} ({time.time()-t0:.1f}s)", len(matrix_failed) == 0, f"{matrix_passed}/{combos} passed; failed={matrix_failed[:3]}")
       ctx.close()
 
     if PART in ("all", "completions"):

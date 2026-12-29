@@ -518,6 +518,15 @@ export function useSelectedItem(game) {
       player.crouching = false;
       audio.burst({ duration: 0.55, freq: 900, sweepTo: 1600, type: 'bandpass', gain: 0.3, attack: 0.08 });
       break;
+    case 'camera':
+      // Evidence mode photographs via objectives.handleUse(); keep the camera.
+      return game.objectives.handleUse?.() ? true : deny('Aim at an anomaly to photograph it.');
+    case 'medicine':
+      return deny('Take medicine to the safe room and press [E].');
+    case 'fuel':
+      return deny('Pour fuel into the vehicle with [E].');
+    case 'carkeys':
+      return deny('Use the keys at the vehicle with [E].');
     default:
       return deny();
   }

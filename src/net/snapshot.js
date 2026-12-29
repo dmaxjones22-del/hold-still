@@ -76,6 +76,7 @@ function readObjectives(raw) {
     speed: number(raw.survivor.speed, 0, 50),
   } : null;
   return {
+    mission: text(raw.mission, 32) || undefined,
     taken: list(raw.taken, 50).map((taken) => taken === true),
     exitUnlocked: raw.exitUnlocked === true,
     code: Array.from({ length: 3 }, (_, i) => whole(list(raw.code, 3)[i], 0, 9)),
@@ -84,6 +85,32 @@ function readObjectives(raw) {
     radioPlaced: raw.radioPlaced === true,
     wails: whole(raw.wails, 0, 1e6),
     survivor,
+    // New modes — host numbers/flags only; clients apply what their local Objectives understand.
+    dawnElapsed: number(raw.dawnElapsed, 0, 1e6),
+    dawnDuration: number(raw.dawnDuration, 0, 1e6),
+    dawnWon: raw.dawnWon === true,
+    fuelLoaded: whole(raw.fuelLoaded, 0, 10),
+    keysLoaded: raw.keysLoaded === true,
+    vehicleStarted: raw.vehicleStarted === true,
+    startProgress: number(raw.startProgress, 0, 1),
+    photos: whole(raw.photos, 0, 20),
+    hasCamera: raw.hasCamera === true,
+    photographed: list(raw.photographed, 20).map((v) => v === true),
+    lit: list(raw.lit, 10).map((v) => v === true),
+    waitLeft: number(raw.waitLeft, 0, 1e6),
+    waitStarted: raw.waitStarted === true,
+    rescueArrived: raw.rescueArrived === true,
+    holdProgress: list(raw.holdProgress, 10).map((v) => number(v, 0, 1)),
+    delivered: whole(raw.delivered, 0, 20),
+    doorOpen: raw.doorOpen === true,
+    blastProgress: number(raw.blastProgress, 0, 1),
+    breakers: list(raw.breakers, 8).filter(isObject).map((b) => ({
+      progress: whole(b.progress, 0, 10),
+      solved: b.solved === true,
+      order: list(b.order, 10).map((n) => whole(n, 0, 10)),
+      revealed: b.revealed === true,
+      nextTry: whole(b.nextTry, 0, 10),
+    })),
   };
 }
 

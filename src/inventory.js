@@ -72,6 +72,31 @@ export const ITEMS = {
     hint: 'A snare. Set it on the floor, keep it between you and The Crawler, and let it run across.',
     icon: svg('<path d="M4 20c2-9 22-9 24 0M4 20c2 8 22 8 24 0M8 15l2 4 3-6 3 6 3-6 3 6 2-4M8 25l2-4 3 5 3-5 3 5 3-5 2 4"/>'),
   },
+  // Mission-only pickups (modes place them; no map legend letter, no auto-spawn).
+  medicine: {
+    label: 'Medicine',
+    description: 'Deliver to the safe room',
+    hint: 'Carry medicine back to the safe room. It takes a pocket — bring one at a time.',
+    icon: svg('<rect x="10" y="4" width="12" height="24" rx="2"/><path d="M14 10h4M16 8v8M10 18h12"/>'),
+  },
+  camera: {
+    label: 'Camera',
+    description: 'Aim at an anomaly and use to photograph',
+    hint: 'Select the camera. Aim at a glowing anomaly and use it (right-click / Q). The flash is loud.',
+    icon: svg('<rect x="4" y="10" width="24" height="14" rx="2"/><circle cx="16" cy="17" r="5"/><path d="M10 10l2-4h8l2 4M22 14h3"/>'),
+  },
+  fuel: {
+    label: 'Fuel can',
+    description: 'Pour into the getaway vehicle',
+    hint: 'Carry the fuel can to the vehicle and use [E] to pour it in.',
+    icon: svg('<path d="M8 6h12l4 4v16H8zM12 6V3h6v3M20 12h4v8"/><path d="M12 14h6"/>'),
+  },
+  carkeys: {
+    label: 'Car keys',
+    description: 'Needed to start the vehicle',
+    hint: 'Find the keys, then use them at the vehicle with the fuel loaded.',
+    icon: svg('<circle cx="12" cy="14" r="5"/><path d="M16 14h10l-2 3M22 14v5M25 14v3"/>'),
+  },
 };
 
 export const isInventoryItem = (kind) => Object.hasOwn(ITEMS, kind ?? '');

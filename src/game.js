@@ -188,7 +188,7 @@ export class Game {
     this.activeItems.update(dt);
     coop?.update(dt, keys);
     if (this.mode !== 'playing') return; // the team's round ended during that step
-    if (isAuthority) this.objectives.update(dt);
+    if (isAuthority) this.objectives.update(dt, keys);
     if (this.mode !== 'playing') return;
     look.fade = damp(look.fade, 0, 1.6, dt);
     if (coop?.out) {
@@ -324,6 +324,13 @@ export class Game {
     else if (action === 'flashlight') this.toggleFlashlight();
     else if (action === 'burst') this.fireBurst();
     else if (action === 'throw' || action === 'use') {
+      // Camera flash: host applies the photo for guests via reportUse (slot is not cleared).
+      if (this.objectives.handleUse()) {
+        if (player.inventory.current === 'camera' && coop?.active && !coop.isHost) {
+          coop.reportUse(player.inventory.selected, 'camera');
+        }
+        return;
+      }
       const { selected, current } = player.inventory;
       if (useSelectedItem(this)) coop?.reportUse(selected, current);
     }

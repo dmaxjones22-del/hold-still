@@ -399,7 +399,7 @@ export class HoldStillUI {
       '</div><p class="map-description">' + esc(this.map().description ?? '') + '</p></section>' +
       '<section><h3 class="section-title"><span>02</span> What’s down there</h3><div class="choice-list">' +
       this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div></section>' +
-      '<section><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
+      '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section></div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
       esc(this.map().name) + ' <span>/</span> ' + esc(this.monster().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
@@ -558,8 +558,18 @@ export class HoldStillUI {
     if (s.mission === 'keycard') progress = (Number(s.notesFound) || 0) + '/3';
     else if (s.mission === 'radio') progress = s.radioPlaced ? 'Placed' : s.carryingRadio ? 'Carried' : 'Not found';
     else if (s.mission === 'rescue') progress = escaped ? 'Rescued' : r.reason === 'survivor' ? 'Lost' : s.survivorFollowing ? 'Found' : 'Not found';
+    else if (s.mission === 'dawn') progress = s.dawnWon || escaped ? 'Sunrise' : clock(s.dawnLeft || 0);
+    else if (s.mission === 'getaway') progress = s.vehicleStarted ? 'Started' : (s.fuelLoaded || 0) + '/' + (s.fuelNeeded || 2);
+    else if (s.mission === 'evidence') progress = (Number(s.photos) || 0) + '/' + (s.photosNeeded || 5);
+    else if (s.mission === 'beacons') progress = (Number(s.beaconsLit) || 0) + '/' + (s.beaconsNeeded || 3);
+    else if (s.mission === 'supply') progress = (Number(s.delivered) || 0) + '/' + (s.medicineNeeded || 4);
+    else if (s.mission === 'lockdown') progress = s.doorOpen ? 'Open' : (Number(s.breakersSolved) || 0) + '/' + (s.breakersNeeded || 2);
     else progress = s.installed + '/' + (s.needed || 3);
-    const progressLabel = {fuses:'Fuses fitted',keycard:'Code notes',radio:'Radio',rescue:'Survivor'}[s.mission] ?? 'Fuses fitted';
+    const progressLabel = {
+      fuses: 'Fuses fitted', keycard: 'Code notes', radio: 'Radio', rescue: 'Survivor',
+      dawn: 'Dawn', getaway: 'Vehicle', evidence: 'Photos', beacons: 'Beacons',
+      supply: 'Medicine', lockdown: 'Breakers',
+    }[s.mission] ?? 'Fuses fitted';
     const team = r.team ?? (coop ? s.team : []);
     const primary = coop && !r.disconnected ? btn('return-lobby','Return to lobby '+ico('arrow'),'primary large','data-autofocus') :
       coop ? btn('results-menu','Main menu '+ico('arrow'),'primary large','data-autofocus') :

@@ -19,6 +19,12 @@ export const MISSIONS = [
   { id: 'keycard', name: 'Keycard & Code', description: 'The exit has a card reader and a keypad. Find the keycard and the 3 code notes, then unlock the door.' },
   { id: 'radio', name: 'The Crying Radio', description: 'Carry the crying radio to the relay cradle. It wails as you carry it, and it draws the monster.' },
   { id: 'rescue', name: 'Bring Them Out', description: 'Find the survivor hiding in the dark. They follow you, and they are not quiet. Get you both to the exit.' },
+  { id: 'dawn', name: 'Dawn', description: 'Survive until sunrise. The clock is ticking, and it gets hungrier as the light comes.' },
+  { id: 'getaway', name: 'Getaway', description: 'Find fuel and the car keys, fill the vehicle, then hold the ignition — it is loud — and drive out.' },
+  { id: 'evidence', name: 'Evidence', description: 'Find a camera, photograph the anomalies around the map, then get the proof to the exit.' },
+  { id: 'beacons', name: 'Beacons', description: 'Light three signal fires, then hold out for rescue or reach the extraction point.' },
+  { id: 'supply', name: 'Supply Run', description: 'A safe room the monster cannot enter. Bring back four medicines, one at a time.' },
+  { id: 'lockdown', name: 'Lockdown', description: 'Restore power at two breaker panels, force the blast door open, and get out.' },
 ];
 
 const icon = (body, view = 24) => `<svg class="icon" viewBox="0 0 ${view} ${view}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
