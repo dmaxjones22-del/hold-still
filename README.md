@@ -4,7 +4,7 @@ A first-person browser horror game. Something down here is blind, and it is list
 
 The public site lives at `/`. The game is at `/play/`. Invite links use `/play/?room=CODE` (a root `?room=` also redirects there).
 
-No build step for the client: static HTML + ES modules. Online co-op uses a small Node server that also serves the site.
+The client is static HTML + ES modules. Online co-op uses a small Node server that also serves the site locally.
 
 ## Solo (local)
 
@@ -46,10 +46,12 @@ Open http://localhost:8081/ for the landing page, or http://localhost:8081/play/
 
 - Shared world: pickups, fuses, generator, lockers (one person each), mission items.
 - Each player has their own flashlight, battery, stamina, and 3-slot inventory.
-- **Downed + revive:** a caught player goes down; a teammate holds **E** nearby for a few seconds to revive. The team loses when everyone is down; wins when all living players escape.
+- **Downed + revive:** a caught player goes down; a teammate holds **E** nearby for a few seconds to revive. The team loses when everyone is down; wins once nobody is left inside and at least one player got out.
 - The Still One freezes if *any* survivor is watching it.
 - In rescue, the NPC follows the nearest living player.
-- If the host disconnects mid-game, the session ends. In the lobby, host migrates to another player.
+- The host's browser runs the world. Other players' pickups, lockers and revives are requests it confirms.
+- A player who drops has 15 seconds to reconnect to the same place.
+- If the host stays disconnected mid-game, the session ends. In the lobby, host migrates to another player.
 
 ### Source link on the site
 
@@ -59,10 +61,18 @@ Open http://localhost:8081/ for the landing page, or http://localhost:8081/play/
 
 ```bash
 npm test                 # map integrity
+npm run test:server      # WebSocket server: bad input, limits, public files, reconnecting
 npm run test:coop        # 3 headless clients sync check
+npm run test:coop-rules  # co-op rules, lobby and landing page in real browsers
+npm run test:all         # all of the above
+python3 tests/matrix-smoke.py http://127.0.0.1:8081   # every map x monster x mission; needs a running server and Playwright for Python
 npm run capture          # refresh media/screenshots/*.jpg for the gallery
 ```
 
 ## Deploy
 
-`npm start` serves HTTP + WebSockets on `PORT` (default 8081). Suitable for Grok Build Apps / any Node host that keeps a long-lived process.
+`npm start` serves HTTP + WebSockets on `PORT` (default 8081) for any Node host that keeps one long-lived process. Rooms live in memory.
+
+The published app runs differently: `npm run build` copies the public files to `dist/`, and `api/server.mjs` handles `/ws` and `/health` as a function (see `vercel.json`). Several copies of it can run at once, so rooms are shared through Postgres, using `DATABASE_URL` from the host. Tables are created from `migrations/` during the build. `TEST_DATABASE_URL=postgres://… npm run test:server` tests that setup.
+
+Only the files and folders listed in `server/public-files.mjs` are ever served. Add new public ones there.
