@@ -81,6 +81,7 @@ function readObjectives(raw) {
     carryingRadio: raw.carryingRadio === true,
     carrierId: Number.isInteger(raw.carrierId) ? raw.carrierId : null,
     radioPlaced: raw.radioPlaced === true,
+    wails: whole(raw.wails, 0, 1e6),
     survivor,
   };
 }

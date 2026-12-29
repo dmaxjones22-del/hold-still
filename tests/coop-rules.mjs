@@ -526,6 +526,57 @@ const tests = {
     }
   },
 
+  async radio() {
+    const room = await hostRoom('&mode=radio');
+    const guest = await joinRoom(room.code);
+    const pages = [room.page, guest];
+    await startRound(room.page, guest);
+    // The wail and the monster's growl are the same sound, so the monster is kept from answering.
+    await room.page.evaluate(() => { window.holdStill.game.monster.hear = () => {}; });
+    for (const page of pages) {
+      await page.evaluate(() => {
+        window.wails = [];
+        window.holdStill.game.audio.growl = ({ x, z }) => { window.wails.push({ x, z }); };
+      });
+    }
+    const spot = (what) => room.page.evaluate((name) => { const { x, z } = window.holdStill.game.objectives[name]; return { x, z }; }, what);
+    /** Sets off one wail, and checks that both players heard it from `at`, and once. */
+    const wail = async (label, at) => {
+      for (const page of pages) await page.evaluate(() => { window.wails.length = 0; });
+      await room.page.evaluate(() => { window.holdStill.game.objectives.nextCry = 0; });
+      await wait(700);
+      const heard = await Promise.all(pages.map((page) => page.evaluate(() => window.wails)));
+      check(`radio: ${label}`, heard.every((list) => list.length === 1 && Math.hypot(list[0].x - at.x, list[0].z - at.z) < 1), { heard, at });
+    };
+    const use = (page, name) => page.evaluate((what) => {
+      const { game } = window.holdStill;
+      game.target = game.objectives[what];
+      game.act('interact');
+    }, name);
+
+    const radio = await spot('radioThing');
+    await place(room.page, guest, radio);
+    await use(guest, 'radioThing');
+    await until(guest, () => window.holdStill.game.objectives.carryingRadio);
+    await wail('both hear it wail in the hands of the guest carrying it', radio);
+
+    const start = await START(room.page);
+    await place(room.page, room.page, start);
+    await room.page.evaluate(() => { window.holdStill.game.objectives.carrier = { id: window.holdStill.coop.playerId }; });
+    await wait(300);
+    await wail('both hear it when the host carries it', start);
+
+    await room.page.evaluate((id) => { window.holdStill.game.objectives.carrier = { id }; }, await guest.evaluate(() => window.holdStill.coop.playerId));
+    const cradle = await spot('cradleThing');
+    await place(room.page, guest, await room.page.evaluate(({ x, z }) => { const c = window.holdStill.game.level.nearestFloor(x, z); return { x: c.x, z: c.z }; }, cradle));
+    await use(guest, 'cradleThing');
+    const placed = await until(guest, () => window.holdStill.game.objectives.radioPlaced);
+    check('radio: the guest can put it in the cradle', placed);
+    await wait(1200);
+    await wail('both hear it from the cradle', cradle);
+    await Promise.all(pages.map((page) => page.context().close()));
+  },
+
   async text() {
     const room = await hostRoom('', '<b>H</b>');
     const evil = '<img src=x onerror=window.pwned=1>';

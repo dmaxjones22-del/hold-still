@@ -1,4 +1,5 @@
-// Rate limiting for the WebSocket server. Counters live in memory, per server instance.
+// Rate limiting for the WebSocket server. Counters live in memory, per server instance. The limit on guessing room codes
+// has to hold across instances, so it is in store.mjs.
 
 /** Allows `burst` messages at once, refilled at `perSecond`. */
 export class TokenBucket {
@@ -31,6 +32,11 @@ export class SlidingWindow {
 
   add(key, now = Date.now()) {
     this.hits.set(key, [...this.recent(key, now), now]);
+  }
+
+  /** Takes back the latest event. */
+  undo(key) {
+    this.hits.get(key)?.pop();
   }
 
   sweep(now = Date.now()) {

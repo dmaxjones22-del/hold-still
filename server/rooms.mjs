@@ -83,7 +83,6 @@ export class RoomHub {
     this.players = new Map(); // player id -> connection on this instance
     this.rooms = new Map(); // code -> last known room, for rooms with players here
     this.nextConnection = 1;
-    this.failedJoins = new SlidingWindow(20, 60_000);
     this.createdRooms = new SlidingWindow(30, 60_000);
     this.sweeper = setInterval(() => this.#sweep(), SWEEP_MS);
     this.sweeper.unref();
@@ -257,7 +256,7 @@ export class RoomHub {
 
   #sweep() {
     const now = Date.now();
-    this.failedJoins.sweep(now);
+    this.store.sweep();
     this.createdRooms.sweep(now);
     for (const [code, room] of this.rooms) {
       if (!room.players.some((p) => p.goneAt && now - p.goneAt > GRACE_MS)) continue;
@@ -324,13 +323,13 @@ export class RoomHub {
   }
 
   async #join(conn, msg) {
-    if (conn.joins.blocked('join') || this.failedJoins.blocked(conn.ip)) {
-      return this.#error(conn, 'Too many attempts. Wait a moment and try again.');
-    }
+    const tooMany = 'Too many attempts. Wait a moment and try again.';
+    if (conn.joins.blocked('join')) return this.#error(conn, tooMany);
     conn.joins.add('join');
     const code = cleanCode(msg.code);
     if (code === conn.code) return undefined;
     await this.store.ready();
+    if (!(await this.store.countJoin(conn.ip))) return this.#error(conn, tooMany);
     conn.name = cleanName(msg.name ?? conn.name);
     const token = randomBytes(18).toString('base64url');
     let refusal = null;
@@ -344,10 +343,8 @@ export class RoomHub {
       // The session goes first: a joiner on the wrong map reloads the page as soon as it sees the lobby.
       return { room, out: [{ to: conn.playerId, msg: session }, { msg: lobby(room) }, { msg: system(`${conn.name} joined.`) }] };
     });
-    if (!found) {
-      this.failedJoins.add(conn.ip);
-      return this.#error(conn, 'Room not found');
-    }
+    if (!found) return this.#error(conn, 'Room not found');
+    await this.store.forgiveJoin(conn.ip);
     if (refusal) return this.#error(conn, refusal);
     if (previous) await this.#leave(conn);
     conn.code = code;
@@ -358,7 +355,9 @@ export class RoomHub {
   async #resume(conn, msg) {
     const code = cleanCode(msg.code);
     const token = typeof msg.token === 'string' ? msg.token : '';
-    if (this.failedJoins.blocked(conn.ip)) return this.#send(conn, { type: 'resumeFailed' });
+    // Not limited by address: tokens can't be guessed, and someone else's wrong codes mustn't end this player's round.
+    if (conn.joins.blocked('join')) return this.#send(conn, { type: 'resumeFailed' });
+    conn.joins.add('join');
     await this.store.ready();
     let back = null;
     await this.#change(code, (room) => {
@@ -373,7 +372,6 @@ export class RoomHub {
       return { room, out: [{ to: player.id, msg: back }] };
     });
     if (back) return undefined;
-    this.failedJoins.add(conn.ip);
     return this.#send(conn, { type: 'resumeFailed' });
   }
 
