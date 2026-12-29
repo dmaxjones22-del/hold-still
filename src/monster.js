@@ -85,23 +85,50 @@ export class Monster {
     return ['alert', 'hunt'].includes(this.state) && between(this.goal, player) < 8;
   }
 
-  update(dt, player) {
+  /**
+   * `player` is the focus survivor. Optional `party` is every living survivor — used to catch
+   * whoever is closest when several people are in the building.
+   */
+  update(dt, player, party = null) {
     this.stateTime += dt;
     this.speed = 0;
     this.faceHeight = null;
-    this.obstacle = player.isStill && !player.locker ? player : null;
-    if (this.catches(dt, player)) return;
+    const survivors = (party && party.length ? party : [player]).filter(Boolean);
+    const focus = this.pickFocus(survivors) || player;
+    this.obstacle = survivors.find((s) => s.isStill && !s.locker) || null;
+    for (const survivor of survivors) {
+      if (this.catches(dt, survivor)) return;
+    }
 
     switch (this.state) {
-      case 'patrol': this.patrol(dt, player); break;
+      case 'patrol': this.patrol(dt, focus); break;
       case 'alert': this.alert(dt); break;
-      case 'hunt': this.hunt(dt, player); break;
-      case 'listen': this.listen(dt, player); break;
-      case 'search': this.search(dt, player); break;
-      case 'peek': this.peek(dt, player); break;
-      case 'stunned': if (this.stateTime > STUN_SECONDS) this.startSearch(this, player); break;
+      case 'hunt': this.hunt(dt, focus); break;
+      case 'listen': this.listen(dt, focus); break;
+      case 'search': this.search(dt, focus); break;
+      case 'peek': this.peek(dt, focus); break;
+      case 'stunned': if (this.stateTime > STUN_SECONDS) this.startSearch(this, focus); break;
     }
     this.animate(dt);
+  }
+
+  /** Prefer noisy / close survivors so co-op hunts feel fair. */
+  pickFocus(survivors) {
+    if (!survivors?.length) return null;
+    let best = survivors[0];
+    let bestScore = -Infinity;
+    for (const s of survivors) {
+      const dist = this.distanceTo(s);
+      let score = 80 - dist;
+      if (!s.isStill) score += 35;
+      if ((s.fidget || 0) > 30) score += 15;
+      if (s.locker) score -= 20;
+      if (score > bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    return best;
   }
 
   animate(dt) {
@@ -141,14 +168,23 @@ export class Monster {
 
   /** Catches the player if they give themselves away up close. Returns true if it did. */
   catches(dt, player) {
+    if (!player || player.downed || player.escaped) return false;
     if (!this.isInEarshot(player)) {
-      this.closeFor = 0;
+      if (!this._closeBy) this._closeBy = new WeakMap();
+      this._closeBy.set(player, 0);
       return false;
     }
-    this.closeFor += dt;
-    if (this.closeFor < GRACE_SECONDS) player.fidget = 0;
+    if (!this._closeBy) this._closeBy = new WeakMap();
+    const closeFor = (this._closeBy.get(player) || 0) + dt;
+    this._closeBy.set(player, closeFor);
+    if (closeFor < GRACE_SECONDS) player.fidget = 0;
     const ranIntoIt = !player.locker && !player.isStill && this.distanceTo(player) < CATCH_DISTANCE;
-    if (!ranIntoIt && player.fidget <= FIDGET_LIMIT) return false;
+    if (!ranIntoIt && (player.fidget || 0) <= FIDGET_LIMIT) return false;
+    // Co-op remotes: notify via id when present.
+    if (player.id != null && this.onCatchRemote) {
+      this.onCatchRemote(player.id, ranIntoIt && this.state === 'hunt' ? 'chase' : 'moved');
+      return true;
+    }
     this.onCatch(ranIntoIt && this.state === 'hunt' ? 'chase' : 'moved');
     return true;
   }

@@ -1,4 +1,5 @@
-# Minimal static file server for Hold Still (ES modules need http://, not file://).
+# Minimal static file server for Hold Still solo play (ES modules need http://, not file://).
+# For online co-op (Host/Join rooms), use play-multiplayer.cmd or `npm start` instead.
 # Usage:  powershell -ExecutionPolicy Bypass -File serve.ps1 [-Port 8081] [-Lan]
 #   -Lan listens on all interfaces so phones on the same Wi-Fi can connect
 #   (requires an elevated prompt or a one-time `netsh http add urlacl url=http://+:8081/ user=Everyone`).
@@ -46,6 +47,12 @@ try {
     try {
       $path = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath)
       if ($path -eq '/') { $path = '/index.html' }
+      if ($path -eq '/play' -or $path -eq '/play/') { $path = '/play/index.html' }
+      # Root invite links: ?room=CODE → /play/?room=CODE
+      if (($path -eq '/index.html') -and $ctx.Request.Url.Query -match '[?&]room=') {
+        $res.Redirect('/play/' + $ctx.Request.Url.Query)
+        continue
+      }
       $file = [IO.Path]::GetFullPath((Join-Path $root $path.TrimStart('/')))
       if ($file.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $file -PathType Leaf)) {
         $bytes = [IO.File]::ReadAllBytes($file)

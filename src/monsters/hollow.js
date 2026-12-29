@@ -38,13 +38,13 @@ export class Hollow extends Monster {
     if (this.state !== 'hunt') this.enter('alert');
   }
 
-  update(dt, player) {
+  update(dt, player, party = null) {
     this.lastPlayer = player;
     this.sniffIn = (this.sniffIn ?? Math.random() * 3) - dt;
     if (this.sniffIn <= 0) {
       this.sniffIn = 3 + Math.random() * 4;
       if (this.distanceTo(player) < 14) Sounds.sniff(this.audio, this);
     }
-    super.update(dt, player);
+    super.update(dt, player, party);
   }
 }

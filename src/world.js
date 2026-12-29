@@ -254,7 +254,8 @@ export class World {
 
   // ---------------------------------------------------------------- state
 
-  reset() {
+  /** `seed` makes fuse stock deterministic (co-op). Without it, stock is random each run. */
+  reset(seed = null) {
     this.powered = false;
     this.blackout = false;
     this.eyeAdjustment = 0; // 0..1, how used to the dark the player's eyes are
@@ -263,7 +264,19 @@ export class World {
     this.exit.sign.material.map = this.exit.signOff;
 
     for (const item of this.items) this.setTaken(item, false);
-    const shuffled = [...this.cabinets].sort(() => Math.random() - 0.5);
+    const shuffled = [...this.cabinets];
+    if (seed == null) shuffled.sort(() => Math.random() - 0.5);
+    else {
+      let s = seed >>> 0 || 1;
+      const rand = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 0x100000000;
+      };
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+    }
     shuffled.forEach((item, i) => this.setTaken(item, i >= FUSES_NEEDED));
     this.stocked = shuffled.slice(0, FUSES_NEEDED);
     this.stocked.forEach((item, i) => this.fuseLights[i].position.set(item.x, 1.4, item.z));
