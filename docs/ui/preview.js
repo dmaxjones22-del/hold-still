@@ -60,7 +60,7 @@ function lobby(isGuest = false) {
   ui.show('lobby');
   ui.setLobby({
     code:'K7RM',
-    invite:location.origin === 'null' ? 'https://example.com/play/?room=K7RM' : location.origin + '/play/?room=K7RM',
+    invite:location.origin === 'null' ? 'https://example.com/?room=K7RM' : location.origin + '/?room=K7RM',
     hostId:1,
     playerId:isGuest ? 2 : 1,
     players,
@@ -173,7 +173,6 @@ ui.setHandlers({
   'return-lobby':() => lobby(guest),
   'main-menu':() => { coopRun=false; ui.show('menu'); },
   chat:({text}) => ui.addChat({name:ui.settings.values.playerName || 'Survivor',text}),
-  exit:() => ui.toast('In the game, this returns you to the Hold Still website.'),
   settings:applyPreviewSettings,
 });
 

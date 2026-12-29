@@ -13,8 +13,7 @@ const SESSION_KEY = 'holdStill.session';
 const SESSION_MS = 60_000;
 
 export function roomLink(code) {
-  // Always point invites at the game route so the marketing site can sit at /.
-  const url = new URL('/play/', location.origin);
+  const url = new URL('/', location.origin);
   url.searchParams.set('room', code);
   const server = serverOverride();
   if (server) url.searchParams.set('server', server); // the room is only there

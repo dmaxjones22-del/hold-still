@@ -29,7 +29,7 @@ Do this once `render.yaml` is on `main`.
 
 9. **Republish the site.** The published game uses the new address only after that.
 
-To try the server before step 9, once a version of the game with this setting is published, open `https://hold-still-58cb.apps.grok.bot/play/?server=` with the address on the end.
+To try the server before step 9, once a version of the game with this setting is published, open `https://hold-still-58cb.apps.grok.bot/?server=` with the address on the end.
 
 The setting only affects the published game. On localhost the game uses the server it came from, unless you add `?server=`.
 

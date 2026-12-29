@@ -1,4 +1,4 @@
-// HTTP side of the co-op server: public files, /health, invite redirects, and WebSocket upgrades handed to the rooms.
+// HTTP side of the co-op server: public files, /health, and WebSocket upgrades handed to the rooms.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +9,8 @@ import { RoomHub } from './rooms.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_MESSAGE_BYTES = 16 * 1024;
+/** Where the game is. /play is its old address, which invite links still use. */
+const GAME_PATHS = ['/', '/play', '/play/', '/play/index.html'];
 const HEARTBEAT_MS = 15_000;
 const MAX_CONNECTIONS = 1000;
 
@@ -92,20 +94,7 @@ export function createGameServer({
       res.end(JSON.stringify({ ...store, ip: clientIp(req, { trustProxy, clientIpHeader }) }));
       return;
     }
-    // Invite links on the marketing root jump into the game.
-    if ((pathname === '/' || pathname === '/index.html') && url.searchParams.has('room')) {
-      res.writeHead(302, { Location: `/play/${url.search}` });
-      res.end();
-      return;
-    }
-    if (pathname === '/play') {
-      res.writeHead(302, { Location: `/play/${url.search}` });
-      res.end();
-      return;
-    }
-    if (pathname === '/') pathname = '/index.html';
-    if (pathname === '/play/') pathname = '/play/index.html';
-    sendFile(res, pathname);
+    sendFile(res, GAME_PATHS.includes(pathname) ? '/index.html' : pathname);
   }
 
   const server = http.createServer((req, res) => {
