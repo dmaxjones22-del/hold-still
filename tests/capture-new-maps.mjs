@@ -13,11 +13,11 @@ const MAPS = ['forest', 'warehouse', 'hospital', 'farm', 'subway', 'lodge'];
 
 // Prefer a vantage that shows each map's signature silhouette, not just the title corridor.
 const VIEWS = {
-  forest: { from: 'M', dx: 0, dz: 2, yaw: 0.35, pitch: 0.32, ambient: 0.62 },
+  forest: { from: 'P', dx: 0, dz: 5, yaw: Math.PI, pitch: 0.12, ambient: 0.72 },
   warehouse: { from: 'S', dx: -10, dz: -6, yaw: 0, pitch: 0.48, ambient: 0.55 },
-  hospital: { from: 'title', dx: 0, dz: 0, yaw: -Math.PI / 2 + 0.24, pitch: -0.05, ambient: 0.45 },
+  hospital: { from: 'P', dx: 0, dz: 4, yaw: Math.PI, pitch: 0.08, ambient: 0.55 },
   farm: { from: 'M', dx: 4, dz: 0, yaw: -0.9, pitch: 0.35, ambient: 0.7 },
-  subway: { from: 'title', dx: 0, dz: 0, yaw: -Math.PI / 2 + 0.2, pitch: 0.05, ambient: 0.45 },
+  subway: { from: 'S', dx: 0, dz: -4, yaw: 0, pitch: 0.1, ambient: 0.55 },
   lodge: { from: 'P', dx: 3, dz: 4, yaw: -0.4, pitch: 0.22, ambient: 0.5 },
 };
 

@@ -113,33 +113,38 @@ export function applyAtmosphere(world, scene, style) {
 
 function decorateForest(world, scene, root, add) {
   const { level } = world;
-  skyDome(scene, '#0b1a28', '#1c3540');
-  scene.fog.color.setHex(0x1c3540);
-  scene.fog.density = 0.028;
-  scene.background.setHex(0x1c3540);
+  skyDome(scene, '#081828', '#2a4860');
+  scene.fog.color.setHex(0x243848);
+  scene.fog.density = 0.022;
+  scene.background.setHex(0x243848);
 
-  const hemi = new THREE.HemisphereLight(0x7aa0c0, 0x1a2018, 0.7);
+  const hemi = new THREE.HemisphereLight(0x9ab8d8, 0x1a2818, 0.95);
   world.group.add(hemi);
-  const moon = new THREE.DirectionalLight(0xa8c8e8, 0.5);
-  moon.position.set(18, 40, -12);
+  const moon = new THREE.DirectionalLight(0xc8e0ff, 0.85);
+  moon.position.set(22, 48, -18);
+  moon.castShadow = false;
   world.group.add(moon);
+  // Soft fill so ground detail reads instead of pure silhouette.
+  const fill = new THREE.DirectionalLight(0x6080a0, 0.28);
+  fill.position.set(-12, 18, 20);
+  world.group.add(fill);
 
   const barkTex = texture(64, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#3a2a18';
+    ctx.fillStyle = '#4a3824';
     ctx.fillRect(0, 0, w, h);
     for (let x = 0; x < w; x += 6) {
       const v = (Math.random() - 0.5) * 30;
-      ctx.fillStyle = `rgb(${58 + v},${42 + v},${24 + v})`;
+      ctx.fillStyle = `rgb(${70 + v},${52 + v},${30 + v})`;
       ctx.fillRect(x, 0, 5, h);
-      ctx.fillStyle = 'rgba(0,0,0,.35)';
+      ctx.fillStyle = 'rgba(0,0,0,.3)';
       ctx.fillRect(x + 1, 0, 1, h);
     }
   });
   const leafTex = texture(64, 64, (ctx, w, h) => {
-    ctx.fillStyle = '#1a3020';
+    ctx.fillStyle = '#2a4830';
     ctx.fillRect(0, 0, w, h);
     for (let i = 0; i < 40; i++) {
-      ctx.fillStyle = `rgba(${20 + Math.random() * 40},${50 + Math.random() * 40},${20 + Math.random() * 20},.7)`;
+      ctx.fillStyle = `rgba(${30 + Math.random() * 50},${70 + Math.random() * 50},${30 + Math.random() * 30},.75)`;
       ctx.beginPath();
       ctx.arc(Math.random() * w, Math.random() * h, 2 + Math.random() * 6, 0, Math.PI * 2);
       ctx.fill();
@@ -147,14 +152,18 @@ function decorateForest(world, scene, root, add) {
   });
   const barkMat = mat(0xffffff, { map: barkTex, roughness: 0.95 });
   const leafMat = mat(0xffffff, { map: leafTex, roughness: 1 });
-  const moss = mat(0x2a3a22);
-  const wood = mat(0x5a3e24);
+  const moss = mat(0x3a5a32);
+  const wood = mat(0x6a4a28);
   const dark = mat(0x2a1e12);
-  const ember = mat(0xff6622, { emissive: 0xff4400, emissiveIntensity: 1.2 });
-  const steel = mat(0x555555, { metalness: 0.5, roughness: 0.45 });
+  const dirt = mat(0x3a3428);
+  const pathMat = mat(0x5a5040);
+  const needle = mat(0x4a5838);
+  const ember = mat(0xff6622, { emissive: 0xff4400, emissiveIntensity: 1.4 });
+  const steel = mat(0x666666, { metalness: 0.5, roughness: 0.45 });
   const red = mat(0x220000, { emissive: 0xff1100, emissiveIntensity: 2.5 });
+  const marker = mat(0xc8a040, { emissive: 0x806020, emissiveIntensity: 0.55 });
+  const windowGlow = mat(0xffcc66, { emissive: 0xffaa33, emissiveIntensity: 1.8 });
 
-  // Instanced pines on wall cells that border rooms — trunks rise above walls into the sky.
   const trunks = [];
   const crowns = [];
   for (const cell of level.cells) {
@@ -170,7 +179,6 @@ function decorateForest(world, scene, root, add) {
       crowns.push(matrixAt(cell.x + lean * 0.5, h * 0.55, cell.z + 0.3, rand(0, 6), 0.7, 0.7, 0.7));
     }
   }
-  // Extra trees just outside the map border for a denser silhouette.
   for (let col = 1; col < level.cols - 1; col += 2) {
     for (const row of [-1, level.rows]) {
       const x = (col + 0.5) * CELL;
@@ -185,32 +193,61 @@ function decorateForest(world, scene, root, add) {
   if (trunkMesh) root.add(trunkMesh);
   if (crownMesh) root.add(crownMesh);
 
-  // Undergrowth clumps on floor near walls.
+  // Moonlit trail patches + needle litter so the ground reads under moonlight.
   for (const cell of level.floor) {
-    if ((cell.row + cell.col) % 4 !== 0) continue;
-    if (!SIDES.some(([dr, dc]) => cellAt(level, cell.row + dr, cell.col + dc)?.char === '#')) continue;
-    const bush = add(new THREE.DodecahedronGeometry(0.35, 0), moss, cell.x + rand(-0.5, 0.5), 0.15, cell.z + rand(-0.5, 0.5));
-    bush.scale.set(1.4, 0.55, 1.1);
+    if ((cell.row + cell.col) % 3 === 0) {
+      const patch = add(new THREE.PlaneGeometry(CELL * 0.7, CELL * 0.55), pathMat, cell.x + rand(-0.2, 0.2), 0.02, cell.z + rand(-0.2, 0.2));
+      patch.rotation.x = -Math.PI / 2;
+      patch.rotation.z = rand(-0.4, 0.4);
+    }
+    if ((cell.row * 5 + cell.col) % 4 === 0) {
+      const litter = add(new THREE.PlaneGeometry(0.35, 0.2), needle, cell.x + rand(-0.7, 0.7), 0.03, cell.z + rand(-0.7, 0.7));
+      litter.rotation.x = -Math.PI / 2;
+      litter.rotation.z = rand(0, 6);
+    }
+    if ((cell.row + cell.col) % 4 === 0 && SIDES.some(([dr, dc]) => cellAt(level, cell.row + dr, cell.col + dc)?.char === '#')) {
+      const bush = add(new THREE.DodecahedronGeometry(0.35, 0), moss, cell.x + rand(-0.5, 0.5), 0.15, cell.z + rand(-0.5, 0.5));
+      bush.scale.set(1.4, 0.55, 1.1);
+    }
   }
 
-  // Fallen logs as low barriers (visual only) near campsite.
-  for (const [x, z, yaw] of [[8, 6, 0.4], [12, 40, -0.7], [48, 10, 1.1]]) {
-    const log = add(new THREE.CylinderGeometry(0.18, 0.2, 2.4, 6), barkMat, x, 0.18, z);
+  // Fallen logs across trail cells.
+  for (const [x, z, yaw, len] of [[8, 6, 0.4, 2.6], [12, 40, -0.7, 2.2], [48, 10, 1.1, 2.8], [24, 24, 0.2, 2.0], [36, 38, -0.5, 2.4], [16, 32, 1.3, 1.8]]) {
+    const log = add(new THREE.CylinderGeometry(0.16, 0.2, len, 6), barkMat, x, 0.16, z);
     log.rotation.set(0, yaw, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.2, 0.22, 0.12, 6), dark, x + Math.cos(yaw) * len * 0.4, 0.16, z + Math.sin(yaw) * len * 0.4);
   }
 
-  // Ranger cabin porch around the generator.
+  // Trail marker posts with reflective tops.
+  for (const cell of level.floor) {
+    if ((cell.row * 7 + cell.col * 3) % 17 !== 0) continue;
+    if (!SIDES.some(([dr, dc]) => cellAt(level, cell.row + dr, cell.col + dc)?.char === '#')) continue;
+    add(new THREE.CylinderGeometry(0.05, 0.06, 1.1, 5), wood, cell.x + 0.7, 0.55, cell.z + 0.5);
+    add(new THREE.BoxGeometry(0.18, 0.12, 0.04), marker, cell.x + 0.7, 1.05, cell.z + 0.5);
+  }
+
+  // Ranger cabin — readable walls, roof, and lit window near the generator.
   const [gen] = level.find('P');
   if (gen) {
-    add(new THREE.BoxGeometry(3.2, 0.12, 2.4), wood, gen.x, 0.06, gen.z + 1.6);
-    add(new THREE.BoxGeometry(0.12, 2.2, 0.12), wood, gen.x - 1.4, 1.1, gen.z + 2.5);
-    add(new THREE.BoxGeometry(0.12, 2.2, 0.12), wood, gen.x + 1.4, 1.1, gen.z + 2.5);
-    add(new THREE.BoxGeometry(3.2, 0.1, 0.8), wood, gen.x, 2.15, gen.z + 2.5);
-    add(new THREE.BoxGeometry(0.08, 1.4, 1.6), dark, gen.x - 1.55, 1.2, gen.z);
-    add(new THREE.BoxGeometry(0.08, 1.4, 1.6), dark, gen.x + 1.55, 1.2, gen.z);
+    add(new THREE.BoxGeometry(4.2, 0.14, 3.2), wood, gen.x, 0.07, gen.z);
+    add(new THREE.BoxGeometry(0.14, 2.4, 3.0), wood, gen.x - 2.0, 1.2, gen.z);
+    add(new THREE.BoxGeometry(0.14, 2.4, 3.0), wood, gen.x + 2.0, 1.2, gen.z);
+    add(new THREE.BoxGeometry(4.0, 2.4, 0.14), wood, gen.x, 1.2, gen.z - 1.45);
+    add(new THREE.BoxGeometry(4.4, 0.12, 3.4), dark, gen.x, 2.55, gen.z);
+    add(new THREE.BoxGeometry(4.6, 0.9, 0.12), dark, gen.x, 2.9, gen.z).rotation.x = 0.45;
+    add(new THREE.BoxGeometry(0.7, 0.55, 0.06), windowGlow, gen.x + 1.1, 1.45, gen.z - 1.52);
+    add(new THREE.BoxGeometry(3.2, 0.12, 1.6), wood, gen.x, 0.06, gen.z + 2.0);
+    add(new THREE.BoxGeometry(0.12, 2.0, 0.12), wood, gen.x - 1.4, 1.0, gen.z + 2.6);
+    add(new THREE.BoxGeometry(0.12, 2.0, 0.12), wood, gen.x + 1.4, 1.0, gen.z + 2.6);
+    add(new THREE.BoxGeometry(3.0, 0.08, 0.7), wood, gen.x, 1.95, gen.z + 2.6);
+    const cabinLight = new THREE.PointLight(0xffcc66, 10, 9, 1.8);
+    cabinLight.position.set(gen.x + 1.1, 1.4, gen.z - 1.2);
+    world.group.add(cabinLight);
+    world.atmosphereLights = world.atmosphereLights ?? [];
+    world.atmosphereLights.push({ light: cabinLight, base: 10, kind: 'fire' });
   }
 
-  // Campfire ring near western crates.
+  // Campfire ring.
   const camps = level.find('C').filter((c) => c.col < 10);
   const camp = camps[0] ?? level.find('C')[0];
   if (camp) {
@@ -219,41 +256,39 @@ function decorateForest(world, scene, root, add) {
       add(new THREE.BoxGeometry(0.25, 0.12, 0.18), dark, camp.x + Math.cos(a) * 0.7, 0.06, camp.z + Math.sin(a) * 0.7);
     }
     add(new THREE.DodecahedronGeometry(0.2, 0), ember, camp.x, 0.22, camp.z);
-    const fire = new THREE.PointLight(0xff6622, 8, 7, 2);
+    const fire = new THREE.PointLight(0xff6622, 12, 8, 2);
     fire.position.set(camp.x, 0.5, camp.z);
     world.group.add(fire);
     world.atmosphereLights = world.atmosphereLights ?? [];
-    world.atmosphereLights.push({ light: fire, base: 8, kind: 'fire' });
+    world.atmosphereLights.push({ light: fire, base: 12, kind: 'fire' });
   }
 
-  // Collapsed bridge over a creek strip (visual water + broken planks) near the northern choke.
+  // Creek + collapsed bridge.
   const creekZ = 3.5 * CELL;
   for (let col = 8; col <= 22; col++) {
     const x = (col + 0.5) * CELL;
-    const water = add(new THREE.PlaneGeometry(CELL * 0.95, 0.9), mat(0x2a4a48, { transparent: true, opacity: 0.55, roughness: 0.2, metalness: 0.3 }), x, 0.04, creekZ);
+    const water = add(new THREE.PlaneGeometry(CELL * 0.95, 0.9), mat(0x3a6a68, { transparent: true, opacity: 0.55, roughness: 0.2, metalness: 0.3 }), x, 0.04, creekZ);
     water.rotation.x = -Math.PI / 2;
   }
   add(new THREE.BoxGeometry(1.8, 0.12, 0.45), wood, 18, 0.35, creekZ - 0.6);
   add(new THREE.BoxGeometry(1.2, 0.12, 0.4), wood, 22, 0.15, creekZ + 0.5).rotation.z = 0.4;
   add(new THREE.BoxGeometry(0.15, 1.1, 0.15), wood, 16, 0.55, creekZ - 0.9);
 
-  // Radio tower with blinking red beacon — visible from the title corridor.
-  const towerX = 58;
-  const towerZ = 30;
+  // Radio tower with blinking red beacon.
+  const towerX = (level.cols - 3) * CELL;
+  const towerZ = 15 * CELL;
   add(new THREE.CylinderGeometry(0.12, 0.22, 9, 6), steel, towerX, 4.5, towerZ);
   for (const y of [2, 4.5, 7]) {
     add(new THREE.BoxGeometry(1.4, 0.06, 0.06), steel, towerX, y, towerZ);
     add(new THREE.BoxGeometry(0.06, 0.06, 1.4), steel, towerX, y, towerZ);
   }
   add(new THREE.SphereGeometry(0.18, 8, 6), red, towerX, 9.1, towerZ);
-  const beacon = new THREE.PointLight(0xff1100, 12, 40, 1.5);
+  const beacon = new THREE.PointLight(0xff1100, 16, 45, 1.5);
   beacon.position.set(towerX, 9.1, towerZ);
   world.group.add(beacon);
   world.atmosphereLights = world.atmosphereLights ?? [];
-  world.atmosphereLights.push({ light: beacon, base: 14, kind: 'blink' });
+  world.atmosphereLights.push({ light: beacon, base: 16, kind: 'blink' });
 }
-
-// ---------------------------------------------------------------- warehouse
 
 function decorateWarehouse(world, scene, root, add) {
   const { level } = world;
@@ -374,18 +409,37 @@ function darkRubber() {
 
 function decorateHospital(world, scene, root, add) {
   const { level } = world;
-  scene.fog.color.setHex(0x101814);
-  scene.fog.density = 0.04;
-  scene.background.setHex(0x0c1410);
-  world.group.add(new THREE.HemisphereLight(0xc8e0d0, 0x2a3028, 0.35));
+  // Sickly teal ward grade — not grey corridors.
+  scene.fog.color.setHex(0x142820);
+  scene.fog.density = 0.034;
+  scene.background.setHex(0x101c18);
+  world.group.add(new THREE.HemisphereLight(0xc8e8d8, 0x203028, 0.55));
 
-  const chrome = mat(0xa8b0b0, { metalness: 0.65, roughness: 0.35 });
-  const curtain = mat(0x7a8a90);
-  const tile = mat(0xd0d8d0);
-  const counter = mat(0x4a5248);
-  const drawer = mat(0x3a4240, { metalness: 0.3 });
-  const lampGlow = mat(0xffffee, { emissive: 0xddeeaa, emissiveIntensity: 1.4 });
-  const greenTube = mat(0xaad8a0, { emissive: 0x406040, emissiveIntensity: 0.8 });
+  const chrome = mat(0xb0b8b8, { metalness: 0.7, roughness: 0.32 });
+  const curtain = mat(0x6a8a90);
+  const tile = mat(0xd8e4d8);
+  const counter = mat(0x3a4a42);
+  const drawer = mat(0x2a3230, { metalness: 0.35 });
+  const lampGlow = mat(0xffffee, { emissive: 0xe8ffcc, emissiveIntensity: 1.6 });
+  const greenTube = mat(0xb8e8a8, { emissive: 0x508050, emissiveIntensity: 1.1 });
+  const vinyl = mat(0x4a5850);
+  const caution = mat(0xc8b040, { emissive: 0x403010, emissiveIntensity: 0.25 });
+  const exitRed = mat(0xff2020, { emissive: 0xff1010, emissiveIntensity: 2.2 });
+  const chart = mat(0xe8e0c8);
+  const rubber = mat(0x1a1a1a, { roughness: 0.95 });
+  const plastic = mat(0x3a5060);
+
+  // Floor lane stripes + vinyl patches down open halls.
+  for (const cell of level.floor) {
+    if (cell.row % 2 === 0 && cell.col % 3 === 0) {
+      const stripe = add(new THREE.PlaneGeometry(0.12, CELL * 0.85), caution, cell.x - 0.8, 0.015, cell.z);
+      stripe.rotation.x = -Math.PI / 2;
+    }
+    if ((cell.row + cell.col) % 5 === 0) {
+      const pad = add(new THREE.PlaneGeometry(CELL * 0.9, CELL * 0.9), vinyl, cell.x, 0.012, cell.z);
+      pad.rotation.x = -Math.PI / 2;
+    }
+  }
 
   // Curtains + IV stands by beds.
   for (const bed of level.find('H')) {
@@ -393,23 +447,53 @@ function decorateHospital(world, scene, root, add) {
     add(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 6), chrome, bed.x - 0.7, 0.9, bed.z - 0.5);
     add(new THREE.BoxGeometry(0.25, 0.15, 0.08), chrome, bed.x - 0.7, 1.7, bed.z - 0.5);
     add(new THREE.SphereGeometry(0.08, 6, 4), mat(0x88aacc, { transparent: true, opacity: 0.5 }), bed.x - 0.7, 1.55, bed.z - 0.35);
+    add(new THREE.BoxGeometry(0.45, 0.9, 0.08), chart, bed.x + 0.85, 1.3, bed.z - 0.4);
+  }
+
+  // Wheelchairs / gurneys in hall cells.
+  let wheeled = 0;
+  for (const cell of level.floor) {
+    if (wheeled > 7) break;
+    if ((cell.row * 5 + cell.col) % 13 !== 0) continue;
+    if (cell.char !== '.') continue;
+    wheeled += 1;
+    if (wheeled % 2 === 0) {
+      add(new THREE.BoxGeometry(0.7, 0.55, 1.1), chrome, cell.x, 0.45, cell.z);
+      add(new THREE.BoxGeometry(0.65, 0.08, 1.0), vinyl, cell.x, 0.72, cell.z);
+      for (const [dx, dz] of [[-0.28, 0.4], [0.28, 0.4], [-0.28, -0.4], [0.28, -0.4]]) {
+        add(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 8), rubber, cell.x + dx, 0.08, cell.z + dz).rotation.z = Math.PI / 2;
+      }
+    } else {
+      add(new THREE.BoxGeometry(0.55, 0.5, 0.55), plastic, cell.x, 0.45, cell.z);
+      add(new THREE.BoxGeometry(0.5, 0.45, 0.08), plastic, cell.x, 0.85, cell.z - 0.25);
+      add(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6), chrome, cell.x - 0.28, 0.55, cell.z + 0.25);
+      for (const [dx, dz] of [[-0.22, 0.22], [0.22, 0.22], [-0.22, -0.22], [0.22, -0.22]]) {
+        add(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 8), rubber, cell.x + dx, 0.07, cell.z + dz).rotation.z = Math.PI / 2;
+      }
+    }
   }
 
   // Nurses' station counter around the generator.
   const [gen] = level.find('P');
   if (gen) {
-    add(new THREE.BoxGeometry(2.8, 1.05, 0.55), counter, gen.x, 0.52, gen.z + 1.5);
-    add(new THREE.BoxGeometry(0.9, 0.05, 0.5), tile, gen.x - 0.7, 1.08, gen.z + 1.5);
-    add(new THREE.BoxGeometry(0.4, 0.35, 0.08), mat(0x222222), gen.x + 0.7, 1.25, gen.z + 1.5);
+    add(new THREE.BoxGeometry(3.2, 1.05, 0.6), counter, gen.x, 0.52, gen.z + 1.55);
+    add(new THREE.BoxGeometry(1.0, 0.05, 0.5), tile, gen.x - 0.9, 1.08, gen.z + 1.55);
+    add(new THREE.BoxGeometry(0.45, 0.4, 0.08), mat(0x111111), gen.x + 0.9, 1.3, gen.z + 1.55);
+    add(new THREE.BoxGeometry(0.9, 0.7, 0.05), chart, gen.x - 1.4, 1.6, gen.z + 1.85);
+    add(new THREE.BoxGeometry(0.55, 0.18, 0.08), exitRed, gen.x, 2.55, gen.z + 1.55);
   }
 
-  // Operating lamp above a central bed / open cell near P.
+  // Operating theatre lamp + table near generator.
   if (gen) {
-    add(new THREE.CylinderGeometry(0.08, 0.08, 0.8, 8), chrome, gen.x + 3, 2.5, gen.z);
-    add(new THREE.SphereGeometry(0.35, 10, 8), lampGlow, gen.x + 3, 2.1, gen.z);
-    const orLight = new THREE.SpotLight(0xffffee, 40, 10, 0.6, 0.5, 1.2);
-    orLight.position.set(gen.x + 3, 2.3, gen.z);
-    orLight.target.position.set(gen.x + 3, 0, gen.z);
+    const ox = gen.x + 3.2;
+    const oz = gen.z;
+    add(new THREE.CylinderGeometry(0.08, 0.08, 0.9, 8), chrome, ox, 2.55, oz);
+    add(new THREE.SphereGeometry(0.4, 10, 8), lampGlow, ox, 2.05, oz);
+    add(new THREE.BoxGeometry(1.6, 0.7, 0.7), chrome, ox, 0.7, oz);
+    add(new THREE.BoxGeometry(1.5, 0.05, 0.6), vinyl, ox, 1.08, oz);
+    const orLight = new THREE.SpotLight(0xf5ffe8, 55, 12, 0.55, 0.45, 1.1);
+    orLight.position.set(ox, 2.35, oz);
+    orLight.target.position.set(ox, 0, oz);
     world.group.add(orLight, orLight.target);
   }
 
@@ -425,19 +509,42 @@ function decorateHospital(world, scene, root, add) {
     }
   }
 
+  // Wall handrails along long corridors.
+  for (const cell of level.floor) {
+    for (const [dr, dc] of SIDES) {
+      if (cellAt(level, cell.row + dr, cell.col + dc)?.char !== '#') continue;
+      if ((cell.row + cell.col) % 2 !== 0) continue;
+      const rail = add(new THREE.BoxGeometry(CELL * 0.85, 0.05, 0.05), chrome, 0, 0.9, 0);
+      rail.position.set(cell.x + dc * (CELL / 2 - 0.08), 0.9, cell.z + dr * (CELL / 2 - 0.08));
+      rail.rotation.y = Math.atan2(-dc, -dr);
+    }
+  }
+
+  // Glowing exit markers near south approach.
+  for (const cell of level.floor) {
+    if (cell.row < level.rows - 5) continue;
+    if ((cell.col % 6) !== 2) continue;
+    for (const [dr, dc] of SIDES) {
+      if (cellAt(level, cell.row + dr, cell.col + dc)?.char !== '#') continue;
+      const sign = add(new THREE.BoxGeometry(0.55, 0.2, 0.05), exitRed, 0, 2.35, 0);
+      sign.position.set(cell.x + dc * (CELL / 2 - 0.04), 2.35, cell.z + dr * (CELL / 2 - 0.04));
+      sign.rotation.y = Math.atan2(-dc, -dr);
+      break;
+    }
+  }
+
   // Greenish flickering tube accents at lamp spots.
   const h = heightOf(level);
   world.atmosphereLights = world.atmosphereLights ?? [];
   for (const lamp of level.find('*')) {
-    add(new THREE.BoxGeometry(1.2, 0.06, 0.12), greenTube, lamp.x, h - 0.12, lamp.z);
-    const light = new THREE.PointLight(0xc8e8c0, 10, 9, 1.5);
-    light.position.set(lamp.x, h - 0.4, lamp.z);
+    add(new THREE.BoxGeometry(1.4, 0.08, 0.16), greenTube, lamp.x, h - 0.1, lamp.z);
+    add(new THREE.BoxGeometry(1.5, 0.04, 0.22), chrome, lamp.x, h - 0.04, lamp.z);
+    const light = new THREE.PointLight(0xc8f0c0, 14, 10, 1.4);
+    light.position.set(lamp.x, h - 0.35, lamp.z);
     world.group.add(light);
-    world.atmosphereLights.push({ light, base: 10, kind: 'flicker' });
+    world.atmosphereLights.push({ light, base: 14, kind: 'flicker' });
   }
 }
-
-// ---------------------------------------------------------------- farm
 
 function decorateFarm(world, scene, root, add) {
   const { level } = world;
@@ -520,67 +627,107 @@ function decorateFarm(world, scene, root, add) {
 
 function decorateSubway(world, scene, root, add) {
   const { level } = world;
-  scene.fog.color.setHex(0x0a141c);
-  scene.fog.density = 0.05;
+  // Cold blue-steel station with amber safety accents.
+  scene.fog.color.setHex(0x0c1824);
+  scene.fog.density = 0.038;
   scene.background.setHex(0x0a141c);
-  world.group.add(new THREE.HemisphereLight(0x6080a0, 0x101820, 0.4));
+  world.group.add(new THREE.HemisphereLight(0x7090b0, 0x101820, 0.55));
 
   const tile = mat(0xffffff, {
     map: texture(64, 64, (ctx, w, h) => {
-      ctx.fillStyle = '#8a9aaa';
+      ctx.fillStyle = '#9aaab8';
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(40,50,60,.6)';
+      ctx.strokeStyle = 'rgba(30,40,50,.65)';
       for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) ctx.strokeRect(x, y, 16, 16);
     }),
   });
-  const steel = mat(0x555860, { metalness: 0.55, roughness: 0.4 });
-  const seat = mat(0x3a4a58);
-  const signMat = mat(0x102030, { emissive: 0x406080, emissiveIntensity: 0.6 });
-  const rail = mat(0x333338, { metalness: 0.7, roughness: 0.35 });
+  const steel = mat(0x5a6068, { metalness: 0.6, roughness: 0.38 });
+  const seat = mat(0x2a3a48);
+  const signMat = mat(0x102038, { emissive: 0x5080c0, emissiveIntensity: 0.85 });
+  const rail = mat(0x333338, { metalness: 0.75, roughness: 0.32 });
   const pipe = mat(0x4a5a50, { metalness: 0.35, roughness: 0.45 });
+  const amber = mat(0xe0b020, { emissive: 0x806010, emissiveIntensity: 0.45 });
+  const stripe = mat(0xd0a820);
+  const glass = mat(0x88aacc, { transparent: true, opacity: 0.22, metalness: 0.4 });
+  const booth = mat(0x3a3030);
+  const ad = mat(0x204060, { emissive: 0x102030, emissiveIntensity: 0.4 });
 
   // Platform edge + tracks through the open central rows.
   for (const cell of level.floor) {
     if (cell.row < 10 || cell.row > 12) continue;
-    add(new THREE.BoxGeometry(CELL * 0.95, 0.08, 0.15), steel, cell.x, 0.2, cell.z - 0.85);
+    add(new THREE.BoxGeometry(CELL * 0.95, 0.1, 0.18), steel, cell.x, 0.22, cell.z - 0.85);
+    const warn = add(new THREE.PlaneGeometry(CELL * 0.9, 0.18), stripe, cell.x, 0.23, cell.z - 0.7);
+    warn.rotation.x = -Math.PI / 2;
     if (cell.row === 11) {
       add(new THREE.BoxGeometry(0.06, 0.05, CELL), rail, cell.x - 0.35, 0.04, cell.z);
-      add(new THREE.BoxGeometry(0.06, 0.05, CELL), rail, cell.x + 0.35, cell.z ? 0.04 : 0.04, cell.z);
+      add(new THREE.BoxGeometry(0.06, 0.05, CELL), rail, cell.x + 0.35, 0.04, cell.z);
       add(new THREE.BoxGeometry(0.9, 0.04, 0.12), mat(0x3a2a18), cell.x, 0.02, cell.z);
     }
   }
 
-  // Walk-through train car in the middle of the platform corridor.
+  // Walk-through train car with stripe and open ends.
   const carZ = 11.5 * CELL;
   const carX = 32;
-  add(new THREE.BoxGeometry(10, 2.6, 2.6), steel, carX, 1.4, carZ);
-  add(new THREE.BoxGeometry(9.6, 2.2, 0.08), mat(0x88aacc, { transparent: true, opacity: 0.2 }), carX, 1.5, carZ - 1.25);
-  add(new THREE.BoxGeometry(9.6, 2.2, 0.08), mat(0x88aacc, { transparent: true, opacity: 0.2 }), carX, 1.5, carZ + 1.25);
-  // Open ends so you can walk through
-  for (const dx of [-4.5, -1.5, 1.5, 4.5]) {
-    add(new THREE.BoxGeometry(1.4, 0.45, 0.5), seat, carX + dx, 0.55, carZ - 0.7);
-    add(new THREE.BoxGeometry(1.4, 0.45, 0.5), seat, carX + dx, 0.55, carZ + 0.7);
-    add(new THREE.CylinderGeometry(0.04, 0.04, 2.0, 6), steel, carX + dx, 1.5, carZ);
+  add(new THREE.BoxGeometry(11, 2.7, 2.7), steel, carX, 1.45, carZ);
+  add(new THREE.BoxGeometry(11.05, 0.25, 2.75), amber, carX, 2.0, carZ);
+  add(new THREE.BoxGeometry(10.4, 2.2, 0.08), glass, carX, 1.5, carZ - 1.3);
+  add(new THREE.BoxGeometry(10.4, 2.2, 0.08), glass, carX, 1.5, carZ + 1.3);
+  for (const dx of [-4.8, -1.6, 1.6, 4.8]) {
+    add(new THREE.BoxGeometry(1.5, 0.45, 0.5), seat, carX + dx, 0.55, carZ - 0.75);
+    add(new THREE.BoxGeometry(1.5, 0.45, 0.5), seat, carX + dx, 0.55, carZ + 0.75);
+    add(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6), steel, carX + dx, 1.55, carZ);
+  }
+  // Headlights / taillights
+  add(new THREE.BoxGeometry(0.15, 0.2, 0.15), mat(0xffffcc, { emissive: 0xffffaa, emissiveIntensity: 2 }), carX - 5.4, 1.1, carZ - 0.6);
+  add(new THREE.BoxGeometry(0.15, 0.2, 0.15), mat(0xffffcc, { emissive: 0xffffaa, emissiveIntensity: 2 }), carX - 5.4, 1.1, carZ + 0.6);
+  add(new THREE.BoxGeometry(0.15, 0.25, 0.5), mat(0xff2020, { emissive: 0xff1010, emissiveIntensity: 1.5 }), carX + 5.4, 1.2, carZ);
+  const trainLight = new THREE.PointLight(0xffeecc, 12, 14, 1.5);
+  trainLight.position.set(carX - 5.2, 1.2, carZ);
+  world.group.add(trainLight);
+
+  // Ticket booth near the south/start area.
+  const [start] = level.find('S');
+  if (start) {
+    const bx = start.x - 4;
+    const bz = start.z - 2;
+    add(new THREE.BoxGeometry(2.2, 2.2, 1.4), booth, bx, 1.1, bz);
+    add(new THREE.BoxGeometry(1.6, 0.9, 0.08), glass, bx, 1.35, bz + 0.72);
+    add(new THREE.BoxGeometry(1.8, 0.08, 0.6), steel, bx, 0.9, bz + 0.9);
+    add(new THREE.BoxGeometry(0.9, 0.35, 0.08), signMat, bx, 2.35, bz + 0.72);
   }
 
-  // Station name signage.
+  // Platform benches.
+  for (const cell of level.floor) {
+    if (cell.row !== 10 && cell.row !== 12) continue;
+    if (cell.col % 5 !== 2) continue;
+    add(new THREE.BoxGeometry(1.6, 0.12, 0.45), seat, cell.x, 0.55, cell.z);
+    add(new THREE.BoxGeometry(0.08, 0.5, 0.08), steel, cell.x - 0.7, 0.28, cell.z);
+    add(new THREE.BoxGeometry(0.08, 0.5, 0.08), steel, cell.x + 0.7, 0.28, cell.z);
+  }
+
+  // Station name signage + ad panels.
   for (const cell of level.floor) {
     if (!SIDES.some(([dr, dc]) => cellAt(level, cell.row + dr, cell.col + dc)?.char === '#')) continue;
     if ((cell.row * 5 + cell.col) % 11 !== 0) continue;
     for (const [dr, dc] of SIDES) {
       if (cellAt(level, cell.row + dr, cell.col + dc)?.char !== '#') continue;
       const g = new THREE.Group();
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.06), signMat);
-      board.position.set(0, 2.15, 0.04);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.06), signMat);
+      board.position.set(0, 2.2, 0.04);
       g.add(board);
+      if ((cell.col + cell.row) % 2 === 0) {
+        const poster = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 0.04), ad);
+        poster.position.set(0, 1.3, 0.03);
+        g.add(poster);
+      }
       g.position.set(cell.x + dc * CELL / 2, 0, cell.z + dr * CELL / 2);
       g.rotation.y = Math.atan2(-dc, -dr);
       root.add(g);
       break;
     }
   }
-  // Big LINE 4 sign near title view.
-  add(new THREE.BoxGeometry(3.2, 0.7, 0.1), signMat, 12, 2.3, 24);
+  add(new THREE.BoxGeometry(3.6, 0.8, 0.12), signMat, 12, 2.4, 24);
+  add(new THREE.BoxGeometry(1.2, 0.25, 0.08), amber, 12, 2.0, 24);
 
   // Maintenance pipes in tunnel rows.
   for (const cell of level.floor) {
@@ -590,19 +737,28 @@ function decorateSubway(world, scene, root, add) {
     add(new THREE.CylinderGeometry(0.06, 0.06, CELL, 6), pipe, cell.x, 2.5, cell.z + 0.25).rotation.z = Math.PI / 2;
   }
 
-  // Wall tiles accent panels.
+  // Wall tile accent panels.
   for (const cell of level.floor) {
     for (const [dr, dc] of SIDES) {
       if (cellAt(level, cell.row + dr, cell.col + dc)?.char !== '#') continue;
       if ((cell.row + cell.col + dr) % 3 !== 0) continue;
-      const panel = add(new THREE.PlaneGeometry(CELL * 0.9, 1.4), tile, 0, 1.2, 0);
-      panel.position.set(cell.x + dc * (CELL / 2 - 0.02), 1.1, cell.z + dr * (CELL / 2 - 0.02));
+      const panel = add(new THREE.PlaneGeometry(CELL * 0.9, 1.5), tile, 0, 1.2, 0);
+      panel.position.set(cell.x + dc * (CELL / 2 - 0.02), 1.15, cell.z + dr * (CELL / 2 - 0.02));
       panel.rotation.y = Math.atan2(-dc, -dr);
     }
   }
-}
 
-// ---------------------------------------------------------------- lodge
+  // Flickering cool tubes at ceiling lamps.
+  const h = heightOf(level);
+  world.atmosphereLights = world.atmosphereLights ?? [];
+  for (const lamp of level.find('*')) {
+    add(new THREE.BoxGeometry(1.5, 0.06, 0.14), mat(0xa8c8e8, { emissive: 0x406080, emissiveIntensity: 1.2 }), lamp.x, h - 0.1, lamp.z);
+    const light = new THREE.PointLight(0xa8c8e8, 16, 11, 1.4);
+    light.position.set(lamp.x, h - 0.4, lamp.z);
+    world.group.add(light);
+    world.atmosphereLights.push({ light, base: 16, kind: 'flicker' });
+  }
+}
 
 function decorateLodge(world, scene, root, add) {
   const { level } = world;
