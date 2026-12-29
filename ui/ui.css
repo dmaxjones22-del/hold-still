@@ -689,3 +689,27 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 @media (max-width:760px) {
  :is(.page-setup,.page-coop,.page-howto,.page-credits)>.content { inset:52px 0 0; padding-top:20px; padding-bottom:24px; }
 }
+
+/* The media queries above cannot see the UI scale, which leaves less room than the window has. */
+.screen-view { container:screen / size; }
+@container screen (max-height:645px) and (min-width:761px) {
+ :is(.page-menu,.page-pause) .topbar { height:58px; }
+ :is(.page-menu,.page-pause) .bottombar { min-height:42px; }
+ .menu-main { inset:58px 0 42px; padding-top:12px; padding-bottom:12px; }
+ .title-kicker { margin-bottom:10px; }
+ .main-title { font-size:76px; }
+ .page-menu .lede { margin-top:12px; font-size:16px; }
+ .main-nav { margin-top:14px; }
+ .nav-item { min-height:34px; font-size:20px; }
+ .run-image { height:110px; }
+ .pause-main { top:58px; bottom:42px; }
+ .pause-main,.pause-summary { width:min(380px,36%); }
+ .pause-main h2 { font-size:60px; margin-top:8px; }
+ .pause-main .lede { margin-top:8px; font-size:16px; }
+ .pause-actions { margin-top:16px; gap:6px; }
+ .pause-actions .btn { min-height:40px; padding-top:6px; padding-bottom:6px; }
+ .pause-summary { top:calc(50% + 8px); padding:16px 22px; }
+ .pause-summary h3 { font-size:30px; }
+ .pause-summary .pause-time { margin:8px 0; font-size:34px; }
+ .pause-summary .summary { margin-bottom:10px; }
+}

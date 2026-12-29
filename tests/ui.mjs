@@ -223,6 +223,34 @@ const tests = {
     await page.context().close();
   },
 
+  async scale() {
+    const page = await openPage('/?debug', { reducedMotion: 'reduce' });
+    await goIn(page); // for a pause screen with a real run on it
+    for (const [width, height] of [[1920, 1080], [1366, 768], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      const wrong = await page.evaluate(() => {
+        const { ui } = window.holdStill;
+        const bad = [];
+        for (const name of ['menu', 'pause']) {
+          for (let scale = 75; scale <= 140; scale += 5) {
+            ui.hs.style.setProperty('--ui-scale', scale / 100);
+            ui.show(name);
+            const box = (selector) => ui.root.querySelector(selector).getBoundingClientRect();
+            const [left, right] = name === 'menu' ? ['.main-nav', '.menu-run'] : ['.pause-actions', '.pause-summary'];
+            const boxes = [...ui.root.querySelectorAll(`.title-kicker, .main-title, .pause-main > *, ${left}, ${right}`)].map((el) => el.getBoundingClientRect());
+            const above = Math.min(...boxes.map((b) => b.top)) - box('.topbar').bottom;
+            const below = box('.bottombar').top - Math.max(...boxes.map((b) => b.bottom));
+            const between = box(right).left - box(left).right;
+            if (Math.min(above, below, between) < 8) bad.push({ name, scale, above, below, between });
+          }
+        }
+        return bad;
+      });
+      check(`scale: the menu and pause fit between the bars at every UI scale at ${width}x${height}`, wrong.length === 0, wrong);
+    }
+    await page.context().close();
+  },
+
   async menus() {
     const page = await openPage('/?debug');
     check('menu: opens on the main menu', await screen(page) === 'menu');
