@@ -28,6 +28,9 @@ export function isWatched(camera, level, monster, { slack = 0.12, range = Infini
   return [0, 1, -1].some((side) => level.canSee(camera.position.x, camera.position.z, monster.x + sideX * side, monster.z + sideZ * side));
 }
 
+/** States in which `goal` is only somewhere to stroll to, so a noise may replace it. */
+const WANDERING = new Set(['drift', 'calm', 'roam', 'wander', 'drag']);
+
 /** Position, heading and grid walking shared by the new monsters. Subclasses add the brain. */
 export class Walker {
   blind = false;
@@ -59,6 +62,22 @@ export class Walker {
 
   distanceTo(place) {
     return between(this, place);
+  }
+
+  /**
+   * Hearing for kinds that don't hunt by sound. `radius` is how far this kind hears the noise (see hearing.js),
+   * and `loudness` is how loud it was. Sound-hunters override this with a chase.
+   */
+  hear(x, z, radius) {
+    if (this.banished || this.state === 'stunned' || this.distanceTo({ x, z }) > radius) return;
+    this.onNoise(this.level.blocksMovement(this.level.cellAt(x, z)) ? this.level.nearestFloor(x, z) : { x, z });
+  }
+
+  /** Something made a noise in earshot. A wanderer goes to look; kinds that don't wander override this. */
+  onNoise(spot) {
+    if (!WANDERING.has(this.state)) return;
+    this.goal = spot;
+    this.repathIn = 0;
   }
 
   turnTowards({ x, z }, maxTurn) {

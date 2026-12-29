@@ -12,7 +12,7 @@ const EYE_CROUCHING = 1.0;
 const EYE_IN_LOCKER = 1.55;
 
 // `noise` is how far a footstep carries, in metres. Running can be heard across most of the building.
-const GAITS = {
+export const GAITS = {
   crouch: { speed: 1.4, stride: 1.1, noise: 4, volume: 0.05 },
   walk: { speed: 2.7, stride: 1.5, noise: 15, volume: 0.2 },
   sprint: { speed: 5.2, stride: 2.2, noise: 35, volume: 0.55 },
@@ -70,6 +70,11 @@ export class Player {
     this.crouching = false;
     this.stamina = 1;
     this.exhausted = false;
+    this.lungs = 1; // hold-breath meter for The Tally
+    this.holdingBreath = false;
+    this.gaspFor = 0;
+    this.rotSlow = 1;
+    this.rotExposure = 0;
 
     // Held low and to one side, so it throws shadows you can see.
     this.light.position.set(0.26, -0.24, 0.05);
@@ -92,6 +97,11 @@ export class Player {
     this.lightBeforeHiding = false;
     this.stillFor = 0; // seconds since the last movement
     this.fidget = 0; // recent mouse movement, in pixels
+    this.heldFor = 0; // Puppeteer string snatch
+    this.mirrorFor = 0; // Hand Mirror raised
+    this.mirrorWatch = null; // Still One held in the mirror while walking away
+    this.saltsFor = 0; // Smelling Salts buff
+    this._shadowDrainImmune = false;
   }
 
   /** Number of bottles carried, kept for anything that still reads the old counter. */
@@ -122,13 +132,19 @@ export class Player {
     this.burst = Math.max(0, this.burst - dt * 2.6);
     this.burstCooldown = Math.max(0, this.burstCooldown - dt);
     this.fidget = Math.max(0, this.fidget - dt * 45);
+    this.heldFor = Math.max(0, this.heldFor - dt);
+    this.mirrorFor = Math.max(0, this.mirrorFor - dt);
+    // saltsFor is ticked in game via tickSalts (also clears slows).
     if (this.flashlightOn) {
       this.battery = Math.max(0, this.battery - dt / BATTERY_SECONDS);
       if (this.battery === 0) this.flashlightOn = false;
     }
     this.stillFor += dt;
     if (this.locker) this.recover(dt);
-    else this.move(dt, keys);
+    else if (this.heldFor > 0) {
+      this.velocity = { x: 0, z: 0 };
+      this.recover(dt);
+    } else this.move(dt, keys);
     this.updateCamera(dt);
     this.updateLight(dt);
   }
@@ -149,14 +165,15 @@ export class Player {
     this.velocity.x = damp(this.velocity.x, ((-sin * forward + cos * right) / length) * gait.speed, 11, dt);
     this.velocity.z = damp(this.velocity.z, ((-cos * forward - sin * right) / length) * gait.speed, 11, dt);
 
+    const slow = this.rotSlow ?? 1;
     const from = { x: this.x, z: this.z };
-    this.x += this.velocity.x * dt;
-    this.z += this.velocity.z * dt;
+    this.x += this.velocity.x * dt * slow;
+    this.z += this.velocity.z * dt * slow;
     this.level.collide(this, RADIUS);
     const travelled = Math.hypot(this.x - from.x, this.z - from.z);
     if (travelled / dt > 0.2) this.stillFor = 0;
 
-    if (sprinting && !boosted) {
+    if (sprinting && !boosted && !(this.saltsFor > 0)) {
       this.stamina = Math.max(0, this.stamina - dt / STAMINA_SECONDS);
       if (this.stamina === 0) this.exhausted = true;
     } else {

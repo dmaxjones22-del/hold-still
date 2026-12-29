@@ -11,7 +11,7 @@ export const WALL_HEIGHT = 3;
 //   ^ v < >  locker set into a wall, with its door facing that way
 //   C crates   H hospital bed   P generator with the fuse panel
 //   F wall cabinet that may hold a fuse   B battery   O bottle   * ceiling lamp
-//   N noisemaker   A adrenaline   (if a map has neither for one kind, items.js places that kind on empty floor)
+//   N music box   A adrenaline   (if a map has neither for one kind, items.js places that kind on empty floor)
 const MAP = [
   '###########v###############v###',
   '#H.H.H.#.#.....M....F#.#.....F#',
@@ -106,6 +106,14 @@ export class Level {
   blocksSight(cell) {
     if (!cell) return true;
     return cell.char === 'X' ? !this.exitOpen : OPAQUE.includes(cell.char);
+  }
+
+  /** True if a point is inside something, as opposed to beside it in the same cell. */
+  isInsideSolid(x, z) {
+    const cell = this.cellAt(x, z);
+    if (!this.blocksMovement(cell)) return false;
+    const [halfX, halfZ] = COLLIDER[cell?.char] ?? FULL_CELL;
+    return !cell || (Math.abs(x - cell.x) < halfX && Math.abs(z - cell.z) < halfZ);
   }
 
   /** Pushes a circle at `body.x`, `body.z` out of anything solid it overlaps. */

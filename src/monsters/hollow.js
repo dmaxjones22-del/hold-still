@@ -1,7 +1,5 @@
-// The Hollow. Blind, like the original, and it hunts by sound, but it hears far better and the flashlight squeal
-// doesn't deafen it: the squeal is just the loudest sound in the building, and it comes straight for it.
-// So the burst is a trap. Survive by being quiet (crouch), throwing bottles away from where you are going, and lockers.
-// A sound grenade is loud enough to deafen even this one, and a music box holds it spellbound until the tune runs out.
+// The Hollow. Merges The Listener into one blind sound-hunter that hears further than anything.
+// Hold still to stay hidden. The flashlight squeal only calls it; sound grenades deafen it; a music box holds it.
 import { Monster } from '../monster.js';
 import { Sounds, cry } from './sounds.js';
 
@@ -11,16 +9,16 @@ export class Hollow extends Monster {
   constructor(options) {
     super(options);
     this.deaths = {
-      chase: ['It caught you', 'It hears better than the other one, and the squeal only calls it. Stay quiet.'],
+      chase: ['It caught you', 'It hears further than anything, and the squeal only calls it. Stay quiet.'],
       moved: ['You moved', 'When it is this close, let go of the keys and the mouse.'],
     };
   }
 
-  /** Hears about half again as far as the original. */
-  hear(x, z, radius) {
+  /** Farther ears come from HEARING.hollow — do not stack another multiplier here. */
+  hear(x, z, radius, loudness) {
     if (this.state === 'entranced') return;
     const before = this.state;
-    super.hear(x, z, radius * 1.5);
+    super.hear(x, z, radius, loudness);
     if (before === 'patrol' && this.state === 'alert') cry(this, 'sniff');
   }
 

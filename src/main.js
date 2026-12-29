@@ -31,7 +31,7 @@ const hud = new LegacyHudBridge(ui);
 const game = new Game({ audio, hud, onEnd: showEnd });
 hud.game = game;
 hud.map = HERE;
-game.monster.kind = 'listener';
+game.monster.kind = 'watcher';
 setMonster(game, chosenMonsterId());
 game.monsterId = () => game.monster.kind;
 
@@ -54,9 +54,19 @@ installInput(ui, input, {
   requestPointerLock: capturePointer,
 });
 
-const applySettings = () => applyGameSettings(ui.settings.values, { game, renderer, post, audio });
+const applySettings = () => {
+  applyGameSettings(ui.settings.values, { game, renderer, post, audio });
+  game.wildcardMax = ui.settings.values.wildcardMax ?? 1;
+  game.wildcardChance = (ui.settings.values.wildcardChance ?? 35) / 100;
+};
 applySettings();
 ui.on('settings', applySettings);
+ui.on('reset-mimic-memory', async () => {
+  try {
+    const { resetMemory } = await import('./monsters/mimicMemory.js');
+    resetMemory();
+  } catch { /* mimic module may be mid-load */ }
+});
 
 /** Solo stands still behind the pause menu and whatever opens from it. Co-op never does. */
 function isPaused() {
@@ -80,6 +90,7 @@ async function capturePointer() {
 
 function play() {
   audio.init();
+  audio.setOcclusion(game.level);
   applySettings();
   ui.hud.reset();
   game.start();
@@ -164,7 +175,7 @@ function takePending() {
 function settingsUrl({ map, monster, mission, room }) {
   const url = new URL('/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
-  if (monster && monster !== 'listener') url.searchParams.set('monster', monster);
+  if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
   if (room) url.searchParams.set('room', room);
   if (new URLSearchParams(location.search).has('debug')) url.searchParams.set('debug', '');
@@ -285,7 +296,9 @@ function playSolo() {
 
 function hostRoom({ name, map, monster, mission }) {
   ui.clearChat();
-  connect(() => coop.hostGame({ name, map, monster, mission }));
+  const wildcardMax = ui.settings.values.wildcardMax ?? 1;
+  const wildcardChance = ui.settings.values.wildcardChance ?? 35;
+  connect(() => coop.hostGame({ name, map, monster, mission, wildcardMax, wildcardChance }));
 }
 
 ui.setHandlers({

@@ -17,6 +17,11 @@ const text = (value, limit) => (typeof value === 'string' ? value.replace(/\p{C}
 const cleanName = (value) => text(value, 18) || 'Survivor';
 const cleanCode = (value) => text(value, 16).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 const cleanSetting = (value, fallback) => (typeof value === 'string' && /^[a-z0-9_-]{1,24}$/i.test(value) ? value : fallback);
+const cleanInt = (value, fallback, min, max) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+};
 
 function makeCode() {
   let code = '';
@@ -305,8 +310,10 @@ export class RoomHub {
       phase: 'lobby',
       settings: {
         map: cleanSetting(msg.map, 'original'),
-        monster: cleanSetting(msg.monster, 'listener'),
+        monster: cleanSetting(msg.monster, 'watcher'),
         mission: cleanSetting(msg.mission, 'fuses'),
+        wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
+        wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
       },
       players: [this.#newPlayer(conn, token)],
       version: 1,
@@ -427,11 +434,13 @@ export class RoomHub {
       const out = [];
       if (room.hostId !== conn.playerId) return { room, out };
       if (msg.type === 'setSettings' && room.phase === 'lobby') {
-        const { map, monster, mission } = room.settings;
+        const { map, monster, mission, wildcardMax, wildcardChance } = room.settings;
         room.settings = {
           map: cleanSetting(msg.map, map),
           monster: cleanSetting(msg.monster, monster),
           mission: cleanSetting(msg.mission, mission),
+          wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),
+          wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {

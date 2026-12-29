@@ -65,6 +65,7 @@ export function readGameState(game, run) {
     powered:!!game.world.powered, exitUnlocked:!!o.exitUnlocked,
     coop:!!coop, room:coop?.code ?? '',
     localStatus:'active', spectating:'', team:[], revive:null, monsterCue:'',
+    lungs: p.lungs ?? 1, showLungs: game.monster?.kind === 'tally',
   };
   if (o.mission === 'keycard') {
     state.hasCard = !!o.hasCard;
@@ -91,6 +92,7 @@ export function readGameState(game, run) {
     if (game.monster.pinned > 0) state.monsterCue = 'The Still One is pinned';
     else if (game.monster.watched) state.monsterCue = 'The Still One is being watched';
   }
+  if (game.monster.hint) state.monsterCue = game.monster.hint;
   return state;
 }
 
@@ -125,6 +127,18 @@ export function resultData(ui, game, run, result) {
     coop:!!result.coop,
     disconnected:!!result.coop && !game.coop?.active, // there is no room to go back to
   };
+  const wildNames = (game.wildcardInfos ?? (game.wildcardInfo ? [game.wildcardInfo] : []))
+    .map((info) => info?.name)
+    .filter(Boolean);
+  if (wildNames.length) {
+    data.wildcard = wildNames.join(', ');
+    data.note = (data.note ? data.note + ' ' : '') + `Also in the dark: ${wildNames.join(', ')}.`;
+  }
+  const banished = game.banishLabel?.() ?? [];
+  if (banished.length) {
+    data.banished = banished;
+    data.note = (data.note ? data.note + ' ' : '') + banished.map((name) => `Banished: ${name}.`).join(' ');
+  }
   if (escaped) {
     const record = ui.recordEscape(data);
     data.best = record.best;
@@ -302,6 +316,9 @@ const AUDIO_CAPTIONS = {
 const MONSTER_CAPTIONS = {
   stoneScrape:'Stone scraping', stoneLock:'Stone cracks', sniff:'Sniffing', hollowCall:'Clicking call', hollowStep:'Wet footsteps',
   ventRattle:'Vents rattling', skitter:'Claws skittering', grateBurst:'A grate bangs open',
+  mimicWhisper:'A warped voice', rotDrip:'Wet dripping', rotCreak:'Something creaking wet',
+  tallyInhale:'Breathing nearby', tallyGasp:'A sharp gasp', hostessHum:'A low hum',
+  mothFlutter:'Wings fluttering', echoGlitch:'A glitching echo', collectorClick:'Dry clicking',
 };
 const SURVIVOR_CAPTIONS = { whimper:'Someone whimpering', hushedPlea:'The survivor whispers', raggedBreath:'Ragged breathing' };
 

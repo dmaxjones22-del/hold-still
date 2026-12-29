@@ -546,7 +546,7 @@ export class Objectives {
       if (this.nextCall <= 0) {
         this.nextCall = RESCUE_CALL_EVERY * 1.6;
         SurvivorSounds.whimper(game.audio, survivor);
-        game.monster.hear(survivor.x, survivor.z, 16);
+        game.makeNoise(survivor.x, survivor.z, 16);
       }
       return;
     }
@@ -588,14 +588,14 @@ export class Objectives {
         survivor.stepIn = running ? 0.45 : 0.6;
         SurvivorSounds.limpStep(game.audio, survivor, running, survivor.stepCount % 2 === 1);
         if (survivor.stepCount % 4 === 0) SurvivorSounds.raggedBreath(game.audio, survivor);
-        game.monster.hear(survivor.x, survivor.z, running ? 22 : 13);
+        game.makeNoise(survivor.x, survivor.z, running ? 22 : 13);
       }
     }
     this.nextCall -= dt;
     if (this.nextCall <= 0) {
       this.nextCall = RESCUE_CALL_EVERY * (0.8 + Math.random() * 0.5);
       SurvivorSounds.hushedPlea(game.audio, survivor);
-      game.monster.hear(survivor.x, survivor.z, 18);
+      game.makeNoise(survivor.x, survivor.z, 18);
       if (between(survivor, player) < 14) game.hud.say('"Please… don\'t leave me." They are making noise.', 2.2);
     }
 
@@ -663,14 +663,14 @@ export class Objectives {
         target.object.visible = false;
         this.cardLight.intensity = 0;
         this.hasCard = true;
-        game.audio.pickUp();
+        game.audio.pickUp(actor === game.player ? null : actor);
         game.makeNoise(actor.x, actor.z, 6);
         game.announce('A keycard. Now find the notes with the code.', 4);
         return true;
       case 'note':
         target.taken = true;
         target.object.visible = false;
-        game.audio.pickUp();
+        game.audio.pickUp(actor === game.player ? null : actor);
         game.makeNoise(actor.x, actor.z, 6);
         game.announce(`Note ${target.index + 1}: the digit is ${this.code[target.index]}. Code so far: ${this.codeText}`, 5);
         return true;
@@ -689,7 +689,7 @@ export class Objectives {
         this.carrier = actor;
         this.heldRadio.visible = actor === game.player;
         this.nextCry = 1.2;
-        game.audio.pickUp();
+        game.audio.pickUp(actor === game.player ? null : actor);
         game.announce('It starts crying the moment you lift it. Get it to the cradle.', 5);
         return true;
       case 'cradle':

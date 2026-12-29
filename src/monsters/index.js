@@ -1,21 +1,53 @@
-// The monster roster and the picker. Loaded from main.js with one line; everything else lives in this folder.
+// The monster roster and the picker.
 //
-//   ?monster=still | hollow | crawler | listener      (listener is the original, and the default)
+// Selectable (?monster=): watcher | still | hollow | crawler | mimic | tally | moth | lullaby | taxidermist | grinner
+// Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
+// Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess, echo,
+//   hush, shadow, puppeteer, swarm
+// Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
-// The choice is also offered on the title screen and remembered in localStorage.
-import { Monster } from '../monster.js';
-import { MonsterModel } from '../monsterModel.js';
 import { StillOne } from './stillOne.js';
 import { Hollow } from './hollow.js';
 import { Crawler } from './crawler.js';
-import { CrawlerModel, HollowModel, StillOneModel } from './models.js';
+import { Watcher } from './watcher.js';
+import { WatcherModel } from './watcherModel.js';
+import { Mimic } from './mimic.js';
+import { Hunger } from './hunger.js';
+import { Tally } from './tally.js';
+import { Hostess } from './hostess.js';
+import { Moth } from './moth.js';
+import { Echo } from './echo.js';
+import { Collector } from './collector.js';
+import { Lullaby } from './lullaby.js';
+import { Tenant } from './tenant.js';
+import { Faceless } from './faceless.js';
+import { Hush } from './hush.js';
+import { SecondShadow } from './shadow.js';
+import { Puppeteer } from './puppeteer.js';
+import { Swarm } from './swarm.js';
+import { Taxidermist } from './taxidermist.js';
+import { Grinner } from './grinner.js';
+import {
+  CrawlerModel, HollowModel, StillOneModel, MimicModel, HungerModel,
+  TallyModel, HostessModel, MothModel, EchoModel, CollectorModel,
+  LullabyModel, TenantModel, FacelessModel,
+  HushModel, ShadowModel, PuppeteerModel, SwarmModel,
+  TaxidermistModel, GrinnerModel,
+} from './models.js';
+import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
+
+const DEFAULT_ID = 'watcher';
+
+/** Old or wildcard ids that must not be chosen as the main monster. */
+const ALIASES = { listener: 'hollow' };
+const FALLBACK_TO_DEFAULT = new Set(['rot', ...WILDCARD_POOL]);
 
 export const ROSTER = [
   {
-    id: 'listener',
-    name: 'The Listener',
-    blurb: 'Blind, and listening. Hold still and it can’t find you. The squeal and sound grenades deafen it.',
-    make: (options) => new Monster({ ...options, model: new MonsterModel() }),
+    id: 'watcher',
+    name: 'The Watcher',
+    blurb: 'Blind, and listening — the original. Hold still and it can’t find you. The squeal and sound grenades deafen it.',
+    make: (options) => new Watcher({ ...options, model: new WatcherModel() }),
   },
   {
     id: 'still',
@@ -35,31 +67,219 @@ export const ROSTER = [
     blurb: 'It travels through the vents and walls. Listen for the rattling. Glass pulls it away, snares hold it.',
     make: (options) => new Crawler({ ...options, model: new CrawlerModel() }),
   },
+  {
+    id: 'mimic',
+    name: 'The Mimic',
+    blurb: 'It wears your friends’ faces and learns how you hide. Watch the gait and the name tag. It remembers across rounds.',
+    make: (options) => new Mimic({ ...options, model: new MimicModel() }),
+  },
+  {
+    id: 'tally',
+    name: 'The Tally',
+    blurb: 'It counts your breaths. Hold your breath to go quiet — but run out and the gasp gives you away.',
+    make: (options) => new Tally({ ...options, model: new TallyModel() }),
+  },
+  {
+    id: 'moth',
+    name: 'The Moth',
+    blurb: 'Drawn to light, not sound. Your beam is a beacon; darkness hides you. Trade sight for safety.',
+    make: (options) => new Moth({ ...options, model: new MothModel() }),
+  },
+  {
+    id: 'lullaby',
+    name: 'The Lullaby',
+    blurb: 'A music box somewhere keeps it calm. Wind the box before the tune dies — when the music stops, it hunts.',
+    make: (options) => new Lullaby({ ...options, model: new LullabyModel() }),
+  },
+  {
+    id: 'taxidermist',
+    name: 'The Taxidermist',
+    blurb: 'Stuffed figures stand posed around the map — one of them moves only while the lights flicker. Listen for the buzz.',
+    make: (options) => new Taxidermist({ ...options, model: new TaxidermistModel() }),
+  },
+  {
+    id: 'grinner',
+    name: 'The Grinner',
+    blurb: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.',
+    make: (options) => new Grinner({ ...options, model: new GrinnerModel() }),
+  },
 ];
 
+/** Full definitions for wildcards (and tests). Not shown in the picker. */
+export const WILDCARD_ROSTER = [
+  {
+    id: 'hunger',
+    name: 'The Hunger',
+    blurb: 'Creeping wet growth that eats what you throw it. Feed it to buy time.',
+    make: (options) => new Hunger({ ...options, model: new HungerModel() }),
+  },
+  {
+    id: 'faceless',
+    name: 'The Faceless',
+    blurb: 'Looks like a survivor until a light hits its face.',
+    make: (options) => new Faceless({ ...options, model: new FacelessModel() }),
+  },
+  {
+    id: 'tenant',
+    name: 'The Tenant',
+    blurb: 'It locks and unlocks doors, herding you toward it.',
+    make: (options) => new Tenant({ ...options, model: new TenantModel() }),
+  },
+  {
+    id: 'collector',
+    name: 'The Collector',
+    blurb: 'It steals from still survivors, then baits you with what it took.',
+    make: (options) => new Collector({ ...options, model: new CollectorModel() }),
+  },
+  {
+    id: 'hostess',
+    name: 'The Hostess',
+    blurb: 'It tidies the dark behind you: doors, lights, progress.',
+    make: (options) => new Hostess({ ...options, model: new HostessModel() }),
+  },
+  {
+    id: 'echo',
+    name: 'The Echo',
+    blurb: 'A copy of you, a few seconds behind. Never double back.',
+    make: (options) => new Echo({ ...options, model: new EchoModel() }),
+  },
+  {
+    id: 'hush',
+    name: 'The Hush',
+    blurb: 'It steals sound nearby. Overload it with a music box or sound grenade — twice, up close.',
+    make: (options) => new Hush({ ...options, model: new HushModel() }),
+  },
+  {
+    id: 'shadow',
+    name: 'The Second Shadow',
+    blurb: 'A shadow that peels off and hunts you through light. Stand in the dark until it fades back.',
+    make: (options) => new SecondShadow({ ...options, model: new ShadowModel() }),
+  },
+  {
+    id: 'puppeteer',
+    name: 'The Puppeteer',
+    blurb: 'It never shows itself — only a puppet on strings. Follow the glint up and cut them at the perch.',
+    make: (options) => new Puppeteer({ ...options, model: new PuppeteerModel() }),
+  },
+  {
+    id: 'swarm',
+    name: 'The Swarm',
+    blurb: 'A dark cloud that makes noise and draws the main threat. Burn it with a flare — twice.',
+    make: (options) => new Swarm({ ...options, model: new SwarmModel() }),
+  },
+];
+
+const ALL = [...ROSTER, ...WILDCARD_ROSTER];
 const STORE_KEY = 'holdStill.monster';
+
+export function resolveMonsterId(id) {
+  if (!id) return DEFAULT_ID;
+  if (FALLBACK_TO_DEFAULT.has(id)) return DEFAULT_ID;
+  const resolved = ALIASES[id] ?? id;
+  return ROSTER.some((entry) => entry.id === resolved) ? resolved : DEFAULT_ID;
+}
+
+export function rosterEntry(id) {
+  return ROSTER.find((item) => item.id === resolveMonsterId(id)) ?? ROSTER[0];
+}
+
+export function anyEntry(id) {
+  return ALL.find((item) => item.id === id) ?? null;
+}
 
 export function chosenId() {
   const asked = new URLSearchParams(location.search).get('monster');
   let saved = null;
   try { saved = localStorage.getItem(STORE_KEY); } catch {}
-  const id = asked ?? saved ?? 'listener';
-  return ROSTER.some((entry) => entry.id === id) ? id : 'listener';
+  return resolveMonsterId(asked ?? saved ?? DEFAULT_ID);
 }
 
-/** Swaps the game's monster for another kind, keeping its place in the scene. */
+function wireMonster(monster, game) {
+  monster.game = game;
+  monster.world = game.world;
+  return monster;
+}
+
+/** Swaps the game's main monster. Wildcard ids fall back to The Watcher. */
 export function setMonster(game, id) {
-  const entry = ROSTER.find((item) => item.id === id) ?? ROSTER[0];
+  const entry = rosterEntry(id);
   const previous = game.monster;
-  if (previous?.kind === entry.id) return previous;
-  game.scene.remove(previous.model.root);
+  if (previous?.kind === entry.id && !previous.wildcard) return previous;
+  previous?.clearDecoys?.();
+  if (previous?.model?.root) game.scene.remove(previous.model.root);
   const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
   monster.kind = entry.id;
-  monster.anger = previous.anger ?? 0;
+  monster.anger = previous?.anger ?? 0;
+  wireMonster(monster, game);
   game.monster = monster;
   game.scene.add(monster.model.root);
   game.monsterInfo = entry;
   return monster;
+}
+
+function spawnWildcardMonster(game, id) {
+  const entry = anyEntry(id);
+  if (!entry || !WILDCARD_POOL.includes(entry.id)) return null;
+  const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
+  monster.kind = entry.id;
+  monster.wildcard = true;
+  monster.anger = 0;
+  monster.scale = wildcardScale(entry.id);
+  wireMonster(monster, game);
+  monster.onCry = (kind, strength) => game.coop?.passOnCry(kind, strength, monster);
+  if (typeof monster.applyWildcardScale === 'function') monster.applyWildcardScale(monster.scale);
+  game.scene.add(monster.model.root);
+  return { monster, entry };
+}
+
+/** Spawns reduced-strength wildcard threats alongside the main monster. */
+export function setWildcards(game, ids = []) {
+  clearWildcards(game);
+  const list = [];
+  const infos = [];
+  const seen = new Set();
+  for (const id of ids) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const spawned = spawnWildcardMonster(game, id);
+    if (!spawned) continue;
+    list.push(spawned.monster);
+    infos.push(spawned.entry);
+  }
+  game.wildcards = list;
+  game.wildcardInfos = infos;
+  game.wildcardIds = list.map((m) => m.kind);
+  game.wildcard = list[0] ?? null;
+  game.wildcardInfo = infos[0] ?? null;
+  game.wildcardId = list[0]?.kind ?? null;
+  return list;
+}
+
+/** @deprecated Prefer setWildcards. */
+export function setWildcard(game, id) {
+  return setWildcards(game, id ? [id] : [])[0] ?? null;
+}
+
+export function clearWildcards(game) {
+  for (const monster of game.wildcards ?? []) {
+    monster?.clearDecoys?.();
+    if (monster?.model?.root) game.scene.remove(monster.model.root);
+  }
+  if (game.wildcard?.model?.root && !(game.wildcards ?? []).includes(game.wildcard)) {
+    game.wildcard.clearDecoys?.();
+    game.scene.remove(game.wildcard.model.root);
+  }
+  game.wildcards = [];
+  game.wildcardInfos = [];
+  game.wildcardIds = [];
+  game.wildcard = null;
+  game.wildcardInfo = null;
+  game.wildcardId = null;
+}
+
+/** @deprecated Prefer clearWildcards. */
+export function clearWildcard(game) {
+  clearWildcards(game);
 }
 
 function buildPicker(game, current) {
@@ -80,7 +300,7 @@ function buildPicker(game, current) {
   });
 
   function select(id, remember = true) {
-    const entry = ROSTER.find((item) => item.id === id) ?? ROSTER[0];
+    const entry = rosterEntry(id);
     setMonster(game, entry.id);
     for (const button of buttons) button.classList.toggle('chosen', button.dataset.monster === entry.id);
     blurb.textContent = entry.blurb;
@@ -92,7 +312,7 @@ function buildPicker(game, current) {
   }
 
   const start = document.querySelector('#start');
-  start.before(box);
+  start?.before(box);
   select(current, false);
 
   const style = document.createElement('style');
@@ -109,13 +329,10 @@ function buildPicker(game, current) {
   document.head.append(style);
 }
 
-/** Called once from main.js, after the game exists and before the first frame. */
 export function installMonsterPicker(game) {
-  game.monster.kind = 'listener';
-  const id = chosenId();
-  buildPicker(game, id);
+  game.monster.kind = 'watcher';
+  buildPicker(game, chosenId());
   game.monsterId = () => game.monster.kind;
-  // Chase music for monsters whose HUD "coming for you" flag is deliberately off.
   const update = game.audio.update.bind(game.audio);
   game.audio.update = (dt, info) => update(dt, { ...info, chased: info.chased || Boolean(info.monster.chasing) });
 }

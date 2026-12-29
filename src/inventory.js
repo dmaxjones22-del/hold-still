@@ -1,76 +1,97 @@
 // The player's pockets and the inventory bar. Fuses and the flashlight never take a slot.
+// Exactly ten carryable items — each counters at least one main monster.
 export const INVENTORY_SIZE = 3;
 
 export const BATTERY_CHARGE = 0.5;
 export const ADRENALINE_SECONDS = 4;
-export const NOISEMAKER_SECONDS = 6;
-export const NOISEMAKER_RADIUS = 60;
 export const SOUND_GRENADE_RANGE = 11;
 export const SOUND_GRENADE_SECONDS = 9;
 export const MUSIC_BOX_RANGE = 30;
-export const MUSIC_BOX_SECONDS = 14;
+export const MUSIC_BOX_SECONDS = 18;
+export const MUSIC_BOX_LURE = 45; // how far the tune pulls noise-seekers
 export const FLARE_RANGE = 6;
 export const FLARE_SECONDS = 16;
 export const SNARE_RANGE = 1;
 export const SNARE_SECONDS = 9;
+export const MIRROR_SECONDS = 8;
+export const WORK_LAMP_RANGE = 8;
+export const WORK_LAMP_SECONDS = 30;
+export const SALTS_SECONDS = 20;
+export const SALTS_CLOUD_RANGE = 4;
+export const SALTS_CLOUD_SECONDS = 6;
+export const SALTS_CLOUD_STUN = 2;
+export const SALTS_FRENZY_MIN = 14;
+export const SALTS_FRENZY_MAX = 16;
+export const SALTS_IMMUNE = 25;
 
 const svg = (paths) => '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + paths + '</svg>';
 
 export const ITEMS = {
   bottle: {
-    label: 'Bottle',
+    label: 'Glass Bottle',
     marker: 'O',
-    description: 'Throw to distract it',
-    hint: 'Select the bottle with 1–3 or the wheel. Right-click or Q to throw. It goes where the glass breaks.',
+    description: 'Throw as a noise lure — pulls the Watcher and the Hollow',
+    hint: 'Throw the bottle. The Watcher and the Hollow follow the smash. It also breaks Puppeteer strings and shatters the Faceless.',
     icon: svg('<path d="M13 3h6v7l4 6v13H9V16l4-6z"/><path d="M9 19h14v6H9zM13 6h6"/>'),
   },
   battery: {
     label: 'Battery',
     marker: 'B',
-    description: 'Restores 50% flashlight charge',
-    hint: 'Select the battery and use it with right-click or Q to recharge your flashlight.',
+    description: 'Refills the flashlight — keep the light on the Still One',
+    hint: 'Use a battery to recharge your flashlight. The Still One freezes only while you can see it lit.',
     icon: svg('<path d="M12 6V3h8v3M9 6h14v23H9z"/><path d="M17 10l-5 8h8l-5 8"/>'),
-  },
-  noisemaker: {
-    label: 'Noisemaker',
-    marker: 'N',
-    fallback: 3,
-    description: 'Throw to ring for 6 seconds',
-    hint: 'Throw the noisemaker. It keeps ringing where it lands, and carries farther than broken glass.',
-    icon: svg('<circle cx="16" cy="18" r="9"/><path d="M16 12v6l4 3M5 11a5 5 0 0 1 7-6l-3 5zM27 11a5 5 0 0 0-7-6l3 5zM9 25l-3 4M23 25l3 4"/>'),
   },
   adrenaline: {
     label: 'Adrenaline',
     marker: 'A',
     fallback: 2,
-    description: '4 seconds of fast, loud running',
-    hint: 'Use the adrenaline for a few seconds of fast running. It will hear you.',
+    description: 'Sprint burst — also refills your breath against the Tally',
+    hint: 'Adrenaline gives a short sprint and fills your lungs. Use it when the Tally is close and you are out of breath.',
     icon: svg('<path d="M8 20l12-12 4 4-12 12-5 1zM20 8l3-3M21 3l8 8M13 15l3 3M16 12l3 3M7 25l-4 4"/>'),
   },
-  // Each of these is made for particular monsters, and only turns up when one of them is down there (see items.js).
   soundgrenade: {
-    label: 'Sound grenade',
-    description: 'Throw close to it to deafen it for ' + SOUND_GRENADE_SECONDS + ' seconds',
-    hint: 'A sound grenade. Throw it near something that hunts by ear and it goes deaf. Too far away, and it only calls it.',
+    label: 'Sound Grenade',
+    description: 'Big burst — stuns the Watcher and the Hollow',
+    hint: 'Throw a sound grenade near the Watcher or Hollow to stun it. Far away, the noise only calls it. Also overloads the Hush up close.',
     icon: svg('<rect x="11" y="11" width="10" height="17" rx="3"/><path d="M13 11V7h6v4M19 7l5 3v6M11 17h10M11 22h10M5 14c-2 3-2 7 0 10M27 19c1 2 1 4 0 6"/>'),
   },
   musicbox: {
-    label: 'Music box',
-    description: 'Throw it. The Hollow follows the tune for ' + MUSIC_BOX_SECONDS + ' seconds',
-    hint: 'A music box. Throw it away from where you are going. The Hollow hears nothing else until the tune ends.',
+    label: 'Music Box',
+    marker: 'N',
+    fallback: 2,
+    description: 'Lures noise-seekers for ' + MUSIC_BOX_SECONDS + 's; calms the Lullaby',
+    hint: 'Wind and throw the music box. Its tune pulls the Watcher, Hollow, Tally and other listeners to it, and keeps the Lullaby calm. Two close hits overload the Hush.',
     icon: svg('<path d="M5 16h22v11H5zM5 16l3-7h19v7M13 23v-4l6-1v4"/><circle cx="12" cy="23" r="1.4"/><circle cx="18" cy="22" r="1.4"/>'),
   },
   flare: {
     label: 'Flare',
-    description: 'Throw it. The Still One can’t move in its light',
-    hint: 'A road flare. While it burns, The Still One can’t move in its light, even if you look away.',
+    description: 'Freezes the Still One; thrown, pulls the Moth away',
+    hint: 'A flare’s light freezes the Still One. Throw it to draw the Moth off you. Two burns banish the Swarm.',
     icon: svg('<path d="M7 27l12-12 3 3-12 12zM21 13l2-6M24 15l5-1M22 11l5-6"/>'),
   },
   snare: {
     label: 'Snare',
-    description: 'Set it at your feet. It holds The Crawler for ' + SNARE_SECONDS + ' seconds',
-    hint: 'A snare. Set it on the floor, keep it between you and The Crawler, and let it run across.',
+    description: 'Place at a vent exit — holds the Crawler',
+    hint: 'Set the snare at a vent or crawlspace exit. When the Crawler crosses it, it is held fast.',
     icon: svg('<path d="M4 20c2-9 22-9 24 0M4 20c2 8 22 8 24 0M8 15l2 4 3-6 3 6 3-6 3 6 2-4M8 25l2-4 3 5 3-5 3 5 3-5 2 4"/>'),
+  },
+  salts: {
+    label: 'Smelling Salts',
+    description: 'Self buff, or throw a pungent cloud that stuns then frenzies',
+    hint: 'Use smelling salts for 20 seconds: no blinking (against the Grinner), stamina holds, and slows or drains shake off. Throw them to shatter a pungent cloud — monsters inside gag for ~2s, then frenzy for ~15s (immune to salts for ~25s after). If you are downed with salts in a slot, use them to get back up once.',
+    icon: svg('<path d="M11 4h10v6l-2 4v14H13V14l-2-4zM13 8h6M14 18h4M14 22h4"/>'),
+  },
+  mirror: {
+    label: 'Hand Mirror',
+    description: 'Look behind you — holds the Grinner, exposes the Mimic',
+    hint: 'Raise the mirror to watch your back and periphery. The Grinner freezes in the glass; a Mimic shows no reflection. You can also watch the Still One while walking away.',
+    icon: svg('<circle cx="16" cy="14" r="9"/><path d="M10 22h12v5H10zM13 8h6M16 5v3"/>'),
+  },
+  worklamp: {
+    label: 'Work Lamp',
+    description: 'Steadies lights nearby — stops the Taxidermist; baits the Moth',
+    hint: 'Place the work lamp. Within 8 m the lights stay steady for 30 seconds, so the Taxidermist cannot move. It also draws the Moth.',
+    icon: svg('<path d="M10 28h12M12 28V16l4-8 4 8v12M16 8V4M11 16h10"/><circle cx="16" cy="16" r="3"/>'),
   },
 };
 
@@ -99,6 +120,14 @@ export class Inventory {
     return true;
   }
 
+  /** Remove one instance of a kind; returns true if found. */
+  consume(kind) {
+    const i = this.slots.indexOf(kind);
+    if (i < 0) return false;
+    this.slots[i] = null;
+    return true;
+  }
+
   select(index) {
     if (Number.isInteger(index) && index >= 0 && index < INVENTORY_SIZE) this.selected = index;
   }
@@ -120,7 +149,9 @@ export class Inventory {
   }
 
   prompt(kind) {
-    return this.full ? 'Inventory full — use an item first' : '[E] Take ' + ITEMS[kind].label.toLowerCase();
+    const item = ITEMS[kind];
+    if (!item) return '';
+    return this.full ? 'Inventory full — use an item first' : `[E] Take ${item.label} — ${item.description}`;
   }
 }
 
@@ -170,7 +201,6 @@ export class InventoryHud {
     root.append(this.root);
     this.last = '';
 
-    // Preserve the fuse display, which other modes also use.
     const old = document.getElementById('bottles');
     if (old) old.closest('.item').classList.add('hidden');
 
@@ -188,7 +218,9 @@ export class InventoryHud {
   update(player) {
     const inventory = player.inventory;
     const effect = player.adrenaline > 0 ? Math.ceil(player.adrenaline * 10) / 10 : 0;
-    const key = JSON.stringify([inventory.slots, inventory.selected, effect]);
+    const mirror = player.mirrorFor > 0 ? Math.ceil(player.mirrorFor * 10) / 10 : 0;
+    const salts = player.saltsFor > 0 ? Math.ceil(player.saltsFor * 10) / 10 : 0;
+    const key = JSON.stringify([inventory.slots, inventory.selected, effect, mirror, salts]);
     if (key === this.last) return;
     this.last = key;
     const current = inventory.current;
@@ -202,7 +234,11 @@ export class InventoryHud {
     const help = isInventoryItem(current)
       ? ITEMS[current].description + ' &nbsp;·&nbsp; Right click / Q to use'
       : '1–' + INVENTORY_SIZE + ' / Wheel to select &nbsp;·&nbsp; Right click / Q to use';
-    this.root.innerHTML = (effect > 0 ? '<div class="inventory-effect">Adrenaline ' + effect.toFixed(1) + 's</div>' : '')
+    const banners = [];
+    if (effect > 0) banners.push('<div class="inventory-effect">Adrenaline ' + effect.toFixed(1) + 's</div>');
+    if (salts > 0) banners.push('<div class="inventory-effect">Salts ' + salts.toFixed(1) + 's</div>');
+    if (mirror > 0) banners.push('<div class="inventory-effect">Mirror ' + mirror.toFixed(1) + 's</div>');
+    this.root.innerHTML = banners.join('')
       + '<div class="inventory-help">' + help + '</div><div class="inventory-slots">' + slots + '</div>';
   }
 }

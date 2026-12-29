@@ -713,3 +713,10 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
  .pause-summary .pause-time { margin:8px 0; font-size:34px; }
  .pause-summary .summary { margin-bottom:10px; }
 }
+
+/* Ten monsters: names in two columns, with the description of the one that is picked underneath. */
+.setup-monsters .choice-list { grid-template-columns:1fr 1fr; }
+.page-setup .setup-monsters .choice-card { min-height:52px; padding:10px 12px; align-items:center; }
+.setup-monsters .choice-card small { display:none; }
+.setup-monsters .choice-card b { font-size:18px; }
+.setup-monsters .choice-radio { margin-top:0; }

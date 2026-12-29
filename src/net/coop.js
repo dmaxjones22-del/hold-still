@@ -3,13 +3,15 @@
 // The host's browser runs the world. Other players send where they are (`pose`) and what they want to do (`action`).
 // The host checks each request, applies it, and everyone else takes the result from the next snapshot (`state`).
 import { isInventoryItem } from '../inventory.js';
-import { DEPLOYABLE } from '../items.js';
+import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { GRACE_SECONDS } from '../monster.js';
+import { applyHitEvent } from '../monsters/hits.js';
 import { playCry } from '../monsters/sounds.js';
+import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { RemotePlayer } from './remotePlayer.js';
-import { readResult, readSnapshot } from './snapshot.js';
+import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const round = (value) => Math.round(value * 1000) / 1000;
@@ -76,6 +78,7 @@ export class CoopSession {
     this.spectateIndex = 0;
     this.events = []; // host: messages to go out with the next snapshot
     this.cries = []; // host: the monster's screams and growls to go out with the next snapshot
+    this.hits = []; // host: thrown-item / salts hits for guests
     this.revives = new Map(); // host: helper id -> { targetId, startedAt }
     this.reviveTickAt = performance.now();
     this.reviveCandidate = null;
@@ -85,6 +88,7 @@ export class CoopSession {
     this.actionAt = 0;
     this.driftSince = null;
     this.monsterTarget = null;
+    this.wildcardTargets = new Map();
     this.monsterStride = 0; // client: metres it has moved since its last footstep
     this.closeFor = 0;
   }
@@ -192,11 +196,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, monster, mission }) {
+  hostGame({ name, map, monster, mission, wildcardMax, wildcardChance }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, monster, mission });
+    this.net.create({ name, map, monster, mission, wildcardMax, wildcardChance });
   }
 
   joinGame({ code, name }) {
@@ -304,33 +308,28 @@ export class CoopSession {
   /** Host: build a compact world snapshot. It has to stay well under the server's 16 KB message limit. */
   buildSnapshot() {
     const { game } = this;
-    const { monster } = game;
+    const { monster, level } = game;
     const snapshot = {
       seconds: round(game.seconds),
       installed: game.installed,
       powered: !!game.world.powered,
       players: this.allMemberStates(),
-      monster: {
-        x: round(monster.x),
-        z: round(monster.z),
-        heading: round(monster.heading),
-        state: monster.state,
-        speed: round(monster.speed),
-        anger: round(monster.anger ?? 0),
-        watched: monster.watched,
-        pinned: monster.pinned,
-        alive: monster.alive,
-        faceHeight: monster.faceHeight,
-        goal: monster.goal ? { x: round(monster.goal.x), z: round(monster.goal.z) } : null,
-        inspecting: game.level.lockers.indexOf(monster.inspecting),
-      },
+      monster: writeThreatBody(monster, level),
+      wildcardBodies: (game.wildcards ?? [])
+        .filter((m) => m && !m.banished)
+        .map((m) => writeThreatBody(m, level)),
       taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
       activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
       cries: this.cries,
+      hits: this.hits,
       events: this.events,
+      wildcard: game.wildcardId || null,
+      wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 3),
+      banished: [...(game.banished ?? [])].slice(0, 6),
     };
     this.cries = [];
+    this.hits = [];
     this.events = [];
     return snapshot;
   }
@@ -339,8 +338,19 @@ export class CoopSession {
   applySnapshot(state) {
     const { game } = this;
     game.seconds = state.seconds;
-    this._applyMonster(state.monster);
-    for (const { kind, strength } of state.cries) playCry(game.monster, kind, strength);
+    const nextWild = Array.isArray(state.wildcards)
+      ? state.wildcards
+      : (state.wildcard ? [state.wildcard] : []);
+    const cur = game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []);
+    if (nextWild.join() !== cur.join()) game.applyWildcardIds(nextWild);
+    if (Array.isArray(state.banished)) game.applyBanished(state.banished);
+    this._applyThreatBody(game.monster, state.monster, { main: true });
+    for (const body of state.wildcardBodies ?? []) {
+      const wild = (game.wildcards ?? []).find((m) => m.kind === body.kind);
+      if (wild) this._applyThreatBody(wild, body);
+    }
+    for (const { kind, strength, at } of state.cries) playCry(at ? { ...at, audio: game.audio } : game.monster, kind, strength);
+    for (const hit of state.hits ?? []) applyHitEvent(game, hit);
     const taken = new Set(state.taken);
     game.world.items.forEach((item, i) => {
       if (taken.has(i) !== item.taken) game.world.setTaken(item, taken.has(i));
@@ -368,14 +378,22 @@ export class CoopSession {
     }
   }
 
-  _applyMonster(state) {
-    const { monster, level } = this.game;
-    for (const key of ['state', 'speed', 'anger', 'watched', 'pinned', 'alive', 'faceHeight', 'goal']) {
+  _applyThreatBody(monster, state, { main = false } = {}) {
+    const { level } = this.game;
+    for (const key of ['state', 'speed', 'anger', 'watched', 'pinned', 'alive', 'faceHeight', 'goal', 'seed', 'ticks', 'delay', 'disguiseName', 'hint', 'bait', 'banishProgress', 'frozen', 'frenzyFor', 'saltsStunFor', 'saltsImmuneFor', 'burnGlow']) {
       if (key in state) monster[key] = state[key];
     }
+    if ('infectedN' in state) monster._infectedN = state.infectedN;
+    if ('visible' in state) {
+      monster.visible = state.visible !== false;
+      if (monster.model?.root) monster.model.root.visible = state.visible !== false;
+    }
     monster.inspecting = level.lockers[state.inspecting] ?? null;
-    if ('watched' in state) monster.model.frozen = state.watched ? 1 : 0;
-    this.monsterTarget = state;
+    if ('watched' in state && monster.model) monster.model.frozen = state.watched ? 1 : 0;
+    if (typeof monster.rebuild === 'function' && 'ticks' in state) monster.rebuild(state.ticks);
+    if (state.disguiseName && monster.model?.setDisguise) monster.model.setDisguise({ name: state.disguiseName });
+    if (main) this.monsterTarget = state;
+    else if (state.kind) this.wildcardTargets.set(state.kind, state);
     if (between(monster, state) > 4) Object.assign(monster, { x: state.x, z: state.z, heading: state.heading });
   }
 
@@ -490,9 +508,14 @@ export class CoopSession {
     } else if (action === 'noise') {
       if (!(data.radius > 0) || now < remote.noiseReadyAt) return;
       remote.noiseReadyAt = now + NOISE_INTERVAL_MS;
-      // Always from where they stand. Glass and noisemakers are thrown by the host, in _hostUse.
+      // Always from where they stand. Thrown gear is handled by the host in _hostUse.
       this.game.makeNoise(remote.at.x, remote.at.z, Math.min(data.radius, LOUDEST_STEP));
     }
+  }
+
+  /** Host queues a compact hit (thrown item / salts cloud) for guests. */
+  reportHit(event) {
+    if (this.active && this.isHost && event) this.hits.push(event);
   }
 
   _findTarget({ what, index }) {
@@ -562,7 +585,9 @@ export class CoopSession {
     if (remote.hidden && kind !== 'battery') return;
     remote.inventory[slot] = null;
     if (kind === 'snare') this.game.activeItems.setSnare({ ...remote.at, yaw: remote.yaw });
-    else if (kind === 'bottle' || DEPLOYABLE.includes(kind)) this.game.throwFor(remote, kind);
+    else if (kind === 'bottle' || DEPLOYABLE.includes(kind) || THROWABLE.includes(kind)) {
+      this.game.throwFor(remote, kind);
+    }
   }
 
   lockerTaken(locker) {
@@ -570,9 +595,9 @@ export class CoopSession {
     return [...this.remotes.values()].some((remote) => remote.locker === locker);
   }
 
-  /** Host: the monster just cried out here, and the others should hear it too. */
-  passOnCry(kind, strength) {
-    if (this.active && this.isHost) this.cries.push({ kind, strength });
+  /** Host: a monster just cried out here, and the others should hear it too. `at` is for one that isn't the main monster. */
+  passOnCry(kind, strength, at = null) {
+    if (this.active && this.isHost) this.cries.push({ kind, strength, at: at ? { x: round(at.x), z: round(at.z) } : undefined });
   }
 
   /** Host: shows a line to one player. */
@@ -768,7 +793,11 @@ export class CoopSession {
   update(dt, keys) {
     if (!this.active || this.game.mode !== 'playing') return;
     const now = performance.now();
-    for (const remote of this.remotes.values()) remote.update(dt);
+    for (const remote of this.remotes.values()) {
+      const before = { x: remote.x, z: remote.z };
+      remote.update(dt);
+      this._remoteSounds(remote, Math.hypot(remote.x - before.x, remote.z - before.z), dt);
+    }
     this.game._coopPrompt = this._updateReviveHold(keys);
 
     if (this.isHost) {
@@ -811,21 +840,50 @@ export class CoopSession {
     });
   }
 
-  /** Client: glides the monster between snapshots, and gives the same moment of grace up close as the host does. */
+  /** Client: glides threats between snapshots, and gives the same moment of grace up close as the host does. */
   _followMonster(dt) {
-    const { monster, player } = this.game;
-    const target = this.monsterTarget;
-    if (!target) return;
+    const { monster, player, wildcards } = this.game;
+    this._blendThreat(monster, this.monsterTarget, dt, true);
+    for (const wild of wildcards ?? []) {
+      if (wild.banished) continue;
+      this._blendThreat(wild, this.wildcardTargets.get(wild.kind), dt, false);
+    }
+    if ('lastPlayerDistance' in monster) monster.lastPlayerDistance = monster.distanceTo(player);
+    this.closeFor = monster.isInEarshot(player) ? this.closeFor + dt : 0;
+    if (this.closeFor < GRACE_SECONDS) player.fidget = 0;
+  }
+
+  _blendThreat(monster, target, dt, footsteps) {
+    if (!target || monster.banished) return;
     const blend = 1 - Math.exp(-14 * dt);
     const step = { x: (target.x - monster.x) * blend, z: (target.z - monster.z) * blend };
     monster.x += step.x;
     monster.z += step.z;
-    this._monsterFootsteps(Math.hypot(step.x, step.z));
+    if (footsteps) this._monsterFootsteps(Math.hypot(step.x, step.z));
     const turn = target.heading - monster.heading;
     monster.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
-    if ('lastPlayerDistance' in monster) monster.lastPlayerDistance = monster.distanceTo(player);
-    this.closeFor = monster.isInEarshot(player) ? this.closeFor + dt : 0;
-    if (this.closeFor < GRACE_SECONDS) player.fidget = 0;
+  }
+
+  /** What a teammate can be heard doing, from where they are: footsteps, the flashlight squeal and locker doors. */
+  _remoteSounds(remote, moved, dt) {
+    const { audio } = this.game;
+    const at = { x: remote.x, z: remote.z };
+    if (remote.burst > 0.5 && !remote.squealed) audio.squeal(at);
+    remote.squealed = remote.burst > 0.5;
+    // The host already hears the door when it opens it for them.
+    const door = remote.locker ?? null;
+    const last = remote.heardLocker ?? null;
+    if (!this.isHost && door !== last) audio.lockerDoor(door ?? last);
+    remote.heardLocker = door;
+
+    if (!remote.living || remote.hidden || moved > 1) return; // a metre in one frame is a correction, not a step
+    const speed = moved / dt;
+    if (!(speed > 0.3)) return;
+    remote.stride = (remote.stride ?? 0) + moved;
+    const gait = speed > 3.8 ? GAITS.sprint : speed > 2 ? GAITS.walk : GAITS.crouch;
+    if (remote.stride < gait.stride) return;
+    remote.stride = 0;
+    audio.footstep(gait.volume, at);
   }
 
   /** Client: the monster's own footsteps come from its walking code, which only runs on the host. */

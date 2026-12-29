@@ -8,6 +8,12 @@ import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
+import { setWildcards, clearWildcards } from './monsters/index.js';
+import { rollWildcards } from './monsters/wildcard.js';
+import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
+import { tryHitThreats } from './monsters/hits.js';
+import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfRevive } from './salts.js';
+import { broadcastNoise } from './monsters/hearing.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -39,7 +45,11 @@ export class Game {
     this.world = new World(this.scene, this.level, (at) => {
       this.audio.shatter(at);
       this.makeNoise(at.x, at.z, NOISE.glass);
-    });
+      for (const monster of this.threats()) {
+        monster?.feed?.('bottle', at.x, at.z);
+        monster?.hitByBottle?.(at);
+      }
+    }, (at) => Boolean(tryHitThreats(this, 'bottle', at)));
     this.player = new Player({
       scene: this.scene,
       camera: this.camera,
@@ -49,6 +59,16 @@ export class Game {
     });
     this.monster = new Monster({ level: this.level, model: new MonsterModel(), audio, onCatch: (reason) => this.caught(reason) });
     this.scene.add(this.monster.model.root);
+    this.wildcards = [];
+    this.wildcardInfos = [];
+    this.wildcardIds = [];
+    this.wildcard = null;
+    this.wildcardInfo = null;
+    this.wildcardId = null;
+    this.wildcardMax = 1;
+    this.wildcardChance = 0.35;
+    this.wildcardRevealed = false;
+    this.banished = [];
 
     this.interactables = [
       ...this.world.items,
@@ -85,11 +105,40 @@ export class Game {
   clearRun() {
     this.world.reset();
     this.activeItems.reset();
+    clearSaltsClouds(this);
     this.objectives.heldRadio?.removeFromParent();
     this.player.light.intensity = 0;
     this._coopPrompt = null;
     this.audio.hush();
-    Object.assign(this.look, { fade: 0, tintAmount: 0 });
+    clearWildcards(this);
+    this.banished = [];
+    Object.assign(this.look, { fade: 0, tintAmount: 0, blink: 0 });
+  }
+
+  /** Main monster plus any wildcards still in play. */
+  threats() {
+    return [this.monster, ...(this.wildcards ?? [])].filter((m) => m && !m.banished);
+  }
+
+  /** Banishes a wildcard for the rest of the round (host/solo). Guests apply via snapshot. */
+  banishWildcard(kind, { silent = false } = {}) {
+    if (!kind || this.banished.includes(kind)) return false;
+    const monster = (this.wildcards ?? []).find((m) => m.kind === kind) ?? (this.wildcard?.kind === kind ? this.wildcard : null);
+    if (monster) silenceWildcard(monster);
+    this.banished = [...this.banished, kind];
+    if (!silent) announceBanish(this, kind);
+    return true;
+  }
+
+  applyBanished(list) {
+    for (const kind of list ?? []) {
+      if (this.banished.includes(kind)) continue;
+      this.banishWildcard(kind, { silent: true });
+    }
+  }
+
+  banishLabel() {
+    return this.banished.map((id) => BANISH_NAMES[id] ?? id);
   }
 
   start() {
@@ -97,20 +146,69 @@ export class Game {
     this.world.reset(seed);
     stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
+    clearSaltsClouds(this);
     this.monster.reset();
+    this.monster.game = this;
+    this.monster.world = this.world;
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
     const { spot, yaw } = this.spawnFor(Math.max(0, index));
     this.player.reset(spot, yaw);
-    for (const locker of this.level.lockers) locker.open = false;
+    for (const locker of this.level.lockers) {
+      locker.open = false;
+      locker.locked = false;
+    }
     this.installed = 0;
     this.seconds = 0;
     this.loudness = 0; // 0..1, for the noise meter
     this.target = null;
-    Object.assign(this.look, { fear: 0, fade: 1, tintAmount: 0 });
+    this.wildcardRevealed = false;
+    this.banished = [];
+    Object.assign(this.look, {
+      fear: 0, fade: 1, tintAmount: 0, echoIgnore: 0,
+      hush: 0, desaturate: 0, shadowMerge: 0, cutStrings: 0, blink: 0,
+    });
     this.setMode('playing');
     this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
+    this.rollWildcard(seed); // after mission so home affinities can match
     this.coop?.onRunStart();
+  }
+
+  /** Host/solo: maybe spawn quiet second threats. Guests apply from the host snapshot. */
+  rollWildcard(seed) {
+    if (this.coop?.active && !this.coop.isHost) return;
+    const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    const urlOverride = params?.get('wildcard') ?? null;
+    const urlMaxRaw = params?.get('wildcards');
+    const urlChanceRaw = params?.get('wildcardChance');
+    const coopSettings = this.coop?.active ? this.coop.settings : null;
+    const max = coopSettings?.wildcardMax ?? this.wildcardMax ?? 1;
+    const chancePct = coopSettings?.wildcardChance ?? (this.wildcardChance <= 1 ? this.wildcardChance * 100 : this.wildcardChance);
+    const rollSeed = (seed ?? ((Math.random() * 1e9) | 0)) ^ 0xA5A5;
+    const mapId = this.level.map?.id ?? 'original';
+    const missionId = this.objectives?.mission ?? 'fuses';
+    const { ids } = rollWildcards({
+      mainId: this.monster.kind,
+      mapId,
+      missionId,
+      max,
+      chance: Math.min(1, Math.max(0, Number(chancePct) / 100)),
+      urlOverride,
+      urlMax: urlMaxRaw != null ? Number(urlMaxRaw) : null,
+      urlChance: urlChanceRaw != null ? Number(urlChanceRaw) : null,
+      seed: rollSeed,
+    });
+    setWildcards(this, ids);
+  }
+
+  applyWildcardIds(ids) {
+    const list = Array.isArray(ids) ? ids.filter(Boolean) : (ids ? [ids] : []);
+    setWildcards(this, list);
+  }
+
+  /** @deprecated Prefer applyWildcardIds. */
+  applyWildcardId(id) {
+    this.applyWildcardIds(id ? [id] : []);
   }
 
   /** Where the player at this place in the roster starts. Spread a little so nobody starts inside someone else. */
@@ -171,21 +269,65 @@ export class Game {
     this.world.blackout = false;
 
     const coop = this.coop;
-    if (!coop?.out) player.update(dt, keys);
+    if (!coop?.out) {
+      player.holdingBreath = keys.has('HoldBreath');
+      player.update(dt, keys);
+      tickSalts(player, dt);
+      if (player.mirrorFor > 0) this.updateMirror(dt);
+    }
 
     // Host (or solo) runs monster AI. Clients render monster from snapshots.
     const isAuthority = !coop?.active || coop.isHost;
     if (isAuthority) {
       const survivors = coop?.livingSurvivors?.() ?? [player];
-      if (typeof monster.updateParty === 'function') monster.updateParty(dt, survivors, player);
-      else monster.update(dt, survivors[0] || player, survivors);
+      for (const threat of this.threats()) {
+        for (const s of survivors) {
+          if (threat.kind === 'tally' && typeof threat.breathe === 'function') {
+            threat.breathe(dt, s, { holdingBreath: s === player ? player.holdingBreath : !!s.holdingBreath, fear: look.fear });
+          }
+        }
+        threat.game = this;
+        threat.world = this.world;
+        // Salts stun → frenzy takes over AI while active.
+        if (tickSaltsThreat(threat, dt, survivors, this)) {
+          if (threat.banished) continue;
+          continue;
+        }
+        if (typeof threat.updateParty === 'function') threat.updateParty(dt, survivors, player);
+        else threat.update(dt, survivors[0] || player, survivors);
+        if (threat.banished) continue;
+        if (threat.hint && threat.hint !== this._lastMonsterHint) {
+          this._lastMonsterHint = threat.hint;
+          this.hud.say(threat.hint, 3.5);
+        }
+        if (threat.wildcard && threat.notice && !this.wildcardRevealed) {
+          this.wildcardRevealed = true;
+          this.hud.say(threat.notice, 3);
+        }
+        if (threat.banishProgress != null && threat.banishProgress > 0 && threat.banishProgress < 1) {
+          look.echoIgnore = threat.kind === 'echo' ? threat.banishProgress : look.echoIgnore;
+          if (threat.kind === 'shadow') look.shadowMerge = threat.banishProgress;
+          if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
+        }
+      }
     } else {
-      monster.animate?.(dt);
+      for (const threat of this.threats()) {
+        tickSaltsThreat(threat, dt, [player], this);
+        if (threat.banishProgress != null && threat.banishProgress > 0 && threat.banishProgress < 1) {
+          look.echoIgnore = threat.kind === 'echo' ? threat.banishProgress : look.echoIgnore;
+          if (threat.kind === 'shadow') look.shadowMerge = threat.banishProgress;
+          if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
+        }
+        threat.animate?.(dt);
+      }
     }
+    // Taxidermist drives flicker blackouts after its update.
+    this.world.blackout = Boolean(this.monster?.flickering);
     if (this.mode !== 'playing') return; // caught during that step
 
     // Before the downed check, so a flare or snare keeps working while the host waits for a revive.
     this.activeItems.update(dt);
+    tickSaltsClouds(this, dt);
     coop?.update(dt, keys);
     if (this.mode !== 'playing') return; // the team's round ended during that step
     if (isAuthority) this.objectives.update(dt);
@@ -283,25 +425,60 @@ export class Game {
   }
 
   allInteractables() {
-    return [...this.interactables, ...this.objectives.interactables()];
+    const extras = [];
+    for (const threat of this.wildcards ?? []) {
+      if (threat.banished) continue;
+      if (threat.keys && !threat.keys.taken) {
+        extras.push({ kind: 'tenantKeys', x: threat.keys.x, z: threat.keys.z, threat });
+      }
+      if (threat.hasKeys && threat.prison) {
+        extras.push({
+          kind: 'tenantDoor',
+          x: threat.prison.front?.x ?? threat.prison.x,
+          z: threat.prison.front?.z ?? threat.prison.z,
+          locker: threat.prison,
+          threat,
+          reach: 2.4,
+        });
+      }
+      if (threat.nest && !threat.nest.smashed) {
+        extras.push({ kind: 'collectorNest', x: threat.nest.x, z: threat.nest.z, threat, reach: 1.8 });
+      }
+      if (threat.kind === 'puppeteer' && threat.knot && !threat.banished) {
+        extras.push({ kind: 'puppetPerch', x: threat.knot.x, z: threat.knot.z, threat, reach: 2.4 });
+      }
+    }
+    return [...this.interactables, ...this.objectives.interactables(), ...extras];
   }
 
   promptFor(target) {
     const custom = this.objectives.promptFor(target);
     if (custom !== undefined) return custom;
     const { player } = this;
+    for (const threat of this.threats()) {
+      if (threat?.boxPrompt) return '[E] Wind the music box';
+      if (threat?.promptNear && threat.kind === 'hunger' && threat.sated <= 0) return 'Drop an item to feed it';
+    }
     const missing = FUSES_NEEDED - this.installed;
     switch (target?.kind) {
+      case 'tenantKeys': return '[E] Take the keys';
+      case 'tenantDoor': return '[E] Lock it in';
+      case 'collectorNest': return '[E] Smash the stash (hold)';
+      case 'puppetPerch': return '[E] Cut the strings (hold)';
       case 'battery':
       case 'bottle':
-      case 'noisemaker':
       case 'adrenaline':
       case 'soundgrenade':
       case 'musicbox':
       case 'flare':
-      case 'snare': return player.inventory.prompt(target.kind);
+      case 'snare':
+      case 'salts':
+      case 'mirror':
+      case 'worklamp': return player.inventory.prompt(target.kind);
       case 'fuse': return '[E] Take fuse';
-      case 'locker': return '[E] Hide';
+      case 'locker':
+        if (target.locker?.locked) return '[E] Force the lock';
+        return '[E] Hide';
       case 'leave': return '[E] Get out';
       case 'generator':
         if (missing === 0) return '';
@@ -319,6 +496,15 @@ export class Game {
     if (action === 'interact') {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive
       if (coop?.interceptInteract(this.target)) return;
+      // Hold interactions for nest smash / cutting Puppeteer strings.
+      if (this.target?.kind === 'collectorNest' && this.target.threat?.smashNest) {
+        this.target.threat.smashNest(1 / 30, player);
+        return;
+      }
+      if (this.target?.kind === 'puppetPerch' && this.target.threat?.cutAtPerch) {
+        this.target.threat.cutAtPerch(1 / 30, player);
+        return;
+      }
       this.interact();
     } else if (action === 'crouch') player.toggleCrouch();
     else if (action === 'flashlight') this.toggleFlashlight();
@@ -341,16 +527,39 @@ export class Game {
 
   interact() {
     const { player, world, audio, target } = this;
+    for (const threat of this.threats()) {
+      if (threat?.boxPrompt && threat.wind) {
+        // Hold-to-wind continues while E is held via repeated act; one tap still helps.
+        threat.wind(0.35);
+        return;
+      }
+    }
     if (this.objectives.interact(target)) return;
     switch (target?.kind) {
+      case 'tenantKeys':
+        if (target.threat?.takeKeys()) this.hud.say('Keys. Find the marked door.', 3);
+        else audio.denied();
+        break;
+      case 'tenantDoor':
+        if (target.threat?.useKeysOnPrison()) this.hud.say('Locked in. The latches open.', 3.5);
+        else audio.denied();
+        break;
+      case 'collectorNest':
+        target.threat?.smashNest?.(0.35, player);
+        break;
+      case 'puppetPerch':
+        target.threat?.cutAtPerch?.(0.35, player);
+        break;
       case 'battery':
       case 'bottle':
-      case 'noisemaker':
       case 'adrenaline':
       case 'soundgrenade':
       case 'musicbox':
       case 'flare':
       case 'snare':
+      case 'salts':
+      case 'mirror':
+      case 'worklamp':
         if (!isInventoryItem(target.kind) || !player.inventory.add(target.kind)) {
           audio.denied();
           this.hud.say('Inventory full. Use an item to free a slot.', 2.5);
@@ -366,7 +575,16 @@ export class Game {
         audio.pickUpFuse();
         this.hintFuse();
         break;
-      case 'locker': this.hide(target.locker); break;
+      case 'locker':
+        if (target.locker?.locked) {
+          const tenant = this.threats().find((m) => m?.forceLock);
+          if (tenant) tenant.forceLock(target.locker, 0.4);
+          else audio.denied();
+          this.makeNoise(target.locker.front.x, target.locker.front.z, 12);
+          return;
+        }
+        this.hide(target.locker);
+        break;
       case 'leave': this.leaveLocker(); break;
       case 'generator': this.fitFuses(); break;
       case 'exit': if (!world.powered) audio.denied(); break;
@@ -396,6 +614,25 @@ export class Game {
     const { player } = this;
     player.hideIn(locker);
     this.lockerNoise(locker);
+  }
+
+  /** Hand Mirror: watch behind / periphery for Grinner, Mimic, Still One. */
+  updateMirror(dt) {
+    const { player, monster } = this;
+    if (!player.mirrorFor) {
+      player.mirrorWatch = null;
+      return;
+    }
+    // Mirror holds the Still One as if watched, even while you walk away.
+    if (monster?.kind === 'still') {
+      monster.watched = true;
+      monster.model && (monster.model.frozen = 1);
+      player.mirrorWatch = monster;
+    }
+    if (typeof monster?.onMirror === 'function') monster.onMirror(player, dt);
+    for (const threat of this.wildcards ?? []) {
+      if (!threat.banished && typeof threat.onMirror === 'function') threat.onMirror(player, dt);
+    }
   }
 
   lockerNoise(locker) {
@@ -474,6 +711,7 @@ export class Game {
     const { position, quaternion } = remote.camera;
     const origin = new THREE.Vector3(position.x, position.y, position.z);
     const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion);
+    this.audio.throwBottle({ x: origin.x, z: origin.z });
     if (kind === 'bottle') this.world.throwBottle(origin, direction);
     else this.activeItems.throwItem(kind, origin, direction);
   }
@@ -484,11 +722,15 @@ export class Game {
     this.coop?.reportNoise(radius);
   }
 
-  makeNoise(x, z, radius) {
+  /** `loudness` is how far the Watcher would hear it, in metres. Other ears: monsters/hearing.js. */
+  makeNoise(x, z, loudness, sound = null) {
     if (this.mode !== 'playing') return;
     // The meter only shows noise coming from the player, not glass breaking down the hall.
-    if (Math.hypot(x - this.player.x, z - this.player.z) < 1) this.loudness = Math.max(this.loudness, Math.min(1, radius / LOUD));
-    if (!this.coop?.active || this.coop.isHost) this.monster.hear(x, z, radius);
+    if (Math.hypot(x - this.player.x, z - this.player.z) < 1) {
+      this.loudness = Math.max(this.loudness, Math.min(1, loudness / LOUD));
+    }
+    if (this.coop?.active && !this.coop.isHost) return;
+    broadcastNoise(this.threats(), x, z, loudness, sound);
   }
 
   /** Shows a line to the whole team. */
@@ -507,6 +749,8 @@ export class Game {
   // ---------------------------------------------------------------- endings
 
   caught(reason) {
+    // Smelling salts in a slot: one-shot self-revive.
+    if (trySelfRevive(this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.
     if (this.coop?.active && this.coop.onLocalCaught(reason)) return;
     this.reason = reason;

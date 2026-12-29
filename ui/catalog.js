@@ -7,11 +7,18 @@ export const MAPS = [
   { id: 'mine', name: 'Red Hollow Mine', description: 'Narrow, branching mine tunnels full of dead ends. Plan your way back out before you take a fuse, and hide when it closes in.' },
 ];
 
+/** Selectable mains only. Wildcards are never listed here. */
 export const MONSTERS = [
-  { id: 'listener', name: 'The Listener', description: 'Blind, and listening. Hold still and it can’t find you. The squeal and sound grenades deafen it.' },
-  { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your eyes and your light on it. Flares hold it still.' },
-  { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.' },
-  { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Listen for the rattling. Glass pulls it away, snares hold it.' },
+  { id: 'watcher', name: 'The Watcher', description: 'Blind, and listening. Hold still. A music box lures it; a sound grenade stuns it; bottles pull it away.' },
+  { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },
+  { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. Sound grenades stun it; bottles lure it away.' },
+  { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Place a snare at a vent exit to hold it.' },
+  { id: 'mimic', name: 'The Mimic', description: 'It wears your friends’ faces. A hand mirror shows it has no reflection.' },
+  { id: 'tally', name: 'The Tally', description: 'It counts your breaths. Adrenaline refills your lungs and gives a sprint burst.' },
+  { id: 'moth', name: 'The Moth', description: 'Drawn to light. Kill your beam, or throw a flare as a decoy or place a work lamp as bait.' },
+  { id: 'lullaby', name: 'The Lullaby', description: 'A music box keeps it calm. Wind the main box, or set down a spare for about 18 seconds.' },
+  { id: 'taxidermist', name: 'The Taxidermist', description: 'Posed figures; one moves only in the flicker. A work lamp steadies the lights so it cannot move.' },
+  { id: 'grinner', name: 'The Grinner', description: 'Only in the corner of your eye. Smelling salts stop your blinks; a hand mirror catches it and pushes it back.' },
 ];
 
 export const MISSIONS = [
@@ -23,7 +30,6 @@ export const MISSIONS = [
 
 const icon = (body, view = 24) => `<svg class="icon" viewBox="0 0 ${view} ${view}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
-// These four are drawn on the 32-unit grid of src/inventory.js.
 const scaled = (body) => `<g transform="scale(.75)" stroke-width="2.1">${body}</g>`;
 
 const PATHS = {
@@ -31,9 +37,11 @@ const PATHS = {
   musicbox: scaled('<path d="M5 16h22v11H5zM5 16l3-7h19v7M13 23v-4l6-1v4"/><circle cx="12" cy="23" r="1.4"/><circle cx="18" cy="22" r="1.4"/>'),
   flare: scaled('<path d="M7 27l12-12 3 3-12 12zM21 13l2-6M24 15l5-1M22 11l5-6"/>'),
   snare: scaled('<path d="M4 20c2-9 22-9 24 0M4 20c2 8 22 8 24 0M8 15l2 4 3-6 3 6 3-6 3 6 2-4M8 25l2-4 3 5 3-5 3 5 3-5 2 4"/>'),
+  mirror: '<circle cx="12" cy="11" r="7"/><path d="M8 18h8v3H8zM10 7h4M12 4v3"/>',
+  worklamp: '<path d="M8 21h8M9 21V12l3-6 3 6v9M12 6V3M8 12h8"/><circle cx="12" cy="12" r="2"/>',
   bottle: '<path d="M10 2h4v5l3 5v10H7V12l3-5z"/><path d="M7 14h10v5H7zM10 4h4"/>',
   battery: '<rect x="6" y="5" width="12" height="17" rx="1"/><path d="M10 5V2h4v3M13 8l-3 6h4l-3 5"/>',
-  noisemaker: '<circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M3 7l3-4 4 2M21 7l-3-4-4 2M7 19l-2 3M17 19l2 3"/>',
+  salts: '<path d="M9 3h6v5l-1.5 3v12H10.5V11L9 8zM10.5 6h3M11 14h2M11 17h2"/>',
   adrenaline: '<path d="m5 15 10-10 4 4L9 19zM19 5l2-2M13 3l8 8M5 15l-3 6 7-2M11 9l2 2M14 6l2 2"/>',
   light: '<path d="M8 10h8v12H8zM8 10 5 4h14l-3 6zM5 4h14M12 13v3"/>',
   breath: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h6a2 2 0 1 1-2 2"/>',
@@ -65,22 +73,24 @@ const PATHS = {
 export const ico = (name) => icon(PATHS[name] ?? PATHS.noise);
 
 export const ITEMS = {
-  bottle: { label: 'Bottle', description: 'Throw to distract it' },
-  battery: { label: 'Battery', description: 'Restores 50% flashlight charge' },
-  noisemaker: { label: 'Noisemaker', description: 'Throw to ring for 6 seconds' },
-  adrenaline: { label: 'Adrenaline', description: '4 seconds of fast, loud running' },
-  soundgrenade: { label: 'Sound grenade', description: 'Throw close to it to deafen it for 9 seconds' },
-  musicbox: { label: 'Music box', description: 'Throw it. The Hollow follows the tune for 14 seconds' },
-  flare: { label: 'Flare', description: 'Throw it. The Still One can’t move in its light' },
-  snare: { label: 'Snare', description: 'Set it at your feet. It holds The Crawler for 9 seconds' },
+  bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Watcher and the Hollow' },
+  battery: { label: 'Battery', description: 'Refills the flashlight — keep the light on the Still One' },
+  adrenaline: { label: 'Adrenaline', description: 'Sprint burst — also refills your breath against the Tally' },
+  soundgrenade: { label: 'Sound Grenade', description: 'Big burst — stuns the Watcher and the Hollow' },
+  musicbox: { label: 'Music Box', description: 'Lures noise-seekers; keeps the Lullaby calm' },
+  flare: { label: 'Flare', description: 'Freezes the Still One; thrown, decoys the Moth' },
+  snare: { label: 'Snare', description: 'Place at a vent exit — holds the Crawler' },
+  salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — or throw a stun-then-frenzy cloud' },
+  mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic' },
+  worklamp: { label: 'Work Lamp', description: 'Steadies lights — stops the Taxidermist; baits the Moth' },
 };
 
 export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';
 
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, Number(n) || 0));
-export function clock(seconds) {
-  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+export const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, n));
+export const clock = (seconds) => {
+  const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-export const find = (list, id) => list.find((x) => x.id === id) ?? list[0];
+};
+export const find = (list, id) => list.find((item) => item.id === id) ?? list[0];

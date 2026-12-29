@@ -24,7 +24,7 @@ export class HoldStillUI {
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
-    this.selection = { map:'original', monster:'listener', mission:'fuses', ...(options.selection ?? {}) };
+    this.selection = { map:'original', monster:'watcher', mission:'fuses', ...(options.selection ?? {}) };
     this.setupMode = 'solo';
     this.joinCode = options.room ?? '';
     this.lobby = { code:'----', invite:'', hostId:null, playerId:null, players:[], settings:{...this.selection} };
@@ -400,8 +400,8 @@ export class HoldStillUI {
       this.catalog.maps.map((m) => '<button type="button" class="map-card ' + (m.id === s.map ? 'chosen' : '') + '" data-pick="map" data-value="' + esc(m.id) + '" aria-pressed="' + (m.id === s.map) + '">' +
         '<span class="map-thumb">' + this.image(m.id) + '<span class="map-check">' + ico('check') + '</span></span><span class="map-name">' + esc(m.name) + '</span></button>').join('') +
       '</div><p class="map-description">' + esc(this.map().description ?? '') + '</p></section>' +
-      '<section><h3 class="section-title"><span>02</span> What’s down there</h3><div class="choice-list">' +
-      this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div></section>' +
+      '<section class="setup-monsters"><h3 class="section-title"><span>02</span> What’s down there</h3><div class="choice-list">' +
+      this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div><p class="map-description">' + esc(this.monster().description ?? this.monster().blurb ?? '') + '</p></section>' +
       '<section><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section></div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
@@ -523,6 +523,7 @@ export class HoldStillUI {
       [['forward','left','backward','right'].map(k).join(''), 'Move'],
       [k('sprint'),'Run — loud, and uses breath'],
       [k('crouch'),'Creep — slow and quiet'],
+      [k('holdBreath'),'Hold breath — against The Tally'],
       [k('interact'),'Pick up, hide in a locker, or hold to revive'],
       [k('flashlight'),'Toggle flashlight'],
       [k('burst'),'Flashlight burst — uses 25% battery'],
@@ -707,6 +708,10 @@ export class HoldStillUI {
           }});
         break;
       case 'audio-test': this.clickSound(true); this.emit('audio-test',{}); break;
+      case 'resetMimicMemory':
+        this.emit('reset-mimic-memory', {});
+        this.toast('The Mimic forgets what it learned here.');
+        break;
       default: this.emit(action,{});
     }
   }

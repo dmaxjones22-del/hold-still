@@ -1,19 +1,29 @@
 // Checks what the host's browser sends before the game uses it. The host is another player, so nothing in it is trusted:
 // every value that comes out of here is a number, a flag, a known word, or plain text of limited length.
 import { INVENTORY_SIZE, isInventoryItem } from '../inventory.js';
-import { DEPLOYABLE } from '../items.js';
+import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { isCry } from '../monsters/sounds.js';
 import { MAX_PLAYERS } from './protocol.js';
 
 const FAR = 1000; // metres, well past the edge of any map
 const MONSTER_STATES = new Set([
-  'patrol', 'alert', 'hunt', 'search', 'listen', 'peek', 'stunned', 'entranced', // Listener and Hollow
+  'patrol', 'alert', 'hunt', 'search', 'listen', 'peek', 'stunned', 'entranced', // Watcher and Hollow
   'frozen', 'stalking', // Still One
   'vent', 'lured', 'emerge', 'prowl', 'chase', // Crawler
+  'stalk', 'ambush', 'mimic', // Mimic
+  'seep', 'surge', 'feast', 'dormant', 'reach', // Hunger
+  'drift', 'drawn', 'dive', 'roost', // Moth
+  'roam', 'resetting', 'flee', // Hostess
+  'follow', 'echo', // Echo
+  'watch', 'snatch', 'bait', 'retreat', // Collector
+  'wander', 'windDown', // Lullaby
+  'herd', 'ambush', // Tenant (ambush shared)
+  'idle', 'calm', 'revealed', 'charge', // Faceless
 ]);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const object = (value) => (isObject(value) ? value : {});
+const round3 = (value) => Math.round(value * 1000) / 1000;
 const list = (value, limit) => (Array.isArray(value) ? value.slice(0, limit) : []);
 const number = (value, min, max, fallback = 0) => (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
 const whole = (value, min, max, fallback = 0) => (Number.isInteger(value) ? number(value, min, max) : fallback);
@@ -38,7 +48,63 @@ function readMonster(raw) {
   if ('watched' in raw) monster.watched = !!raw.watched;
   if ('pinned' in raw) monster.pinned = number(raw.pinned, 0, 1e4);
   if ('alive' in raw) monster.alive = number(raw.alive, 0, 1e6);
+  if ('seed' in raw) monster.seed = whole(raw.seed, 0, 2 ** 31);
+  if ('ticks' in raw) monster.ticks = whole(raw.ticks, 0, 1e7);
+  if ('delay' in raw) monster.delay = number(raw.delay, 0, 30);
+  if ('disguiseName' in raw) monster.disguiseName = text(raw.disguiseName, 18);
+  if ('hint' in raw) monster.hint = text(raw.hint, 80);
+  if ('bait' in raw && isObject(raw.bait)) {
+    monster.bait = { ...place(raw.bait), kind: text(raw.bait.kind, 24) };
+  }
   return monster;
+}
+
+function readWildcardBody(raw) {
+  const body = readMonster(object(raw));
+  body.kind = typeof raw.kind === 'string' && raw.kind.length <= 24 ? raw.kind : null;
+  if ('banishProgress' in raw) body.banishProgress = number(raw.banishProgress, 0, 1);
+  if ('visible' in raw) body.visible = raw.visible !== false;
+  if ('frozen' in raw) body.frozen = number(raw.frozen, 0, 30);
+  if ('frenzyFor' in raw) body.frenzyFor = number(raw.frenzyFor, 0, 30);
+  if ('saltsStunFor' in raw) body.saltsStunFor = number(raw.saltsStunFor, 0, 10);
+  if ('saltsImmuneFor' in raw) body.saltsImmuneFor = number(raw.saltsImmuneFor, 0, 40);
+  if ('burnGlow' in raw) body.burnGlow = number(raw.burnGlow, 0, 10);
+  if ('infectedN' in raw) body.infectedN = whole(raw.infectedN, 0, 500);
+  return body;
+}
+
+/** Host: compact pose/state for a threat (main monster or wildcard). */
+export function writeThreatBody(threat, level) {
+  const body = {
+    x: round3(threat.x),
+    z: round3(threat.z),
+    heading: round3(threat.heading),
+    state: threat.state,
+    speed: round3(threat.speed),
+    anger: round3(threat.anger ?? 0),
+    faceHeight: threat.faceHeight,
+    goal: threat.goal ? { x: round3(threat.goal.x), z: round3(threat.goal.z) } : null,
+    inspecting: level?.lockers ? level.lockers.indexOf(threat.inspecting) : -1,
+    seed: threat.seed,
+    ticks: threat.ticks,
+    delay: threat.delay,
+    disguiseName: threat.disguiseName ?? threat.model?.disguise?.name,
+    hint: threat.hint || undefined,
+    bait: threat.bait ? { x: round3(threat.bait.x), z: round3(threat.bait.z), kind: text(threat.bait.kind, 24) } : undefined,
+  };
+  if (threat.wildcard && threat.kind) body.kind = threat.kind;
+  if ('watched' in threat) body.watched = !!threat.watched;
+  if ('pinned' in threat) body.pinned = round3(threat.pinned);
+  if ('alive' in threat) body.alive = round3(threat.alive);
+  if (threat.banishProgress != null) body.banishProgress = round3(threat.banishProgress);
+  if ('visible' in threat) body.visible = threat.visible !== false;
+  if ((threat.frozen ?? 0) > 0) body.frozen = round3(threat.frozen);
+  if ((threat.frenzyFor ?? 0) > 0) body.frenzyFor = round3(threat.frenzyFor);
+  if ((threat.saltsStunFor ?? 0) > 0) body.saltsStunFor = round3(threat.saltsStunFor);
+  if ((threat.saltsImmuneFor ?? 0) > 0) body.saltsImmuneFor = round3(threat.saltsImmuneFor);
+  if ((threat.burnGlow ?? 0) > 0) body.burnGlow = round3(threat.burnGlow);
+  if (threat.infected?.size) body.infectedN = threat.infected.size;
+  return body;
 }
 
 function readPlayer(raw) {
@@ -110,9 +176,22 @@ export function readSnapshot(raw) {
     monster: readMonster(object(state.monster)),
     taken: list(state.taken, 500).filter(Number.isInteger),
     activeItems: list(state.activeItems, 40)
-      .filter((item) => isObject(item) && Number.isInteger(item.id) && DEPLOYABLE.includes(item.kind)).map(readActiveItem),
+      .filter((item) => isObject(item) && Number.isInteger(item.id)
+        && (DEPLOYABLE.includes(item.kind) || THROWABLE.includes(item.kind)))
+      .map(readActiveItem),
     cries: list(state.cries, 8).filter((cry) => isObject(cry) && isCry(cry.kind))
-      .map((cry) => ({ kind: cry.kind, strength: number(cry.strength, 0, 1.5, 1) })),
+      .map((cry) => ({ kind: cry.kind, strength: number(cry.strength, 0, 1.5, 1), at: isObject(cry.at) ? place(cry.at) : null })),
+    hits: list(state.hits, 12).filter(isObject).map((hit) => ({
+      kind: text(hit.kind, 24),
+      monster: text(hit.monster, 24),
+      wildcard: hit.wildcard === true,
+      x: number(hit.x, -FAR, FAR),
+      z: number(hit.z, -FAR, FAR),
+      seconds: number(hit.seconds, 0, 30),
+      frenzy: number(hit.frenzy, 0, 30),
+      onWall: hit.onWall === true,
+      salts: hit.salts === true,
+    })),
     objectives: readObjectives(state.objectives),
     events: list(state.events, 50).filter(isObject).map((event) => ({
       to: Number.isInteger(event.to) ? event.to : null,
@@ -120,6 +199,16 @@ export function readSnapshot(raw) {
       seconds: number(event.seconds, 0, 10),
       denied: event.denied === true,
     })),
+    wildcard: typeof state.wildcard === 'string' && state.wildcard.length <= 24 ? state.wildcard : null,
+    wildcards: list(state.wildcards, 3)
+      .filter((id) => typeof id === 'string' && id.length <= 24)
+      .slice(0, 3),
+    banished: list(state.banished, 6)
+      .filter((id) => typeof id === 'string' && id.length <= 24)
+      .slice(0, 6),
+    wildcardBodies: list(state.wildcardBodies, 3)
+      .map((raw) => readWildcardBody(object(raw)))
+      .filter((body) => body.kind),
   };
 }
 

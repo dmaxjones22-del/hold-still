@@ -7,12 +7,12 @@ function initial() {
     flashlightOn: true, burstCooldown: 0, adrenaline: 0,
     stance: 'still', seconds: 0, prompt: '', holdStill: false, fidget: 0,
     warning: '', inventory: { slots: [null, null, null], selected: 0 },
-    mission: 'fuses', map: 'original', monster: 'listener',
+    mission: 'fuses', map: 'original', monster: 'watcher',
     installed: 0, carried: 0, needed: 3, powered: false,
     hasCard: false, notesFound: 0, code: '', carryingRadio: false, radioPlaced: false,
     survivorFollowing: false, survivorDistance: 0, exitUnlocked: false,
     coop: false, team: [], localStatus: 'active', spectating: '',
-    revive: null, room: '', monsterCue: '', fps: 0,
+    revive: null, room: '', monsterCue: '', lungs: 1, showLungs: false, fps: 0,
   };
 }
 
@@ -96,7 +96,7 @@ export class GameHud {
       '<div class="hud-bottom-center hud-zone"><div class="hud-captions" data-h="captions" aria-live="polite"></div>' +
       '<div class="hud-message" data-h="message" role="status"></div><div data-h="inventory"></div></div>' +
       '<section class="hud-meters hud-zone" aria-label="Player status"><div data-h="stance" class="stance"></div>' +
-      [['battery','Light','light'],['stamina','Breath','breath'],['noise','Noise','noise']].map(([id,label,icon]) =>
+      [['battery','Light','light'],['stamina','Breath','breath'],['lungs','Lungs','breath'],['noise','Noise','noise']].map(([id,label,icon]) =>
         '<div class="meter meter-' + id + '" data-meter="' + id + '">' + ico(icon) + '<span class="meter-name">' + label + '</span>' +
         '<div class="meter-bar" role="meter" aria-label="' + label + '" aria-valuemin="0" aria-valuemax="100"><i></i></div><span class="meter-value"></span></div>').join('') +
       '</section><section class="hud-equipment hud-zone" data-h="equipment" aria-label="Equipment"></section>' +
@@ -311,11 +311,18 @@ export class GameHud {
     }[s.localStatus === 'downed' ? 'downed' : s.stance] ?? ['Still', ''];
     this.put('stance', '<span class="stance-dot"></span><b>' + stance[0] + '</b><span>' + (s.exhausted ? 'Out of breath' : stance[1]) + '</span>');
 
-    for (const id of ['battery','stamina','noise']) {
-      const value = Math.round(clamp(s[id]) * 100);
+    for (const id of ['battery','stamina','lungs','noise']) {
       const m = this.root.querySelector('[data-meter="' + id + '"]');
-      const low = id === 'battery' ? s.battery < .3 : id === 'stamina' ? (s.exhausted || s.stamina < .25) : s.noise > .7;
-      const key = value + '|' + low + '|' + v.showPercent;
+      if (id === 'lungs') {
+        m.hidden = !s.showLungs;
+        if (!s.showLungs) continue;
+      }
+      const value = Math.round(clamp(s[id] ?? 0) * 100);
+      const low = id === 'battery' ? s.battery < .3
+        : id === 'stamina' ? (s.exhausted || s.stamina < .25)
+        : id === 'lungs' ? s.lungs < .3
+        : s.noise > .7;
+      const key = value + '|' + low + '|' + v.showPercent + '|' + !!s.showLungs;
       if (this.cache['m-' + id] === key) continue;
       this.cache['m-' + id] = key;
       const bar = m.querySelector('.meter-bar');
