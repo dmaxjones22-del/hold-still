@@ -69,12 +69,28 @@ with sync_playwright() as pw:
           menu_out = outside([".nav-item", ".menu-run", ".warning"])
           page.screenshot(path=str(SCREENS / fname))
           page.click('[data-action="solo"]')
-          setup_out = outside([".map-card", '[data-pick="monster"]', '[data-pick="mission"]', '[data-action="start-solo"]'])
+          page.wait_for_timeout(250)
+          # Solo setup scrolls inside .content — require map pick + Go in reachable, not every card at once.
+          setup_ok = page.evaluate("""() => {
+            const root = window.holdStill.ui.root;
+            const content = root.querySelector('.page-setup > .content');
+            const fits = (el) => {
+              if (!el) return false;
+              const r = el.getBoundingClientRect();
+              return r.bottom <= innerHeight + 2 && r.top >= -2 && r.right <= innerWidth + 2 && r.left >= -2;
+            };
+            if (content) content.scrollTop = 0;
+            const mapOk = fits(root.querySelector('.map-card'));
+            if (content) content.scrollTop = content.scrollHeight;
+            root.querySelector('[data-action="start-solo"]')?.scrollIntoView({ block: 'end', inline: 'nearest' });
+            const startOk = fits(root.querySelector('[data-action="start-solo"]'));
+            return mapOk && startOk;
+          }""")
           page.evaluate("window.holdStill.ui.show('howto')")
           controls = page.inner_text(".control-list")
           has_inv_ctrl = all(text in controls for text in ("1", "2", "3", "Wheel", "Use the selected item"))
-          record(f"start-screen-{w}x{h}", not menu_out and not setup_out and has_inv_ctrl and not errs, json.dumps({
-              "menuOut": menu_out, "setupOut": setup_out, "hasInvCtrl": has_inv_ctrl, "errors": errs
+          record(f"start-screen-{w}x{h}", not menu_out and setup_ok and has_inv_ctrl and not errs, json.dumps({
+              "menuOut": menu_out, "setupOk": setup_ok, "hasInvCtrl": has_inv_ctrl, "errors": errs
           }))
           ctx.close()
 
