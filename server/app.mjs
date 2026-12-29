@@ -27,7 +27,9 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-function clientIp(req, trustProxy) {
+function clientIp(req, { trustProxy, clientIpHeader }) {
+  const named = clientIpHeader && req.headers[clientIpHeader];
+  if (named) return String(named).trim();
   // Behind the host's proxy every socket has the proxy's address, so the forwarded one is the only one that helps.
   const forwarded = trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
   return forwarded || req.socket?.remoteAddress || 'unknown';
@@ -47,11 +49,27 @@ function sendFile(res, pathname) {
   fs.createReadStream(file).pipe(res);
 }
 
+/** Pages on this server's own address may always connect. Programs send no origin, and could send any, so they pass. */
+function originAllowed(req, allowedOrigins) {
+  const { origin, host } = req.headers;
+  if (!allowedOrigins || !origin || allowedOrigins.includes(origin)) return true;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 /**
+ * `allowedOrigins` lists the sites whose pages may use this server. Without it, any may.
+ * `clientIpHeader` names a header the host's proxy always sets itself. Visitors can put anything first in
+ * x-forwarded-for where the proxy only adds to it.
  * `serveFiles` is off where the host serves the static files itself.
  * `renewMs` asks each client to reconnect after that long, for hosts that limit how long a connection may live.
  */
-export function createGameServer({ trustProxy = false, serveFiles = true, renewMs = 0 } = {}) {
+export function createGameServer({
+  trustProxy = false, clientIpHeader = '', allowedOrigins = null, serveFiles = true, renewMs = 0,
+} = {}) {
   const hub = new RoomHub();
 
   async function handle(req, res) {
@@ -67,9 +85,11 @@ export function createGameServer({ trustProxy = false, serveFiles = true, renewM
 
     if (pathname === '/health' || !serveFiles) {
       const store = await hub.health();
-      res.writeHead(store.ok ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' };
+      if (allowedOrigins?.includes(req.headers.origin)) headers['Access-Control-Allow-Origin'] = req.headers.origin;
+      res.writeHead(store.ok ? 200 : 503, headers);
       // `ip` is what the join limit counts this caller as, to check that a proxy isn't hiding everyone behind one address.
-      res.end(JSON.stringify({ ...store, ip: clientIp(req, trustProxy) }));
+      res.end(JSON.stringify({ ...store, ip: clientIp(req, { trustProxy, clientIpHeader }) }));
       return;
     }
     // Invite links on the marketing root jump into the game.
@@ -96,7 +116,11 @@ export function createGameServer({ trustProxy = false, serveFiles = true, renewM
     });
   });
 
-  const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE_BYTES });
+  const wss = new WebSocketServer({
+    server,
+    maxPayload: MAX_MESSAGE_BYTES,
+    verifyClient: ({ req }, done) => done(originAllowed(req, allowedOrigins), 403, 'Origin not allowed'),
+  });
   wss.on('connection', (ws, req) => {
     if (wss.clients.size > MAX_CONNECTIONS) {
       ws.on('error', () => {});
@@ -105,7 +129,7 @@ export function createGameServer({ trustProxy = false, serveFiles = true, renewM
     }
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
-    hub.connect(ws, clientIp(req, trustProxy));
+    hub.connect(ws, clientIp(req, { trustProxy, clientIpHeader }));
     if (renewMs) {
       const timer = setTimeout(() => {
         if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'renew' }));

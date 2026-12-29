@@ -1,5 +1,5 @@
 // WebSocket client for Hold Still co-op rooms. Once in a room it keeps the player's place across dropped connections.
-import { wsUrl } from './protocol.js';
+import { wsUrl } from './server.js';
 
 /** Waits between reconnect attempts. Together they stay inside the server's 15 s grace period. */
 const RETRY_MS = [200, 500, 1000, 2000, 3000, 4000];

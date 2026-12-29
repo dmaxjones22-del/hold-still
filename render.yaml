@@ -1,0 +1,28 @@
+# Render Blueprint for the co-op server only. The site and the game stay on their own host. See docs/COOP-HOSTING.md.
+services:
+  - type: web
+    name: hold-still-coop
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci --omit=dev && node scripts/migrate.mjs
+    startCommand: node server/coop.mjs
+    healthCheckPath: /health
+    # A deploy ends every round in progress, so only changes to the server cause one.
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - server/**
+        - migrations/**
+        - scripts/migrate.mjs
+        - package.json
+        - package-lock.json
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      # Comma-separated, without a slash at the end.
+      - key: ALLOWED_ORIGINS
+        value: https://hold-still-58cb.apps.grok.bot
+      # Set by Render's own edge. The join limit counts players by it.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip

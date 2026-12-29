@@ -10,6 +10,7 @@ import { MISSIONS, chosenMission } from './objectives.js';
 import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
 import { CoopSession } from './net/coop.js';
 import { parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/protocol.js';
+import { serverOverride, wakeServer, wsUrl } from './net/server.js';
 import { SurvivorSounds } from './survivor.js';
 import { LegacyHudBridge, applyGameSettings, installCaptions, installInput, resultData } from '/ui/adapter.js';
 
@@ -18,6 +19,7 @@ const ui = window.holdStillUI;
 const HERE = selectedMap?.id ?? DEFAULT_MAP; // the world is built once, so another map needs a reload
 const PENDING_KEY = 'holdStill.ui.pending';
 const CONNECT_MS = 10_000;
+const SLOW_MS = 3000;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
@@ -166,6 +168,8 @@ function settingsUrl({ map, monster, mission, room }) {
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
   if (room) url.searchParams.set('room', room);
   if (new URLSearchParams(location.search).has('debug')) url.searchParams.set('debug', '');
+  const server = serverOverride();
+  if (server) url.searchParams.set('server', server);
   if (new URLSearchParams(location.search).has('host')) url.searchParams.set('host', '');
   return url;
 }
@@ -214,8 +218,35 @@ function connected() {
   clearTimeout(connectTimer);
   connectTimer = null;
 }
+let waking = null; // the current wait for a co-op server that may be asleep
+/** Makes sure the co-op server is up, then calls `start`. */
+async function connect(start) {
+  const wait = { screen: ui.screen, announced: false };
+  waking = wait;
+  const timer = setTimeout(() => {
+    if (waking !== wait) return;
+    wait.announced = true;
+    ui.toast('Waking up the co-op server. This can take a minute.', 'info', 100);
+  }, SLOW_MS);
+  const awake = await wakeServer();
+  clearTimeout(timer);
+  if (waking !== wait) return;
+  waking = null;
+  if (!awake) {
+    connectFailed('Could not reach the co-op server. Try again in a minute.');
+    return;
+  }
+  if (wait.announced) ui.toast('The co-op server is up.');
+  connecting();
+  start();
+}
+function stopWaking() {
+  if (waking?.announced) ui.toast('Stopped waiting for the co-op server.');
+  waking = null;
+}
 /** Gives up on a room that hasn't answered, so a late answer can't pull the player into it. */
 function cancelConnecting() {
+  stopWaking();
   if (connectTimer === null) return;
   connected();
   gaveUp = true;
@@ -225,7 +256,12 @@ function connectFailed(message) {
   if (ui.screen === 'loading') ui.show('coop'); // was on the way back into a room after a map change
   ui.toast(message, 'danger');
 }
-ui.on('screen', ({ screen }) => { if (screen === 'menu') cancelConnecting(); });
+ui.on('screen', ({ screen }) => {
+  if (screen === 'menu') cancelConnecting();
+  else if (waking && screen !== waking.screen) stopWaking();
+  // Gives a sleeping server a head start while the player is still typing.
+  if (screen === 'coop' || (screen === 'setup' && ui.setupMode === 'host')) wakeServer();
+});
 
 function toMainMenu() {
   if (coop.active) coop.leave();
@@ -249,8 +285,7 @@ function playSolo() {
 
 function hostRoom({ name, map, monster, mission }) {
   ui.clearChat();
-  connecting();
-  coop.hostGame({ name, map, monster, mission });
+  connect(() => coop.hostGame({ name, map, monster, mission }));
 }
 
 ui.setHandlers({
@@ -258,8 +293,7 @@ ui.setHandlers({
   host: (selection) => { if (!loadPickedMap(selection, 'host')) hostRoom(selection); },
   join({ name, code }) {
     ui.clearChat();
-    connecting();
-    coop.joinGame({ name, code });
+    connect(() => coop.joinGame({ name, code }));
   },
   'lobby-settings': (settings) => coop.setSettings(settings),
   'start-coop': () => coop.start(),
@@ -327,6 +361,8 @@ wireMonsterCatch();
 const invitedTo = parseRoomFromUrl();
 const saved = takeSession(invitedTo);
 const pending = takePending();
+// An invite link can name any server, so say which one it is.
+if (serverOverride()) ui.toast(`Co-op server: ${new URL(wsUrl()).host}`, 'info', 8);
 if (saved) {
   ui.setLoading({ progress: 0.95, label: 'Going back into the room…' });
   connecting();

@@ -7,14 +7,16 @@
   "main": "server/index.mjs",
   "scripts": {
     "start": "node server/index.mjs",
+    "start:coop": "node server/coop.mjs",
     "dev": "node server/index.mjs",
     "build": "node scripts/build.mjs && node scripts/migrate.mjs",
     "test": "node tests/check-maps.mjs && node tests/check-monsters.mjs",
     "test:server": "node --test tests/server.test.mjs",
     "test:coop": "node tests/coop-sync.mjs",
     "test:coop-rules": "node tests/coop-rules.mjs",
+    "test:coop-remote": "node tests/coop-remote.mjs",
     "test:ui": "node tests/ui.mjs",
-    "test:all": "npm test && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:ui",
+    "test:all": "npm test && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui",
     "capture": "node tests/capture-screens.mjs"
   },
   "engines": {
