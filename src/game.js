@@ -313,6 +313,11 @@ export class Game {
     } else {
       for (const threat of this.threats()) {
         tickSaltsThreat(threat, dt, [player], this);
+        if (threat.banishProgress != null && threat.banishProgress > 0 && threat.banishProgress < 1) {
+          look.echoIgnore = threat.kind === 'echo' ? threat.banishProgress : look.echoIgnore;
+          if (threat.kind === 'shadow') look.shadowMerge = threat.banishProgress;
+          if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
+        }
         threat.animate?.(dt);
       }
     }

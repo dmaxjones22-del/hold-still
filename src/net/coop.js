@@ -11,7 +11,7 @@ import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { RemotePlayer } from './remotePlayer.js';
-import { readResult, readSnapshot } from './snapshot.js';
+import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const round = (value) => Math.round(value * 1000) / 1000;
@@ -88,6 +88,7 @@ export class CoopSession {
     this.actionAt = 0;
     this.driftSince = null;
     this.monsterTarget = null;
+    this.wildcardTargets = new Map();
     this.monsterStride = 0; // client: metres it has moved since its last footstep
     this.closeFor = 0;
   }
@@ -307,32 +308,16 @@ export class CoopSession {
   /** Host: build a compact world snapshot. It has to stay well under the server's 16 KB message limit. */
   buildSnapshot() {
     const { game } = this;
-    const { monster } = game;
+    const { monster, level } = game;
     const snapshot = {
       seconds: round(game.seconds),
       installed: game.installed,
       powered: !!game.world.powered,
       players: this.allMemberStates(),
-      monster: {
-        x: round(monster.x),
-        z: round(monster.z),
-        heading: round(monster.heading),
-        state: monster.state,
-        speed: round(monster.speed),
-        anger: round(monster.anger ?? 0),
-        watched: monster.watched,
-        pinned: monster.pinned,
-        alive: monster.alive,
-        faceHeight: monster.faceHeight,
-        goal: monster.goal ? { x: round(monster.goal.x), z: round(monster.goal.z) } : null,
-        inspecting: game.level.lockers.indexOf(monster.inspecting),
-        seed: monster.seed,
-        ticks: monster.ticks,
-        delay: monster.delay,
-        disguiseName: monster.disguiseName ?? monster.model?.disguise?.name,
-        hint: monster.hint || undefined,
-        bait: monster.bait ? { x: round(monster.bait.x), z: round(monster.bait.z), kind: monster.bait.kind } : undefined,
-      },
+      monster: writeThreatBody(monster, level),
+      wildcardBodies: (game.wildcards ?? [])
+        .filter((m) => m && !m.banished)
+        .map((m) => writeThreatBody(m, level)),
       taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
       activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
@@ -359,7 +344,11 @@ export class CoopSession {
     const cur = game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []);
     if (nextWild.join() !== cur.join()) game.applyWildcardIds(nextWild);
     if (Array.isArray(state.banished)) game.applyBanished(state.banished);
-    this._applyMonster(state.monster);
+    this._applyThreatBody(game.monster, state.monster, { main: true });
+    for (const body of state.wildcardBodies ?? []) {
+      const wild = (game.wildcards ?? []).find((m) => m.kind === body.kind);
+      if (wild) this._applyThreatBody(wild, body);
+    }
     for (const { kind, strength, at } of state.cries) playCry(at ? { ...at, audio: game.audio } : game.monster, kind, strength);
     for (const hit of state.hits ?? []) applyHitEvent(game, hit);
     const taken = new Set(state.taken);
@@ -389,16 +378,22 @@ export class CoopSession {
     }
   }
 
-  _applyMonster(state) {
-    const { monster, level } = this.game;
-    for (const key of ['state', 'speed', 'anger', 'watched', 'pinned', 'alive', 'faceHeight', 'goal', 'seed', 'ticks', 'delay', 'disguiseName', 'hint', 'bait']) {
+  _applyThreatBody(monster, state, { main = false } = {}) {
+    const { level } = this.game;
+    for (const key of ['state', 'speed', 'anger', 'watched', 'pinned', 'alive', 'faceHeight', 'goal', 'seed', 'ticks', 'delay', 'disguiseName', 'hint', 'bait', 'banishProgress', 'frozen', 'frenzyFor', 'saltsStunFor', 'saltsImmuneFor', 'burnGlow']) {
       if (key in state) monster[key] = state[key];
     }
+    if ('infectedN' in state) monster._infectedN = state.infectedN;
+    if ('visible' in state) {
+      monster.visible = state.visible !== false;
+      if (monster.model?.root) monster.model.root.visible = state.visible !== false;
+    }
     monster.inspecting = level.lockers[state.inspecting] ?? null;
-    if ('watched' in state) monster.model.frozen = state.watched ? 1 : 0;
+    if ('watched' in state && monster.model) monster.model.frozen = state.watched ? 1 : 0;
     if (typeof monster.rebuild === 'function' && 'ticks' in state) monster.rebuild(state.ticks);
     if (state.disguiseName && monster.model?.setDisguise) monster.model.setDisguise({ name: state.disguiseName });
-    this.monsterTarget = state;
+    if (main) this.monsterTarget = state;
+    else if (state.kind) this.wildcardTargets.set(state.kind, state);
     if (between(monster, state) > 4) Object.assign(monster, { x: state.x, z: state.z, heading: state.heading });
   }
 
@@ -845,21 +840,28 @@ export class CoopSession {
     });
   }
 
-  /** Client: glides the monster between snapshots, and gives the same moment of grace up close as the host does. */
+  /** Client: glides threats between snapshots, and gives the same moment of grace up close as the host does. */
   _followMonster(dt) {
-    const { monster, player } = this.game;
-    const target = this.monsterTarget;
-    if (!target) return;
+    const { monster, player, wildcards } = this.game;
+    this._blendThreat(monster, this.monsterTarget, dt, true);
+    for (const wild of wildcards ?? []) {
+      if (wild.banished) continue;
+      this._blendThreat(wild, this.wildcardTargets.get(wild.kind), dt, false);
+    }
+    if ('lastPlayerDistance' in monster) monster.lastPlayerDistance = monster.distanceTo(player);
+    this.closeFor = monster.isInEarshot(player) ? this.closeFor + dt : 0;
+    if (this.closeFor < GRACE_SECONDS) player.fidget = 0;
+  }
+
+  _blendThreat(monster, target, dt, footsteps) {
+    if (!target || monster.banished) return;
     const blend = 1 - Math.exp(-14 * dt);
     const step = { x: (target.x - monster.x) * blend, z: (target.z - monster.z) * blend };
     monster.x += step.x;
     monster.z += step.z;
-    this._monsterFootsteps(Math.hypot(step.x, step.z));
+    if (footsteps) this._monsterFootsteps(Math.hypot(step.x, step.z));
     const turn = target.heading - monster.heading;
     monster.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
-    if ('lastPlayerDistance' in monster) monster.lastPlayerDistance = monster.distanceTo(player);
-    this.closeFor = monster.isInEarshot(player) ? this.closeFor + dt : 0;
-    if (this.closeFor < GRACE_SECONDS) player.fidget = 0;
   }
 
   /** What a teammate can be heard doing, from where they are: footsteps, the flashlight squeal and locker doors. */

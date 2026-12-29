@@ -60,6 +60,8 @@ export class Echo extends Walker {
     return false;
   }
 
+  hear() { /* follows your trail only; ignores noise */ }
+
   isComingFor(player) {
     const shadow = this.shadows.find((item) => item.owner === player || item.id === player?.id);
     return Boolean(shadow && between(shadow, player) < 8);

@@ -249,8 +249,14 @@ export class Hunger extends Walker {
     this.animate(dt);
   }
 
+  hear(x, z, radius, loudness = 0) {
+    if (this.banished || this.sated > 0 || this.distanceTo({ x, z }) > radius) return;
+    if (loudness >= 20) this.hunger = Math.min(1, this.hunger + 0.06);
+  }
+
   animate(dt) {
-    const coverage = this.infected.size / Math.max(1, this.level.floor.length);
+    const infectedN = this._infectedN ?? this.infected.size;
+    const coverage = infectedN / Math.max(1, this.level.floor.length);
     this.model.root.position.x = this.x;
     this.model.root.position.z = this.z;
     this.model.root.rotation.y = this.heading;

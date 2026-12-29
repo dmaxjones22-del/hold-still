@@ -23,6 +23,7 @@ const MONSTER_STATES = new Set([
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const object = (value) => (isObject(value) ? value : {});
+const round3 = (value) => Math.round(value * 1000) / 1000;
 const list = (value, limit) => (Array.isArray(value) ? value.slice(0, limit) : []);
 const number = (value, min, max, fallback = 0) => (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
 const whole = (value, min, max, fallback = 0) => (Number.isInteger(value) ? number(value, min, max) : fallback);
@@ -56,6 +57,54 @@ function readMonster(raw) {
     monster.bait = { ...place(raw.bait), kind: text(raw.bait.kind, 24) };
   }
   return monster;
+}
+
+function readWildcardBody(raw) {
+  const body = readMonster(object(raw));
+  body.kind = typeof raw.kind === 'string' && raw.kind.length <= 24 ? raw.kind : null;
+  if ('banishProgress' in raw) body.banishProgress = number(raw.banishProgress, 0, 1);
+  if ('visible' in raw) body.visible = raw.visible !== false;
+  if ('frozen' in raw) body.frozen = number(raw.frozen, 0, 30);
+  if ('frenzyFor' in raw) body.frenzyFor = number(raw.frenzyFor, 0, 30);
+  if ('saltsStunFor' in raw) body.saltsStunFor = number(raw.saltsStunFor, 0, 10);
+  if ('saltsImmuneFor' in raw) body.saltsImmuneFor = number(raw.saltsImmuneFor, 0, 40);
+  if ('burnGlow' in raw) body.burnGlow = number(raw.burnGlow, 0, 10);
+  if ('infectedN' in raw) body.infectedN = whole(raw.infectedN, 0, 500);
+  return body;
+}
+
+/** Host: compact pose/state for a threat (main monster or wildcard). */
+export function writeThreatBody(threat, level) {
+  const body = {
+    x: round3(threat.x),
+    z: round3(threat.z),
+    heading: round3(threat.heading),
+    state: threat.state,
+    speed: round3(threat.speed),
+    anger: round3(threat.anger ?? 0),
+    faceHeight: threat.faceHeight,
+    goal: threat.goal ? { x: round3(threat.goal.x), z: round3(threat.goal.z) } : null,
+    inspecting: level?.lockers ? level.lockers.indexOf(threat.inspecting) : -1,
+    seed: threat.seed,
+    ticks: threat.ticks,
+    delay: threat.delay,
+    disguiseName: threat.disguiseName ?? threat.model?.disguise?.name,
+    hint: threat.hint || undefined,
+    bait: threat.bait ? { x: round3(threat.bait.x), z: round3(threat.bait.z), kind: text(threat.bait.kind, 24) } : undefined,
+  };
+  if (threat.wildcard && threat.kind) body.kind = threat.kind;
+  if ('watched' in threat) body.watched = !!threat.watched;
+  if ('pinned' in threat) body.pinned = round3(threat.pinned);
+  if ('alive' in threat) body.alive = round3(threat.alive);
+  if (threat.banishProgress != null) body.banishProgress = round3(threat.banishProgress);
+  if ('visible' in threat) body.visible = threat.visible !== false;
+  if ((threat.frozen ?? 0) > 0) body.frozen = round3(threat.frozen);
+  if ((threat.frenzyFor ?? 0) > 0) body.frenzyFor = round3(threat.frenzyFor);
+  if ((threat.saltsStunFor ?? 0) > 0) body.saltsStunFor = round3(threat.saltsStunFor);
+  if ((threat.saltsImmuneFor ?? 0) > 0) body.saltsImmuneFor = round3(threat.saltsImmuneFor);
+  if ((threat.burnGlow ?? 0) > 0) body.burnGlow = round3(threat.burnGlow);
+  if (threat.infected?.size) body.infectedN = threat.infected.size;
+  return body;
 }
 
 function readPlayer(raw) {
@@ -157,6 +206,9 @@ export function readSnapshot(raw) {
     banished: list(state.banished, 6)
       .filter((id) => typeof id === 'string' && id.length <= 24)
       .slice(0, 6),
+    wildcardBodies: list(state.wildcardBodies, 3)
+      .map((raw) => readWildcardBody(object(raw)))
+      .filter((body) => body.kind),
   };
 }
 

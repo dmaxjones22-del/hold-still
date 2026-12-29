@@ -704,6 +704,47 @@ const tests = {
     await Promise.all([room.page, guest].map((page) => page.context().close()));
   },
 
+  async wildcardSync() {
+    const room = await hostRoom('&wildcard=hush');
+    const guest = await joinRoom(room.code);
+    await startRound(room.page, guest);
+    await wait(400);
+    const readGuest = () => guest.evaluate(() => {
+      const wild = window.holdStill.game.wildcards[0];
+      if (!wild) return null;
+      return {
+        x: wild.x,
+        z: wild.z,
+        banished: wild.banished,
+        progress: wild.banishProgress,
+        visible: wild.model?.root?.visible !== false,
+      };
+    });
+    const a = await readGuest();
+    await room.page.evaluate(() => {
+      const { game, coop } = window.holdStill;
+      const wild = game.wildcards[0];
+      const spot = game.level.nearestFloor(wild.x + 6, wild.z - 4);
+      wild.x = spot.x;
+      wild.z = spot.z;
+      wild.banishProgress = 0.4;
+      coop.net.state(coop.buildSnapshot());
+    });
+    await wait(200);
+    const b = await readGuest();
+    check('wildcard sync: the guest sees it move', a && b && Math.hypot(b.x - a.x, b.z - a.z) > 3, { a, b });
+    check('wildcard sync: the guest sees banish progress', b && b.progress > 0.3, b);
+    await room.page.evaluate(() => {
+      const { game, coop } = window.holdStill;
+      game.banishWildcard('hush');
+      coop.net.state(coop.buildSnapshot());
+    });
+    await wait(200);
+    const c = await readGuest();
+    check('wildcard sync: the guest sees it banished', c && c.banished && c.visible === false, c);
+    await Promise.all([room.page, guest].map((page) => page.context().close()));
+  },
+
   async lobby() {
     const room = await hostRoom('&map=school');
     await room.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
