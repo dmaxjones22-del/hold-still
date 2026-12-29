@@ -59,6 +59,7 @@ export class HoldStillUI {
     hs.innerHTML = '<div class="view hud-view" hidden></div><div class="view screen-view"></div><div class="modal-layer"></div><div class="toasts" aria-live="polite"></div>';
     this.root.append(hs);
     this.hs = hs;
+    this.setInputMode('keys');
     this.hudView = hs.querySelector('.hud-view');
     this.view = hs.querySelector('.screen-view');
     this.modal = hs.querySelector('.modal-layer');
@@ -70,6 +71,8 @@ export class HoldStillUI {
     this.root.addEventListener('change', (e) => this.onChange(e));
     this.root.addEventListener('submit', (e) => this.onSubmit(e));
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.root.addEventListener('pointermove', (e) => this.onPointer(e));
+    this.root.addEventListener('pointerdown', () => this.setInputMode('mouse'));
 
     this._key = (e) => this.onKey(e);
     this._mouse = (e) => {
@@ -343,7 +346,7 @@ export class HoldStillUI {
       '<h1 class="main-title">' + this.logo() + '</h1>' +
       '<p class="lede">Something down here is blind, and it is listening.<br>Hold still and it can’t find you.</p>' +
       '<nav class="main-nav" aria-label="Main menu">' +
-      items.map(([a,l,i], n) => '<button type="button" class="nav-item ' + (n === 0 ? 'first' : '') + '" data-action="' + a + '"' +
+      items.map(([a,l,i], n) => '<button type="button" class="nav-item" data-action="' + a + '"' +
         (n === 0 ? ' data-autofocus' : '') + '><span class="nav-index">0' + (n+1) + '</span><span>' + l + '</span>' + ico(i) + '</button>').join('') +
       '</nav></div>' +
       '<aside class="menu-run panel">' +
@@ -604,6 +607,21 @@ export class HoldStillUI {
     this.confirm({title:'Leave the room?',text:'You will leave this co-op room and return to the main menu.',confirmLabel:'Leave room',onConfirm:()=>this.emit('leave-lobby',{})});
   }
 
+  /** What the player is using, 'mouse' or 'keys'. Only that one highlights things, so two never look picked at once. */
+  setInputMode(mode) { this.hs.dataset.input = mode; }
+
+  /** Focus follows the mouse, so that Enter and the arrow keys carry on from the item it was last on. */
+  onPointer(e) {
+    // The browser also reports a move when the page changes under a mouse that is lying still.
+    const still = this.pointer?.x === e.clientX && this.pointer.y === e.clientY;
+    this.pointer = { x:e.clientX, y:e.clientY };
+    if (still || this.screen === 'hud') return;
+    this.setInputMode('mouse');
+    if (this.capturing || this.root.activeElement?.matches('input, select')) return;
+    const item = e.composedPath()[0].closest?.('button:not(:disabled), a[href]');
+    if (item && item !== this.root.activeElement) item.focus({ preventScroll:true });
+  }
+
   onClick(e) {
     if (this.suppressClick) { this.suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
     const target = e.composedPath()[0];
@@ -804,6 +822,7 @@ export class HoldStillUI {
     const inside=path.includes(this.host);
     const target=path[0];
     const editing=target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable);
+    if (!editing || ['Tab','Escape'].includes(e.code)) this.setInputMode('keys');
 
     if(this.capturing){
       e.preventDefault(); e.stopImmediatePropagation();

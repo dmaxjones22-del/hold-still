@@ -87,7 +87,89 @@ const use = (page, find) => page.evaluate((source) => {
   game.act('interact');
 }, find);
 
+/** Buttons that stand out from how they look with nothing highlighted, by their text. */
+const lit = (page) => page.evaluate(() => {
+  const { root } = window.holdStill.ui;
+  const look = (button) => {
+    const { backgroundColor, backgroundImage, borderColor, boxShadow, color, outlineStyle } = getComputedStyle(button);
+    return [backgroundColor, backgroundImage, borderColor, boxShadow, color, outlineStyle].join();
+  };
+  const buttons = [...root.querySelectorAll('.modal .btn, .screen-view button')].filter((b) => b.offsetParent && !b.closest('[inert]'));
+  const { input } = root.querySelector('.hs').dataset;
+  const now = buttons.map(look);
+  root.querySelector('.hs').dataset.input = 'none';
+  const rest = buttons.map(look);
+  root.querySelector('.hs').dataset.input = input;
+  // A filled button is allowed to step back, even with the mouse left on it.
+  return buttons.flatMap((b, i) => (now[i] !== rest[i] && !(b.matches('.primary') && !b.matches(input === 'mouse' ? ':hover' : ':focus')) ? [i] : []));
+});
+
 const tests = {
+  async highlight() {
+    const page = await openPage('/?debug', { reducedMotion: 'reduce' });
+    check('highlight: Play solo has it at first, for the keyboard', (await lit(page)).join() === '0', await lit(page));
+    await page.hover('[data-action="settings"]');
+    check('highlight: hovering another item takes it from Play solo', (await lit(page)).join() === '3', await lit(page));
+    await page.mouse.move(700, 100);
+    check('highlight: Play solo does not get it back when the mouse leaves', (await lit(page)).length === 0, await lit(page));
+    await page.hover('[data-action="howto"]');
+    await page.keyboard.press('ArrowDown');
+    check('highlight: the arrow keys carry on from the hovered item, and only one is lit', (await lit(page)).join() === '3', await lit(page));
+    await page.keyboard.press('Enter');
+    check('highlight: Enter opens the lit item', await screen(page) === 'settings');
+    await page.keyboard.press('Escape');
+
+    /** Hovers everything on this screen, and then walks through it with the keyboard under a mouse that stays put. */
+    const sweep = async (name) => {
+      const buttons = page.locator('.modal .btn:visible, .screen-view button:visible');
+      const modal = await page.locator('.modal').count();
+      const total = await buttons.count();
+      const wrong = [];
+      for (let i = 0; i < total; i++) {
+        const button = buttons.nth(i);
+        if (!(await button.isEnabled()) || (modal && !(await button.evaluate((b) => !!b.closest('.modal'))))) continue;
+        await button.hover();
+        const [text, others, filled] = [await button.innerText(), await lit(page), await page.evaluate(() => {
+          // In a row of choices, a filled button that is not the hovered one looks like a second pick.
+          const groups = '.pause-actions, .result-actions, .settings-foot, .modal';
+          const hovered = [...window.holdStill.ui.root.querySelectorAll('.btn:hover')][0];
+          const primary = hovered?.closest(groups)?.querySelector('.btn.primary');
+          return primary && primary !== hovered ? getComputedStyle(primary).backgroundColor : '';
+        })];
+        if (others.length > 1 || /rgb\((217, 210, 192|32, 38, 43)\)/.test(filled)) wrong.push({ text, others, filled });
+      }
+      for (let i = 0; i < total + 2; i++) {
+        await page.keyboard.press('Tab');
+        const others = await lit(page);
+        if (others.length > 1) wrong.push({ key: i, others });
+      }
+      check(`highlight: one at a time in ${name}`, total > 0 && wrong.length === 0, wrong.slice(0, 4));
+    };
+    await sweep('the main menu');
+    for (const [action, name] of [['coop', 'co-op'], ['howto', 'how to survive'], ['credits', 'credits'], ['solo', 'solo setup']]) {
+      await press(page, action);
+      await sweep(name);
+      await page.keyboard.press('Escape');
+    }
+    await press(page, 'settings');
+    for (const tab of ['graphics', 'audio', 'controls', 'gameplay', 'accessibility']) {
+      await page.click(`[data-tab="${tab}"]`);
+      await sweep(`settings, ${tab}`);
+    }
+    await press(page, 'back');
+    await goIn(page);
+    await page.keyboard.press('Escape');
+    await sweep('pause');
+    await press(page, 'abandon');
+    await sweep('a question');
+    await press(page, 'cancel-modal');
+    await page.evaluate(() => window.holdStill.ui.showResults({ escaped: false, seconds: 5 }));
+    await sweep('results');
+    await page.evaluate(() => window.holdStill.ui.showResults({ escaped: true, seconds: 5 }));
+    await sweep('results after escaping');
+    await page.context().close();
+  },
+
   async menus() {
     const page = await openPage('/?debug');
     check('menu: opens on the main menu', await screen(page) === 'menu');
