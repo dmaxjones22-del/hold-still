@@ -4,7 +4,7 @@ import { Level } from './level.js';
 import { FIDGET_LIMIT, Monster } from './monster.js';
 import { MonsterModel } from './monsterModel.js';
 import { Player } from './player.js';
-import { ActiveItems, useSelectedItem } from './items.js';
+import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
@@ -82,6 +82,7 @@ export class Game {
   start() {
     const seed = this.coop?.seed ?? null;
     this.world.reset(seed);
+    stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
     this.monster.reset();
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
@@ -170,9 +171,10 @@ export class Game {
     }
     if (this.mode !== 'playing') return; // caught during that step
 
+    // Before the downed check, so a flare or snare keeps working while the host waits for a revive.
+    this.activeItems.update(dt);
     coop?.update(dt, keys);
     if (this.mode !== 'playing') return; // the team's round ended during that step
-    this.activeItems.update(dt);
     if (isAuthority) this.objectives.update(dt);
     if (this.mode !== 'playing') return;
     look.fade = damp(look.fade, 0, 1.6, dt);
@@ -205,7 +207,8 @@ export class Game {
     player.subjectDistance = this.isInFront(monster) ? distance : Infinity;
     this.loudness = Math.max(0, this.loudness - dt * 1.4);
 
-    if (chased) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
+    if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
+    else if (chased) this.hint('seen', 'It has seen you. Holding still won’t help. Get into a locker, or break a bottle somewhere else.');
     for (const locker of this.level.lockers) if (locker.open && player.tuck === (player.locker ? 1 : 0)) locker.open = false;
 
     this.target = this.findTarget();
@@ -221,7 +224,7 @@ export class Game {
       bottles: player.bottles,
       player,
       prompt,
-      holdStill: inEarshot || (chased && distance < 9),
+      holdStill: inEarshot || (chased && monster.blind && distance < 9),
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
     this.audio.update(dt, {
@@ -279,7 +282,11 @@ export class Game {
       case 'battery':
       case 'bottle':
       case 'noisemaker':
-      case 'adrenaline': return player.inventory.prompt(target.kind);
+      case 'adrenaline':
+      case 'soundgrenade':
+      case 'musicbox':
+      case 'flare':
+      case 'snare': return player.inventory.prompt(target.kind);
       case 'fuse': return '[E] Take fuse';
       case 'locker': return '[E] Hide';
       case 'leave': return '[E] Get out';
@@ -327,6 +334,10 @@ export class Game {
       case 'bottle':
       case 'noisemaker':
       case 'adrenaline':
+      case 'soundgrenade':
+      case 'musicbox':
+      case 'flare':
+      case 'snare':
         if (!isInventoryItem(target.kind) || !player.inventory.add(target.kind)) {
           audio.denied();
           this.hud.say('Inventory full. Use an item to free a slot.', 2.5);
@@ -451,7 +462,7 @@ export class Game {
     const origin = new THREE.Vector3(position.x, position.y, position.z);
     const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion);
     if (kind === 'bottle') this.world.throwBottle(origin, direction);
-    else this.activeItems.throwNoisemaker(origin, direction);
+    else this.activeItems.throwItem(kind, origin, direction);
   }
 
   /** A sound the local player makes by moving about. A co-op client has to tell the host, which runs the monster. */

@@ -1,11 +1,12 @@
 // Checks what the host's browser sends before the game uses it. The host is another player, so nothing in it is trusted:
 // every value that comes out of here is a number, a flag, a known word, or plain text of limited length.
 import { INVENTORY_SIZE, isInventoryItem } from '../inventory.js';
+import { DEPLOYABLE } from '../items.js';
 import { MAX_PLAYERS } from './protocol.js';
 
 const FAR = 1000; // metres, well past the edge of any map
 const MONSTER_STATES = new Set([
-  'patrol', 'alert', 'hunt', 'search', 'listen', 'peek', 'stunned', // Listener and Hollow
+  'patrol', 'alert', 'hunt', 'search', 'listen', 'peek', 'stunned', 'entranced', // Listener and Hollow
   'frozen', 'stalking', // Still One
   'vent', 'lured', 'emerge', 'prowl', 'chase', // Crawler
 ]);
@@ -83,6 +84,18 @@ function readObjectives(raw) {
   };
 }
 
+/** Sound grenades, flares and the like that are lying about or in the air. */
+function readActiveItem(raw) {
+  return {
+    id: raw.id,
+    kind: raw.kind,
+    ...place(raw),
+    y: number(raw.y, -5, 20),
+    landed: raw.landed === true,
+    sprung: raw.sprung === true,
+  };
+}
+
 /** The world as the host has it. */
 export function readSnapshot(raw) {
   const state = object(raw);
@@ -93,6 +106,8 @@ export function readSnapshot(raw) {
     players: list(state.players, MAX_PLAYERS).map((player) => readPlayer(object(player))),
     monster: readMonster(object(state.monster)),
     taken: list(state.taken, 500).filter(Number.isInteger),
+    activeItems: list(state.activeItems, 40)
+      .filter((item) => isObject(item) && Number.isInteger(item.id) && DEPLOYABLE.includes(item.kind)).map(readActiveItem),
     objectives: readObjectives(state.objectives),
     events: list(state.events, 50).filter(isObject).map((event) => ({
       to: Number.isInteger(event.to) ? event.to : null,

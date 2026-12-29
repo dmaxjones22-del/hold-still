@@ -3,6 +3,7 @@
 // The host's browser runs the world. Other players send where they are (`pose`) and what they want to do (`action`).
 // The host checks each request, applies it, and everyone else takes the result from the next snapshot (`state`).
 import { isInventoryItem } from '../inventory.js';
+import { DEPLOYABLE } from '../items.js';
 import { GRACE_SECONDS } from '../monster.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
@@ -318,6 +319,7 @@ export class CoopSession {
         inspecting: game.level.lockers.indexOf(monster.inspecting),
       },
       taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
+      activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
       events: this.events,
     };
@@ -334,6 +336,7 @@ export class CoopSession {
     game.world.items.forEach((item, i) => {
       if (taken.has(i) !== item.taken) game.world.setTaken(item, taken.has(i));
     });
+    game.activeItems.mirror(state.activeItems);
     if (state.installed !== game.installed) {
       game.installed = state.installed;
       game.world.setInstalledFuses(state.installed);
@@ -549,7 +552,8 @@ export class CoopSession {
     if (!isInventoryItem(kind) || remote.inventory[slot] !== kind) return;
     if (remote.hidden && kind !== 'battery') return;
     remote.inventory[slot] = null;
-    if (kind === 'bottle' || kind === 'noisemaker') this.game.throwFor(remote, kind);
+    if (kind === 'snare') this.game.activeItems.setSnare({ ...remote.at, yaw: remote.yaw });
+    else if (kind === 'bottle' || DEPLOYABLE.includes(kind)) this.game.throwFor(remote, kind);
   }
 
   lockerTaken(locker) {

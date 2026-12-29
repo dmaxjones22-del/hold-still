@@ -60,7 +60,7 @@ Open http://localhost:8081/ for the landing page, or http://localhost:8081/play/
 ## Tests
 
 ```bash
-npm test                 # map integrity
+npm test                 # map integrity and monster behaviour
 npm run test:server      # WebSocket server: bad input, limits, public files, reconnecting
 npm run test:coop        # 3 headless clients sync check
 npm run test:coop-rules  # co-op rules, lobby and landing page in real browsers

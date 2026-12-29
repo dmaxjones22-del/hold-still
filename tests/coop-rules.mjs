@@ -173,6 +173,44 @@ const tests = {
     check('pickup: throwing the bottle uses it up on both', thrown.every((p) => !p.inventory.includes('bottle')), thrown);
   },
 
+  async items({ host, guest }) {
+    await startRound(host, guest);
+    const start = await START(host);
+    await place(host, guest, start);
+    const playing = (page) => page.evaluate(() => window.holdStill.game.activeItems.active.map((item) => item.kind));
+    const use = (kind) => guest.evaluate((what) => {
+      const { game } = window.holdStill;
+      const { inventory } = game.player;
+      inventory.select(Math.max(0, inventory.slots.indexOf(what)));
+      game.act('use');
+    }, kind);
+    for (const kind of ['noisemaker', 'soundgrenade', 'musicbox', 'flare', 'snare']) {
+      await host.evaluate((what) => {
+        const [remote] = window.holdStill.coop.remotes.values();
+        remote.inventory[0] = what;
+        window.holdStill.game.activeItems.reset();
+        window.inPlay = 0;
+        const { add } = window.holdStill.game.activeItems;
+        window.holdStill.game.activeItems.add = function counted(spec) { window.inPlay++; delete this.add; return add.call(this, spec); };
+      }, kind);
+      await until(guest, (what) => window.holdStill.game.player.inventory.slots.includes(what), kind);
+      await use(kind);
+      const shown = await until(guest, (what) => window.holdStill.game.activeItems.active.some((item) => item.kind === what), kind, 2000);
+      await wait(200);
+      const after = [await selfOn(guest), await remoteOn(host)];
+      check(`items: a guest's ${kind} goes into play once, for both`, shown && await host.evaluate(() => window.inPlay) === 1
+        && after.every((p) => !p.inventory.includes(kind)), { shown, after, playing: await playing(host) });
+    }
+    await host.evaluate(() => window.holdStill.game.activeItems.reset());
+    await guest.evaluate(() => {
+      const { net } = window.holdStill.coop;
+      net.action('use', { slot: 0, kind: 'flare' });
+      net.action('item', { kind: 'flare', x: 5, y: 1, z: 5, velocity: [0, 0, 0] });
+    });
+    await wait(400);
+    check('items: a guest cannot use what they do not have', (await playing(host)).length === 0);
+  },
+
   async lockers({ host, guest }) {
     await startRound(host, guest);
     const front = await host.evaluate(() => { const { x, z } = window.holdStill.game.level.lockers[0].front; return { x, z }; });

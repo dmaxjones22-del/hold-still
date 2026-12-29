@@ -55,7 +55,7 @@ with sync_playwright() as pw:
           goto_game(page, "original", "listener", "fuses")
           page.wait_for_timeout(400)
           layout = page.evaluate("""() => {
-            const ids = ['#map-picker', '#monster-picker', '#objective-picker', '#coop-bar', '.controls', '.warning'];
+            const ids = ['#map-picker', '#monster-picker', '#objective-picker', '#btn-solo', '.controls', '.warning'];
             const rects = {};
             for (const sel of ids) {
               const el = document.querySelector(sel);

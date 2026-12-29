@@ -14,25 +14,25 @@ export const ROSTER = [
   {
     id: 'listener',
     name: 'The Listener',
-    blurb: 'Blind, and listening. Hold still and it can’t find you. The squeal deafens it.',
+    blurb: 'Blind, and listening. Hold still and it can’t find you. The squeal and sound grenades deafen it.',
     make: (options) => new Monster({ ...options, model: new MonsterModel() }),
   },
   {
     id: 'still',
     name: 'The Still One',
-    blurb: 'It only moves when you aren’t looking. Keep your eyes and your light on it. It hears nothing.',
+    blurb: 'It only moves when you aren’t looking. Keep your eyes and your light on it. Flares hold it still.',
     make: (options) => new StillOne({ ...options, model: new StillOneModel() }),
   },
   {
     id: 'hollow',
     name: 'The Hollow',
-    blurb: 'Blind, and it hears further than anything. The squeal doesn’t hurt it, it calls it. Be quiet, use bottles.',
+    blurb: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.',
     make: (options) => new Hollow({ ...options, model: new HollowModel() }),
   },
   {
     id: 'crawler',
     name: 'The Crawler',
-    blurb: 'It travels through the vents and walls. Listen for the rattling. Breaking glass pulls it away.',
+    blurb: 'It travels through the vents and walls. Listen for the rattling. Glass pulls it away, snares hold it.',
     make: (options) => new Crawler({ ...options, model: new CrawlerModel() }),
   },
 ];
