@@ -10,6 +10,7 @@ import { RoomHub } from './rooms.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_MESSAGE_BYTES = 16 * 1024;
 const HEARTBEAT_MS = 15_000;
+const MAX_CONNECTIONS = 1000;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -96,6 +97,11 @@ export function createGameServer({ trustProxy = false, serveFiles = true, renewM
 
   const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE_BYTES });
   wss.on('connection', (ws, req) => {
+    if (wss.clients.size > MAX_CONNECTIONS) {
+      ws.on('error', () => {});
+      ws.close(1013, 'Server is full');
+      return;
+    }
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
     hub.connect(ws, clientIp(req, trustProxy));

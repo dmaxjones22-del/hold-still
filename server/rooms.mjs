@@ -116,6 +116,7 @@ export class RoomHub {
       code: null,
       messages: new TokenBucket(90, 180),
       joins: new SlidingWindow(6, 10_000),
+      creates: new SlidingWindow(5, 60_000),
       dropped: 0,
       backlog: 0,
       work: Promise.resolve(),
@@ -292,7 +293,8 @@ export class RoomHub {
   }
 
   async #create(conn, msg) {
-    if (this.createdRooms.blocked(conn.ip)) return this.#error(conn, 'Too many rooms created. Wait a minute.');
+    if (conn.creates.blocked('create') || this.createdRooms.blocked(conn.ip)) return this.#error(conn, 'Too many rooms created. Wait a minute.');
+    conn.creates.add('create');
     this.createdRooms.add(conn.ip);
     await this.#leave(conn);
     await this.store.ready();
@@ -310,7 +312,7 @@ export class RoomHub {
       players: [this.#newPlayer(conn, token)],
       version: 1,
     };
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let attempt = 0; attempt < 10; attempt++) {
       room.code = makeCode();
       if (!(await this.store.create(room.code, room))) continue;
       conn.code = room.code;

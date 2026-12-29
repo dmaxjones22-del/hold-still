@@ -7,6 +7,8 @@ import pg from 'pg';
 /** Postgres refuses NOTIFY payloads of 8000 bytes or more. */
 const NOTIFY_CHUNK = 7000;
 const ROOM_LIFETIME = '6 hours';
+/** Across all instances, so nobody can fill the database with rooms. */
+const MAX_ROOMS = 2000;
 
 export class MemoryStore {
   constructor() {
@@ -18,7 +20,7 @@ export class MemoryStore {
   async ready() { return true; }
 
   async create(code, room) {
-    if (this.rooms.has(code)) return false;
+    if (this.rooms.has(code) || this.rooms.size >= MAX_ROOMS) return false;
     this.rooms.set(code, structuredClone(room));
     return true;
   }
@@ -81,8 +83,8 @@ export class PostgresStore {
   async create(code, room) {
     await this.pool.query(`delete from rooms where updated_at < now() - interval '${ROOM_LIFETIME}'`);
     const { rowCount } = await this.pool.query(
-      'insert into rooms (code, data) values ($1, $2) on conflict (code) do nothing',
-      [code, JSON.stringify(room)],
+      'insert into rooms (code, data) select $1, $2::jsonb where (select count(*) from rooms) < $3 on conflict (code) do nothing',
+      [code, JSON.stringify(room), MAX_ROOMS],
     );
     return rowCount === 1;
   }
