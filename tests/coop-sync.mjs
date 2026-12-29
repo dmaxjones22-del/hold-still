@@ -283,7 +283,11 @@ await withServer(async () => {
       coop.net.state(coop.buildSnapshot());
     });
     await host.page.waitForTimeout(500);
-    snaps = await Promise.all([host, g1, g2].map(({ page }) => readSync(page)));
+    // Restoring power redraws every light, which can hold up a page for seconds in software WebGL.
+    const progressDeadline = Date.now() + 15000;
+    do {
+      snaps = await Promise.all([host, g1, g2].map(({ page }) => readSync(page)));
+    } while (snaps.some((s) => s.installed !== snaps[0].installed || s.powered !== snaps[0].powered) && Date.now() < progressDeadline);
     check('mission-progress-agreed', snaps.every((s) => s.installed === snaps[0].installed && s.powered === snaps[0].powered),
       JSON.stringify(snaps.map((s) => ({ installed: s.installed, powered: s.powered }))));
 

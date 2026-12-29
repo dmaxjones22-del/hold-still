@@ -5,15 +5,15 @@ Merged Hold Still test suite:
 2. Full 4x4x4 = 64-combination matrix smoke test (10 simulated seconds each, 0 console errors).
 3. Scripted mission completion on new maps (fuses/flooded, keycard/school, radio/mine, rescue/school) + rescue lose check.
 4. Monster x inventory noise checks (bottle & noisemaker vs Hollow, Crawler, Still One).
-5. Gameplay & survivor screenshots to /workspace/horror/screens/merged-*.png.
+5. Gameplay & survivor screenshots to test-results/ (or $SCREENS_DIR), as merged-*.png.
 """
-import json, math, sys, time
+import json, math, os, sys, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8821"
 PART = sys.argv[2] if len(sys.argv) > 2 else "all"
-SCREENS = Path("/workspace/horror/screens")
+SCREENS = Path(os.environ.get("SCREENS_DIR", Path(__file__).resolve().parent.parent / "test-results"))
 SCREENS.mkdir(parents=True, exist_ok=True)
 
 MAPS = ["original", "flooded", "school", "mine"]

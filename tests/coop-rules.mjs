@@ -1,0 +1,565 @@
+// Plays the co-op rules in real browsers through the real menus: who owns what, revives, both ways to win, and the UI.
+// Rendering is switched off and the game is stepped by a timer, because headless WebGL is far slower than real time.
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const PORT = Number(process.env.COOP_TEST_PORT) || 18090;
+const BASE = `http://127.0.0.1:${PORT}`;
+const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
+const ONLY = process.argv[2];
+
+const failures = [];
+function check(name, ok, detail) {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ` :: ${JSON.stringify(detail)}`}`);
+  if (!ok) failures.push(name);
+}
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Polls without requestAnimationFrame, which headless browsers can starve. A page that is reloading counts as "not yet". */
+async function until(page, fn, arg, ms = 6000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await page.evaluate(fn, arg).catch(() => false)) return true;
+    await wait(40);
+  }
+  return false;
+}
+
+let browser;
+const errors = [];
+
+async function openPage(path, viewport = { width: 1280, height: 720 }) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => {
+    const ready = setInterval(() => {
+      const hs = window.holdStill;
+      if (!hs) return;
+      clearInterval(ready);
+      hs.renderer.setAnimationLoop(null);
+      let last = performance.now();
+      setInterval(() => {
+        const now = performance.now();
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (dt > 0) hs.game.update(dt, hs.input.keys);
+      }, 30);
+      window.ends = [];
+      const { onEnded } = hs.coop;
+      hs.coop.onEnded = (result) => { window.ends.push(result); onEnded(result); };
+    }, 5);
+  });
+  await page.goto(BASE + path);
+  return page;
+}
+
+const ready = (page) => until(page, () => !!window.ends, null, 30000);
+
+async function hostRoom(query = '', name = 'Host') {
+  const page = await openPage(`/play/?debug${query}`);
+  await ready(page);
+  await page.click('#btn-host');
+  await page.fill('#host-name', name);
+  await page.click('#host-go');
+  await until(page, () => window.holdStill.coop.active);
+  return { page, code: await page.textContent('#lobby-code') };
+}
+
+async function joinRoom(code, name = 'Guest') {
+  const page = await openPage(`/play/?debug&room=${code}`);
+  await ready(page);
+  await page.fill('#join-name', name);
+  await page.click('#join-go');
+  await until(page, () => window.holdStill.coop.active && !document.querySelector('#screen-lobby').classList.contains('hidden'));
+  return page;
+}
+
+/** Starts a round, and keeps the monster out of it: these tests say who gets caught. */
+async function startRound(host, guest) {
+  if (await host.evaluate(() => window.holdStill.game.mode === 'over')) {
+    await host.click('#again');
+    await until(guest, () => !document.querySelector('#screen-lobby').classList.contains('hidden'));
+  }
+  await host.click('#lobby-start');
+  for (const page of [host, guest]) {
+    await until(page, () => window.holdStill.game.mode === 'playing');
+    await page.evaluate(() => { window.ends.length = 0; });
+  }
+  await host.evaluate(() => { window.holdStill.game.monster.updateParty = () => {}; });
+  await until(guest, () => !!window.holdStill.coop.latestState);
+}
+
+/** Puts a player somewhere, on their own page and on the host's record of them. */
+async function place(host, page, spot) {
+  await page.evaluate(({ x, z }) => Object.assign(window.holdStill.game.player, { x, z }), spot);
+  if (page === host) return;
+  const id = await page.evaluate(() => window.holdStill.coop.playerId);
+  await host.evaluate(([who, { x, z }]) => window.holdStill.coop.remotes.get(who).moveTo(x, z), [id, spot]);
+  await wait(150);
+}
+
+const START = (page) => page.evaluate(() => { const { x, z } = window.holdStill.game.level.find('S')[0]; return { x, z }; });
+const remoteOn = (host) => host.evaluate(() => {
+  const [r] = window.holdStill.coop.remotes.values();
+  return { x: r.at.x, z: r.at.z, inventory: r.inventory, fuses: r.fuses, locker: r.lockerIndex, downed: r.downed, escaped: r.escaped };
+});
+const selfOn = (page) => page.evaluate(() => {
+  const { game, coop } = window.holdStill;
+  const { player } = game;
+  return {
+    x: player.x, z: player.z, inventory: player.inventory.slots, fuses: player.fuses,
+    locker: game.level.lockers.indexOf(player.locker), downed: coop.downed, escaped: coop.escaped,
+  };
+});
+
+/** Presses [E] on item number `index`. */
+const pressOnItem = (page, index) => page.evaluate((i) => {
+  const { game } = window.holdStill;
+  game.target = game.world.items[i];
+  game.act('interact');
+}, index);
+const pressOnLocker = (page, index, kind = 'locker') => page.evaluate(([i, what]) => {
+  const { game } = window.holdStill;
+  const locker = game.level.lockers[i];
+  game.target = { kind: what, locker, x: locker.x, z: locker.z };
+  game.act('interact');
+}, [index, kind]);
+
+const takenOn = (page, i) => page.evaluate((n) => window.holdStill.game.world.items[n].taken, i);
+
+const tests = {
+  async pickups({ host, guest }) {
+    await startRound(host, guest);
+    const items = await host.evaluate(() => window.holdStill.game.world.items.map(({ kind, x, z, taken }, i) => ({ i, kind, x, z, taken })));
+    const bottle = items.find((it) => it.kind === 'bottle' && !it.taken);
+    const fuse = items.find((it) => it.kind === 'fuse' && !it.taken);
+
+    await pressOnItem(guest, bottle.i);
+    await wait(300);
+    check('pickup: refused from across the map', !(await takenOn(host, bottle.i)) && !(await takenOn(guest, bottle.i)));
+
+    await place(host, guest, bottle);
+    await pressOnItem(guest, bottle.i);
+    await wait(1200); // long enough for many poses to have tried to wipe it
+    const has = [await selfOn(guest), await remoteOn(host)];
+    check('pickup: a guest keeps a bottle, and it leaves the map for both', has.every((p) => p.inventory.includes('bottle'))
+      && await takenOn(host, bottle.i) && await takenOn(guest, bottle.i), has);
+
+    await place(host, guest, fuse);
+    await pressOnItem(guest, fuse.i);
+    await wait(600);
+    check('pickup: a guest keeps a fuse', (await selfOn(guest)).fuses === 1 && (await remoteOn(host)).fuses === 1);
+
+    const generator = await host.evaluate(() => { const { x, z } = window.holdStill.game.world.generator; return { x, z: z + 1.6 }; });
+    await place(host, guest, generator);
+    await guest.evaluate(() => {
+      const { game } = window.holdStill;
+      game.target = game.interactables.find((t) => t.kind === 'generator');
+      game.act('interact');
+    });
+    await wait(500);
+    const fitted = await Promise.all([host, guest].map((p) => p.evaluate(() => window.holdStill.game.installed)));
+    check('pickup: a guest fits a fuse for everyone', fitted.every((n) => n === 1) && (await selfOn(guest)).fuses === 0, fitted);
+
+    await guest.evaluate(() => {
+      const { game } = window.holdStill;
+      const { inventory } = game.player;
+      inventory.select(inventory.slots.indexOf('bottle'));
+      game.act('use');
+    });
+    await wait(500);
+    const thrown = [await selfOn(guest), await remoteOn(host)];
+    check('pickup: throwing the bottle uses it up on both', thrown.every((p) => !p.inventory.includes('bottle')), thrown);
+  },
+
+  async items({ host, guest }) {
+    await startRound(host, guest);
+    const start = await START(host);
+    await place(host, guest, start);
+    const playing = (page) => page.evaluate(() => window.holdStill.game.activeItems.active.map((item) => item.kind));
+    const use = (kind) => guest.evaluate((what) => {
+      const { game } = window.holdStill;
+      const { inventory } = game.player;
+      inventory.select(Math.max(0, inventory.slots.indexOf(what)));
+      game.act('use');
+    }, kind);
+    for (const kind of ['noisemaker', 'soundgrenade', 'musicbox', 'flare', 'snare']) {
+      await host.evaluate((what) => {
+        const [remote] = window.holdStill.coop.remotes.values();
+        remote.inventory[0] = what;
+        window.holdStill.game.activeItems.reset();
+        window.inPlay = 0;
+        const { add } = window.holdStill.game.activeItems;
+        window.holdStill.game.activeItems.add = function counted(spec) { window.inPlay++; delete this.add; return add.call(this, spec); };
+      }, kind);
+      await until(guest, (what) => window.holdStill.game.player.inventory.slots.includes(what), kind);
+      await use(kind);
+      const shown = await until(guest, (what) => window.holdStill.game.activeItems.active.some((item) => item.kind === what), kind, 2000);
+      await wait(200);
+      const after = [await selfOn(guest), await remoteOn(host)];
+      check(`items: a guest's ${kind} goes into play once, for both`, shown && await host.evaluate(() => window.inPlay) === 1
+        && after.every((p) => !p.inventory.includes(kind)), { shown, after, playing: await playing(host) });
+    }
+    await host.evaluate(() => window.holdStill.game.activeItems.reset());
+    await guest.evaluate(() => {
+      const { net } = window.holdStill.coop;
+      net.action('use', { slot: 0, kind: 'flare' });
+      net.action('item', { kind: 'flare', x: 5, y: 1, z: 5, velocity: [0, 0, 0] });
+    });
+    await wait(400);
+    check('items: a guest cannot use what they do not have', (await playing(host)).length === 0);
+  },
+
+  async lockers({ host, guest }) {
+    await startRound(host, guest);
+    const front = await host.evaluate(() => { const { x, z } = window.holdStill.game.level.lockers[0].front; return { x, z }; });
+    await place(host, guest, front);
+    await pressOnLocker(guest, 0);
+    await wait(1000);
+    check('locker: a guest hides, and stays hidden', (await selfOn(guest)).locker === 0 && (await remoteOn(host)).locker === 0);
+
+    await place(host, host, front);
+    await pressOnLocker(host, 0);
+    check('locker: the host cannot take one in use', (await selfOn(host)).locker === -1);
+
+    await pressOnLocker(guest, 0, 'leave');
+    await wait(500);
+    check('locker: a guest can leave', (await selfOn(guest)).locker === -1 && (await remoteOn(host)).locker === -1);
+
+    await pressOnLocker(host, 0);
+    await place(host, guest, front);
+    await pressOnLocker(guest, 0);
+    await wait(500);
+    check('locker: a guest cannot take one in use',
+      (await selfOn(host)).locker === 0 && (await selfOn(guest)).locker === -1 && (await remoteOn(host)).locker === -1);
+  },
+
+  async spoofing({ host, guest }) {
+    await startRound(host, guest);
+    const start = await START(host);
+    await place(host, guest, start);
+    await host.evaluate(() => {
+      const { monster } = window.holdStill.game;
+      window.heard = [];
+      const { hear } = monster;
+      monster.hear = function spy(x, z, radius) { window.heard.push({ x, z, radius }); return hear.call(this, x, z, radius); };
+    });
+    await guest.evaluate(() => {
+      const { coop } = window.holdStill;
+      coop._sendPose = () => {};
+      for (let i = 0; i < 10; i++) {
+        coop.net.pose({
+          x: 9, z: 5, yaw: 1e300, pitch: 99, eye: 50, stamina: 50, inventory: ['bottle', 'battery', 'adrenaline'], fuses: 3,
+          downed: true, escaped: true, locker: true, living: false,
+        });
+        coop.net.pose({ x: NaN, z: '7', yaw: null });
+        coop.net.pose({ x: 1e9, z: -1e9 });
+        coop.net.action('noise', { x: 5, z: 5, radius: 9999 });
+        coop.net.action('noise', { radius: -4 });
+        coop.net.action('noise', { radius: 'loud' });
+      }
+    });
+    await wait(500);
+    const seen = await remoteOn(host);
+    check('spoof: carried and downed/escaped claims are ignored',
+      seen.inventory.every((slot) => slot === null) && seen.fuses === 0 && !seen.downed && !seen.escaped && seen.locker === -1, seen);
+    check('spoof: jumping across the map is refused', Math.hypot(seen.x - start.x, seen.z - start.z) < 6, seen);
+    const look = await host.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); return { pitch: r.pitch, eye: r.eye, stamina: r.stamina }; });
+    check('spoof: view values are clamped', look.pitch <= 1.45 && look.eye <= 1.65 && look.stamina <= 1, look);
+    const heard = await host.evaluate(() => window.heard);
+    check('spoof: noise is capped, throttled and heard where the player is', heard.length >= 1 && heard.length <= 6
+      && heard.every((n) => n.radius > 0 && n.radius <= 35 && Math.hypot(n.x - seen.x, n.z - seen.z) < 6), heard);
+    await guest.evaluate(() => { delete window.holdStill.coop._sendPose; });
+  },
+
+  async revives({ host, guest }) {
+    await startRound(host, guest);
+    const start = await START(host);
+    const guestId = await guest.evaluate(() => window.holdStill.coop.playerId);
+    const hold = (page, on) => page.evaluate((down) => window.holdStill.input.keys[down ? 'add' : 'delete']('KeyE'), on);
+    const isDowned = (page) => page.evaluate(() => window.holdStill.coop.downed);
+    /** Seconds from now until the player on `page` is up, or null if that takes more than `limit`. */
+    const timeUntilUp = async (page, limit) => {
+      const from = Date.now();
+      return await until(page, () => !window.holdStill.coop.downed, null, limit) ? (Date.now() - from) / 1000 : null;
+    };
+
+    await place(host, host, start);
+    await place(host, guest, { x: start.x + 1, z: start.z });
+    await host.evaluate(() => window.holdStill.game.monster.onCatch('chase'));
+    await until(guest, () => [...window.holdStill.coop.remotes.values()][0].downed);
+    check('downed host: the host is down and the round goes on',
+      await isDowned(host) && await guest.evaluate(() => window.holdStill.game.mode) === 'playing');
+
+    const before = await guest.evaluate(() => ({ seconds: window.holdStill.game.seconds, x: window.holdStill.game.monster.x }));
+    await host.evaluate(() => { window.holdStill.game.monster.x += 3; });
+    await wait(1500);
+    const after = await guest.evaluate(() => ({ seconds: window.holdStill.game.seconds, x: window.holdStill.game.monster.x }));
+    check('downed host: the world keeps moving for the guest', after.seconds - before.seconds > 1 && Math.abs(after.x - before.x - 3) < 0.5, { before, after });
+
+    await place(host, guest, { x: start.x + 3.2, z: start.z });
+    await guest.evaluate((id) => {
+      // A modified client that claims to be reviving from too far away.
+      const { coop } = window.holdStill;
+      window.fake = setInterval(() => { for (let i = 0; i < 2; i++) coop.net.pose({ isStill: true, revivingId: id }); }, 50);
+    }, await host.evaluate(() => window.holdStill.coop.playerId));
+    check('revive: refused from more than 2.4 m', await timeUntilUp(host, 4500) === null);
+    await guest.evaluate(() => clearInterval(window.fake));
+
+    await place(host, guest, { x: start.x + 1, z: start.z });
+    await hold(guest, true);
+    await wait(2000);
+    await place(host, guest, { x: start.x + 3.2, z: start.z });
+    await wait(300);
+    await place(host, guest, { x: start.x + 1, z: start.z });
+    const restarted = await timeUntilUp(host, 6000);
+    check('revive: walking off starts it again', restarted !== null && restarted > 2.6 && restarted < 4.2, restarted);
+    await hold(guest, false);
+
+    await host.evaluate((id) => window.holdStill.coop.downRemote(id, 'chase'), guestId);
+    await until(guest, () => window.holdStill.coop.downed);
+    await place(host, guest, { x: start.x + 1, z: start.z });
+    const alive = await guest.evaluate(() => window.holdStill.game.seconds);
+    await wait(600);
+    check('downed guest: still gets the world', await guest.evaluate(() => window.holdStill.game.seconds) > alive);
+    await hold(host, true);
+    const byHost = await timeUntilUp(guest, 6000);
+    await hold(host, false);
+    check('revive: takes about 3.2 s for the host', byHost !== null && byHost > 2.9 && byHost < 4.2, byHost);
+
+    await host.evaluate(() => window.holdStill.game.monster.onCatch('chase'));
+    await until(guest, () => [...window.holdStill.coop.remotes.values()][0].downed);
+    await hold(guest, true);
+    const byGuest = await timeUntilUp(host, 6000);
+    await hold(guest, false);
+    check('revive: takes about 3.2 s for a guest', byGuest !== null && byGuest > 2.9 && byGuest < 4.2, byGuest);
+  },
+
+  async outcomes({ host, guest }) {
+    const exit = await host.evaluate(() => { const { x, z } = window.holdStill.game.level.find('X')[0]; return { x, z }; });
+    const ends = () => Promise.all([host, guest].map((page) => page.evaluate(() => ({
+      mode: window.holdStill.game.mode, title: document.querySelector('#end-title').textContent, ends: window.ends.length,
+      shown: !document.querySelector('#screen-end').classList.contains('hidden'),
+    }))));
+    for (const [label, first, second] of [['host first', host, guest], ['guest first', guest, host]]) {
+      await startRound(host, guest);
+      await host.evaluate(() => window.holdStill.game.world.restorePower());
+      await until(guest, () => window.holdStill.game.level.exitOpen);
+      await place(host, first, exit);
+      const out = await until(first, () => window.holdStill.coop.escaped);
+      const waiting = (await ends()).every((e) => e.mode === 'playing');
+      check(`win, ${label}: the first one out waits for the other`, out && waiting);
+      await place(host, second, exit);
+      await wait(3500); // the solo escape used to raise a second end screen after about this long
+      const done = await ends();
+      check(`win, ${label}: both see one winning end screen`,
+        done.every((e) => e.mode === 'over' && e.shown && e.ends === 1 && e.title === 'You got out'), done);
+    }
+
+    await startRound(host, guest);
+    await host.evaluate(() => {
+      const { game, coop } = window.holdStill;
+      game.monster.onCatch('chase');
+      game.monster.onCatchRemote([...coop.remotes.keys()][0], 'chase');
+    });
+    await wait(500);
+    const wiped = await ends();
+    check('wipe: both see the losing end screen', wiped.every((e) => e.mode === 'over' && e.ends === 1 && e.title === 'No one made it'), wiped);
+  },
+
+  async reconnecting({ host, guest }) {
+    await startRound(host, guest);
+    const id = await guest.evaluate(() => window.holdStill.coop.playerId);
+    await guest.evaluate(() => window.holdStill.coop.net.ws.close());
+    await until(guest, () => !window.holdStill.coop.net.connected);
+    await until(guest, () => window.holdStill.coop.net.connected);
+    const from = await guest.evaluate(() => window.holdStill.game.seconds);
+    await wait(500);
+    const now = await guest.evaluate(() => ({ id: window.holdStill.coop.playerId, seconds: window.holdStill.game.seconds, mode: window.holdStill.game.mode }));
+    check('reconnect: a dropped guest carries on in the same round', now.id === id && now.mode === 'playing' && now.seconds > from, now);
+
+    await host.evaluate(() => window.holdStill.coop.net.ws.close());
+    await wait(1500);
+    const later = await guest.evaluate(() => window.holdStill.game.seconds);
+    await wait(500);
+    check('reconnect: a dropped host does too', await guest.evaluate(() => window.holdStill.game.seconds) > later);
+
+    // The published host asks for this before it cuts a connection.
+    const swapped = await guest.evaluate(() => {
+      const { net } = window.holdStill.coop;
+      const old = net.ws;
+      let drops = 0;
+      net.on('reconnecting', () => { drops++; });
+      old.onmessage({ data: '{"type":"renew"}' });
+      return new Promise((resolve) => { setTimeout(() => resolve(net.ws !== old && net.connected && drops === 0), 800); });
+    });
+    check('reconnect: moving to a fresh connection goes unnoticed', swapped);
+  },
+
+  async text() {
+    const room = await hostRoom('', '<b>H</b>');
+    const evil = '<img src=x onerror=window.pwned=1>';
+    const guest = await joinRoom(room.code, '<img src=x onerror=');
+    await guest.fill('#coop-chat-input', evil);
+    await guest.press('#coop-chat-input', 'Enter');
+    await until(room.page, (t) => document.querySelector('#coop-chat-log').textContent.includes(t), evil);
+    // A server that let a longer name through must not matter either.
+    await room.page.evaluate((name) => {
+      const { coop } = window.holdStill;
+      coop.net.emit('chat', { name, text: name });
+      coop.net.emit('error', { message: name });
+    }, evil);
+    await startRound(room.page, guest);
+    const start = await START(room.page);
+    await place(room.page, room.page, start);
+    await place(room.page, guest, start);
+    await room.page.evaluate(() => { const { coop } = window.holdStill; coop.downRemote([...coop.remotes.keys()][0], 'chase'); });
+    await wait(500);
+    const prompt = await room.page.textContent('#prompt');
+    check('xss: the revive prompt shows the name as text', prompt.includes('<img src=x'), prompt);
+    for (const [who, page] of [['host', room.page], ['guest', guest]]) {
+      const found = await page.evaluate(() => ({
+        pwned: window.pwned,
+        tags: document.querySelectorAll('#coop-chat-log img, #lobby-roster img, #lobby-roster b, #coop-error img, #prompt img, #message img').length,
+      }));
+      check(`xss: names and chat stay text for the ${who}`, !found.pwned && found.tags === 0, found);
+    }
+
+    // A modified host can put anything in the world it sends. The real host is silenced first, so this is what is shown.
+    const odd = '"><img src=x onerror=window.pwned=1>';
+    await room.page.evaluate((bad) => {
+      const { coop, game } = window.holdStill;
+      const snapshot = coop.buildSnapshot();
+      for (const player of snapshot.players) Object.assign(player, { inventory: [bad, 'constructor', { bad }], fuses: bad, locker: bad, name: bad });
+      Object.assign(snapshot, { installed: bad, seconds: bad, events: [{ text: bad, seconds: 5 }, null] });
+      snapshot.objectives = { taken: [true, true, true, true], code: [bad, bad, bad], survivor: bad };
+      window.realState = coop.net.state;
+      coop.net.state = () => {};
+      for (const state of [{}, { players: [null], monster: null }, snapshot]) coop.net.send('state', { state });
+      game.hud.say('', 0);
+    }, odd);
+    await wait(600);
+    const hostile = await guest.evaluate((bad) => {
+      const { game } = window.holdStill;
+      // The keycard panel is not up in this mission, so its text is checked directly.
+      const { codeText } = Object.assign(Object.create(Object.getPrototypeOf(game.objectives)), { code: [bad], notes: [{ taken: true }] });
+      return { pwned: window.pwned, images: document.querySelectorAll('#hud img').length, slots: game.player.inventory.slots, codeText };
+    }, odd);
+    check('xss: a hostile host cannot put markup or unknown items on a guest\'s screen',
+      !hostile.pwned && hostile.images === 0 && hostile.slots.every((slot) => slot === null) && !hostile.codeText.includes('<'), hostile);
+    await guest.evaluate((bad) => {
+      const { game } = window.holdStill;
+      game.player.inventory.slots[0] = bad;
+      game.hud.inventory.update(game.player);
+    }, odd);
+    check('xss: the inventory bar never prints an unknown item', await guest.evaluate(() => document.querySelectorAll('#hud img').length) === 0);
+    await room.page.evaluate(() => { window.holdStill.coop.net.state = window.realState; });
+
+    await room.page.keyboard.press('Enter');
+    const focused = await room.page.evaluate(() => document.activeElement.id);
+    await room.page.keyboard.type('we');
+    const keys = await room.page.evaluate(() => window.holdStill.input.keys.size);
+    await room.page.keyboard.press('Escape');
+    check('chat: Enter opens the text ping, and typing does not move the player', focused === 'coop-chat-input' && keys === 0, { focused, keys });
+    await Promise.all([room.page, guest].map((page) => page.context().close()));
+  },
+
+  async lobby() {
+    const room = await hostRoom('&map=school');
+    await room.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const guest = await joinRoom(room.code); // starts on another map, and only clicks Join once
+    const joined = await until(guest, () => window.ends && window.holdStill.coop.players.length === 2
+      && !document.querySelector('#screen-lobby').classList.contains('hidden'), null, 30000);
+    check('map switch: a joiner lands in the lobby by themselves', joined && guest.url().includes('map=school'), guest.url());
+    await wait(500);
+    check('map switch: and appears once in it', await room.page.evaluate(() => window.holdStill.coop.players.length) === 2);
+
+    for (const name of ['WWWWWWWWWWWWWWWWWW', 'MMMMMMMMMMMMMMMMMM']) {
+      await room.page.evaluate(([code, who]) => new Promise((resolve) => {
+        const ws = new WebSocket(`ws://${location.host}/ws`);
+        (window.extras ??= []).push(ws);
+        ws.onopen = () => ws.send(JSON.stringify({ type: 'join', code, name: who }));
+        ws.onmessage = (e) => { if (JSON.parse(e.data).type === 'lobby') resolve(); };
+      }), [room.code, name]);
+    }
+    await until(room.page, () => document.querySelectorAll('#lobby-roster li').length === 4);
+    for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080], [1024, 768]]) {
+      await room.page.setViewportSize({ width, height });
+      const hit = await room.page.evaluate(() => ['lobby-start', 'lobby-leave', 'copy-link', 'lobby-mission'].filter((id) => {
+        const button = document.getElementById(id);
+        const r = button.getBoundingClientRect();
+        return [0.05, 0.5, 0.95].some((f) => document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2) !== button);
+      }));
+      check(`layout: every lobby button is in view and uncovered at ${width}x${height}`, hit.length === 0, hit);
+      if (process.env.SHOTS) await room.page.screenshot({ path: `${process.env.SHOTS}/lobby-${width}.png` });
+    }
+    await room.page.click('#copy-link');
+    await until(room.page, () => document.querySelector('#coop-error').classList.contains('show'));
+    const toast = await room.page.evaluate(() => { const { textContent, className } = document.querySelector('#coop-error'); return { textContent, className }; });
+    check('toast: "Invite link copied" is a notice, not an error', toast.textContent === 'Invite link copied' && /notice/.test(toast.className), toast);
+    await Promise.all([room.page, guest].map((page) => page.context().close()));
+  },
+
+  async landing() {
+    const context = await browser.newContext({ viewport: { width: 375, height: 720 } });
+    const page = await context.newPage();
+    await page.goto(`${BASE}/`);
+    const small = await page.evaluate(() => {
+      const range = document.createRange();
+      const lines = (node) => { range.selectNodeContents(node); return new Set([...range.getClientRects()].map((r) => Math.round(r.bottom / 20))).size; };
+      return { word: lines(document.querySelector('.hero h1 span')), overflow: document.documentElement.scrollWidth - innerWidth };
+    });
+    check('landing: the title does not break mid-word at 375 px', small.word === 1 && small.overflow <= 0, small);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/landing-375.png` });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const ratios = await page.$$eval('.gallery img', (images) => images.map((i) => i.clientWidth / i.clientHeight));
+    check('landing: gallery pictures are landscape', ratios.length > 0 && ratios.every((r) => r > 1.4 && r < 1.8), ratios);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/landing-1280.png`, fullPage: true });
+    check('landing: the controls list Enter', (await page.$$eval('kbd', (keys) => keys.map((k) => k.textContent))).includes('Enter'));
+    check('landing: og:image is absolute', /^https:\/\//.test(await page.getAttribute('meta[property="og:image"]', 'content')));
+
+    // As on a host that serves the page without redirecting first.
+    const html = await (await fetch(`${BASE}/`)).text();
+    await page.route((url) => url.pathname === '/' && url.search !== '', (route) => route.fulfill({ contentType: 'text/html', body: html }));
+    await page.goto(`${BASE}/?room=ABCD`).catch(() => {}); // the redirect can interrupt this load
+    await page.waitForURL('**/play/?room=ABCD', { timeout: 10000 }).catch(() => {});
+    check('landing: an invite link goes to the game without the server', page.url() === `${BASE}/play/?room=ABCD`, page.url());
+    await context.close();
+  },
+};
+
+const server = spawn(process.execPath, ['server/index.mjs'], {
+  env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: ['ignore', 'ignore', 'inherit'],
+});
+try {
+  for (let i = 0; i < 100 && !(await fetch(`${BASE}/health`).then((r) => r.ok, () => false)); i++) await wait(100);
+  browser = await chromium.launch({
+    executablePath: CHROME,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
+  });
+  let pair = null;
+  for (const [name, run] of Object.entries(tests)) {
+    if (ONLY && name !== ONLY) continue;
+    if (run.length > 0 && !pair) {
+      const { page: host, code } = await hostRoom();
+      pair = { host, guest: await joinRoom(code) };
+    }
+    try {
+      await run(pair);
+    } catch (error) {
+      check(`${name}: ran to the end`, false, String(error));
+    }
+    // Every round here ends in the lobby or on the end screen, so the next one can start.
+    if (run.length > 0) {
+      await pair.host.evaluate(() => { const { game, coop } = window.holdStill; if (game.mode === 'playing') coop._finish({ escaped: false, title: '-', note: '-' }); });
+      await until(pair.guest, () => window.holdStill.game.mode === 'over');
+    }
+  }
+  check('no page errors', errors.length === 0, errors.slice(0, 5));
+} finally {
+  await browser?.close();
+  server.kill();
+}
+console.log(failures.length ? `\n${failures.length} failed` : '\nAll co-op rules hold.');
+process.exit(failures.length ? 1 : 0);

@@ -193,13 +193,13 @@ export class InventoryHud {
     this.last = key;
     const current = inventory.current;
     const slots = inventory.slots.map((kind, i) => {
-      const item = kind ? ITEMS[kind] : null;
-      return '<div class="inventory-slot' + (i === inventory.selected ? ' selected' : '') + (item ? '' : ' inventory-empty') + '" data-slot="' + i + '" data-item="' + (kind ?? '') + '">'
+      const item = isInventoryItem(kind) ? ITEMS[kind] : null;
+      return '<div class="inventory-slot' + (i === inventory.selected ? ' selected' : '') + (item ? '' : ' inventory-empty') + '" data-slot="' + i + '" data-item="' + (item ? kind : '') + '">'
         + '<span class="inventory-key">' + (i + 1) + '</span>'
         + (item ? item.icon : '')
         + '<span class="inventory-label">' + (item ? item.label : 'Empty') + '</span></div>';
     }).join('');
-    const help = current
+    const help = isInventoryItem(current)
       ? ITEMS[current].description + ' &nbsp;·&nbsp; Right click / Q to use'
       : '1–' + INVENTORY_SIZE + ' / Wheel to select &nbsp;·&nbsp; Right click / Q to use';
     this.root.innerHTML = (effect > 0 ? '<div class="inventory-effect">Adrenaline ' + effect.toFixed(1) + 's</div>' : '')

@@ -1,9 +1,20 @@
 // Simple humanoid figure for other survivors: PS1-ish blocks, flashlight cone, name tag.
 import * as THREE from 'three';
+import { INVENTORY_SIZE } from '../inventory.js';
+import { CELL } from '../level.js';
+import { POSE_HZ } from './protocol.js';
 
 const BODY = 0xb8a990;
 const CLOTH = 0x3a3f46;
 const BOOT = 0x1a1612;
+
+const EYE_STANDING = 1.65;
+const EYE_LOWEST = 1;
+/** An adrenaline sprint is 6.4 m/s. The rest is slack for uneven frames and network delays. */
+const TOP_SPEED = 8;
+const POSE_INTERVAL = 1 / POSE_HZ;
+/** Silence longer than this (seconds) doesn't earn any more movement. */
+const MAX_POSE_GAP = 0.6;
 
 function makeLabel(name) {
   const canvas = document.createElement('canvas');
@@ -76,22 +87,56 @@ export class RemotePlayer {
     this.label = makeLabel(this.name);
     this.root.add(this.label);
 
-    this.x = 0;
-    this.z = 0;
-    this.yaw = 0;
-    this.pitch = 0;
-    this.eye = 1.65;
     this.flashlightOn = false;
-    this.downed = false;
-    this.escaped = false;
-    this.living = true;
-    this.hidden = false;
-    this._tx = 0;
-    this._tz = 0;
-    this._tyaw = 0;
     this.stride = 0;
+    this.reset({ x: 0, z: 0 }, 0);
 
     scene.add(this.root);
+  }
+
+  /** Puts them at the start of a run, with nothing carried. */
+  reset({ x, z }, yaw) {
+    this.yaw = this._tyaw = yaw;
+    this.pitch = 0;
+    this.eye = EYE_STANDING;
+    this.burst = 0;
+    this.stamina = 1;
+    this.battery = 1;
+    this.fidget = 0;
+    this.isStill = true;
+    // The host decides everything below. Nothing a client sends can set it.
+    this.downed = false;
+    this.escaped = false;
+    this.locker = null;
+    this.lockerIndex = -1;
+    this.fuses = 0;
+    this.inventory = Array(INVENTORY_SIZE).fill(null);
+    this.ack = 0; // last action of theirs the host has dealt with
+    this.revivingId = null;
+    this.reviveProgress = 0;
+    this.poseAt = 0;
+    this.travel = 0; // metres they may still move, which refills with time
+    this.burstReadyAt = 0;
+    this.noiseReadyAt = 0;
+    this.moveTo(x, z);
+    this.aimCamera();
+  }
+
+  get living() { return !this.downed && !this.escaped; }
+  get hidden() { return this.lockerIndex >= 0; }
+
+  /** Jumps to a place, rather than gliding there. */
+  moveTo(x, z) {
+    this.x = this._tx = x;
+    this.z = this._tz = z;
+  }
+
+  /** Where the host last accepted them to be, without the smoothing used for drawing. */
+  get at() { return { x: this._tx, z: this._tz }; }
+
+  setLocker(lockers, index) {
+    this.lockerIndex = lockers[index] ? index : -1;
+    this.locker = lockers[index] ?? null;
   }
 
   setName(name) {
@@ -103,29 +148,66 @@ export class RemotePlayer {
     this.root.add(this.label);
   }
 
-  applyPose(pose) {
-    if (!pose) return;
-    this._tx = pose.x ?? this._tx;
-    this._tz = pose.z ?? this._tz;
-    this._tyaw = pose.yaw ?? this._tyaw;
-    this.pitch = pose.pitch ?? this.pitch;
-    this.eye = pose.eye ?? this.eye;
-    this.flashlightOn = !!pose.flashlightOn;
-    this.downed = !!pose.downed;
-    this.escaped = !!pose.escaped;
-    this.living = !this.downed && !this.escaped;
-    this.hidden = !!pose.locker;
-    this.stamina = pose.stamina;
-    this.battery = pose.battery;
-    this.fuses = pose.fuses;
-    this.inventory = pose.inventory;
-    this.isStill = pose.isStill !== false;
-    this.fidget = pose.fidget ?? 0;
-    this.burst = pose.burst ?? 0;
-    this._poseReviving = pose.revivingId || null;
+  /** Clients: takes the host's word for everything. */
+  applyState(state, lockers) {
+    this._tx = state.x;
+    this._tz = state.z;
+    this._tyaw = state.yaw;
+    this.pitch = state.pitch;
+    this.eye = state.eye;
+    this.flashlightOn = !!state.flashlightOn;
+    this.isStill = !!state.isStill;
+    this.burst = state.burst;
+    this.downed = !!state.downed;
+    this.escaped = !!state.escaped;
+    this.setLocker(lockers, state.locker);
+    this.aimCamera();
+  }
+
+  /**
+   * Host: takes a pose sent by this player. Only where they stand and look is theirs to say, and only within what
+   * the game allows. Anything else in the message is ignored.
+   */
+  acceptPose(pose, level, now) {
+    const elapsed = this.poseAt ? Math.min(MAX_POSE_GAP, (now - this.poseAt) / 1000) : POSE_INTERVAL;
+    this.poseAt = now;
+    this._tyaw = number(pose.yaw, -1e4, 1e4, this._tyaw);
+    this.pitch = number(pose.pitch, -1.45, 1.45, this.pitch);
+    this.eye = number(pose.eye, EYE_LOWEST, EYE_STANDING, this.eye);
+    this.burst = number(pose.burst, 0, 1, 0);
+    this.stamina = number(pose.stamina, 0, 1, this.stamina);
+    this.battery = number(pose.battery, 0, 1, this.battery);
+    this.fidget = number(pose.fidget, 0, 200, 0);
+    this.flashlightOn = pose.flashlightOn === true && !this.hidden;
+    this.revivingId = Number.isInteger(pose.revivingId) ? pose.revivingId : null;
+    const moved = this.living && !this.hidden ? this.stepTowards(pose, level, elapsed) : 0;
+    // Someone who is visibly walking can't claim to be holding still.
+    this.isStill = pose.isStill !== false && moved / elapsed < 0.6;
+    this.aimCamera();
+  }
+
+  /** Moves as far towards the claimed spot as their top speed allows. Returns the distance moved. */
+  stepTowards({ x, z }, level, elapsed) {
+    this.travel = Math.min(TOP_SPEED * MAX_POSE_GAP, this.travel + TOP_SPEED * elapsed);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+    const dx = x - this._tx;
+    const dz = z - this._tz;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 1e-4) return 0;
+    const share = Math.min(1, this.travel / distance);
+    const spot = { x: this._tx + dx * share, z: this._tz + dz * share };
+    if (!standable(level, spot)) return 0;
+    if (distance * share > 0.5 && !level.canSee(this._tx, this._tz, spot.x, spot.z)) return 0;
+    this.travel -= distance * share;
+    this._tx = spot.x;
+    this._tz = spot.z;
+    return distance * share;
+  }
+
+  aimCamera() {
     this.camera = {
-      position: { x: pose.x ?? this.x, y: pose.eye ?? 1.65, z: pose.z ?? this.z },
-      quaternion: yawPitchQuat(pose.yaw ?? 0, pose.pitch ?? 0),
+      position: { x: this._tx, y: this.eye, z: this._tz },
+      quaternion: yawPitchQuat(this._tyaw, this.pitch),
       fov: 74,
       aspect: 16 / 9,
     };
@@ -179,24 +261,15 @@ function yawPitchQuat(yaw, pitch) {
   return q;
 }
 
-/** Thin stand-in the monster AI can treat like a Player. */
-export function makeAvatarProxy(remote) {
-  return {
-    get x() { return remote.x; },
-    get z() { return remote.z; },
-    get yaw() { return remote.yaw; },
-    get pitch() { return remote.pitch; },
-    get eye() { return remote.eye; },
-    get flashlightOn() { return remote.flashlightOn; },
-    get burst() { return remote.burst || 0; },
-    get isStill() { return remote.isStill !== false; },
-    get fidget() { return remote.fidget || 0; },
-    get locker() { return remote.hidden ? { id: 'remote' } : null; },
-    get camera() { return remote.camera; },
-    get downed() { return remote.downed; },
-    get escaped() { return remote.escaped; },
-    get living() { return remote.living; },
-    id: remote.id,
-    name: remote.name,
-  };
+/** Inside the map, and not inside a wall or locker. Furniture is narrower than its cell, so that is left to collide(). */
+function standable(level, spot) {
+  const cell = level.cellAt(spot.x, spot.z);
+  const inside = spot.x >= 0 && spot.z >= 0 && spot.x < level.cols * CELL && spot.z < level.rows * CELL;
+  if (!cell || !inside || '#^v<>'.includes(cell.char) || (cell.char === 'X' && !level.exitOpen)) return false;
+  level.collide(spot, 0.3);
+  return true;
+}
+
+function number(value, min, max, fallback) {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }

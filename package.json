@@ -8,15 +8,19 @@
   "scripts": {
     "start": "node server/index.mjs",
     "dev": "node server/index.mjs",
+    "build": "node scripts/build.mjs && node scripts/migrate.mjs",
     "test": "node tests/check-maps.mjs && node tests/check-monsters.mjs",
+    "test:server": "node --test tests/server.test.mjs",
     "test:coop": "node tests/coop-sync.mjs",
-    "test:all": "npm test && npm run test:coop",
+    "test:coop-rules": "node tests/coop-rules.mjs",
+    "test:all": "npm test && npm run test:server && npm run test:coop && npm run test:coop-rules",
     "capture": "node tests/capture-screens.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "ws": "^8.18.0"
   },
   "devDependencies": {

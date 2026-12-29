@@ -24,7 +24,7 @@ const LISTEN_SECONDS = 3.4;
 const PEEK_SECONDS = 3.6;
 const STUN_SECONDS = 5.5;
 /** Time to notice how close it is and freeze, before mouse movement starts to count. */
-const GRACE_SECONDS = 0.8;
+export const GRACE_SECONDS = 0.8;
 /** Mouse travel (pixels, draining over time) that gives you away within earshot. */
 export const FIDGET_LIMIT = 70;
 

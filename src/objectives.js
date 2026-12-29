@@ -287,6 +287,8 @@ export class Objectives {
     this.heldRadio?.removeFromParent();
     this.heldRadio = null;
     this.things = [];
+    this.survivor = null;
+    this.carrier = null;
     this.time = 0;
     this.exitUnlocked = false;
     this.failed = null;
@@ -349,12 +351,22 @@ export class Objectives {
     this.game.hud.say('The exit is locked by a card reader. Find the keycard and the 3 notes with the code.', 8);
   }
 
+  /** Client: every player rolls their own code, so the notes are rebuilt with the host's. */
+  setCode(code) {
+    this.code = code;
+    for (const note of this.notes) {
+      this.group.remove(note.object);
+      note.object = this.placeProp(buildNote(code[note.index], note.index), note.cell);
+      note.object.visible = !note.taken;
+    }
+  }
+
   get notesFound() {
     return this.notes.filter((note) => note.taken).length;
   }
 
   get codeText() {
-    return this.code.map((digit, i) => (this.notes[i].taken ? digit : '_')).join(' ');
+    return this.code.map((digit, i) => (this.notes[i].taken ? Number(digit) : '_')).join(' ');
   }
 
   // ------------------------------------------------ crying radio
@@ -421,6 +433,61 @@ export class Objectives {
     });
   }
 
+  // ------------------------------------------------ co-op
+
+  /** Host: the mission's progress, for the other players. */
+  snapshot() {
+    if (!this.active) return null;
+    const { survivor } = this;
+    return {
+      taken: this.things.map((thing) => !!thing.taken),
+      exitUnlocked: this.exitUnlocked,
+      code: this.code,
+      carryingRadio: this.carryingRadio,
+      carrierId: this.carryingRadio ? this.carrier?.id ?? this.game.coop.playerId : null,
+      radioPlaced: this.radioPlaced,
+      survivor: survivor && {
+        x: survivor.x, z: survivor.z, yaw: this.survivorModel.group.rotation.y,
+        following: survivor.following, moving: survivor.moving, speed: survivor.speed,
+      },
+    };
+  }
+
+  /** Client: takes the host's progress. */
+  applySnapshot(state, playerId) {
+    if (!state || !this.active || (this.mission === 'rescue' && !state.survivor)) return;
+    this.exitUnlocked = state.exitUnlocked;
+    this.things.forEach((thing, i) => {
+      if (state.taken[i] === !!thing.taken) return;
+      thing.taken = state.taken[i];
+      if (thing.object) thing.object.visible = !thing.taken;
+    });
+    if (this.mission === 'keycard') {
+      this.hasCard = !!this.things.find((thing) => thing.kind === 'keycard').taken;
+      if (state.code.join() !== this.code.join()) this.setCode(state.code);
+    } else if (this.mission === 'radio') {
+      this.carryingRadio = state.carryingRadio;
+      this.heldRadio.visible = state.carrierId === playerId;
+      if (state.radioPlaced && !this.radioPlaced) this.standRadioInCradle();
+      this.radioPlaced = state.radioPlaced;
+      this.radio.visible = !this.radioThing.taken || this.radioPlaced;
+      this.radioLight.intensity = this.radioThing.taken ? 0 : 1.2;
+    } else if (this.mission === 'rescue') {
+      Object.assign(this.survivor, state.survivor);
+      this.survivorModel.group.position.set(state.survivor.x, 0, state.survivor.z);
+      this.survivorModel.group.rotation.y = state.survivor.yaw;
+    }
+  }
+
+  /** Client: keeps the mission's props moving between snapshots. */
+  follow(dt) {
+    if (!this.active) return;
+    this.time += dt;
+    if (this.mission === 'keycard') this.cardLight.intensity = this.hasCard ? 0 : 1 + Math.sin(this.time * 3) * 0.4;
+    if (this.mission === 'rescue') this.poseSurvivor(this.survivor.following ? 'stand' : 'curled', dt);
+    this.drawPanel();
+  }
+
   // ------------------------------------------------ per frame
 
   update(dt) {
@@ -441,11 +508,16 @@ export class Objectives {
     this.nextCry -= dt;
     if (this.nextCry > 0) return;
     this.nextCry = RADIO_CRY_EVERY * (0.8 + Math.random() * 0.4);
-    const at = this.radioPlaced ? this.cradleThing : game.player;
+    const at = this.radioPlaced ? this.cradleThing : this.radioCarrier();
     // Placed in the cradle, it keeps wailing there, which pulls the monster away from the exit.
     game.makeNoise(at.x, at.z, this.radioPlaced ? RADIO_CRY_RANGE * 1.3 : RADIO_CRY_RANGE);
     game.audio.growl?.({ x: at.x, z: at.z });
-    if (this.carryingRadio) game.hud.say('The radio wails. It heard that.', 1.6);
+    if (this.carryingRadio) game.announce('The radio wails. It heard that.', 1.6);
+  }
+
+  /** Where the radio is while it is carried. */
+  radioCarrier() {
+    return this.game.coop?.remotes.get(this.carrier?.id)?.at ?? this.game.player;
   }
 
   updateRescue(dt) {
@@ -568,8 +640,8 @@ export class Objectives {
     }
   }
 
-  /** Returns true if the interaction was handled here. */
-  interact(target) {
+  /** Returns true if the interaction was handled here. `actor` is who did it: { x, z, id } for a co-op teammate. */
+  interact(target, actor = this.game.player) {
     if (!this.active || !target) return false;
     const { game } = this;
     switch (target.kind) {
@@ -579,21 +651,21 @@ export class Objectives {
         this.cardLight.intensity = 0;
         this.hasCard = true;
         game.audio.pickUp();
-        game.makeNoise(game.player.x, game.player.z, 6);
-        game.hud.say('A keycard. Now find the notes with the code.', 4);
+        game.makeNoise(actor.x, actor.z, 6);
+        game.announce('A keycard. Now find the notes with the code.', 4);
         return true;
       case 'note':
         target.taken = true;
         target.object.visible = false;
         game.audio.pickUp();
-        game.makeNoise(game.player.x, game.player.z, 6);
-        game.hud.say(`Note ${target.index + 1}: the digit is ${this.code[target.index]}. Code so far: ${this.codeText}`, 5);
+        game.makeNoise(actor.x, actor.z, 6);
+        game.announce(`Note ${target.index + 1}: the digit is ${this.code[target.index]}. Code so far: ${this.codeText}`, 5);
         return true;
       case 'lockedExit':
         if (this.exitUnlocked) return true;
         if (this.mission === 'keycard' && this.hasCard && this.notesFound === 3) {
           this.unlockExit();
-          game.hud.say(`Code ${this.code.join('')} accepted. The door is open. GO.`, 5);
+          game.announce(`Code ${this.code.join('')} accepted. The door is open. GO.`, 5);
         } else game.audio.denied();
         return true;
       case 'radio':
@@ -601,10 +673,11 @@ export class Objectives {
         this.radio.visible = false;
         this.radioLight.intensity = 0;
         this.carryingRadio = true;
-        this.heldRadio.visible = true;
+        this.carrier = actor;
+        this.heldRadio.visible = actor === game.player;
         this.nextCry = 1.2;
         game.audio.pickUp();
-        game.hud.say('It starts crying the moment you lift it. Get it to the cradle.', 5);
+        game.announce('It starts crying the moment you lift it. Get it to the cradle.', 5);
         return true;
       case 'cradle':
         if (!this.carryingRadio || this.radioPlaced) {
@@ -614,20 +687,18 @@ export class Objectives {
         this.carryingRadio = false;
         this.radioPlaced = true;
         this.heldRadio.visible = false;
-        this.radio.visible = true;
-        this.radio.position.set(this.cradleThing.x, 0.95, this.cradleThing.z);
-        if (this.radioStand) this.radioStand.visible = false;
+        this.standRadioInCradle();
         this.nextCry = 0.5;
         this.unlockExit();
         game.monster.anger = Math.max(game.monster.anger, 0.5);
-        game.hud.say('The relay wakes the exit, and the radio screams from the cradle. Get to the door.', 6);
+        game.announce('The relay wakes the exit, and the radio screams from the cradle. Get to the door.', 6);
         return true;
       case 'survivor':
         if (this.survivor.following) return true;
         this.survivor.following = true;
         this.survivorThing.taken = true;
         SurvivorSounds.hushedPlea(game.audio, this.survivor);
-        game.hud.say('They get up and follow you. Keep them close, and keep them quiet.', 5);
+        game.announce('They get up and follow you. Keep them close, and keep them quiet.', 5);
         return true;
       case 'rescueExit': {
         if (!this.survivor.following) {
@@ -635,13 +706,13 @@ export class Objectives {
           return true;
         }
         if (between(this.survivor, this.exitThing) > 5) {
-          game.hud.say('They are too far behind. Wait for them.', 3);
+          game.announce('They are too far behind. Wait for them.', 3);
           game.audio.denied();
           return true;
         }
         this.unlockExit();
-        game.makeNoise(game.player.x, game.player.z, 40);
-        game.hud.say('The door grinds open. GO, both of you.', 4);
+        game.makeNoise(actor.x, actor.z, 40);
+        game.announce('The door grinds open. GO, both of you.', 4);
         return true;
       }
       case 'generator':
@@ -652,6 +723,12 @@ export class Objectives {
     }
   }
 
+  standRadioInCradle() {
+    this.radio.visible = true;
+    this.radio.position.set(this.cradleThing.x, 0.95, this.cradleThing.z);
+    if (this.radioStand) this.radioStand.visible = false;
+  }
+
   unlockExit() {
     this.exitUnlocked = true;
     this.game.world.restorePower();
@@ -659,9 +736,9 @@ export class Objectives {
   }
 
   /** Whether stepping into the exit wins. */
-  canEscape() {
+  canEscape(who = this.game.player) {
     if (!this.active) return true;
-    if (this.mission === 'rescue') return this.exitUnlocked && between(this.survivor, this.game.player) < 6;
+    if (this.mission === 'rescue') return this.exitUnlocked && between(this.survivor, who) < 6;
     return this.exitUnlocked;
   }
 

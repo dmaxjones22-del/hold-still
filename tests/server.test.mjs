@@ -1,0 +1,208 @@
+// Co-op server over real sockets: bad input, limits, public files, and keeping a player's place.
+// The two-instance test needs TEST_DATABASE_URL (a Postgres database it may write to) and is skipped without it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import WebSocket from 'ws';
+
+let nextPort = 18100;
+
+async function startServer(t, env = {}) {
+  const port = nextPort++;
+  const child = spawn(process.execPath, ['server/index.mjs'], {
+    env: { ...process.env, DATABASE_URL: '', ...env, PORT: String(port) },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  t.after(() => child.kill());
+  const server = { child, http: `http://127.0.0.1:${port}`, ws: `ws://127.0.0.1:${port}/ws` };
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(`${server.http}/health`).then((r) => r.ok, () => false)) return server;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('server did not start');
+}
+
+class Client {
+  static async open(server) {
+    const client = new Client();
+    client.inbox = [];
+    client.waiting = [];
+    client.ws = new WebSocket(server.ws);
+    client.closed = once(client.ws, 'close');
+    client.ws.on('error', () => {});
+    client.ws.on('message', (data) => {
+      const msg = JSON.parse(data);
+      const i = client.waiting.findIndex((w) => w.wants(msg));
+      if (i >= 0) client.waiting.splice(i, 1)[0].resolve(msg);
+      else client.inbox.push(msg);
+    });
+    client.id = (await client.next('hello')).playerId;
+    return client;
+  }
+
+  send(msg) { this.ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); }
+
+  next(type, test = () => true) {
+    const wants = (msg) => msg.type === type && test(msg);
+    const i = this.inbox.findIndex(wants);
+    if (i >= 0) return Promise.resolve(this.inbox.splice(i, 1)[0]);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no "${type}" message arrived`)), 4000);
+      this.waiting.push({ wants, resolve: (msg) => { clearTimeout(timer); resolve(msg); } });
+    });
+  }
+
+  async host(name = 'Host') {
+    this.send({ type: 'create', name });
+    this.session = await this.next('session');
+    await this.next('lobby');
+    return this.session.code;
+  }
+
+  async join(code, name = 'Guest') {
+    this.send({ type: 'join', code, name });
+    this.session = await this.next('session');
+    await this.next('lobby');
+  }
+}
+
+async function startedPair(server, other = server) {
+  const host = await Client.open(server);
+  const guest = await Client.open(other);
+  await guest.join(await host.host());
+  host.send({ type: 'start' });
+  await Promise.all([host.next('started'), guest.next('started')]);
+  return { host, guest };
+}
+
+test('messages that are not {type} objects are refused, and other rooms carry on', async (t) => {
+  const server = await startServer(t);
+  const { host, guest } = await startedPair(server);
+  const vandal = await Client.open(server);
+  for (const bad of ['null', '[]', '1', '"hi"', 'true', '{}', '{"type":null}', '{"type":5}', '{nope', '']) {
+    vandal.send(bad);
+    assert.equal((await vandal.next('error')).message, 'Bad message', `for ${bad}`);
+  }
+  const code = await vandal.host();
+  assert.match(code, /^[A-Z0-9]{4}$/);
+  for (const odd of [
+    { type: 'setSettings', map: null, monster: { a: 1 }, mission: [] }, { type: 'chat', text: null },
+    { type: 'state', state: null }, { type: 'pose', pose: null }, { type: 'action', action: null, data: null },
+    { type: 'join', code: { a: 1 }, name: null }, { type: 'resume', code: null, token: {} }, { type: '__proto__' },
+    { type: 'gameOver', result: null }, { type: 'start' }, { type: 'gameOver', result: null },
+  ]) vandal.send(odd);
+  vandal.send({ type: 'ping', id: 7 });
+  assert.equal((await vandal.next('pong')).id, 7);
+
+  host.send({ type: 'state', state: { seconds: 1 } });
+  assert.equal((await guest.next('state')).state.seconds, 1);
+  assert.equal(server.child.exitCode, null);
+});
+
+test('a message over 16 KB closes only the connection that sent it', async (t) => {
+  const server = await startServer(t);
+  const { host, guest } = await startedPair(server);
+  const vandal = await Client.open(server);
+  vandal.send({ type: 'chat', text: 'x'.repeat(17 * 1024) });
+  assert.equal((await vandal.closed)[0], 1009);
+  host.send({ type: 'state', state: { pad: 'x'.repeat(12 * 1024) } });
+  assert.equal((await guest.next('state')).state.pad.length, 12 * 1024);
+});
+
+test('only the host can send world state, and poses go only to the host', async (t) => {
+  const server = await startServer(t);
+  const { host, guest } = await startedPair(server);
+  guest.send({ type: 'state', state: { seconds: 999 } });
+  guest.send({ type: 'gameOver', result: { escaped: true } });
+  guest.send({ type: 'pose', pose: { x: 1 } });
+  assert.equal((await host.next('pose')).from, guest.id);
+  assert.ok(!host.inbox.some((m) => m.type === 'state' || m.type === 'gameOver'));
+});
+
+test('joining by guesswork is throttled per connection and per address', async (t) => {
+  const server = await startServer(t);
+  const host = await Client.open(server);
+  const code = await host.host();
+  const first = await Client.open(server);
+  for (let i = 0; i < 6; i++) {
+    first.send({ type: 'join', code: `ZZ${i}1` });
+    assert.equal((await first.next('error')).message, 'Room not found');
+  }
+  first.send({ type: 'join', code });
+  assert.match((await first.next('error')).message, /Too many attempts/);
+
+  // New connections from the same address get their own allowance only until the address runs out.
+  let refused = false;
+  for (let c = 0; c < 4 && !refused; c++) {
+    const client = await Client.open(server);
+    for (let i = 0; i < 5 && !refused; i++) {
+      client.send({ type: 'join', code: `YY${c}${i}` });
+      refused = /Too many attempts/.test((await client.next('error')).message);
+    }
+  }
+  assert.ok(refused);
+});
+
+test('only public files are served', async (t) => {
+  const server = await startServer(t);
+  const get = (path) => fetch(server.http + path, { redirect: 'manual' });
+  for (const path of ['/', '/play/', '/src/main.js', '/css/site.css', '/og.jpg']) {
+    assert.equal((await get(path)).status, 200, path);
+  }
+  for (const path of ['/server/index.mjs', '/package.json', '/.git/HEAD', '/tests/coop-sync.mjs', '/README.md',
+    '/node_modules/ws/package.json', '/src/..%2fpackage.json', '/src/%2e%2e/server/app.mjs', '/src/..%5cpackage.json', '/src/%00']) {
+    assert.equal((await get(path)).status, 404, path);
+  }
+  const invite = await get('/?room=ABCD');
+  assert.equal(invite.status, 302);
+  assert.equal(invite.headers.get('location'), '/play/?room=ABCD');
+  assert.equal((await (await get('/health')).json()).ok, true);
+});
+
+test('a dropped player gets their place back, and loses it after the grace period', async (t) => {
+  const server = await startServer(t, { DISCONNECT_GRACE_MS: '1200' });
+  const { host, guest } = await startedPair(server);
+  guest.ws.terminate();
+  const back = await Client.open(server);
+  back.send({ type: 'resume', code: guest.session.code, token: guest.session.token });
+  const resumed = await back.next('resumed');
+  assert.equal(resumed.playerId, guest.id);
+  assert.equal(resumed.started.players.length, 2);
+  host.send({ type: 'state', state: { seconds: 5 } });
+  assert.equal((await back.next('state')).state.seconds, 5);
+  assert.ok(!host.inbox.some((m) => m.type === 'playerLeft'));
+
+  const thief = await Client.open(server);
+  thief.send({ type: 'resume', code: guest.session.code, token: 'guess' });
+  await thief.next('resumeFailed');
+
+  back.ws.terminate();
+  assert.equal((await host.next('playerLeft')).id, guest.id);
+});
+
+test('two server instances share rooms through Postgres', { skip: !process.env.TEST_DATABASE_URL }, async (t) => {
+  const env = { DATABASE_URL: process.env.TEST_DATABASE_URL, DATABASE_URL_UNPOOLED: '', DISCONNECT_GRACE_MS: '1200' };
+  assert.equal(spawnSync(process.execPath, ['scripts/migrate.mjs'], { env: { ...process.env, ...env } }).status, 0);
+  const one = await startServer(t, env);
+  const two = await startServer(t, env);
+  const { host, guest } = await startedPair(one, two);
+
+  guest.send({ type: 'pose', pose: { x: 3 } });
+  assert.equal((await host.next('pose')).pose.x, 3);
+  // Longer than one NOTIFY can carry, and with characters that take several bytes.
+  const pad = 'é漢'.repeat(2500);
+  for (let i = 0; i < 20; i++) host.send({ type: 'state', state: { i, pad: i === 0 ? pad : '' } });
+  for (let i = 0; i < 20; i++) {
+    const { state } = await guest.next('state');
+    assert.equal(state.i, i);
+    if (i === 0) assert.equal(state.pad, pad);
+  }
+
+  guest.ws.terminate();
+  const back = await Client.open(one);
+  back.send({ type: 'resume', code: guest.session.code, token: guest.session.token });
+  assert.equal((await back.next('resumed')).playerId, guest.id);
+  host.send({ type: 'gameOver', result: { escaped: true } });
+  assert.equal((await back.next('gameOver')).result.escaped, true);
+});

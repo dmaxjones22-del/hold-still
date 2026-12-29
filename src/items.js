@@ -200,7 +200,7 @@ const BUILDERS = {
   noisemaker: buildNoisemaker, adrenaline: buildAdrenaline, soundgrenade: buildSoundGrenade, musicbox: buildMusicBox, flare: buildFlare, snare: buildSnare,
 };
 
-/** Items a co-op guest may ask the host to put into play. */
+/** Items that stay in play after they are used. The rest take effect at once. */
 export const DEPLOYABLE = ['noisemaker', 'soundgrenade', 'musicbox', 'flare', 'snare'];
 
 /** Called at the end of World.buildItems. */
@@ -270,16 +270,10 @@ export class ActiveItems {
     return this.lights.find((slot) => slot.item === item)?.light;
   }
 
-  /** In co-op only the host's items affect the world. Guests ask the host for theirs, and show copies of all of them. */
+  /** In co-op only the host's items affect the world. The host also puts guests' items into play (see CoopSession), and guests show copies. */
   get isGuest() {
     const { coop } = this.game;
-    return Boolean(coop && !coop.isHost);
-  }
-
-  /** `spec` is plain data, so it can also arrive from another player. */
-  deploy(spec) {
-    if (this.isGuest) this.game.coop.net.action('item', spec);
-    else this.add(spec);
+    return Boolean(coop?.active && !coop.isHost);
   }
 
   add({ id = this.nextId++, kind, x, y, z, velocity = null }) {
@@ -291,20 +285,21 @@ export class ActiveItems {
     return item;
   }
 
-  throwItem(kind) {
-    const { camera, player } = this.game;
-    const velocity = player.forward().multiplyScalar(11);
+  throwItem(kind, origin = this.game.camera.position, direction = this.game.player.forward()) {
+    if (this.isGuest) return;
+    const velocity = direction.clone().multiplyScalar(11);
     velocity.y += 2;
-    const { x, y, z } = camera.position;
-    this.deploy({ kind, x, y: y - 0.2, z, velocity: velocity.toArray() });
+    const { x, y, z } = origin;
+    this.add({ kind, x, y: y - 0.2, z, velocity: velocity.toArray() });
   }
 
   /** Sets a snare on the floor a step ahead, or underfoot when there is no room. */
-  setSnare() {
-    const { player, level } = this.game;
-    const ahead = { x: player.x - Math.sin(player.yaw) * 0.9, z: player.z - Math.cos(player.yaw) * 0.9 };
-    const { x, z } = level.canWalk(player.x, player.z, ahead.x, ahead.z, 0.25) ? ahead : player;
-    this.deploy({ kind: 'snare', x, y: 0, z });
+  setSnare(who = this.game.player) {
+    if (this.isGuest) return;
+    const { level } = this.game;
+    const ahead = { x: who.x - Math.sin(who.yaw) * 0.9, z: who.z - Math.cos(who.yaw) * 0.9 };
+    const { x, z } = level.canWalk(who.x, who.z, ahead.x, ahead.z, 0.25) ? ahead : who;
+    this.add({ kind: 'snare', x, y: 0, z });
   }
 
   /** Host: what guests need to draw the items in play. */

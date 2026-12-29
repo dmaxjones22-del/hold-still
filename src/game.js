@@ -45,7 +45,7 @@ export class Game {
       camera: this.camera,
       level: this.level,
       audio,
-      onNoise: (x, z, radius) => this.makeNoise(x, z, radius),
+      onNoise: (x, z, radius) => this.playerNoise(radius),
     });
     this.monster = new Monster({ level: this.level, model: new MonsterModel(), audio, onCatch: (reason) => this.caught(reason) });
     this.scene.add(this.monster.model.root);
@@ -85,16 +85,9 @@ export class Game {
     stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
     this.monster.reset();
-    const [spot] = this.level.find('S');
-    const yaw = this.level.map?.startYaw ?? Math.PI;
-    // Spread co-op spawns a little so nobody starts inside someone else.
-    let start = spot;
-    if (this.coop?.active && this.coop.roster?.length) {
-      const index = Math.max(0, this.coop.roster.findIndex((p) => p.id === this.coop.playerId));
-      const side = (index % 2 === 0 ? 1 : -1) * Math.ceil(index / 2) * 0.7;
-      start = { x: spot.x + Math.cos(yaw) * side, z: spot.z - Math.sin(yaw) * side };
-    }
-    this.player.reset(start, yaw);
+    const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
+    const { spot, yaw } = this.spawnFor(Math.max(0, index));
+    this.player.reset(spot, yaw);
     for (const locker of this.level.lockers) locker.open = false;
     this.installed = 0;
     this.seconds = 0;
@@ -104,6 +97,15 @@ export class Game {
     this.setMode('playing');
     this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
+    this.coop?.onRunStart();
+  }
+
+  /** Where the player at this place in the roster starts. Spread a little so nobody starts inside someone else. */
+  spawnFor(index) {
+    const [start] = this.level.find('S');
+    const yaw = this.level.map?.startYaw ?? Math.PI;
+    const side = (index % 2 === 0 ? 1 : -1) * Math.ceil(index / 2) * 0.7;
+    return { spot: { x: start.x + Math.cos(yaw) * side, z: start.z - Math.sin(yaw) * side }, yaw };
   }
 
   update(dt, keys) {
@@ -156,11 +158,10 @@ export class Game {
     this.world.blackout = false;
 
     const coop = this.coop;
-    const downed = coop?.downed;
-    if (!downed) player.update(dt, keys);
+    if (!coop?.out) player.update(dt, keys);
 
     // Host (or solo) runs monster AI. Clients render monster from snapshots.
-    const isAuthority = !coop || coop.isHost;
+    const isAuthority = !coop?.active || coop.isHost;
     if (isAuthority) {
       const survivors = coop?.livingSurvivors?.() ?? [player];
       if (typeof monster.updateParty === 'function') monster.updateParty(dt, survivors, player);
@@ -173,7 +174,12 @@ export class Game {
     // Before the downed check, so a flare or snare keeps working while the host waits for a revive.
     this.activeItems.update(dt);
     coop?.update(dt, keys);
-    if (coop?.downed) {
+    if (this.mode !== 'playing') return; // the team's round ended during that step
+    if (isAuthority) this.objectives.update(dt);
+    if (this.mode !== 'playing') return;
+    look.fade = damp(look.fade, 0, 1.6, dt);
+    if (coop?.out) {
+      const waiting = coop.escaped ? 'You are out — waiting for the team' : 'You are down — wait for a revive';
       this.hud.update(dt, {
         battery: player.battery,
         stamina: player.stamina,
@@ -182,7 +188,7 @@ export class Game {
         carried: player.fuses,
         bottles: player.bottles,
         player,
-        prompt: 'You are down — wait for a revive',
+        prompt: coop.spectating ? `${waiting} · watching ${coop.spectating} · A/D to switch` : waiting,
         holdStill: false,
         fidget: 0,
       });
@@ -196,12 +202,10 @@ export class Game {
     if (chased) fear = Math.max(fear, 0.8);
     if (inEarshot) fear = 1;
     look.fear = damp(look.fear, fear, 2.5, dt);
-    look.fade = damp(look.fade, 0, 1.6, dt);
     look.tintAmount = damp(look.tintAmount, 0, 5, dt);
     player.interference = clamp(1 - distance / 7, 0, 1);
     player.subjectDistance = this.isInFront(monster) ? distance : Infinity;
     this.loudness = Math.max(0, this.loudness - dt * 1.4);
-    if (isAuthority) this.objectives.update(dt);
 
     if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
     else if (chased) this.hint('seen', 'It has seen you. Holding still won’t help. Get into a locker, or break a bottle somewhere else.');
@@ -237,12 +241,7 @@ export class Game {
 
   _lockerTaken(locker) {
     if (this.player.locker === locker) return false;
-    const coop = this.coop;
-    if (!coop) return false;
-    for (const remote of coop.remotes.values()) {
-      if (remote.hidden && Math.hypot(remote.x - locker.front.x, remote.z - locker.front.z) < 0.6) return true;
-    }
-    return false;
+    return this.coop?.active ? this.coop.lockerTaken(locker) : false;
   }
 
   // ---------------------------------------------------------------- interaction
@@ -301,17 +300,20 @@ export class Game {
 
   act(action) {
     if (this.mode !== 'playing') return;
-    if (this.coop?.downed) return;
-    const { player } = this;
+    const { player, coop } = this;
+    if (coop?.active && coop.out) return;
     if (player.inventory.handleAction(action)) return;
     if (action === 'interact') {
-      if (this.coop?.reviveTarget) return; // holding E to revive
-      if (this.coop?.interceptInteract?.()) return;
+      if (coop?.active && coop.reviveCandidate) return; // holding E to revive
+      if (coop?.interceptInteract(this.target)) return;
       this.interact();
     } else if (action === 'crouch') player.toggleCrouch();
     else if (action === 'flashlight') this.toggleFlashlight();
     else if (action === 'burst') this.fireBurst();
-    else if (action === 'throw' || action === 'use') useSelectedItem(this);
+    else if (action === 'throw' || action === 'use') {
+      const { selected, current } = player.inventory;
+      if (useSelectedItem(this)) coop?.reportUse(selected, current);
+    }
   }
 
   toggleFlashlight() {
@@ -321,7 +323,7 @@ export class Game {
       return;
     }
     this.audio.click();
-    this.makeNoise(player.x, player.z, NOISE.click);
+    this.playerNoise(NOISE.click);
   }
 
   interact() {
@@ -343,13 +345,13 @@ export class Game {
         }
         this.take(target);
         audio.pickUp();
-        this.hint(target.kind, ITEMS[target.kind].hint);
+        this.hintItem(target.kind);
         break;
       case 'fuse':
         this.take(target);
         player.fuses++;
         audio.pickUpFuse();
-        this.hint('fuse', this.level.map?.generatorHint ?? 'The generator is in the middle of the building.');
+        this.hintFuse();
         break;
       case 'locker': this.hide(target.locker); break;
       case 'leave': this.leaveLocker(); break;
@@ -358,9 +360,18 @@ export class Game {
     }
   }
 
-  take(item) {
+  hintItem(kind) {
+    this.hint(kind, ITEMS[kind].hint);
+  }
+
+  hintFuse() {
+    this.hint('fuse', this.level.map?.generatorHint ?? 'The generator is in the middle of the building.');
+  }
+
+  /** `at` is where the person taking it stands. */
+  take(item, at = this.player) {
     this.world.setTaken(item, true);
-    this.makeNoise(this.player.x, this.player.z, NOISE.pickUp);
+    this.makeNoise(at.x, at.z, NOISE.pickUp);
   }
 
   hide(locker) {
@@ -371,9 +382,13 @@ export class Game {
     }
     const { player } = this;
     player.hideIn(locker);
+    this.lockerNoise(locker);
+  }
+
+  lockerNoise(locker) {
     locker.open = true;
     this.audio.lockerDoor(locker);
-    this.makeNoise(player.x, player.z, NOISE.locker);
+    this.makeNoise(locker.front.x, locker.front.z, NOISE.locker);
   }
 
   leaveLocker() {
@@ -382,17 +397,16 @@ export class Game {
       this.caught('moved');
       return;
     }
-    player.locker.open = true;
-    this.audio.lockerDoor(player.locker);
+    this.lockerNoise(player.locker);
     player.leaveLocker();
-    this.makeNoise(player.x, player.z, NOISE.locker);
   }
 
-  fitFuses() {
-    const { player, world, monster, audio } = this;
-    if (player.fuses === 0) return;
-    this.installed += player.fuses;
-    player.fuses = 0;
+  /** `carrier` is whoever has the fuses, standing at `at`. */
+  fitFuses(carrier = this.player, at = carrier) {
+    const { world, monster, audio } = this;
+    if (carrier.fuses === 0) return;
+    this.installed += carrier.fuses;
+    carrier.fuses = 0;
     world.setInstalledFuses(this.installed);
     monster.anger = this.installed / FUSES_NEEDED;
     audio.installFuse(world.generator);
@@ -402,14 +416,14 @@ export class Game {
       audio.powerUp(world.generator);
       // The generator roars from now on, so that is where it goes whenever it hears nothing better.
       monster.lure = world.generator;
-      this.hud.say('The door is open, and it heard that. GO.', 5);
+      this.announce('The door is open, and it heard that. GO.', 5);
     }
-    this.makeNoise(player.x, player.z, powered ? NOISE.generator : NOISE.fuse);
+    this.makeNoise(at.x, at.z, powered ? NOISE.generator : NOISE.fuse);
   }
 
   /** Overloads the flashlight. The flare is only for show; the squeal is what hurts something that lives by sound. */
   fireBurst() {
-    const { player, monster, look } = this;
+    const { player, look } = this;
     if (!player.fireBurst()) {
       this.audio.denied();
       return;
@@ -418,8 +432,15 @@ export class Game {
     look.tint.setRGB(1, 0.98, 0.92);
     look.tintAmount = 0.75;
 
-    if (monster.distanceTo(player) < SQUEAL_RANGE) monster.stun();
-    else this.makeNoise(player.x, player.z, NOISE.squeal);
+    if (!this.coop?.reportBurst()) this.squeal(player);
+  }
+
+  /** What the squeal does to the monster. `from` is where it came from, and `who` set it off. */
+  squeal(from, who = from) {
+    const { monster } = this;
+    if ('lastPlayer' in monster) monster.lastPlayer = who;
+    if (monster.distanceTo(from) < SQUEAL_RANGE) monster.stun();
+    else this.makeNoise(from.x, from.z, NOISE.squeal);
   }
 
   /** True if it is roughly centred in view with nothing in the way. */
@@ -435,11 +456,32 @@ export class Game {
     return useSelectedItem(this);
   }
 
+  /** Host: throws an item for another player, from their eyes and the way they are facing. */
+  throwFor(remote, kind) {
+    const { position, quaternion } = remote.camera;
+    const origin = new THREE.Vector3(position.x, position.y, position.z);
+    const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion);
+    if (kind === 'bottle') this.world.throwBottle(origin, direction);
+    else this.activeItems.throwItem(kind, origin, direction);
+  }
+
+  /** A sound the local player makes by moving about. A co-op client has to tell the host, which runs the monster. */
+  playerNoise(radius) {
+    this.makeNoise(this.player.x, this.player.z, radius);
+    this.coop?.reportNoise(radius);
+  }
+
   makeNoise(x, z, radius) {
     if (this.mode !== 'playing') return;
     // The meter only shows noise coming from the player, not glass breaking down the hall.
     if (Math.hypot(x - this.player.x, z - this.player.z) < 1) this.loudness = Math.max(this.loudness, Math.min(1, radius / LOUD));
-    this.monster.hear(x, z, radius);
+    if (!this.coop?.active || this.coop.isHost) this.monster.hear(x, z, radius);
+  }
+
+  /** Shows a line to the whole team. */
+  announce(text, seconds) {
+    this.hud.say(text, seconds);
+    this.coop?.tellAll(text, seconds);
   }
 
   /** Shows a tip the first time it becomes relevant. */
@@ -492,17 +534,7 @@ export class Game {
 
   escape() {
     if (this.coop?.active) {
-      this.coop.markEscaped();
-      this.audio.escaped();
-      this.hud.say('You reached the exit. Waiting for the rest of the team…', 5);
-      // Keep playing as escaped spectator-ish until team resolves, unless solo-host alone.
-      if (this.coop.isHost) {
-        const living = this.coop.allMemberStates().filter((p) => !p.downed && !p.escaped);
-        if (living.length === 0) {
-          this.look.tint.setRGB(0.93, 0.96, 1);
-          this.setMode('escaped');
-        }
-      }
+      this.coop.markEscaped(); // the team's round ends in CoopSession, once nobody is left inside
       return;
     }
     this.audio.escaped();
