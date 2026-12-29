@@ -64,6 +64,7 @@ npm test                 # map integrity and monster behaviour
 npm run test:server      # WebSocket server: bad input, limits, public files, reconnecting
 npm run test:coop        # 3 headless clients sync check
 npm run test:coop-rules  # co-op rules, lobby and landing page in real browsers
+npm run test:coop-remote # co-op with the co-op server on another origin than the game
 npm run test:ui          # every screen, the HUD, settings and key bindings in real browsers
 npm run test:all         # all of the above
 python3 tests/matrix-smoke.py http://127.0.0.1:8081   # every map x monster x mission; needs a running server and Playwright for Python
@@ -75,5 +76,7 @@ npm run capture          # refresh media/screenshots/*.jpg for the gallery
 `npm start` serves HTTP + WebSockets on `PORT` (default 8081) for any Node host that keeps one long-lived process. Rooms live in memory.
 
 The published app runs differently: `npm run build` copies the public files to `dist/`, and `api/server.mjs` handles `/ws` and `/health` as a function (see `vercel.json`). Several copies of it can run at once, so rooms are shared through Postgres, using `DATABASE_URL` from the host. Tables are created from `migrations/` during the build. `TEST_DATABASE_URL=postgres://… npm run test:server` tests that setup.
+
+Co-op can also run on a host of its own, for when the site's host doesn't pass WebSockets through: `npm run start:coop` serves only rooms and `/health`, to the sites in `ALLOWED_ORIGINS`. `render.yaml` deploys it to Render, and `HOLD_STILL_COOP_URL` in `site-config.js` points the game at it. Steps are in [docs/COOP-HOSTING.md](docs/COOP-HOSTING.md), and every setting is in `.env.example`. To try another server without changing the setting, open `/play/?server=https://…`.
 
 Only the files and folders listed in `server/public-files.mjs` are ever served. Add new public ones there.
