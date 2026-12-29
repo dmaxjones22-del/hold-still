@@ -13,7 +13,8 @@
     "test:server": "node --test tests/server.test.mjs",
     "test:coop": "node tests/coop-sync.mjs",
     "test:coop-rules": "node tests/coop-rules.mjs",
-    "test:all": "npm test && npm run test:server && npm run test:coop && npm run test:coop-rules",
+    "test:ui": "node tests/ui.mjs",
+    "test:all": "npm test && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:ui",
     "capture": "node tests/capture-screens.mjs"
   },
   "engines": {

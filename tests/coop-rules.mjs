@@ -56,32 +56,35 @@ async function openPage(path, viewport = { width: 1280, height: 720 }) {
 
 const ready = (page) => until(page, () => !!window.ends, null, 30000);
 
+const inLobby = () => window.holdStill.coop.active && window.holdStill.ui.screen === 'lobby';
+
 async function hostRoom(query = '', name = 'Host') {
   const page = await openPage(`/play/?debug${query}`);
   await ready(page);
-  await page.click('#btn-host');
-  await page.fill('#host-name', name);
-  await page.click('#host-go');
-  await until(page, () => window.holdStill.coop.active);
-  return { page, code: await page.textContent('#lobby-code') };
+  await page.click('[data-action="coop"]');
+  await page.click('[data-action="host"]');
+  await page.fill('#hs-host-name', name);
+  await page.click('[data-action="create-room"]');
+  await until(page, inLobby);
+  return { page, code: await page.evaluate(() => window.holdStill.ui.lobby.code) };
 }
 
 async function joinRoom(code, name = 'Guest') {
   const page = await openPage(`/play/?debug&room=${code}`);
   await ready(page);
-  await page.fill('#join-name', name);
-  await page.click('#join-go');
-  await until(page, () => window.holdStill.coop.active && !document.querySelector('#screen-lobby').classList.contains('hidden'));
+  await page.fill('#hs-join-name', name);
+  await page.click('.coop-card form button[type="submit"]');
+  await until(page, inLobby);
   return page;
 }
 
 /** Starts a round, and keeps the monster out of it: these tests say who gets caught. */
 async function startRound(host, guest) {
   if (await host.evaluate(() => window.holdStill.game.mode === 'over')) {
-    await host.click('#again');
-    await until(guest, () => !document.querySelector('#screen-lobby').classList.contains('hidden'));
+    await host.click('[data-action="return-lobby"]');
+    await until(guest, inLobby);
   }
-  await host.click('#lobby-start');
+  await host.click('[data-action="start-coop"]');
   for (const page of [host, guest]) {
     await until(page, () => window.holdStill.game.mode === 'playing');
     await page.evaluate(() => { window.ends.length = 0; });
@@ -339,8 +342,8 @@ const tests = {
   async outcomes({ host, guest }) {
     const exit = await host.evaluate(() => { const { x, z } = window.holdStill.game.level.find('X')[0]; return { x, z }; });
     const ends = () => Promise.all([host, guest].map((page) => page.evaluate(() => ({
-      mode: window.holdStill.game.mode, title: document.querySelector('#end-title').textContent, ends: window.ends.length,
-      shown: !document.querySelector('#screen-end').classList.contains('hidden'),
+      mode: window.holdStill.game.mode, title: window.holdStill.ui.root.querySelector('.page-results h2')?.textContent, ends: window.ends.length,
+      shown: window.holdStill.ui.screen === 'results',
     }))));
     for (const [label, first, second] of [['host first', host, guest], ['guest first', guest, host]]) {
       await startRound(host, guest);
@@ -581,9 +584,9 @@ const tests = {
     const room = await hostRoom('', '<b>H</b>');
     const evil = '<img src=x onerror=window.pwned=1>';
     const guest = await joinRoom(room.code, '<img src=x onerror=');
-    await guest.fill('#coop-chat-input', evil);
-    await guest.press('#coop-chat-input', 'Enter');
-    await until(room.page, (t) => document.querySelector('#coop-chat-log').textContent.includes(t), evil);
+    await guest.fill('#hs-lobby-chat', evil);
+    await guest.press('#hs-lobby-chat', 'Enter');
+    await until(room.page, (t) => window.holdStill.ui.root.querySelector('.lobby-chat-log').textContent.includes(t), evil);
     // A server that let a longer name through must not matter either.
     await room.page.evaluate((name) => {
       const { coop } = window.holdStill;
@@ -596,12 +599,12 @@ const tests = {
     await place(room.page, guest, start);
     await room.page.evaluate(() => { const { coop } = window.holdStill; coop.downRemote([...coop.remotes.keys()][0], 'chase'); });
     await wait(500);
-    const prompt = await room.page.textContent('#prompt');
+    const prompt = await room.page.textContent('[data-h="prompt"]');
     check('xss: the revive prompt shows the name as text', prompt.includes('<img src=x'), prompt);
     for (const [who, page] of [['host', room.page], ['guest', guest]]) {
       const found = await page.evaluate(() => ({
         pwned: window.pwned,
-        tags: document.querySelectorAll('#coop-chat-log img, #lobby-roster img, #lobby-roster b, #coop-error img, #prompt img, #message img').length,
+        tags: window.holdStill.ui.root.querySelectorAll('.hud-view img, .hud-view b b, .toasts img, .toasts b').length,
       }));
       check(`xss: names and chat stay text for the ${who}`, !found.pwned && found.tags === 0, found);
     }
@@ -624,24 +627,23 @@ const tests = {
       const { game } = window.holdStill;
       // The keycard panel is not up in this mission, so its text is checked directly.
       const { codeText } = Object.assign(Object.create(Object.getPrototypeOf(game.objectives)), { code: [bad], notes: [{ taken: true }] });
-      return { pwned: window.pwned, images: document.querySelectorAll('#hud img').length, slots: game.player.inventory.slots, codeText };
+      return { pwned: window.pwned, images: window.holdStill.ui.root.querySelectorAll('.hud-view img').length, slots: game.player.inventory.slots, codeText };
     }, odd);
     check('xss: a hostile host cannot put markup or unknown items on a guest\'s screen',
       !hostile.pwned && hostile.images === 0 && hostile.slots.every((slot) => slot === null) && !hostile.codeText.includes('<'), hostile);
     await guest.evaluate((bad) => {
-      const { game } = window.holdStill;
-      game.player.inventory.slots[0] = bad;
-      game.hud.inventory.update(game.player);
+      window.holdStill.game.player.inventory.slots[0] = bad;
     }, odd);
-    check('xss: the inventory bar never prints an unknown item', await guest.evaluate(() => document.querySelectorAll('#hud img').length) === 0);
+    await wait(200); // the next frame draws it
+    check('xss: the inventory bar never prints an unknown item', await guest.evaluate(() => window.holdStill.ui.root.querySelectorAll('.hud-view img').length) === 0);
     await room.page.evaluate(() => { window.holdStill.coop.net.state = window.realState; });
 
     await room.page.keyboard.press('Enter');
-    const focused = await room.page.evaluate(() => document.activeElement.id);
+    const focused = await room.page.evaluate(() => window.holdStill.ui.root.activeElement?.id);
     await room.page.keyboard.type('we');
     const keys = await room.page.evaluate(() => window.holdStill.input.keys.size);
     await room.page.keyboard.press('Escape');
-    check('chat: Enter opens the text ping, and typing does not move the player', focused === 'coop-chat-input' && keys === 0, { focused, keys });
+    check('chat: Enter opens the text ping, and typing does not move the player', focused === 'hs-chat-game' && keys === 0, { focused, keys });
     await Promise.all([room.page, guest].map((page) => page.context().close()));
   },
 
@@ -650,7 +652,7 @@ const tests = {
     await room.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     const guest = await joinRoom(room.code); // starts on another map, and only clicks Join once
     const joined = await until(guest, () => window.ends && window.holdStill.coop.players.length === 2
-      && !document.querySelector('#screen-lobby').classList.contains('hidden'), null, 30000);
+      && window.holdStill.ui.screen === 'lobby', null, 30000);
     check('map switch: a joiner lands in the lobby by themselves', joined && guest.url().includes('map=school'), guest.url());
     await wait(500);
     check('map switch: and appears once in it', await room.page.evaluate(() => window.holdStill.coop.players.length) === 2);
@@ -663,21 +665,22 @@ const tests = {
         ws.onmessage = (e) => { if (JSON.parse(e.data).type === 'lobby') resolve(); };
       }), [room.code, name]);
     }
-    await until(room.page, () => document.querySelectorAll('#lobby-roster li').length === 4);
+    await until(room.page, () => window.holdStill.ui.root.querySelectorAll('.player-slot:not(.vacant)').length === 4);
     for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080], [1024, 768]]) {
       await room.page.setViewportSize({ width, height });
-      const hit = await room.page.evaluate(() => ['lobby-start', 'lobby-leave', 'copy-link', 'lobby-mission'].filter((id) => {
-        const button = document.getElementById(id);
+      const hit = await room.page.evaluate(() => ['[data-action="start-coop"]', '[data-action="leave-lobby"]', '[data-action="copy-invite"]', '#hs-lobby-mission'].filter((selector) => {
+        const { root } = window.holdStill.ui;
+        const button = root.querySelector(selector);
         const r = button.getBoundingClientRect();
-        return [0.05, 0.5, 0.95].some((f) => document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2) !== button);
+        return [0.05, 0.5, 0.95].some((f) => !button.contains(root.elementFromPoint(r.left + r.width * f, r.top + r.height / 2)));
       }));
       check(`layout: every lobby button is in view and uncovered at ${width}x${height}`, hit.length === 0, hit);
       if (process.env.SHOTS) await room.page.screenshot({ path: `${process.env.SHOTS}/lobby-${width}.png` });
     }
-    await room.page.click('#copy-link');
-    await until(room.page, () => document.querySelector('#coop-error').classList.contains('show'));
-    const toast = await room.page.evaluate(() => { const { textContent, className } = document.querySelector('#coop-error'); return { textContent, className }; });
-    check('toast: "Invite link copied" is a notice, not an error', toast.textContent === 'Invite link copied' && /notice/.test(toast.className), toast);
+    await room.page.click('[data-action="copy-invite"]');
+    await until(room.page, () => !!window.holdStill.ui.root.querySelector('.toast'));
+    const toast = await room.page.evaluate(() => { const { textContent, className } = window.holdStill.ui.root.querySelector('.toast'); return { textContent, className }; });
+    check('toast: "Invite link copied" is a notice, not an error', toast.textContent === 'Invite link copied' && !/danger/.test(toast.className), toast);
     await Promise.all([room.page, guest].map((page) => page.context().close()));
   },
 

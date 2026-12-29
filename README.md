@@ -64,6 +64,7 @@ npm test                 # map integrity and monster behaviour
 npm run test:server      # WebSocket server: bad input, limits, public files, reconnecting
 npm run test:coop        # 3 headless clients sync check
 npm run test:coop-rules  # co-op rules, lobby and landing page in real browsers
+npm run test:ui          # every screen, the HUD, settings and key bindings in real browsers
 npm run test:all         # all of the above
 python3 tests/matrix-smoke.py http://127.0.0.1:8081   # every map x monster x mission; needs a running server and Playwright for Python
 npm run capture          # refresh media/screenshots/*.jpg for the gallery
