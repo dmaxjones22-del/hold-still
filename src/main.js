@@ -226,13 +226,33 @@ if (saved) coop.resume(saved);
 wireMonsterCatch();
 
 let last = performance.now();
-renderer.setAnimationLoop((now) => {
+function step(now) {
   const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
   last = now;
   // Two frames can share a timestamp, and speeds are worked out by dividing by dt.
   if (screen !== 'paused' && dt > 0) game.update(dt, input.keys);
+}
+renderer.setAnimationLoop((now) => {
+  step(now);
   post.render(game.scene, game.camera, game.time, game.look);
 });
+
+// A hidden tab gets no animation frames, and its own timers slow to a crawl. A worker's timer keeps its pace, so a
+// co-op round goes on: the host's browser runs it for everyone.
+let hiddenTimer = null;
+function keepRoundRunning() {
+  hiddenTimer?.terminate();
+  hiddenTimer = null;
+  if (!document.hidden) return;
+  const source = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' }));
+  hiddenTimer = new Worker(source);
+  URL.revokeObjectURL(source);
+  hiddenTimer.onmessage = () => {
+    if (document.hidden && game.coop?.active && game.mode === 'playing') step(performance.now());
+  };
+}
+document.addEventListener('visibilitychange', keepRoundRunning);
+keepRoundRunning();
 
 if (new URLSearchParams(location.search).has('debug')) {
   window.holdStill = { game, input, post, audio, renderer, coop };
