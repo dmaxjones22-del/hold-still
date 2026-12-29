@@ -18,7 +18,7 @@ SCREENS.mkdir(parents=True, exist_ok=True)
 
 MAPS = ["original", "flooded", "school", "mine"]
 MONSTERS = ["watcher", "still", "hollow", "crawler", "mimic", "tally", "moth", "lullaby"]
-WILDCARDS = ["hunger", "faceless", "tenant", "collector", "hostess", "echo"]
+WILDCARDS = ["hunger", "faceless", "tenant", "collector", "hostess", "echo", "patient", "undertow", "weeper", "swarm"]
 MISSIONS = ["fuses", "keycard", "radio", "rescue"]
 
 failures = []
@@ -164,8 +164,10 @@ with sync_playwright() as pw:
           ("crawler", "collector", "rescue"),
           ("mimic", "hostess", "fuses"),  # faceless/echo blocked with mimic
           ("tally", "echo", "fuses"),
-          ("moth", "hunger", "keycard"),
-          ("lullaby", "faceless", "fuses"),
+          ("moth", "patient", "fuses"),
+          ("lullaby", "undertow", "fuses"),
+          ("watcher", "weeper", "rescue"),
+          ("still", "swarm", "fuses"),
       ]
       for monster_id, wild_id, mode_id in samples:
           errs = []

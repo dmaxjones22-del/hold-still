@@ -678,3 +678,74 @@ export class FacelessModel extends Body {
     this.label.visible = blank < 0.5;
   }
 }
+
+export class PatientModel extends Body {
+  constructor() {
+    super();
+    this.hips = blockHumanoid(this);
+    const gown = this.material(0xc8c2b4);
+    this.attach(this.hips, new THREE.BoxGeometry(0.5, 0.7, 0.25), gown, 0, 0.1, 0.02);
+  }
+  update(dt, pose) {
+    this.blend(dt, pose);
+    const sit = pose.sit ?? 0;
+    this.hips.rotation.x = sit * 0.6;
+    const swing = Math.sin(this.phase) * (1 - sit);
+    for (const { side, hip } of this.legs) hip.rotation.x = side * swing * 0.4 * Math.min(1, this.current.speed / 2);
+  }
+}
+
+export class UndertowModel extends Body {
+  constructor() {
+    super();
+    const wet = this.material(0x1a3a48, { transparent: true, opacity: 0.7 });
+    this.hips = this.joint(this.root, 0, 0.4, 0);
+    this.attach(this.hips, new THREE.SphereGeometry(0.55, 8, 6), wet, 0, 0, 0);
+    this.face = this.attach(this.hips, new THREE.SphereGeometry(0.2, 6, 5), wet, 0, 0.35, 0.2);
+  }
+  update(dt, pose) {
+    this.blend(dt, pose);
+    this.hips.position.y = 0.25 + Math.sin(this.time * 2) * 0.08;
+    this.hips.scale.setScalar(1 + Math.sin(this.time * 3) * 0.05);
+  }
+}
+
+export class WeeperModel extends Body {
+  constructor() {
+    super();
+    this.hips = blockHumanoid(this);
+    this.root.scale.setScalar(0.72);
+  }
+  update(dt, pose) {
+    this.blend(dt, pose);
+    const crouch = pose.crouch ?? 0.7;
+    this.hips.position.y = 1.0 - crouch * 0.25;
+    const swing = Math.sin(this.phase);
+    for (const { side, hip } of this.legs) hip.rotation.x = side * swing * 0.35 * Math.min(1, this.current.speed / 2);
+  }
+}
+
+export class SwarmModel extends Body {
+  constructor() {
+    super();
+    this.boil = 0.4;
+    const mat = new THREE.MeshBasicMaterial({ color: 0x1a1210 });
+    this.bits = [];
+    for (let i = 0; i < 18; i++) {
+      const m = this.attach(this.root, new THREE.SphereGeometry(0.06, 4, 3), mat, rand(-0.5, 0.5), rand(0.4, 1.6), rand(-0.5, 0.5));
+      this.bits.push(m);
+    }
+    this.face = this.bits[0];
+    this.hips = this.root;
+  }
+  update(dt, pose) {
+    this.blend(dt, pose);
+    const boil = pose.swarm ? (this.boil || 0.5) : 0.3;
+    for (let i = 0; i < this.bits.length; i++) {
+      const b = this.bits[i];
+      b.position.x = Math.sin(this.time * 4 + i) * (0.4 + boil * 0.4);
+      b.position.z = Math.cos(this.time * 3.2 + i * 0.7) * (0.4 + boil * 0.4);
+      b.position.y = 0.6 + ((i % 5) * 0.18) + Math.sin(this.time * 5 + i) * 0.1;
+    }
+  }
+}

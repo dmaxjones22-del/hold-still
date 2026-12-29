@@ -8,6 +8,10 @@ export const BANISH_NAMES = {
   tenant: 'The Tenant',
   collector: 'The Collector',
   hostess: 'The Hostess',
+  patient: 'The Patient',
+  undertow: 'The Undertow',
+  weeper: 'The Weeper',
+  swarm: 'The Swarm',
 };
 
 /** Short sting + HUD line. Co-op host also queues a snapshot event. */

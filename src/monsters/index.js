@@ -1,8 +1,10 @@
 // The monster roster and the picker.
 //
 // Selectable (?monster=): watcher | still | hollow | crawler | mimic | tally | moth | lullaby
-// Legacy: listener → hollow.  rot / hunger / faceless / tenant / collector / hostess / echo → watcher
-// Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess, echo
+//   (+ two more selectable slots reserved — Max choosing replacements; do not invent them.)
+// Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
+// Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess, echo,
+//   patient, undertow, weeper, swarm
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
 import { StillOne } from './stillOne.js';
@@ -20,10 +22,15 @@ import { Collector } from './collector.js';
 import { Lullaby } from './lullaby.js';
 import { Tenant } from './tenant.js';
 import { Faceless } from './faceless.js';
+import { Patient } from './patient.js';
+import { Undertow } from './undertow.js';
+import { Weeper } from './weeper.js';
+import { Swarm } from './swarm.js';
 import {
   CrawlerModel, HollowModel, StillOneModel, MimicModel, HungerModel,
   TallyModel, HostessModel, MothModel, EchoModel, CollectorModel,
   LullabyModel, TenantModel, FacelessModel,
+  PatientModel, UndertowModel, WeeperModel, SwarmModel,
 } from './models.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
 
@@ -121,6 +128,30 @@ export const WILDCARD_ROSTER = [
     name: 'The Echo',
     blurb: 'A copy of you, a few seconds behind. Never double back.',
     make: (options) => new Echo({ ...options, model: new EchoModel() }),
+  },
+  {
+    id: 'patient',
+    name: 'The Patient',
+    blurb: 'It sits in a chair and creeps closer when no one is looking. Find its wristband.',
+    make: (options) => new Patient({ ...options, model: new PatientModel() }),
+  },
+  {
+    id: 'undertow',
+    name: 'The Undertow',
+    blurb: 'It moves through water and puddles. Drain the area, or electrify a puddle it is in.',
+    make: (options) => new Undertow({ ...options, model: new UndertowModel() }),
+  },
+  {
+    id: 'weeper',
+    name: 'The Weeper',
+    blurb: 'A crying voice that lures you into dead ends. Return its toy to the crib.',
+    make: (options) => new Weeper({ ...options, model: new WeeperModel() }),
+  },
+  {
+    id: 'swarm',
+    name: 'The Swarm',
+    blurb: 'A dark cloud that makes noise and draws the main threat. Burn it with a flare — twice.',
+    make: (options) => new Swarm({ ...options, model: new SwarmModel() }),
   },
 ];
 

@@ -96,6 +96,30 @@ export const Sounds = {
     audio.tone({ at: at(monster), type: 'sawtooth', from: 900, to: 200, duration: 0.9, gain: 0.7 * weight, echo: 1 });
     audio.burst({ at: at(monster), duration: 0.4, freq: 1600, sweepTo: 200, gain: 4 * weight, echo: 0.9 });
   },
+  patientScratch(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.2, freq: 400, sweepTo: 180, gain: 2.2 * weight, echo: 0.5 });
+  },
+  undertowWash(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.5, freq: 200, sweepTo: 80, type: 'lowpass', gain: 2.5 * weight, echo: 0.8 });
+  },
+  undertowDrain(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'triangle', from: 120, to: 40, duration: 0.9, gain: 0.4 * weight, echo: 0.7 });
+  },
+  undertowZap(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.3, freq: 2800, sweepTo: 400, gain: 5 * weight, echo: 0.9 });
+  },
+  weeperSob(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 480, to: 320, duration: 0.55, gain: 0.3 * weight, echo: 1 });
+  },
+  weeperQuiet(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'triangle', from: 360, to: 180, duration: 0.7, gain: 0.25 * weight, echo: 0.6 });
+  },
+  swarmBuzz(audio, monster, weight = 1) {
+    for (let i = 0; i < 5; i++) audio.burst({ at: at(monster), duration: 0.04, freq: 1800 + i * 80, type: 'bandpass', gain: 1.2 * weight, delay: i * 0.04, echo: 0.2 });
+  },
+  swarmBurn(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.4, freq: 600, sweepTo: 200, gain: 4 * weight, echo: 0.7 });
+  },
   /** Quiet win sting when a wildcard is banished. */
   banishSting(audio, monster, weight = 1) {
     audio.tone({ at: at(monster), type: 'sine', from: 520, to: 260, duration: 0.35, gain: 0.35 * weight, echo: 0.6 });
@@ -115,6 +139,8 @@ for (const kind of [
   'mimicWhisper', 'rotDrip', 'rotCreak', 'hungerPulse', 'tallyInhale', 'tallyGasp',
   'hostessHum', 'mothFlutter', 'echoGlitch', 'collectorClick',
   'lullabyTune', 'lullabyWind', 'tenantJingle', 'tenantLock', 'facelessShriek', 'banishSting',
+  'patientScratch', 'undertowWash', 'undertowDrain', 'undertowZap',
+  'weeperSob', 'weeperQuiet', 'swarmBuzz', 'swarmBurn',
 ]) {
   CRIES[kind] = (monster, strength) => Sounds[kind](monster.audio, monster, strength);
 }

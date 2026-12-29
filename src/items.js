@@ -27,6 +27,10 @@ const SPECIALS = {
   collector: ['soundgrenade'],
   tenant: ['soundgrenade'],
   faceless: ['flare'],
+  patient: ['soundgrenade'],
+  undertow: ['soundgrenade'],
+  weeper: ['musicbox'],
+  swarm: ['flare'],
 };
 const SPECIAL_SPOTS = 4;
 /** A missed or misused grenade is as loud as breaking glass. */
@@ -418,6 +422,12 @@ export class ActiveItems {
           item.rings++;
         }
         if (!this.isGuest && monster.hold && monster.distanceTo(at) < FLARE_RANGE && level.canSee(at.x, at.z, monster.x, monster.z)) monster.hold(0.15);
+        // Swarm banish: a burning flare in its path counts once per flare (not every frame).
+        if (!this.isGuest && !item._swarmHit) {
+          for (const threat of game.threats?.() ?? []) {
+            if (threat?.flareHit?.(at)) item._swarmHit = true;
+          }
+        }
         return left <= 0;
       }
       case 'snare':

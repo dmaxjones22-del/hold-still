@@ -6,7 +6,10 @@
 //
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 
-export const WILDCARD_POOL = ['hunger', 'faceless', 'tenant', 'collector', 'hostess', 'echo'];
+export const WILDCARD_POOL = [
+  'hunger', 'faceless', 'tenant', 'collector', 'hostess', 'echo',
+  'patient', 'undertow', 'weeper', 'swarm',
+];
 
 /** Pairs that are confusing or unfair together. Main id → wildcards to skip. */
 export const INCOMPATIBLE = {
@@ -17,14 +20,19 @@ export const INCOMPATIBLE = {
   collector: new Set(['collector']),
   tenant: new Set(['tenant']),
   hunger: new Set(['hunger']),
+  patient: new Set(['patient']),
+  undertow: new Set(['undertow']),
+  weeper: new Set(['weeper', 'faceless']), // both play “stranger in the dark”
+  swarm: new Set(['swarm']),
   moth: new Set([]),
 };
 
 /**
  * Easy-to-edit affinity table.
  * `homes`: independent spawn chances when the current map/mission matches (rolled before the general pool).
- * `weight`: relative pick weight in the general fill pool (echo stays even; tweak freely).
- * Upcoming maps (forest, warehouse, hospital, farm) are listed so they work when those maps land.
+ * `weight`: relative pick weight in the general fill pool.
+ * Upcoming maps/modes (forest, warehouse, hospital, farm, subway, lodge, dawn, …) are listed
+ * as string ids so they work once those branches merge; unknown ids are simply ignored.
  */
 export const AFFINITY = {
   tenant: {
@@ -63,6 +71,30 @@ export const AFFINITY = {
     weight: 1,
     homes: [],
   },
+  patient: {
+    weight: 1,
+    homes: [
+      { maps: ['hospital', 'original'], chance: 0.4 }, // Mercy Ward / hospital basement
+    ],
+  },
+  undertow: {
+    weight: 1,
+    homes: [
+      { maps: ['flooded', 'subway'], chance: 0.4 },
+    ],
+  },
+  weeper: {
+    weight: 1,
+    homes: [
+      { missions: ['rescue'], chance: 0.45 },
+    ],
+  },
+  swarm: {
+    weight: 1,
+    homes: [
+      { maps: ['farm', 'forest'], chance: 0.38 },
+    ],
+  },
 };
 
 /** Reduced strength when spawned as a wildcard. */
@@ -74,6 +106,10 @@ export function wildcardScale(id) {
   if (id === 'tenant') return { ...base, lockRate: 0.55 };
   if (id === 'collector') return { ...base, linger: 1.35, speed: 0.7 };
   if (id === 'hostess') return { ...base, undoRate: 0.6 };
+  if (id === 'patient') return { ...base, speed: 0.7 };
+  if (id === 'undertow') return { ...base, speed: 0.7 };
+  if (id === 'weeper') return { ...base, speed: 0.72 };
+  if (id === 'swarm') return { ...base, speed: 0.75 };
   return base;
 }
 

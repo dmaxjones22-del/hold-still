@@ -416,6 +416,24 @@ export class Game {
       if (threat.nest && !threat.nest.smashed) {
         extras.push({ kind: 'collectorNest', x: threat.nest.x, z: threat.nest.z, threat, reach: 1.8 });
       }
+      if (threat.band && !threat.band.taken) {
+        extras.push({ kind: 'patientBand', x: threat.band.x, z: threat.band.z, threat });
+      }
+      if (threat.hasBand && threat.chair) {
+        extras.push({ kind: 'patientChair', x: threat.chair.x, z: threat.chair.z, threat, reach: 2.2 });
+      }
+      if (threat.valve && !threat.valveOpen) {
+        extras.push({ kind: 'drainValve', x: threat.valve.x, z: threat.valve.z, threat, reach: 2 });
+      }
+      if (threat.panel && threat.kind === 'undertow') {
+        extras.push({ kind: 'fusePanelZap', x: threat.panel.x, z: threat.panel.z, threat, reach: 2.4 });
+      }
+      if (threat.toy && !threat.toy.taken) {
+        extras.push({ kind: 'weeperToy', x: threat.toy.x, z: threat.toy.z, threat });
+      }
+      if (threat.hasToy && threat.crib) {
+        extras.push({ kind: 'weeperCrib', x: threat.crib.x, z: threat.crib.z, threat, reach: 2 });
+      }
     }
     return [...this.interactables, ...this.objectives.interactables(), ...extras];
   }
@@ -433,6 +451,12 @@ export class Game {
       case 'tenantKeys': return '[E] Take the keys';
       case 'tenantDoor': return '[E] Lock it in';
       case 'collectorNest': return '[E] Smash the stash (hold)';
+      case 'patientBand': return '[E] Take the wristband';
+      case 'patientChair': return '[E] Read the wristband (hold)';
+      case 'drainValve': return '[E] Open the drain';
+      case 'fusePanelZap': return '[E] Electrify the water';
+      case 'weeperToy': return '[E] Take the toy';
+      case 'weeperCrib': return '[E] Leave the toy';
       case 'battery':
       case 'bottle':
       case 'noisemaker':
@@ -462,9 +486,13 @@ export class Game {
     if (action === 'interact') {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive
       if (coop?.interceptInteract(this.target)) return;
-      // Hold-to-smash the Collector nest while E is held.
+      // Hold interactions for nest smash / reading the Patient file.
       if (this.target?.kind === 'collectorNest' && this.target.threat?.smashNest) {
         this.target.threat.smashNest(1 / 30, player);
+        return;
+      }
+      if (this.target?.kind === 'patientChair' && this.target.threat?.readAtChair) {
+        this.target.threat.readAtChair(1 / 30, player);
         return;
       }
       this.interact();
@@ -508,6 +536,29 @@ export class Game {
         break;
       case 'collectorNest':
         target.threat?.smashNest?.(0.35, player);
+        break;
+      case 'patientBand':
+        if (target.threat?.takeBand()) this.hud.say('A wristband. Read it at the chair.', 3);
+        else audio.denied();
+        break;
+      case 'patientChair':
+        target.threat?.readAtChair?.(0.35, player);
+        break;
+      case 'drainValve':
+        if (target.threat?.openValve()) this.hud.say('The water falls away.', 3);
+        else audio.denied();
+        break;
+      case 'fusePanelZap':
+        if (target.threat?.electrify()) this.hud.say('The puddle arcs. It is gone.', 3.5);
+        else this.hud.say('Nothing in the water to catch.', 2.5);
+        break;
+      case 'weeperToy':
+        if (target.threat?.takeToy()) this.hud.say('A toy. Take it to the crib.', 3);
+        else audio.denied();
+        break;
+      case 'weeperCrib':
+        if (target.threat?.returnToy(player)) this.hud.say('The crying stops.', 3);
+        else audio.denied();
         break;
       case 'battery':
       case 'bottle':

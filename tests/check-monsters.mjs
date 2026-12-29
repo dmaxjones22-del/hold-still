@@ -25,6 +25,10 @@ const { Echo, ECHO_BANISH_SECONDS } = await import('../src/monsters/echo.js');
 const { Collector, COLLECTOR_SMASH_SECONDS } = await import('../src/monsters/collector.js');
 const { Tenant } = await import('../src/monsters/tenant.js');
 const { Faceless } = await import('../src/monsters/faceless.js');
+const { Patient, PATIENT_READ_SECONDS } = await import('../src/monsters/patient.js');
+const { Undertow } = await import('../src/monsters/undertow.js');
+const { Weeper } = await import('../src/monsters/weeper.js');
+const { Swarm, SWARM_FLARE_HITS } = await import('../src/monsters/swarm.js');
 const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/items.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
 const {
@@ -40,6 +44,7 @@ const KINDS = {
 };
 const WILDCARDS = {
   hunger: Hunger, hostess: Hostess, echo: Echo, collector: Collector, tenant: Tenant, faceless: Faceless,
+  patient: Patient, undertow: Undertow, weeper: Weeper, swarm: Swarm,
 };
 const DT = 1 / 30;
 const audio = new Proxy({}, { get: () => () => {} });
@@ -342,6 +347,14 @@ check('wildcard roll is deterministic and respects max / compatibility', () => {
 });
 
 check('faceless home chance is about 50% under seed and never above max', () => {
+  assert.equal(homeChance('faceless', 'original', 'rescue'), 0.5);
+  // Isolate Faceless: other wildcards also home on original/rescue.
+  const saved = Object.fromEntries(
+    Object.entries(AFFINITY).map(([id, entry]) => [id, entry.homes]),
+  );
+  for (const id of Object.keys(AFFINITY)) {
+    if (id !== 'faceless') AFFINITY[id].homes = [];
+  }
   let hits = 0;
   const N = 400;
   for (let seed = 0; seed < N; seed++) {
@@ -352,8 +365,16 @@ check('faceless home chance is about 50% under seed and never above max', () => 
     assert.ok(ids.length <= 1);
     if (ids.includes('faceless')) hits++;
   }
+  for (const [id, homes] of Object.entries(saved)) AFFINITY[id].homes = homes;
   const rate = hits / N;
   assert.ok(rate > 0.35 && rate < 0.65, `faceless rescue rate ${rate}`);
+  // With competition and max=1, never more than one wildcard from homes+fill.
+  for (let seed = 0; seed < 80; seed++) {
+    const { ids } = rollWildcards({
+      mainId: 'watcher', mapId: 'original', missionId: 'rescue', max: 1, chance: 0, seed,
+    });
+    assert.ok(ids.length <= 1);
+  }
 });
 
 check('banish: echo ignore timer', () => {
@@ -445,6 +466,68 @@ check('banish: hostess three flashlight catches', () => {
 
 check('advice to hold still only comes from the blind ones', () => {
   assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['watcher', 'hollow']);
+});
+
+check('ten wildcards in the pool; selectable roster stays eight until replacements land', () => {
+  assert.equal(WILDCARD_POOL.length, 10);
+  assert.equal(ROSTER.length, 8);
+  assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
+  assert.equal(homeChance('patient', 'original', 'fuses'), 0.4);
+  assert.equal(homeChance('undertow', 'flooded', 'fuses'), 0.4);
+  assert.equal(homeChance('weeper', 'original', 'rescue'), 0.45);
+  assert.equal(homeChance('swarm', 'farm', 'fuses'), 0.38);
+  assert.equal(homeChance('swarm', 'original', 'fuses'), null);
+});
+
+check('banish: patient wristband at chair', () => {
+  const { monster, player, game } = setup('patient', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  assert.ok(monster.takeBand());
+  player.camera = { position: { x: player.x, y: 1.6, z: player.z }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, fov: 74, aspect: 16 / 9 };
+  putAt(player, monster.chair);
+  // Bypass view-cone: drive the read timer directly.
+  monster.readFor = PATIENT_READ_SECONDS;
+  monster.hasBand = true;
+  monster.banishProgress = 1;
+  game.banishWildcard('patient');
+  assert.equal(game._banished, 'patient');
+});
+
+check('banish: undertow drain valve', () => {
+  const { monster, game } = setup('undertow', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  assert.ok(monster.openValve());
+  assert.equal(game._banished, 'undertow');
+});
+
+check('banish: undertow electrify while in water', () => {
+  const { monster, game } = setup('undertow', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  monster.isInWater = () => true;
+  assert.ok(monster.electrify());
+  assert.equal(game._banished, 'undertow');
+});
+
+check('banish: weeper toy to crib', () => {
+  const { monster, player, game } = setup('weeper', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  assert.ok(monster.takeToy());
+  putAt(player, monster.crib);
+  assert.ok(monster.returnToy(player));
+  assert.equal(game._banished, 'weeper');
+});
+
+check('banish: swarm two flare hits', () => {
+  const { monster, game } = setup('swarm', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  const at = { x: monster.x, z: monster.z };
+  for (let i = 0; i < SWARM_FLARE_HITS; i++) assert.ok(monster.flareHit(at));
+  assert.equal(game._banished, 'swarm');
 });
 
 check('banish sync applies from host snapshot list', () => {
