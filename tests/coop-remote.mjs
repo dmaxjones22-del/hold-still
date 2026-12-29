@@ -79,7 +79,7 @@ try {
   });
 
   // The co-op server is asleep at first.
-  const host = await openPage(`${SITE}/play/?debug&map=school`, COOP);
+  const host = await openPage(`${SITE}/?debug&map=school`, COOP);
   await host.click('[data-action="coop"]');
   await host.click('[data-action="host"]');
   await host.click('[data-action="create-room"]');
@@ -99,7 +99,7 @@ try {
 
   // The guest gets there by ?server=, without the setting, and has to change maps on the way in.
   const code = await host.evaluate(() => window.holdStill.ui.lobby.code);
-  const guest = await openPage(`${SITE}/play/?debug&room=${code}&server=${encodeURIComponent(COOP)}`);
+  const guest = await openPage(`${SITE}/?debug&room=${code}&server=${encodeURIComponent(COOP)}`);
   check('guest: is told which server the link names', (await toast(guest)).includes(`127.0.0.1:${COOP_PORT}`), await toast(guest));
   await guest.click('.coop-card form button[type="submit"]');
   await guest.waitForURL(/map=school/);
@@ -148,7 +148,7 @@ try {
   const won = await Promise.all([host, guest].map(async (page) => await onScreen(page, 'results') && page.evaluate(() => window.holdStill.ui.result.escaped)));
   check('round: both escape', won.every(Boolean), won);
 
-  const stranger = await openPage(`${STRANGER}/play/?debug`, COOP);
+  const stranger = await openPage(`${STRANGER}/?debug`, COOP);
   const refused = await stranger.evaluate((url) => new Promise((resolve) => {
     const ws = new WebSocket(url);
     ws.onopen = () => resolve(false);
@@ -156,7 +156,7 @@ try {
   }), `ws://127.0.0.1:${COOP_PORT}/ws`);
   check('origins: a page on another site is refused', refused);
 
-  const plain = await openPage(`${LOCAL}/play/?debug&server=javascript:alert(1)`, COOP);
+  const plain = await openPage(`${LOCAL}/?debug&server=javascript:alert(1)`, COOP);
   await plain.click('[data-action="coop"]');
   await plain.click('[data-action="host"]');
   await plain.click('[data-action="create-room"]');

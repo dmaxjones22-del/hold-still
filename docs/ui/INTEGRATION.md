@@ -311,10 +311,6 @@ ui.setHandlers({
   },
   'chat-open': syncInput,
   'chat-close': syncInput,
-  exit() {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    location.assign('/');
-  },
 });
 ~~~
 
@@ -357,7 +353,7 @@ coop.onStarted = (msg) => {
   beginRun();
 };
 
-// Deep links from the website.
+// Deep links.
 const invitedRoom = parseRoomFromUrl();
 if (invitedRoom) {
   ui.joinCode = invitedRoom;
@@ -445,7 +441,7 @@ Meter values use **0–1**, as in the game. Hold Still has no health, score, amm
 
 Other HUD fields: **stance** (still, walking, running, creeping, hiding, adrenaline), **exhausted**, **flashlightOn**, **burstCooldown**, **adrenaline**, **mission**, **map**, **monster**, **installed**, **carried**, **needed**, **powered**, **hasCard**, **notesFound**, **code**, **carryingRadio**, **radioPlaced**, **survivorFollowing**, **survivorDistance**, **exitUnlocked**, **coop**, **localStatus** (active, downed, escaped), **spectating**, **revive** ({progress: 0–1}), **room**, **monsterCue**, **fps**. Team status: active, hiding, creeping, downed, escaped.
 
-Events: **solo**, **host**, **join**, **selection**, **lobby-settings**, **start-coop**, **leave-lobby**, **pause**, **resume**, **restart**, **abandon**, **retry**, **change-run**, **return-lobby**, **main-menu**, **chat**, **chat-open**, **chat-close**, **settings**, **audio-test**, **exit**, **screen**. Listen to ***** for every event, delivered as {event, detail}.
+Events: **solo**, **host**, **join**, **selection**, **lobby-settings**, **start-coop**, **leave-lobby**, **pause**, **resume**, **restart**, **abandon**, **retry**, **change-run**, **return-lobby**, **main-menu**, **chat**, **chat-open**, **chat-close**, **settings**, **audio-test**, **screen**. Listen to ***** for every event, delivered as {event, detail}.
 
 ## 6. Remappable input
 

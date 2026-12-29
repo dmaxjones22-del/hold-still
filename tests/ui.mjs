@@ -87,9 +87,144 @@ const use = (page, find) => page.evaluate((source) => {
   game.act('interact');
 }, find);
 
+/** Buttons that stand out from how they look with nothing highlighted, by their text. */
+const lit = (page) => page.evaluate(() => {
+  const { root } = window.holdStill.ui;
+  const look = (button) => {
+    const { backgroundColor, backgroundImage, borderColor, boxShadow, color, outlineStyle } = getComputedStyle(button);
+    return [backgroundColor, backgroundImage, borderColor, boxShadow, color, outlineStyle].join();
+  };
+  const buttons = [...root.querySelectorAll('.modal .btn, .screen-view button')].filter((b) => b.offsetParent && !b.closest('[inert]'));
+  const { input } = root.querySelector('.hs').dataset;
+  const now = buttons.map(look);
+  root.querySelector('.hs').dataset.input = 'none';
+  const rest = buttons.map(look);
+  root.querySelector('.hs').dataset.input = input;
+  // A filled button is allowed to step back, even with the mouse left on it.
+  return buttons.flatMap((b, i) => (now[i] !== rest[i] && !(b.matches('.primary') && !b.matches(input === 'mouse' ? ':hover' : ':focus')) ? [i] : []));
+});
+
+/** The most any colour differs between two screenshots of the same size. */
+const difference = (page, ...shots) => page.evaluate(async (sources) => {
+  const [one, two] = await Promise.all(sources.map(async (source) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${source}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, image.width, image.height).data;
+  }));
+  return one.reduce((most, value, i) => Math.max(most, Math.abs(value - two[i])), 0);
+}, shots.map((shot) => shot.toString('base64')));
+
 const tests = {
+  async highlight() {
+    const page = await openPage('/?debug', { reducedMotion: 'reduce' });
+    check('highlight: Play solo has it at first, for the keyboard', (await lit(page)).join() === '0', await lit(page));
+    await page.hover('[data-action="settings"]');
+    check('highlight: hovering another item takes it from Play solo', (await lit(page)).join() === '3', await lit(page));
+    await page.mouse.move(700, 100);
+    check('highlight: Play solo does not get it back when the mouse leaves', (await lit(page)).length === 0, await lit(page));
+    await page.hover('[data-action="howto"]');
+    await page.keyboard.press('ArrowDown');
+    check('highlight: the arrow keys carry on from the hovered item, and only one is lit', (await lit(page)).join() === '3', await lit(page));
+    await page.keyboard.press('Enter');
+    check('highlight: Enter opens the lit item', await screen(page) === 'settings');
+    await page.keyboard.press('Escape');
+
+    /** Hovers everything on this screen, and then walks through it with the keyboard under a mouse that stays put. */
+    const sweep = async (name) => {
+      const buttons = page.locator('.modal .btn:visible, .screen-view button:visible');
+      const modal = await page.locator('.modal').count();
+      const total = await buttons.count();
+      const wrong = [];
+      for (let i = 0; i < total; i++) {
+        const button = buttons.nth(i);
+        if (!(await button.isEnabled()) || (modal && !(await button.evaluate((b) => !!b.closest('.modal'))))) continue;
+        await button.hover();
+        const [text, others, filled] = [await button.innerText(), await lit(page), await page.evaluate(() => {
+          // In a row of choices, a filled button that is not the hovered one looks like a second pick.
+          const groups = '.pause-actions, .result-actions, .settings-foot, .modal';
+          const hovered = [...window.holdStill.ui.root.querySelectorAll('.btn:hover')][0];
+          const primary = hovered?.closest(groups)?.querySelector('.btn.primary');
+          return primary && primary !== hovered ? getComputedStyle(primary).backgroundColor : '';
+        })];
+        if (others.length > 1 || /rgb\((217, 210, 192|32, 38, 43)\)/.test(filled)) wrong.push({ text, others, filled });
+      }
+      for (let i = 0; i < total + 2; i++) {
+        await page.keyboard.press('Tab');
+        const others = await lit(page);
+        if (others.length > 1) wrong.push({ key: i, others });
+      }
+      check(`highlight: one at a time in ${name}`, total > 0 && wrong.length === 0, wrong.slice(0, 4));
+    };
+    await sweep('the main menu');
+    for (const [action, name] of [['coop', 'co-op'], ['howto', 'how to survive'], ['credits', 'credits'], ['solo', 'solo setup']]) {
+      await press(page, action);
+      await sweep(name);
+      await page.keyboard.press('Escape');
+    }
+    await press(page, 'settings');
+    for (const tab of ['graphics', 'audio', 'controls', 'gameplay', 'accessibility']) {
+      await page.click(`[data-tab="${tab}"]`);
+      await sweep(`settings, ${tab}`);
+    }
+    await press(page, 'back');
+    await goIn(page);
+    await page.keyboard.press('Escape');
+    await sweep('pause');
+    await press(page, 'abandon');
+    await sweep('a question');
+    await press(page, 'cancel-modal');
+    await page.evaluate(() => window.holdStill.ui.showResults({ escaped: false, seconds: 5 }));
+    await sweep('results');
+    await page.evaluate(() => window.holdStill.ui.showResults({ escaped: true, seconds: 5 }));
+    await sweep('results after escaping');
+    await page.context().close();
+  },
+
+  async scrolling() {
+    const page = await openPage('/?debug', { reducedMotion: 'reduce' });
+    await page.addStyleTag({ content: 'canvas { visibility: hidden !important; }' }); // the scene behind the menu never stops moving
+    const screens = [['howto'], ['credits'], ['setup', { mode: 'solo' }], ['setup', { mode: 'host' }], ['coop'],
+      ...['graphics', 'audio', 'controls', 'gameplay', 'accessibility'].map((tab) => ['settings', { tab }])];
+    for (const [width, height] of [[1920, 1080], [1366, 768], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      const wrong = [];
+      for (const [name, data] of screens) {
+        await page.evaluate(([n, d]) => window.holdStill.ui.show(n, d), [name, data]);
+        const end = await page.evaluate(() => {
+          const { root } = window.holdStill.ui;
+          const area = root.querySelector('.settings-content') ?? root.querySelector('.content');
+          area.scrollTop = area.scrollHeight;
+          const texts = [...area.querySelectorAll('*')].filter((el) => el.offsetParent && [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+          const last = texts.map((el) => el.getBoundingClientRect()).reduce((low, r) => (r.bottom > low.bottom ? r : low));
+          const bar = root.querySelector('.bottombar, .settings-foot').getBoundingClientRect();
+          return { x: last.x, y: last.y, width: last.width, height: last.height, gap: bar.top - last.bottom, below: innerHeight - bar.bottom, page: root.querySelector('.page').scrollHeight - innerHeight };
+        });
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${data?.mode ?? data?.tab ?? 'end'}-${height}.png` });
+        if (end.gap < 8 || end.page > 0) {
+          wrong.push({ name, ...data, ...end });
+          continue;
+        }
+        // The last line has to look the same with the bars gone.
+        const clip = { x: end.x, y: end.y - 4, width: end.width, height: end.height + 10 };
+        const shown = await page.screenshot({ clip });
+        await page.evaluate(() => { for (const bar of window.holdStill.ui.root.querySelectorAll('.bottombar, .settings-foot, .topbar')) bar.style.visibility = 'hidden'; });
+        const bare = await page.screenshot({ clip });
+        const drawnOver = await difference(page, shown, bare);
+        if (drawnOver > 3) wrong.push({ name, ...data, ...end, drawnOver }); // it rounds by 1 between frames
+      }
+      check(`scrolling: nothing crosses the last line of any screen at ${width}x${height}`, wrong.length === 0, wrong);
+    }
+    await page.evaluate(() => window.holdStill.ui.show('howto'));
+    await page.keyboard.press('End');
+    check('scrolling: the keyboard scrolls how to survive', await until(page, () => window.holdStill.ui.root.querySelector('.content').scrollTop > 0, null, 2000));
+    await page.context().close();
+  },
+
   async menus() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     check('menu: opens on the main menu', await screen(page) === 'menu');
     const old = await page.evaluate(() => [...document.querySelectorAll('#hud, .screen')].filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none').map((el) => el.id));
     check('menu: the old screens are hidden, and what the missions write to is still there', old.length === 0
@@ -113,18 +248,15 @@ const tests = {
       && await page.locator('[data-pick="monster"]').count() === 4 && await page.locator('[data-pick="mission"]').count() === 4
       && await page.locator('#hs-host-name').count() === 1);
     await press(page, 'back');
-    await press(page, 'exit');
-    await press(page, 'cancel-modal');
-    check('menu: leaving for the website asks first', await screen(page) === 'menu');
-    await press(page, 'exit');
-    await press(page, 'confirm-modal');
-    await page.waitForURL(`${BASE}/`);
-    check('menu: and then leaves', true);
+    check('menu: nothing leads to a website any more', await page.locator('[data-action="exit"]').count() === 0);
+    await press(page, 'credits');
+    const source = await page.getAttribute('.credits-grid a', 'href');
+    check('credits: link to the source', source === 'https://github.com/dmaxjones22-del/hold-still', source);
     await page.context().close();
   },
 
   async settings() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     await press(page, 'settings');
     for (const tab of ['graphics', 'audio', 'controls', 'gameplay', 'accessibility']) {
       await page.click(`[data-tab="${tab}"]`);
@@ -217,7 +349,7 @@ const tests = {
   },
 
   async solo() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     await goIn(page, { monster: 'hollow', mission: 'fuses' });
     check('solo: starts what was picked', await run(page) === 'original,hollow,fuses,playing', await run(page));
     check('hud: names the mission and starts with empty pockets', (await hud(page, 'objective')).includes('Fuse Run') && await slots(page) === '*,,', await slots(page));
@@ -294,7 +426,7 @@ const tests = {
   },
 
   async missions() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     const again = async (mission) => {
       await page.evaluate(() => window.holdStill.ui.emit('main-menu'));
       await goIn(page, { mission });
@@ -322,7 +454,7 @@ const tests = {
   },
 
   async links() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     await press(page, 'solo');
     await pick(page, 'monster', 'crawler');
     await pick(page, 'mission', 'radio');
@@ -336,31 +468,35 @@ const tests = {
     check('map: with everything as picked', await run(page) === 'mine,crawler,radio,playing', await run(page));
     await page.context().close();
 
-    const linked = await openPage('/play/?debug&map=school&monster=still&mode=keycard');
+    const linked = await openPage('/?debug&map=school&monster=still&mode=keycard');
     const menu = await linked.textContent('.menu-run');
     await goIn(linked);
     check('links: ?map= ?monster= ?mode=', await run(linked) === 'school,still,keycard,playing' && /Still One/.test(menu) && /Keycard/.test(menu), [await run(linked), menu]);
     await linked.context().close();
 
-    const invited = await openPage('/play/?debug&room=ABCD');
+    const invited = await openPage('/?debug&room=ABCD');
     check('links: ?room= opens joining with the code filled in', await screen(invited) === 'coop' && await invited.inputValue('#hs-join-code') === 'ABCD');
     await invited.click('.coop-card form button[type="submit"]');
     const refused = await until(invited, () => window.holdStill.ui.root.querySelector('.page-coop [data-error]')?.textContent);
     check('links: a wrong code says so', refused && await screen(invited) === 'coop');
     await invited.context().close();
-    const hosting = await openPage('/play/?debug&host=1');
+    const old = await openPage('/play/?debug&room=ABCD&map=mine&mode=radio');
+    const there = await old.evaluate(() => [window.holdStill.ui.screen, window.holdStill.ui.joinCode, window.holdStill.game.level.map?.id, window.holdStill.ui.selection.mission].join());
+    check('links: the old /play/ address keeps working, with everything in it', there === 'coop,ABCD,mine,radio', there);
+    await old.context().close();
+    const hosting = await openPage('/?debug&host=1');
     check('links: ?host=1 opens hosting', await screen(hosting) === 'setup' && await hosting.locator('#hs-host-name').count() === 1);
     await hosting.context().close();
 
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const phone = await context.newPage();
-    await phone.goto(`${BASE}/play/`);
+    await phone.goto(`${BASE}/`);
     check('mobile: "play on desktop" covers everything', await phone.evaluate(() => !!document.elementFromPoint(195, 400)?.closest('#mobile-block')));
     await context.close();
   },
 
   async coop() {
-    const host = await openPage('/play/?debug');
+    const host = await openPage('/?debug');
     await press(host, 'coop');
     await press(host, 'host');
     await pick(host, 'mission', 'keycard');
@@ -371,7 +507,7 @@ const tests = {
     const invite = await host.inputValue('#hs-invite');
     check('co-op: with a code and an invite link', /^[A-Z0-9]{4}$/.test(code) && invite.includes(`room=${code}`), { code, invite });
 
-    const guest = await openPage('/play/?debug');
+    const guest = await openPage('/?debug');
     await press(guest, 'coop');
     await guest.fill('#hs-join-name', 'Ben');
     await guest.fill('#hs-join-code', code.toLowerCase());
@@ -455,7 +591,7 @@ const tests = {
     await goIn(guest);
     check('co-op: solo still works afterwards', (await run(guest)).endsWith('playing') && !(await guest.evaluate(() => window.holdStill.ui.hud.state.coop)));
 
-    const third = await openPage(`/play/?debug&room=${code}`);
+    const third = await openPage(`/?debug&room=${code}`);
     await third.click('.coop-card form button[type="submit"]');
     await onScreen(third, 'lobby');
     await press(host, 'start-coop');
