@@ -9,7 +9,7 @@
 //   vent (hidden, travelling) -> emerge -> prowl / chase -> vent ...        burst -> vent (retreat)
 //   prowl / chase / lured -> stunned (snared) -> vent (retreat)
 import { Walker, between, pick, rand } from './common.js';
-import { Sounds } from './sounds.js';
+import { Sounds, cry } from './sounds.js';
 
 const VENT_SPEED = 2.3;
 /** Racing through the ducts to the grate it is about to come out of, or to breaking glass. */
@@ -89,7 +89,7 @@ export class Crawler extends Walker {
   /** The burst drives it back into the vents, away from you. */
   stun() {
     if (this.state === 'vent' || this.state === 'stunned') return;
-    Sounds.grateBurst(this.audio, this);
+    cry(this, 'grateBurst');
     this.retreat = true;
     this.away = null;
     this.enterVent(rand(5, 7));
@@ -101,7 +101,7 @@ export class Crawler extends Walker {
     this.stunFor = seconds;
     this.lureSpot = null;
     this.enter('stunned');
-    this.audio.hurt(this);
+    cry(this, 'hurt');
     return true;
   }
 
@@ -174,7 +174,7 @@ export class Crawler extends Walker {
     this.rattleIn -= dt;
     if (this.rattleIn <= 0) {
       this.rattleIn = this.grate ? rand(0.7, 1.1) : rand(1.6, 3.2);
-      Sounds.ventRattle(this.audio, this, this.distanceTo(player) < 10 ? 1 : 0.6);
+      cry(this, 'ventRattle', this.distanceTo(player) < 10 ? 1 : 0.6);
     }
     if (this.ventLeft > 0) return;
     if (this.retreat) {
@@ -209,7 +209,7 @@ export class Crawler extends Walker {
     this.throughWalls = false;
     this.model.vent = 0;
     this.enter('emerge');
-    Sounds.grateBurst(this.audio, this);
+    cry(this, 'grateBurst');
   }
 
   emerge(dt, player) {
@@ -233,7 +233,7 @@ export class Crawler extends Walker {
     const party = survivors || [player];
     if (party.some((s) => this.sees(s))) {
       this.enter('chase');
-      Sounds.ventRattle(this.audio, this, 1.2);
+      cry(this, 'ventRattle', 1.2);
       return;
     }
     if (!this.prowlGoal || this.walkTo(this.prowlGoal, this.investigating ? INVESTIGATE_SPEED : PROWL_SPEED, dt)) {
@@ -284,7 +284,7 @@ export class Crawler extends Walker {
   }
 
   leave() {
-    Sounds.ventRattle(this.audio, this, 0.8);
+    cry(this, 'ventRattle', 0.8);
     this.enterVent(rand(...VENT_SECONDS) * (1 - this.anger * 0.35));
   }
 

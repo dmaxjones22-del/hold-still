@@ -182,6 +182,7 @@ function wireMonsterCatch() {
   monster.onCatchRemote = (id, reason) => {
     if (game.coop?.isHost) game.coop.downRemote(id, reason);
   };
+  monster.onCry = (kind, strength) => game.coop?.passOnCry(kind, strength);
 }
 
 mountLobbyUi({

@@ -3,7 +3,7 @@
 // So the burst is a trap. Survive by being quiet (crouch), throwing bottles away from where you are going, and lockers.
 // A sound grenade is loud enough to deafen even this one, and a music box holds it spellbound until the tune runs out.
 import { Monster } from '../monster.js';
-import { Sounds } from './sounds.js';
+import { Sounds, cry } from './sounds.js';
 
 const SPELLBOUND_SPEED = 2.4;
 
@@ -21,7 +21,7 @@ export class Hollow extends Monster {
     if (this.state === 'entranced') return;
     const before = this.state;
     super.hear(x, z, radius * 1.5);
-    if (before === 'patrol' && this.state === 'alert') Sounds.sniff(this.audio, this);
+    if (before === 'patrol' && this.state === 'alert') cry(this, 'sniff');
   }
 
   /** Close enough that the player has to hold completely still: a wider circle than the original's. */
@@ -35,7 +35,7 @@ export class Hollow extends Monster {
   stun() {
     if (this.state === 'stunned' || this.state === 'entranced') return;
     const player = this.lastPlayer;
-    Sounds.hollowCall(this.audio, this, 1.2);
+    cry(this, 'hollowCall', 1.2);
     if (!player) return;
     this.goal = { x: player.x, z: player.z };
     this.repathIn = 0;
@@ -57,7 +57,7 @@ export class Hollow extends Monster {
     this.plan = [];
     this.inspecting = null;
     this.enter('entranced');
-    Sounds.sniff(this.audio, this);
+    cry(this, 'sniff');
   }
 
   followTune(dt, player, party) {
@@ -84,7 +84,7 @@ export class Hollow extends Monster {
     this.sniffIn = (this.sniffIn ?? Math.random() * 3) - dt;
     if (this.sniffIn <= 0) {
       this.sniffIn = 3 + Math.random() * 4;
-      if (this.distanceTo(player) < 14) Sounds.sniff(this.audio, this);
+      if (this.distanceTo(player) < 14) cry(this, 'sniff');
     }
     super.update(dt, player, party);
   }

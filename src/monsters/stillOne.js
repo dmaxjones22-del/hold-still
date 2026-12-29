@@ -4,7 +4,7 @@
 //
 //   frozen (watched) <-> stalking (unwatched)      burst -> pinned (frozen for a few seconds, watched or not)
 import { Walker, isWatched } from './common.js';
-import { Sounds } from './sounds.js';
+import { Sounds, cry } from './sounds.js';
 
 const SPEED = 2.9;
 /** How far away it can still be made out with the flashlight off. */
@@ -49,7 +49,7 @@ export class StillOne extends Walker {
 
   stun() {
     this.pinned = PIN_SECONDS;
-    Sounds.stoneLock(this.audio, this);
+    cry(this, 'stoneLock');
   }
 
   /** Burning light holds it like a stare does. Called every frame it stands in a flare's glow. */
@@ -92,7 +92,7 @@ export class StillOne extends Walker {
     });
     const watched = this.pinned > 0 || held || seen;
     if (this.watched && !watched) this.unwatchedFor = 0;
-    if (!this.watched && watched && this.stateTime > 0.5) Sounds.stoneLock(this.audio, this);
+    if (!this.watched && watched && this.stateTime > 0.5) cry(this, 'stoneLock');
     this.watched = watched;
     this.model.frozen = watched ? 1 : 0;
 
