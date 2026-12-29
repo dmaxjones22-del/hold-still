@@ -2,8 +2,9 @@
 """
 Merged Hold Still test suite:
 1. Title screen layout check at 1366x768 and 1920x1080 + screenshots.
-2. Full 4x4x4 = 64-combination matrix smoke test (10 simulated seconds each, 0 console errors).
-3. Scripted mission completion on new maps (fuses/flooded, keycard/school, radio/mine, rescue/school) + rescue lose check.
+2. Full 4x4x10 = 160-combination matrix smoke test (10 simulated seconds each, 0 console errors).
+3. Scripted mission completion on new maps (fuses/flooded, keycard/school, radio/mine, rescue/school) + rescue lose check,
+   and the six newer missions on every map, with screenshots of their results.
 4. Monster x inventory noise checks (bottle & noisemaker vs Hollow, Crawler, Still One).
 5. Gameplay & survivor screenshots to test-results/ (or $SCREENS_DIR), as merged-*.png.
 """
@@ -69,8 +70,15 @@ with sync_playwright() as pw:
           menu_out = outside([".nav-item", ".menu-run", ".warning"])
           page.screenshot(path=str(SCREENS / fname))
           page.click('[data-action="solo"]')
-          # Mission list scrolls when there are many modes — only the column and start control must stay on-screen.
-          setup_out = outside([".map-card", '[data-pick="monster"]', ".setup-missions", '[data-action="start-solo"]'])
+          if h <= 820:
+            # Short viewports: scroll to reach Start; mission list may extend below the fold.
+            page.evaluate("""() => {
+              const area = window.holdStill.ui.root.querySelector('.content');
+              area.scrollTop = area.scrollHeight;
+            }""")
+            setup_out = outside(['[data-action="start-solo"]'])
+          else:
+            setup_out = outside([".map-card", '[data-pick="monster"]', ".setup-missions", '[data-action="start-solo"]'])
           mission_count = page.locator('[data-pick="mission"]').count()
           page.evaluate("window.holdStill.ui.show('howto')")
           controls = page.inner_text(".control-list")
@@ -336,6 +344,78 @@ with sync_playwright() as pw:
         return { safeInVent, caughtOut, mode: g.mode, reason: g.reason };
       }""")
       record("rescue-crawler-vent-and-lose", lose_res["safeInVent"] and lose_res["caughtOut"] and not errs, json.dumps(lose_res))
+
+      # 3f. The six newer missions on every map: walk up to each thing, look at it, and use the real keys
+      page.add_init_script("""
+        window.playMission = (mission) => {
+          const g = window.holdStill.game, o = g.objectives, p = g.player, E = new Set(['KeyE']);
+          const { level } = g;
+          const step = (seconds, keys = new Set()) => { for (let t = 0; t < seconds && g.mode === 'playing'; t += 0.03) g.update(0.03, keys); };
+          const standAt = (thing) => {
+            for (const dist of [1.1, 0.8, 1.4, 0.5]) for (let a = 0; a < 16; a++) {
+              const x = thing.x + Math.sin(a * Math.PI / 8) * dist, z = thing.z + Math.cos(a * Math.PI / 8) * dist;
+              if (level.blocksMovement(level.cellAt(x, z))) continue;
+              const spot = { x, z };
+              level.collide(spot, 0.3);
+              Object.assign(p, spot, { yaw: Math.atan2(spot.x - thing.x, spot.z - thing.z), velocity: { x: 0, z: 0 } });
+              step(0.03);
+              if (g.target === thing || (g.target && g.target.kind === thing.kind && thing.kind === 'lockedExit')) return;
+            }
+            throw new Error(`cannot aim at ${thing.kind} ${thing.index ?? ''}`);
+          };
+          const press = (thing) => { standAt(thing); g.act('interact'); step(0.06); };
+          const hold = (thing, seconds) => { standAt(thing); g.act('interact'); step(seconds, E); };
+          const lockedExit = () => o.interactables().find((t) => t.kind === 'lockedExit');
+          if (mission === 'dawn') step(o.dawnDuration + 1);
+          if (mission === 'getaway') {
+            for (const t of [...o.fuelThings, o.keysThing]) press(t);
+            for (let i = 0; i < 3; i++) press(o.vehicleThing);
+            hold(o.vehicleThing, 5);
+          }
+          if (mission === 'evidence') {
+            press(o.cameraThing);
+            for (const t of o.anomalies) { standAt(t); g.act('use'); step(1.2); }
+            press(lockedExit());
+          }
+          if (mission === 'beacons') {
+            for (const t of o.beaconThings) hold(t, 3.2);
+            if (level.map) step(61); else { Object.assign(p, { x: o.extractThing.x, z: o.extractThing.z }); step(0.1); }
+          }
+          if (mission === 'supply') {
+            for (const t of o.medicineThings) { press(t); press(o.dropThing); }
+            press(lockedExit());
+          }
+          if (mission === 'lockdown') {
+            o.breakers.forEach((b, n) => {
+              const switches = o.things.filter((t) => t.breaker === n);
+              press(switches[1]);
+              for (const i of b.order) press(switches[i]);
+            });
+            hold(o.blastThing, 7);
+          }
+          const progress = JSON.stringify(o.hudState());
+          if (g.mode === 'playing') {
+            const [exit] = level.find('X');
+            Object.assign(p, { x: exit.x, z: exit.z });
+          }
+          for (let i = 0; i < 120 && g.mode !== 'over'; i++) g.update(0.033, new Set());
+          const { ui } = window.holdStill;
+          return { mode: g.mode, screen: ui.screen, escaped: ui.result.escaped, title: ui.result.title, progress };
+        };
+      """)
+      for map_id in MAPS:
+          for n, mode_id in enumerate(MISSIONS[4:]):
+              errs.clear()
+              goto_game(page, map_id, MONSTERS[n % 4], mode_id)
+              start_solo(page)
+              park_monster()
+              try:
+                  end = page.evaluate("(mode) => window.playMission(mode)", mode_id)
+              except Exception as exc:
+                  end = {"escaped": False, "error": str(exc)[:300]}
+              record(f"complete-{mode_id}-on-{map_id}", bool(end["escaped"]) and end["screen"] == "results" and not errs, json.dumps(end) + str(errs[:2]))
+              if map_id == "original":
+                  page.screenshot(path=str(SCREENS / f"merged-result-{mode_id}.png"))
 
       # ---- 4. Monster x Inventory Noise Checks (Noisemaker & Bottle) ----
       for monster_id, should_react in [("hollow", True), ("crawler", True), ("still", False)]:
