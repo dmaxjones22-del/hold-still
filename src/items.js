@@ -369,7 +369,8 @@ export class ActiveItems {
 
   throwItem(kind, origin = this.game.camera.position, direction = this.game.player.forward()) {
     if (this.isGuest) return;
-    const velocity = direction.clone().multiplyScalar(11);
+    const throwMul = this.game.player?.perkMods?.throwSpeedMul ?? 1;
+    const velocity = direction.clone().multiplyScalar(11 * throwMul);
     velocity.y += 2;
     const { x, y, z } = origin;
     this.add({ kind, x, y: y - 0.2, z, velocity: velocity.toArray() });

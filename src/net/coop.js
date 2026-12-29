@@ -10,6 +10,7 @@ import { playCry } from '../monsters/sounds.js';
 import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
+import { BURST_SEAL_HINT, SECOND_WIND_START_BATTERY, trySecondWind } from '../perks.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 
@@ -150,7 +151,7 @@ export class CoopSession {
     this.active = true;
     this.isHost = msg.hostId === this.playerId;
     this.players = msg.players;
-    this.settings = msg.settings;
+    this.settings = { ...msg.settings, teamPerks: msg.settings?.teamPerks ?? [] };
     this.code = msg.code;
     this.invite = roomLink(msg.code);
     this.onLobby?.(msg);
@@ -169,9 +170,20 @@ export class CoopSession {
   /** Called by Game once a run has been set up. */
   onRunStart() {
     this._resetRound();
+    const wind = this.game.perkMods?.secondWind ? 1 : 0;
+    const sealBurst = !!this.game.perkMods?.secondWind;
+    this.game.player.secondWindLeft = wind;
+    this.game.player.burstSealed = sealBurst;
+    if (sealBurst) this.game.player.battery = Math.min(this.game.player.battery, SECOND_WIND_START_BATTERY);
     this.roster.forEach(({ id }, i) => {
       const { spot, yaw } = this.game.spawnFor(i);
-      this.remotes.get(id)?.reset(spot, yaw);
+      const remote = this.remotes.get(id);
+      remote?.reset(spot, yaw);
+      if (remote) {
+        remote.secondWindLeft = wind;
+        remote.burstSealed = sealBurst;
+        if (sealBurst) remote.battery = SECOND_WIND_START_BATTERY;
+      }
     });
   }
 
@@ -222,6 +234,10 @@ export class CoopSession {
 
   start() {
     if (this.isHost) this.net.start();
+  }
+
+  pickPerk(perkId) {
+    this.net.send('pickPerk', { perkId });
   }
 
   leave() {
@@ -276,7 +292,8 @@ export class CoopSession {
     });
     const reviving = (id) => {
       const hold = this.revives.get(id);
-      return hold ? { id: hold.targetId, p: round((performance.now() - hold.startedAt) / 1000 / REVIVE_SECONDS) } : null;
+      const reviveSec = this.reviveSeconds();
+      return hold ? { id: hold.targetId, p: round((performance.now() - hold.startedAt) / 1000 / reviveSec) } : null;
     };
     return [
       describe(player, {
@@ -287,6 +304,7 @@ export class CoopSession {
         inventory: player.inventory.slots,
         downed: this.downed,
         escaped: this.escaped,
+        sliding: player.slideFor > 0,
         reviving: reviving(this.playerId),
       }),
       ...[...this.remotes.values()].map((remote) => describe(remote, {
@@ -297,6 +315,7 @@ export class CoopSession {
         inventory: remote.inventory,
         downed: remote.downed,
         escaped: remote.escaped,
+        sliding: remote.sliding,
         ack: remote.ack,
         reviving: reviving(remote.id),
       })),
@@ -505,6 +524,10 @@ export class CoopSession {
     if (action === 'interact') this._hostInteract(remote, data);
     else if (action === 'use') this._hostUse(remote, data);
     else if (action === 'burst') {
+      if (remote.burstSealed) {
+        this.tell(remote.id, BURST_SEAL_HINT, 3, true);
+        return;
+      }
       if (remote.hidden || now < remote.burstReadyAt) return;
       remote.burstReadyAt = now + BURST_INTERVAL_MS;
       this.game.squeal(remote.at, remote);
@@ -624,9 +647,15 @@ export class CoopSession {
   // ---------------------------------------------------------------- downed, revived, escaped
 
   /** Called from Game when the local player would be caught. */
+  reviveSeconds() {
+    const mul = this.game.perkMods?.reviveSpeedMul ?? 1;
+    return REVIVE_SECONDS / mul;
+  }
+
   onLocalCaught(reason) {
     if (!this.active) return false;
     if (!this.isHost || this.out) return true;
+    if (trySecondWind(this.game)) return true;
     if (reason === 'survivor') {
       const [title, note] = this.game.objectives.ending(false, reason);
       this._finish({ escaped: false, reason, title, note });
@@ -643,6 +672,12 @@ export class CoopSession {
   downRemote(id, reason) {
     const remote = this.remotes.get(id);
     if (!remote || !remote.living || this.game.objectives.protects(remote.at)) return;
+    if (remote.secondWindLeft > 0) {
+      remote.secondWindLeft -= 1;
+      remote.fidget = 0;
+      this._sayToAll(`${remote.name} shrugged it off — Second Wind.`, 3.5);
+      return;
+    }
     if (remote.locker) {
       this.game.lockerNoise(remote.locker);
       remote.setLocker(this.game.level.lockers, -1);
@@ -750,7 +785,7 @@ export class CoopSession {
     if (!nearest) return null;
     if (!keys.has('KeyE')) return `[E] Revive ${nearest.name}`;
     this.reviveTarget = nearest;
-    const left = Math.max(0, 1 - this.reviveProgress) * REVIVE_SECONDS;
+    const left = Math.max(0, 1 - this.reviveProgress) * this.reviveSeconds();
     return `Reviving ${nearest.name}… ${Math.ceil(left)}s`;
   }
 
@@ -783,10 +818,10 @@ export class CoopSession {
         hold = { targetId, startedAt: now };
         this.revives.set(id, hold);
       }
-      if ((now - hold.startedAt) / 1000 >= REVIVE_SECONDS) this._revive(targetId);
+      if ((now - hold.startedAt) / 1000 >= this.reviveSeconds()) this._revive(targetId);
     }
     const own = this.revives.get(this.playerId);
-    this.reviveProgress = own ? (now - own.startedAt) / 1000 / REVIVE_SECONDS : 0;
+    this.reviveProgress = own ? (now - own.startedAt) / 1000 / this.reviveSeconds() : 0;
   }
 
   /** Host: where a teammate is holding [E] on this thing, or null. Their word counts only if they could really reach it. */
@@ -874,6 +909,7 @@ export class CoopSession {
       fidget: Math.round(player.fidget),
       stamina: round(player.stamina),
       battery: round(player.battery),
+      sliding: player.slideFor > 0,
       revivingId: this.reviveTarget?.id ?? null,
       holding: held && { what: held.kind, index: held.index ?? 0 },
     });

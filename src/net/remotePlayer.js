@@ -118,6 +118,9 @@ export class RemotePlayer {
     this.reviveProgress = 0;
     this.poseAt = 0;
     this.travel = 0; // metres they may still move, which refills with time
+    this.sliding = false;
+    this.secondWindLeft = 0;
+    this.burstSealed = false;
     this.burstReadyAt = 0;
     this.noiseReadyAt = 0;
     this.moveTo(x, z);
@@ -187,6 +190,7 @@ export class RemotePlayer {
     this.fidget = number(pose.fidget, 0, 200, 0);
     this.flashlightOn = pose.flashlightOn === true && !this.hidden;
     this.revivingId = Number.isInteger(pose.revivingId) ? pose.revivingId : null;
+    this.sliding = pose.sliding === true;
     const { what, index } = pose.holding ?? {};
     this.holding = typeof what === 'string' && Number.isInteger(index) ? { what, index } : null;
     const moved = this.living && !this.hidden ? this.stepTowards(pose, level, elapsed) : 0;
@@ -213,6 +217,11 @@ export class RemotePlayer {
     return distance * share;
   }
 
+  chargeBattery(amount) {
+    if (amount > 0) this.burstSealed = false;
+    this.battery = Math.min(1, (this.battery ?? 0) + amount);
+  }
+
   aimCamera() {
     this.camera = {
       position: { x: this._tx, y: this.level.heightAt(this._tx, this._tz) + this.eye, z: this._tz },
@@ -235,15 +244,16 @@ export class RemotePlayer {
     this.yaw += turn * blend;
 
     this.root.visible = !this.hidden && !this.escaped;
-    this.root.position.set(this.x, this.ground + (this.downed ? -0.55 : 0), this.z);
+    const slideDrop = this.sliding ? 0.42 : 0;
+    this.root.position.set(this.x, this.ground + (this.downed ? -0.55 : -slideDrop), this.z);
     this.root.rotation.y = this.yaw;
-    this.body.rotation.x = this.downed ? Math.PI / 2 : 0;
+    this.body.rotation.x = this.downed ? Math.PI / 2 : this.sliding ? 0.55 : 0;
 
     const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
     this.stride += speed * dt;
-    const swing = Math.sin(this.stride * 8) * Math.min(1, speed / 3) * 0.35;
-    this.legL.rotation.x = swing;
-    this.legR.rotation.x = -swing;
+    const swing = Math.sin(this.stride * 8) * Math.min(1, speed / 3) * (this.sliding ? 0.15 : 0.35);
+    this.legL.rotation.x = this.sliding ? -0.9 : swing;
+    this.legR.rotation.x = this.sliding ? 0.9 : -swing;
 
     // Both belong to `root`, which already stands where they do and faces their way (-Z).
     const hand = this.eye - 0.15;

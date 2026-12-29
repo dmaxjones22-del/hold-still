@@ -36,7 +36,8 @@ export function updateLungs(player, dt, { holdingBreath = false, fear = 0, sprin
   player.gaspLock = Math.max(0, player.gaspLock - dt);
 
   if (player.holdingBreath) {
-    player.lungs = Math.max(0, player.lungs - LUNG_DRAIN * dt);
+    const lungMul = player.perkMods?.lungDrainMul ?? 1;
+    player.lungs = Math.max(0, player.lungs - LUNG_DRAIN * dt * lungMul);
     if (player.lungs <= 0 && player.gaspLock <= 0) {
       player.holdingBreath = false;
       player.gaspNoise = 0.9;

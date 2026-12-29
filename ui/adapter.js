@@ -66,6 +66,7 @@ export function readGameState(game, run) {
     coop:!!coop, room:coop?.code ?? '',
     localStatus:'active', spectating:'', team:[], revive:null, monsterCue:'',
     lungs: p.lungs ?? 1, showLungs: game.monster?.kind === 'tally',
+    teamPerks: game.teamPerks ?? [],
   };
   if (o.mission === 'keycard') {
     state.hasCard = !!o.hasCard;

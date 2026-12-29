@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { flashlightCookie } from './textures.js';
 import { INVENTORY_SIZE, Inventory } from './inventory.js';
+import { canStartSlide, SLIDE_EYE, SLIDE_SPEED_MUL, SLIDE_TILT, startSlide, tickSlide } from './slide.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -103,6 +104,12 @@ export class Player {
     this.mirrorWatch = null; // Still One held in the mirror while walking away
     this.saltsFor = 0; // Smelling Salts buff
     this._shadowDrainImmune = false;
+    this.slideFor = 0;
+    this.slideCooldown = 0;
+    this.pickupLag = 0;
+    this.perkMods = null;
+    this.secondWindLeft = 0;
+    this.burstSealed = false;
   }
 
   /** Number of bottles carried, kept for anything that still reads the old counter. */
@@ -129,6 +136,8 @@ export class Player {
   }
 
   update(dt, keys) {
+    tickSlide(this, dt);
+    this.pickupLag = Math.max(0, (this.pickupLag ?? 0) - dt);
     this.adrenaline = Math.max(0, this.adrenaline - dt);
     this.burst = Math.max(0, this.burst - dt * 2.6);
     this.burstCooldown = Math.max(0, this.burstCooldown - dt);
@@ -158,13 +167,18 @@ export class Player {
     const length = Math.hypot(forward, right) || 1;
     const boosted = this.adrenaline > 0 && !this.crouching && (forward !== 0 || right !== 0);
     const sprinting = boosted || (keys.has('ShiftLeft') && forward > 0 && !this.exhausted);
-    if (sprinting) this.crouching = false;
-    const gait = boosted ? ADRENALINE_GAIT : sprinting ? GAITS.sprint : this.crouching ? GAITS.crouch : GAITS.walk;
+    const sliding = this.slideFor > 0;
+    if (sprinting && !sliding) this.crouching = false;
+    if (sliding) this.crouching = true;
+    let gait = boosted ? ADRENALINE_GAIT : sprinting ? GAITS.sprint : this.crouching ? GAITS.crouch : GAITS.walk;
+    const speedMul = (this.perkMods?.sprintSpeedMul ?? 1) * (sliding ? SLIDE_SPEED_MUL : 1);
+    const targetSpeed = gait.speed * speedMul;
 
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
-    this.velocity.x = damp(this.velocity.x, ((-sin * forward + cos * right) / length) * gait.speed, 11, dt);
-    this.velocity.z = damp(this.velocity.z, ((-cos * forward - sin * right) / length) * gait.speed, 11, dt);
+    const accel = sliding ? 6 : 11;
+    this.velocity.x = damp(this.velocity.x, ((-sin * forward + cos * right) / length) * targetSpeed, accel, dt);
+    this.velocity.z = damp(this.velocity.z, ((-cos * forward - sin * right) / length) * targetSpeed, accel, dt);
 
     const slow = this.rotSlow ?? 1;
     const from = { x: this.x, z: this.z };
@@ -174,10 +188,11 @@ export class Player {
     const travelled = Math.hypot(this.x - from.x, this.z - from.z);
     if (travelled / dt > 0.2) this.stillFor = 0;
 
-    if (sprinting && !boosted && !(this.saltsFor > 0)) {
-      this.stamina = Math.max(0, this.stamina - dt / STAMINA_SECONDS);
+    const staminaDrain = (this.perkMods?.staminaDrainMul ?? 1) / STAMINA_SECONDS;
+    if ((sprinting || sliding) && !boosted && !(this.saltsFor > 0)) {
+      this.stamina = Math.max(0, this.stamina - dt * staminaDrain);
       if (this.stamina === 0) this.exhausted = true;
-    } else {
+    } else if (!sliding) {
       this.recover(dt);
     }
 
@@ -187,8 +202,15 @@ export class Player {
     if (this.stride >= gait.stride) {
       this.stride = 0;
       this.audio.footstep(gait.volume);
-      this.onNoise(this.x, this.z, gait.noise);
+      const noiseMul = this.perkMods?.footstepNoiseMul ?? 1;
+      this.onNoise(this.x, this.z, gait.noise * noiseMul);
     }
+  }
+
+  trySlide(keys, sprinting) {
+    if (!canStartSlide(this, { sprinting, keys })) return false;
+    startSlide(this);
+    return true;
   }
 
   recover(dt) {
@@ -229,7 +251,7 @@ export class Player {
 
   /** Overloads the bulb in one flare. Returns false if it can't. */
   fireBurst() {
-    if (this.locker || this.burstCooldown > 0 || this.battery < BURST_COST) return false;
+    if (this.burstSealed || this.locker || this.burstCooldown > 0 || this.battery < BURST_COST) return false;
     this.battery -= BURST_COST;
     this.burst = 1;
     this.burstCooldown = BURST_COOLDOWN;
@@ -247,6 +269,7 @@ export class Player {
   }
 
   chargeBattery(amount) {
+    if (amount > 0) this.burstSealed = false;
     this.battery = Math.min(1, this.battery + amount);
   }
 
@@ -257,7 +280,8 @@ export class Player {
   }
 
   updateCamera(dt) {
-    this.eye = damp(this.eye, this.crouching ? EYE_CROUCHING : EYE_STANDING, 9, dt);
+    const eyeTarget = this.slideFor > 0 ? SLIDE_EYE : this.crouching ? EYE_CROUCHING : EYE_STANDING;
+    this.eye = damp(this.eye, eyeTarget, this.slideFor > 0 ? 16 : 9, dt);
     // Smoothed, so stepping down off a ledge isn't a jolt.
     this.ground = damp(this.ground, this.level.heightAt(this.x, this.z), 12, dt);
     this.tuck = clamp(this.tuck + (this.locker ? 1 : -1) * dt * 2.8, 0, 1);
@@ -274,7 +298,8 @@ export class Player {
       this.z - Math.sin(this.yaw) * swing * 0.025,
     );
     this.camera.position.lerp(this.hidingSpot, smoothstep(this.tuck, 0, 1));
-    this.camera.rotation.set(this.pitch, this.yaw, swing * -0.006);
+    const slideTilt = this.slideFor > 0 ? SLIDE_TILT * (this.slideFor / 0.8) : 0;
+    this.camera.rotation.set(this.pitch + slideTilt, this.yaw, swing * -0.006 - slideTilt * 0.35);
   }
 
   updateLight(dt) {
@@ -296,8 +321,11 @@ export class Player {
 
     const failing = Math.max(this.interference, this.battery < 0.15 ? 0.6 : 0);
     const flicker = !this.reduceFlashing && Math.random() < failing * 0.3 ? 0.15 : 1;
-    this.beam = damp(this.beam, this.flashlightOn ? BEAM_INTENSITY * flicker : 0, 24, dt);
+    const beamMul = this.perkMods?.flashlightBeamMul ?? 1;
+    const rangeMul = this.perkMods?.flashlightRangeMul ?? 1;
+    this.beam = damp(this.beam, this.flashlightOn ? BEAM_INTENSITY * beamMul * flicker : 0, 24, dt);
     this.light.intensity = this.beam * this.exposure + this.burst ** 2 * (this.reduceFlashing ? 150 : 700);
-    this.light.angle = BEAM_ANGLE + this.burst * 0.35;
+    this.light.angle = (BEAM_ANGLE + this.burst * 0.35) * rangeMul;
+    this.light.distance = 30 * rangeMul;
   }
 }

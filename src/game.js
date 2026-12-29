@@ -15,6 +15,8 @@ import { tryHitThreats } from './monsters/hits.js';
 import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfRevive } from './salts.js';
 import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
+import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
+import { SLIDE_NOISE } from './slide.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -89,6 +91,8 @@ export class Game {
     /** Set by main.js when a co-op session is active. */
     this.coop = null;
     this._coopPrompt = null;
+    this.teamPerks = [];
+    this.perkMods = null;
     this.showTitle();
   }
 
@@ -157,6 +161,11 @@ export class Game {
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
     const { spot, yaw } = this.spawnFor(Math.max(0, index));
     this.player.reset(spot, yaw);
+    const perkIds = this.coop?.active
+      ? (this.coop.settings?.teamPerks ?? [])
+      : (this.soloPerks ?? []);
+    applyPerksToGame(this, perkIds);
+    this.world.nightAmbientBoost = this.perkMods?.nightAmbientBoost ?? 0;
     for (const locker of this.level.lockers) {
       locker.open = false;
       locker.locked = false;
@@ -276,6 +285,7 @@ export class Game {
 
   updatePlaying(dt, keys) {
     const { player, monster, look } = this;
+    this._keys = keys;
     this.seconds += dt;
     this.world.blackout = false;
 
@@ -406,6 +416,7 @@ export class Game {
         || (chased && monster.weakSight && !seesYou && player.isStill && distance < 9),
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
+    this.audio.monsterHearMul = player.perkMods?.monsterHearMul ?? 1;
     this.audio.update(dt, {
       camera: this.camera,
       forward: player.forward(),
@@ -513,6 +524,11 @@ export class Game {
     }
   }
 
+  interactStep() {
+    const mul = this.player.perkMods?.interactSpeedMul ?? 1;
+    return (1 / 30) * mul;
+  }
+
   act(action) {
     if (this.mode !== 'playing') return;
     const { player, coop } = this;
@@ -523,15 +539,24 @@ export class Game {
       if (coop?.interceptInteract(this.target)) return;
       // Hold interactions for nest smash / cutting Puppeteer strings.
       if (this.target?.kind === 'collectorNest' && this.target.threat?.smashNest) {
-        this.target.threat.smashNest(1 / 30, player);
+        this.target.threat.smashNest(this.interactStep(), player);
         return;
       }
       if (this.target?.kind === 'puppetPerch' && this.target.threat?.cutAtPerch) {
-        this.target.threat.cutAtPerch(1 / 30, player);
+        this.target.threat.cutAtPerch(this.interactStep(), player);
         return;
       }
       this.interact();
-    } else if (action === 'crouch') player.toggleCrouch();
+    } else if (action === 'crouch') {
+      const keys = this._keys ?? new Set();
+      const forward = keys.has('KeyW') - keys.has('KeyS');
+      const sprinting = player.adrenaline > 0 || (keys.has('ShiftLeft') && forward > 0 && !player.exhausted);
+      if (player.trySlide(keys, sprinting)) {
+        this.audio.burst({ duration: 0.22, freq: 420, type: 'bandpass', q: 0.6, gain: 1.1, echo: 0.5 });
+        const outMul = player.perkMods?.outgoingNoiseMul ?? 1;
+        this.makeNoise(player.x, player.z, SLIDE_NOISE * outMul);
+      } else player.toggleCrouch();
+    }
     else if (action === 'flashlight') this.toggleFlashlight();
     else if (action === 'burst') this.fireBurst();
     else if (action === 'throw' || action === 'use') {
@@ -562,7 +587,7 @@ export class Game {
     for (const threat of this.threats()) {
       if (threat?.boxPrompt && threat.wind) {
         // Hold-to-wind continues while E is held via repeated act; one tap still helps.
-        threat.wind(0.35);
+        threat.wind(0.35 * (player.perkMods?.interactSpeedMul ?? 1));
         return;
       }
     }
@@ -577,10 +602,10 @@ export class Game {
         else audio.denied();
         break;
       case 'collectorNest':
-        target.threat?.smashNest?.(0.35, player);
+        target.threat?.smashNest?.(0.35 * (player.perkMods?.interactSpeedMul ?? 1), player);
         break;
       case 'puppetPerch':
-        target.threat?.cutAtPerch?.(0.35, player);
+        target.threat?.cutAtPerch?.(0.35 * (player.perkMods?.interactSpeedMul ?? 1), player);
         break;
       case 'battery':
       case 'bottle':
@@ -592,17 +617,25 @@ export class Game {
       case 'salts':
       case 'mirror':
       case 'worklamp':
+        if ((player.pickupLag ?? 0) > 0) {
+          audio.denied();
+          return;
+        }
         if (!isInventoryItem(target.kind) || !player.inventory.add(target.kind)) {
           audio.denied();
           this.hud.say('Inventory full. Use an item to free a slot.', 2.5);
           return;
         }
         this.take(target);
+        const pickupDelay = player.perkMods?.pickupDelay ?? 0;
+        if (pickupDelay > 0) player.pickupLag = pickupDelay;
         audio.pickUp();
         this.hintItem(target.kind);
         break;
       case 'fuse':
+        if ((player.pickupLag ?? 0) > 0) { audio.denied(); return; }
         this.take(target);
+        if (player.perkMods?.pickupDelay) player.pickupLag = player.perkMods.pickupDelay;
         player.fuses++;
         audio.pickUpFuse();
         this.hintFuse();
@@ -634,7 +667,8 @@ export class Game {
   /** `at` is where the person taking it stands. */
   take(item, at = this.player) {
     this.world.setTaken(item, true);
-    this.makeNoise(at.x, at.z, NOISE.pickUp);
+    const mul = this.player.perkMods?.interactNoiseMul ?? 1;
+    this.makeNoise(at.x, at.z, NOISE.pickUp * mul);
   }
 
   hide(locker) {
@@ -706,6 +740,11 @@ export class Game {
   /** Overloads the flashlight. The flare is only for show; the squeal is what hurts something that lives by sound. */
   fireBurst() {
     const { player, look } = this;
+    if (player.burstSealed) {
+      this.audio.denied();
+      this.hud.say(BURST_SEAL_HINT, 3);
+      return;
+    }
     if (!player.fireBurst()) {
       this.audio.denied();
       return;
@@ -750,8 +789,10 @@ export class Game {
 
   /** A sound the local player makes by moving about. A co-op client has to tell the host, which runs the monster. */
   playerNoise(radius) {
-    this.makeNoise(this.player.x, this.player.z, radius);
-    this.coop?.reportNoise(radius);
+    const mul = this.player.perkMods?.outgoingNoiseMul ?? 1;
+    const loud = radius * mul;
+    this.makeNoise(this.player.x, this.player.z, loud);
+    this.coop?.reportNoise(loud);
   }
 
   /** `loudness` is how far the Watcher would hear it, in metres. Other ears: monsters/hearing.js. */
@@ -782,6 +823,7 @@ export class Game {
 
   caught(reason) {
     if (this.objectives.protects(this.player)) return;
+    if (trySecondWind(this)) return;
     // Smelling salts in a slot: one-shot self-revive.
     if (trySelfRevive(this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.

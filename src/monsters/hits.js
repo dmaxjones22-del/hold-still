@@ -11,10 +11,10 @@ export const STUN_COOLDOWN = 6.0;
 const LOUD_KINDS = new Set(['soundgrenade']);
 
 /** Seconds of stun for this thrown kind (before monster-specific tweaks). */
-export function stunForKind(kind, { onWall = false } = {}) {
-  if (onWall) return STUN_WALL_KNOCK;
-  if (LOUD_KINDS.has(kind)) return STUN_LOUD;
-  return STUN_DEFAULT;
+export function stunForKind(kind, { onWall = false, stunMul = 1 } = {}) {
+  if (onWall) return STUN_WALL_KNOCK * stunMul;
+  if (LOUD_KINDS.has(kind)) return STUN_LOUD * stunMul;
+  return STUN_DEFAULT * stunMul;
 }
 
 /**
@@ -44,7 +44,8 @@ export function tryHitMonster(threat, kind, at, { game } = {}) {
   }
 
   const onWall = threat.surface && threat.surface !== 'floor';
-  const seconds = stunForKind(kind, { onWall });
+  const stunMul = game?.perkMods?.stunMul ?? 1;
+  const seconds = stunForKind(kind, { onWall, stunMul });
   applyThrownHit(threat, kind, seconds, { at, game, onWall });
   return true;
 }

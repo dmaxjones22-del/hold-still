@@ -17,6 +17,21 @@ const text = (value, limit) => (typeof value === 'string' ? value.replace(/\p{C}
 const cleanName = (value) => text(value, 18) || 'Survivor';
 const cleanCode = (value) => text(value, 16).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 const cleanSetting = (value, fallback) => (typeof value === 'string' && /^[a-z0-9_-]{1,24}$/i.test(value) ? value : fallback);
+const PERK_IDS = new Set([
+  'lightFeet', 'deepLungs', 'strongArm', 'nightEyes', 'quickHands', 'fieldMedic', 'keenEars', 'secondWind',
+]);
+const cleanPerk = (value) => (typeof value === 'string' && PERK_IDS.has(value) ? value : null);
+const teamPerks = (players) => {
+  const out = [];
+  const seen = new Set();
+  for (const p of players ?? []) {
+    const id = cleanPerk(p?.perkId);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+};
 const cleanInt = (value, fallback, min, max) => {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
@@ -30,20 +45,23 @@ function makeCode() {
 }
 
 function lobbyPayload(room) {
+  const perks = teamPerks(room.players);
   return {
     code: room.code,
     hostId: room.hostId,
     phase: room.phase,
-    settings: room.settings,
-    players: room.players.map((p) => ({ id: p.id, name: p.name, ready: true, isHost: p.id === room.hostId })),
+    settings: { ...room.settings, teamPerks: perks },
+    players: room.players.map((p) => ({
+      id: p.id, name: p.name, ready: true, isHost: p.id === room.hostId, perkId: cleanPerk(p.perkId) || null,
+    })),
   };
 }
 
 const startedPayload = (room) => ({
-  settings: room.settings,
+  settings: { ...room.settings, teamPerks: teamPerks(room.players) },
   seed: room.seed,
   hostId: room.hostId,
-  players: room.players.map((p) => ({ id: p.id, name: p.name })),
+  players: room.players.map((p) => ({ id: p.id, name: p.name, perkId: cleanPerk(p.perkId) || null })),
 });
 
 const system = (message) => ({ type: 'chat', from: 0, name: 'System', text: message });
@@ -400,6 +418,20 @@ export class RoomHub {
     if (!room) return this.#error(conn, 'Not in a room');
     const isHost = conn.playerId === room.hostId;
     const playing = room.phase === 'playing';
+
+    if (msg.type === 'pickPerk' && room.phase === 'lobby') {
+      await this.#change(conn.code, (room) => {
+        const player = room.players.find((p) => p.id === conn.playerId);
+        if (!player) return { room, out: [] };
+        const pick = cleanPerk(msg.perkId);
+        if (!pick) return { room, out: [] };
+        const taken = room.players.some((p) => p.id !== conn.playerId && p.perkId === pick);
+        if (taken) return { room, out: [] };
+        player.perkId = pick;
+        return { room, out: [{ msg: lobby(room) }] };
+      });
+      return undefined;
+    }
 
     switch (msg.type) {
       case 'chat': {
