@@ -1,20 +1,25 @@
 // Where rooms live. One long-running server keeps them in memory. On a host that runs several server instances,
 // players in one room can be connected to different instances, so rooms live in Postgres and instances
 // pass messages to each other with LISTEN/NOTIFY.
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import pg from 'pg';
+import { SlidingWindow } from './limits.mjs';
 
 /** Postgres refuses NOTIFY payloads of 8000 bytes or more. */
 const NOTIFY_CHUNK = 7000;
 const ROOM_LIFETIME = '6 hours';
 /** Across all instances, so nobody can fill the database with rooms. */
 const MAX_ROOMS = 2000;
+/** Joins with a wrong code that one address gets per window, across all instances. */
+const FAILED_JOINS = 20;
+const FAILED_JOINS_MS = 60_000;
 
 export class MemoryStore {
   constructor() {
     this.kind = 'memory';
     this.instance = randomUUID().slice(0, 8);
     this.rooms = new Map();
+    this.failedJoins = new SlidingWindow(FAILED_JOINS, FAILED_JOINS_MS);
   }
 
   async ready() { return true; }
@@ -33,6 +38,20 @@ export class MemoryStore {
     else this.rooms.delete(code);
   }
 
+  /**
+   * Counts a join from this address as failed before it is tried, so attempts made at the same moment can't all slip
+   * under the limit. Returns false if the address has used up its allowance. Call `forgiveJoin` if the room exists.
+   */
+  async countJoin(ip) {
+    if (this.failedJoins.blocked(ip)) return false;
+    this.failedJoins.add(ip);
+    return true;
+  }
+
+  async forgiveJoin(ip) { this.failedJoins.undo(ip); }
+
+  sweep() { this.failedJoins.sweep(); }
+
   publish() {}
 
   async close() {}
@@ -44,6 +63,8 @@ export class PostgresStore {
     this.instance = randomUUID().slice(0, 8);
     this.onMessage = onMessage;
     this.listenUrl = listenUrl;
+    // Keeps visitors' addresses out of the database. Every instance has the same URL, so they agree on the hash.
+    this.hashAddress = (ip) => createHmac('sha256', url).update(ip).digest('base64url');
     this.pool = new pg.Pool({ connectionString: url, max: 5 });
     this.pool.on('error', (err) => console.error('room store pool:', err.message));
     this.parts = new Map();
@@ -104,6 +125,33 @@ export class PostgresStore {
     } finally {
       client.release();
     }
+  }
+
+  /** See MemoryStore. One statement, so instances can't both take the last attempt. */
+  async countJoin(ip) {
+    const { rows } = await this.pool.query(
+      `insert into failed_joins as f (address, attempts) values ($1, 1)
+       on conflict (address) do update set
+         attempts = case when f.started_at < now() - $2 * interval '1 ms' then 1 else least(f.attempts, $3) + 1 end,
+         started_at = case when f.started_at < now() - $2 * interval '1 ms' then now() else f.started_at end
+       returning attempts`,
+      [this.hashAddress(ip), FAILED_JOINS_MS, FAILED_JOINS],
+    );
+    return rows[0].attempts <= FAILED_JOINS;
+  }
+
+  async forgiveJoin(ip) {
+    await this.pool.query('update failed_joins set attempts = greatest(attempts - 1, 0) where address = $1', [this.hashAddress(ip)]);
+  }
+
+  sweep() {
+    if (Date.now() - (this.sweptAt ?? 0) < FAILED_JOINS_MS) return;
+    this.sweptAt = Date.now();
+    this.pool.query(
+      `delete from failed_joins where address in
+         (select address from failed_joins where started_at < now() - $1 * interval '1 ms' for update skip locked)`,
+      [FAILED_JOINS_MS],
+    ).catch((err) => console.error('failed joins sweep:', err.message));
   }
 
   publish(instance, message) {

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import pg from 'pg';
 import WebSocket from 'ws';
 
 let nextPort = 18100;
@@ -24,11 +25,11 @@ async function startServer(t, env = {}) {
 }
 
 class Client {
-  static async open(server) {
+  static async open(server, options) {
     const client = new Client();
     client.inbox = [];
     client.waiting = [];
-    client.ws = new WebSocket(server.ws);
+    client.ws = new WebSocket(server.ws, options);
     client.closed = once(client.ws, 'close');
     client.ws.on('error', () => {});
     client.ws.on('message', (data) => {
@@ -207,4 +208,49 @@ test('two server instances share rooms through Postgres', { skip: !process.env.T
   assert.equal((await back.next('resumed')).playerId, guest.id);
   host.send({ type: 'gameOver', result: { escaped: true } });
   assert.equal((await back.next('gameOver')).result.escaped, true);
+});
+
+test('server instances share the limit on wrong codes', { skip: !process.env.TEST_DATABASE_URL }, async (t) => {
+  const env = { DATABASE_URL: process.env.TEST_DATABASE_URL, DATABASE_URL_UNPOOLED: '', TRUST_PROXY: '1' };
+  assert.equal(spawnSync(process.execPath, ['scripts/migrate.mjs'], { env: { ...process.env, ...env } }).status, 0);
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  t.after(() => db.end());
+  await db.query('delete from failed_joins');
+  const servers = [await startServer(t, env), await startServer(t, env)];
+  const [guesser, other] = ['203.0.113.5', '203.0.113.6'].map((ip) => ({ headers: { 'x-forwarded-for': ip } }));
+
+  // Joins that find their room don't use up the allowance.
+  const host = await Client.open(servers[0], other);
+  const code = await host.host();
+  for (let i = 0; i < 3; i++) {
+    const guest = await Client.open(servers[i % 2], guesser);
+    await guest.join(code);
+    guest.send({ type: 'leave' });
+    await guest.next('left');
+  }
+
+  // Everyone guesses at once, half on each instance.
+  const crowd = await Promise.all(Array.from({ length: 40 }, (_, i) => Client.open(servers[i % 2], guesser)));
+  const answers = await Promise.all(crowd.map((client, i) => {
+    client.send({ type: 'join', code: `ZZ${i}` });
+    return client.next('error');
+  }));
+  assert.equal(answers.filter((m) => m.message === 'Room not found').length, 20);
+  assert.equal(answers.filter((m) => /Too many attempts/.test(m.message)).length, 20);
+
+  const stranger = await Client.open(servers[1], other);
+  await stranger.join(code);
+  // A player who drops out keeps their place, even if someone at the same address has been guessing.
+  stranger.ws.terminate();
+  const back = await Client.open(servers[0], guesser);
+  back.send({ type: 'resume', code, token: stranger.session.token });
+  assert.equal((await back.next('resumed')).playerId, stranger.id);
+
+  const { rows } = await db.query('select * from failed_joins');
+  assert.ok(rows.length > 0 && !JSON.stringify(rows).includes('203.0.113'), 'addresses are not stored as they are');
+  await db.query("update failed_joins set started_at = now() - interval '61 seconds'");
+  const later = await Client.open(servers[0], guesser);
+  later.send({ type: 'join', code: 'ZZZZ' });
+  assert.equal((await later.next('error')).message, 'Room not found');
 });
