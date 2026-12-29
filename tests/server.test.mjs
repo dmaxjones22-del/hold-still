@@ -157,7 +157,9 @@ test('only public files are served', async (t) => {
   const invite = await get('/?room=ABCD');
   assert.equal(invite.status, 302);
   assert.equal(invite.headers.get('location'), '/play/?room=ABCD');
-  assert.equal((await (await get('/health')).json()).ok, true);
+  const health = await (await get('/health')).json();
+  assert.equal(health.ok, true);
+  assert.match(health.ip, /127\.0\.0\.1|::1/);
 });
 
 test('a dropped player gets their place back, and loses it after the grace period', async (t) => {

@@ -68,7 +68,8 @@ export function createGameServer({ trustProxy = false, serveFiles = true, renewM
     if (pathname === '/health' || !serveFiles) {
       const store = await hub.health();
       res.writeHead(store.ok ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(store));
+      // `ip` is what the join limit counts this caller as, to check that a proxy isn't hiding everyone behind one address.
+      res.end(JSON.stringify({ ...store, ip: clientIp(req, trustProxy) }));
       return;
     }
     // Invite links on the marketing root jump into the game.
