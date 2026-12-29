@@ -198,7 +198,7 @@ export class HoldStillUI {
     this.render();
     this.emit('screen', { screen:name, previous:this.previous });
     if (name !== 'hud' && name !== 'none' && name !== 'loading') {
-      const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.page');
+      const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.content') ?? this.view.querySelector('.page');
       target?.focus({ preventScroll:true });
     } else {
       this.root.activeElement?.blur?.();
@@ -328,6 +328,7 @@ export class HoldStillUI {
       if (sc) sc.scrollTop = oldScroll;
     }
     this._rendered = name;
+    this.view.querySelector('.content')?.setAttribute('tabindex', '-1'); // it scrolls, so Page Down needs it to take focus
     const log = this.view.querySelector('.lobby-chat-log');
     if (log) log.scrollTop = log.scrollHeight;
   }

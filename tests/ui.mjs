@@ -104,6 +104,19 @@ const lit = (page) => page.evaluate(() => {
   return buttons.flatMap((b, i) => (now[i] !== rest[i] && !(b.matches('.primary') && !b.matches(input === 'mouse' ? ':hover' : ':focus')) ? [i] : []));
 });
 
+/** The most any colour differs between two screenshots of the same size. */
+const difference = (page, ...shots) => page.evaluate(async (sources) => {
+  const [one, two] = await Promise.all(sources.map(async (source) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${source}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, image.width, image.height).data;
+  }));
+  return one.reduce((most, value, i) => Math.max(most, Math.abs(value - two[i])), 0);
+}, shots.map((shot) => shot.toString('base64')));
+
 const tests = {
   async highlight() {
     const page = await openPage('/?debug', { reducedMotion: 'reduce' });
@@ -167,6 +180,46 @@ const tests = {
     await sweep('results');
     await page.evaluate(() => window.holdStill.ui.showResults({ escaped: true, seconds: 5 }));
     await sweep('results after escaping');
+    await page.context().close();
+  },
+
+  async scrolling() {
+    const page = await openPage('/?debug', { reducedMotion: 'reduce' });
+    await page.addStyleTag({ content: 'canvas { visibility: hidden !important; }' }); // the scene behind the menu never stops moving
+    const screens = [['howto'], ['credits'], ['setup', { mode: 'solo' }], ['setup', { mode: 'host' }], ['coop'],
+      ...['graphics', 'audio', 'controls', 'gameplay', 'accessibility'].map((tab) => ['settings', { tab }])];
+    for (const [width, height] of [[1920, 1080], [1366, 768], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      const wrong = [];
+      for (const [name, data] of screens) {
+        await page.evaluate(([n, d]) => window.holdStill.ui.show(n, d), [name, data]);
+        const end = await page.evaluate(() => {
+          const { root } = window.holdStill.ui;
+          const area = root.querySelector('.settings-content') ?? root.querySelector('.content');
+          area.scrollTop = area.scrollHeight;
+          const texts = [...area.querySelectorAll('*')].filter((el) => el.offsetParent && [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+          const last = texts.map((el) => el.getBoundingClientRect()).reduce((low, r) => (r.bottom > low.bottom ? r : low));
+          const bar = root.querySelector('.bottombar, .settings-foot').getBoundingClientRect();
+          return { x: last.x, y: last.y, width: last.width, height: last.height, gap: bar.top - last.bottom, below: innerHeight - bar.bottom, page: root.querySelector('.page').scrollHeight - innerHeight };
+        });
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${data?.mode ?? data?.tab ?? 'end'}-${height}.png` });
+        if (end.gap < 8 || end.page > 0) {
+          wrong.push({ name, ...data, ...end });
+          continue;
+        }
+        // The last line has to look the same with the bars gone.
+        const clip = { x: end.x, y: end.y - 4, width: end.width, height: end.height + 10 };
+        const shown = await page.screenshot({ clip });
+        await page.evaluate(() => { for (const bar of window.holdStill.ui.root.querySelectorAll('.bottombar, .settings-foot, .topbar')) bar.style.visibility = 'hidden'; });
+        const bare = await page.screenshot({ clip });
+        const drawnOver = await difference(page, shown, bare);
+        if (drawnOver > 3) wrong.push({ name, ...data, ...end, drawnOver }); // it rounds by 1 between frames
+      }
+      check(`scrolling: nothing crosses the last line of any screen at ${width}x${height}`, wrong.length === 0, wrong);
+    }
+    await page.evaluate(() => window.holdStill.ui.show('howto'));
+    await page.keyboard.press('End');
+    check('scrolling: the keyboard scrolls how to survive', await until(page, () => window.holdStill.ui.root.querySelector('.content').scrollTop > 0, null, 2000));
     await page.context().close();
   },
 
