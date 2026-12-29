@@ -62,6 +62,8 @@ export class Level {
     this.wallHeight = Number(map?.theme?.wallHeight) > 0 ? Number(map.theme.wallHeight) : WALL_HEIGHT;
     this.outdoor = !!map?.theme?.outdoor;
     this.exitOpen = false;
+    /** Cells closed to the monster (a safe room). Only set while the monster moves, see Objectives.beforeMonster. */
+    this.sealed = null;
 
     this.cells = layout.flatMap((line, row) => {
       if (line.length !== this.cols) throw new Error(`Map row ${row} is ${line.length} wide, expected ${this.cols}`);
@@ -140,11 +142,12 @@ export class Level {
   /** The walkable cell closest to a point, for points inside furniture or walls. */
   nearestFloor(x, z) {
     const distance = (cell) => Math.hypot(cell.x - x, cell.z - z);
-    return this.floor.reduce((best, cell) => (distance(cell) < distance(best) ? cell : best));
+    const floor = this.sealed ? this.floor.filter((cell) => !this.sealed.has(cell)) : this.floor;
+    return floor.reduce((best, cell) => (distance(cell) < distance(best) ? cell : best));
   }
 
   blocksMovement(cell) {
-    if (!cell) return true;
+    if (!cell || this.sealed?.has(cell)) return true;
     return cell.char === 'X' ? !this.exitOpen : SOLID.includes(cell.char);
   }
 

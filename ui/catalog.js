@@ -32,6 +32,12 @@ export const MISSIONS = [
   { id: 'keycard', name: 'Keycard & Code', description: 'The exit has a card reader and a keypad. Find the keycard and the 3 code notes, then unlock the door.' },
   { id: 'radio', name: 'The Crying Radio', description: 'Carry the crying radio to the relay cradle. It wails as you carry it, and it draws the monster.' },
   { id: 'rescue', name: 'Bring Them Out', description: 'Find the survivor hiding in the dark. They follow you, and they are not quiet. Get you both to the exit.' },
+  { id: 'dawn', name: 'Dawn', description: 'Survive until sunrise. There is nowhere to go and nothing to find, and it gets worse as the light comes.' },
+  { id: 'getaway', name: 'Getaway', description: 'Find two fuel cans and the keys for the car by the exit, then start it. The engine takes a while, and it is loud.' },
+  { id: 'evidence', name: 'Evidence', description: 'Find the camera, photograph five anomalies, and get the proof out. Every flash gives you away.' },
+  { id: 'beacons', name: 'Beacons', description: 'Light three signal fires. Then last a minute until the helicopter comes, or run for the extraction point.' },
+  { id: 'supply', name: 'Supply Run', description: 'It can’t enter the safe room. Bring four medicines back there, one at a time. Each one saves a checkpoint.' },
+  { id: 'lockdown', name: 'Lockdown', description: 'Set the switches on two breaker panels in the right order, then force the blast door while the alarms scream.' },
 ];
 
 const icon = (body, view = 24) => `<svg class="icon" viewBox="0 0 ${view} ${view}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;

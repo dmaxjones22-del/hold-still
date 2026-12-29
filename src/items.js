@@ -683,6 +683,12 @@ export function useSelectedItem(game) {
       audio.burst({ duration: 0.15, freq: 1200, type: 'bandpass', q: 3, gain: 0.4 });
       game.activeItems.setSnare();
       break;
+    case 'medicine':
+      return deny('Take medicine to the safe room and press [E].');
+    case 'fuel':
+      return deny('Pour it into the car by the exit with [E].');
+    case 'carkeys':
+      return deny('Put them in the car by the exit with [E].');
     default:
       return deny();
   }

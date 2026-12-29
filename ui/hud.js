@@ -11,6 +11,12 @@ function initial() {
     installed: 0, carried: 0, needed: 3, powered: false,
     hasCard: false, notesFound: 0, code: '', carryingRadio: false, radioPlaced: false,
     survivorFollowing: false, survivorDistance: 0, exitUnlocked: false,
+    dawnLeft: 0, dawnProgress: 0, dawnWon: false,
+    fuelLoaded: 0, fuelNeeded: 2, keysLoaded: false, vehicleStarted: false, startProgress: 0,
+    hasCamera: false, photos: 0, photosNeeded: 5,
+    beaconsLit: 0, beaconsNeeded: 3, waitLeft: 60, waitStarted: false, rescueArrived: false,
+    delivered: 0, medicineNeeded: 4, inSafeRoom: false,
+    breakersSolved: 0, breakersNeeded: 2, doorOpen: false, blastProgress: 0,
     coop: false, team: [], localStatus: 'active', spectating: '',
     revive: null, room: '', monsterCue: '', lungs: 1, showLungs: false, fps: 0,
   };
@@ -45,6 +51,73 @@ export function missionView(s) {
     if (s.survivorFollowing) lines.push(line('Survivor ' + Math.round(s.survivorDistance) + ' m away', false, s.survivorDistance >= 6));
     label = 'Survivor'; detail = s.survivorFollowing ? Math.round(s.survivorDistance) + ' m away' : 'Not found';
     pips = [s.exitUnlocked ? 'fitted' : s.survivorFollowing ? 'carried' : ''];
+  } else if (s.mission === 'dawn') {
+    lines = [
+      line(s.dawnWon ? 'Sunrise' : 'Survive until sunrise · ' + clock(s.dawnLeft), !!s.dawnWon, !s.dawnWon && s.dawnProgress > 0.75),
+      line('Stay alive. It grows restless.', false, s.dawnProgress > 0.5),
+    ];
+    label = 'Dawn'; detail = s.dawnWon ? 'Sunrise' : clock(s.dawnLeft) + ' to dawn';
+    pips = [0, 1, 2].map((i) => (s.dawnProgress > (i + 1) / 3 ? 'fitted' : s.dawnProgress > i / 3 ? 'carried' : ''));
+  } else if (s.mission === 'getaway') {
+    const fuelNeeded = s.fuelNeeded || 2;
+    lines = [
+      line('Fuel the vehicle · ' + (s.fuelLoaded || 0) + '/' + fuelNeeded, (s.fuelLoaded || 0) >= fuelNeeded),
+      line(s.keysFound ? 'Put the keys in the car' : 'Find the car keys', !!s.keysLoaded),
+      line(s.vehicleStarted ? 'Engine running' : 'Start the vehicle', !!s.vehicleStarted, !!s.startProgress && !s.vehicleStarted),
+      line(s.exitUnlocked ? 'Get to the exit' : 'Escape', !!s.exitUnlocked),
+    ];
+    label = 'Getaway';
+    detail = s.vehicleStarted ? 'Engine running' : (s.fuelLoaded || 0) + '/' + fuelNeeded + ' fuel';
+    pips = [
+      (s.fuelLoaded || 0) >= fuelNeeded ? 'fitted' : (s.fuelLoaded || 0) > 0 ? 'carried' : '',
+      s.keysLoaded ? 'fitted' : '',
+      s.vehicleStarted ? 'fitted' : s.startProgress ? 'carried' : '',
+    ];
+  } else if (s.mission === 'evidence') {
+    const needed = s.photosNeeded || 5;
+    const photos = Number(s.photos) || 0;
+    lines = [
+      line('Find the camera', !!s.hasCamera),
+      line('Photograph anomalies · ' + photos + '/' + needed, photos >= needed),
+      line(s.exitUnlocked ? 'Get to the exit' : 'Unlock the exit', !!s.exitUnlocked),
+    ];
+    label = 'Evidence'; detail = photos + '/' + needed + ' photos';
+    pips = [s.hasCamera ? 'fitted' : '', ...Array.from({ length: 3 }, (_, i) => i < Math.floor(photos / needed * 3) ? 'carried' : '')];
+  } else if (s.mission === 'beacons') {
+    const needed = s.beaconsNeeded || 3;
+    const lit = Number(s.beaconsLit) || 0;
+    lines = [
+      line('Light signal fires · ' + lit + '/' + needed, lit >= needed),
+    ];
+    lines.push(s.waitStarted ? line('Rescue in ' + clock(s.waitLeft), !!s.rescueArrived, !s.rescueArrived) : line('Hold out for rescue'));
+    lines.push(line('Or reach extraction by the exit'));
+    label = 'Beacons'; detail = lit + '/' + needed + ' lit';
+    pips = Array.from({ length: needed }, (_, i) => i < lit ? 'fitted' : '');
+  } else if (s.mission === 'supply') {
+    const needed = s.medicineNeeded || 4;
+    const delivered = Number(s.delivered) || 0;
+    lines = [
+      line('Deliver medicine · ' + delivered + '/' + needed, delivered >= needed),
+      line(s.exitUnlocked ? 'Get to the exit' : 'Unlock the exit', !!s.exitUnlocked),
+    ];
+    if (s.checkpoint) lines.push(line('Checkpoint saved', true));
+    if (s.inSafeRoom) lines.push(line('Safe room. It can’t come in.', true));
+    label = 'Supply Run'; detail = delivered + '/' + needed + ' delivered';
+    pips = Array.from({ length: needed }, (_, i) => i < delivered ? 'fitted' : '');
+  } else if (s.mission === 'lockdown') {
+    const needed = s.breakersNeeded || 2;
+    const solved = Number(s.breakersSolved) || 0;
+    lines = [
+      line('Restore breakers · ' + solved + '/' + needed, solved >= needed),
+      line(s.doorOpen ? 'Blast door open' : 'Force the blast door', !!s.doorOpen, !!s.blastProgress && !s.doorOpen),
+      line(s.exitUnlocked ? 'Get to the exit' : 'Escape', !!s.exitUnlocked),
+    ];
+    label = 'Lockdown'; detail = solved + '/' + needed + ' breakers';
+    pips = [
+      solved >= 1 ? 'fitted' : '',
+      solved >= 2 ? 'fitted' : '',
+      s.doorOpen ? 'fitted' : s.blastProgress ? 'carried' : '',
+    ];
   } else {
     const installed = s.installed, carried = s.carried, needed = s.needed || 3;
     const powered = s.powered || installed >= needed;

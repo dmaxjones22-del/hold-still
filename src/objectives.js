@@ -1,14 +1,32 @@
-// Extra missions for Hold Still. Each one replaces the fuse run with a different goal, but still ends at the exit.
+// Extra missions for Hold Still. Each one replaces the fuse run with a different goal, but still ends at the exit
+// (Dawn is the exception: sunrise wins without the door).
 //
-// Everything here lives in this file plus a stylesheet it injects, so the rest of the game only needs a few hooks:
+// Mode modules live under src/modes/. Placement uses src/modeAnchors.js so maps can declare per-mode anchors
+// with automatic spreadSpots fallbacks. Hooks the rest of the game needs:
 //   main.js  installObjectivePicker() on the title screen, and custom end-screen text from the result.
-//   game.js  create the Objectives, reset it on start, tick it, offer its things to [E], and ask it before escaping.
+//   game.js  create the Objectives, reset it on start, tick it (with keys for hold-E), offer its things to [E],
+//            ask handleUse for camera flashes, ask canEscape before escaping, and ask protects/recover before a catch.
 //
-// Placement never relies on new map characters. Spots are chosen from the level's own floor cells by walking distance
-// from the player start, the exit and each other, so any map with an S, an X and enough floor gets sensible spots.
+// A mode module has setup(o), hudState(o), hud(o), snapshot(o), applySnapshot(o, state), prompt, interact and ending(o).
+// update(o, dt, keys) runs only where the rules run (solo or host); tick(o, dt) is for looks and runs for everyone.
 import * as THREE from 'three';
-import { CELL } from './level.js';
 import { SurvivorModel, SurvivorSounds } from './survivor.js';
+import { MISSIONS, chosenMission, rememberMission } from './modes/registry.js';
+import { between, exitApproach, spreadSpots, walkDistances } from './modes/placement.js';
+import * as dawn from './modes/dawn.js';
+import * as getaway from './modes/getaway.js';
+import * as evidence from './modes/evidence.js';
+import * as beacons from './modes/beacons.js';
+import * as supply from './modes/supply.js';
+import * as lockdown from './modes/lockdown.js';
+import { hasAnchors, resolveModeAnchors } from './modeAnchors.js';
+
+export { MISSIONS, chosenMission, spreadSpots, exitApproach, walkDistances };
+export { resolveModeAnchors, MODE_ANCHOR_NEEDS, anchorSpots, resolveSafeRoom } from './modeAnchors.js';
+
+const EXTRA_MODES = { dawn, getaway, evidence, beacons, supply, lockdown };
+/** Missions that end somewhere other than the exit door, or bring their own door. */
+const NO_LOCKED_EXIT = ['rescue', 'dawn', 'beacons', 'lockdown'];
 
 const STYLE = `
 #objective-picker { display: grid; gap: 4px; }
@@ -39,68 +57,6 @@ function injectStyle() {
   style.id = 'objective-style';
   style.textContent = STYLE;
   document.head.append(style);
-}
-
-const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const clock = (seconds) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
-
-// ---------------------------------------------------------------- placement
-
-/** Walking distance in cells from one cell to every reachable cell. */
-function walkDistances(level, from) {
-  const dist = new Map([[from, 0]]);
-  const queue = [from];
-  for (const cell of queue) {
-    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const next = level.at(cell.row + dr, cell.col + dc);
-      if (!next || dist.has(next) || level.blocksMovement(next)) continue;
-      dist.set(next, dist.get(cell) + 1);
-      queue.push(next);
-    }
-  }
-  return dist;
-}
-
-/**
- * Picks `count` floor cells spread around the map: each next spot is the one furthest (by walking) from the start,
- * the exit and every spot already chosen. Deterministic, and only uses cells the player can stand on.
- */
-export function spreadSpots(level, count, { avoid = [], minFromStart = 4 } = {}) {
-  const [start] = level.find('S');
-  const [exit] = level.find('X');
-  const exitSide = level.nearestFloor(exit.x, exit.z);
-  const fromStart = walkDistances(level, start);
-  const fromExit = walkDistances(level, exitSide);
-  const candidates = level.floor.filter((cell) => cell.char === '.' && fromStart.has(cell) && (fromStart.get(cell) ?? 0) >= minFromStart
-    && !avoid.some((spot) => between(spot, cell) < CELL * 1.5));
-  const pool = candidates.length >= count ? candidates : level.floor.filter((cell) => fromStart.has(cell) && cell !== start);
-  const chosen = [];
-  const maps = [fromStart, fromExit];
-  while (chosen.length < count && pool.length) {
-    let best = null;
-    let bestScore = -1;
-    for (const cell of pool) {
-      if (chosen.includes(cell)) continue;
-      // Distance to the nearest thing already placed, measured by walking.
-      let score = Infinity;
-      for (const map of maps) {
-        // map is distances from an anchor; walking distance between two cells needs its own search for chosen spots.
-        score = Math.min(score, map.get(cell) ?? 0);
-      }
-      for (const spot of chosen) score = Math.min(score, walkDistances(level, spot).get(cell) ?? 0);
-      // Tie-break on row/col so the result never depends on iteration accidents.
-      if (score > bestScore) { best = cell; bestScore = score; }
-    }
-    if (!best) break;
-    chosen.push(best);
-  }
-  return chosen;
-}
-
-/** The floor cell next to the exit door, where someone would stand to use it. */
-function exitApproach(level) {
-  const [exit] = level.find('X');
-  return level.nearestFloor(exit.x, exit.z);
 }
 
 // ---------------------------------------------------------------- props
@@ -200,25 +156,7 @@ function buildSurvivor() {
   return new SurvivorModel();
 }
 
-// ---------------------------------------------------------------- missions
-
-export const MISSIONS = [
-  { id: 'fuses', name: 'Fuse Run', blurb: 'Find 3 fuses, power the generator, and get out before it finds you.' },
-  { id: 'keycard', name: 'Keycard & Code', blurb: 'The exit has a card reader and a keypad. Find the keycard and the 3 code notes, then unlock the door.' },
-  { id: 'radio', name: 'The Crying Radio', blurb: 'Carry the crying radio to the relay cradle. It wails as you carry it, and it draws the monster.' },
-  { id: 'rescue', name: 'Bring Them Out', blurb: 'Find the survivor hiding in the dark. They follow you, and they are not quiet. Get you both to the exit.' },
-];
-
-const STORE_KEY = 'holdStill.objective';
-
-/** Which mission to play: ?mode= in the URL wins, then the title-screen choice, otherwise the fuse run. */
-export function chosenMission() {
-  const fromUrl = new URLSearchParams(location.search).get('mode');
-  let stored = null;
-  try { stored = sessionStorage.getItem(STORE_KEY); } catch { /* storage can be blocked */ }
-  const id = fromUrl ?? stored ?? 'fuses';
-  return MISSIONS.some((m) => m.id === id) ? id : 'fuses';
-}
+// ---------------------------------------------------------------- missions (registry in src/modes/registry.js)
 
 /** Adds the mission picker to the title screen. Picking one remembers it for "Go back in" too. */
 export function installObjectivePicker() {
@@ -242,7 +180,7 @@ export function installObjectivePicker() {
     button.textContent = mission.name;
     button.onclick = () => {
       current = mission.id;
-      try { sessionStorage.setItem(STORE_KEY, mission.id); } catch { /* ignore */ }
+      rememberMission(mission.id);
       const url = new URL(location.href);
       if (mission.id === 'fuses') url.searchParams.delete('mode');
       else url.searchParams.set('mode', mission.id);
@@ -303,12 +241,21 @@ export class Objectives {
     if (this.mission === 'keycard') this.setupKeycard();
     else if (this.mission === 'radio') this.setupRadio();
     else if (this.mission === 'rescue') this.setupRescue();
+    else EXTRA_MODES[this.mission]?.setup?.(this);
+  }
+
+  get extra() {
+    return EXTRA_MODES[this.mission] ?? null;
   }
 
   relabelCarrying() {
     const label = document.querySelector('.carrying .item span');
     if (!label) return;
-    label.textContent = { fuses: 'Fuses', keycard: 'Code', radio: 'Radio', rescue: 'Survivor' }[this.mission] ?? 'Fuses';
+    label.textContent = {
+      fuses: 'Fuses', keycard: 'Code', radio: 'Radio', rescue: 'Survivor',
+      dawn: 'Dawn', getaway: 'Getaway', evidence: 'Photos', beacons: 'Beacons',
+      supply: 'Supply', lockdown: 'Lockdown',
+    }[this.mission] ?? 'Fuses';
   }
 
   addThing(thing) {
@@ -329,12 +276,48 @@ export class Objectives {
     return light;
   }
 
+  /** Where the ordinary items are, for keeping mission things off them. */
+  itemSpots() {
+    return this.game.world.items.filter((item) => item.kind !== 'fuse');
+  }
+
+  /** What the map declares for one of the older missions, or null to keep their own placement. */
+  declared() {
+    return hasAnchors(this.game.level, this.mission) ? resolveModeAnchors(this.game.level, this.mission, { avoid: this.itemSpots() }) : null;
+  }
+
+  /** Shows a line to whoever did something: the local player, or a teammate through the host. */
+  tell(actor, text, seconds, denied = false) {
+    const { game } = this;
+    if (actor !== game.player) {
+      game.coop?.tell(actor.id, text, seconds, denied);
+      return;
+    }
+    if (denied) game.audio.denied();
+    game.hud.say(text, seconds);
+  }
+
+  /** Host or solo: where someone is holding [E] on this thing, or null. */
+  holderOf(thing, keys) {
+    const { game } = this;
+    if (this.heldTarget(keys) === thing) return game.player;
+    return game.coop?.active ? game.coop.holderOf(thing) : null;
+  }
+
+  /** What the local player is holding [E] on, if it is something that takes holding. */
+  heldTarget(keys) {
+    const { coop, player, target } = this.game;
+    if (!keys?.has('KeyE') || !target?.holdable || target.taken || player.locker) return null;
+    return coop?.active && (coop.out || coop.reviveCandidate) ? null : target;
+  }
+
   // ------------------------------------------------ keycard & code
 
   setupKeycard() {
     const { level, world } = this.game;
     const avoid = world.items.filter((i) => i.kind !== 'fuse');
-    const [cardSpot, ...noteSpots] = spreadSpots(level, 4, { avoid });
+    const declared = this.declared();
+    const [cardSpot, ...noteSpots] = declared ? [declared.keycard, ...declared.notes] : spreadSpots(level, 4, { avoid });
     this.code = Array.from({ length: 3 }, () => Math.floor(Math.random() * 10));
     this.hasCard = false;
     this.notes = [];
@@ -374,10 +357,11 @@ export class Objectives {
   setupRadio() {
     const { level, world } = this.game;
     const avoid = world.items.filter((i) => i.kind !== 'fuse');
-    const spots = spreadSpots(level, 2, { avoid });
+    const declared = this.declared();
+    const spots = declared ? [declared.radio, declared.cradle] : spreadSpots(level, 2, { avoid });
     // The radio goes on the spot furthest from the exit approach so the carry crosses the building.
     const approach = exitApproach(level);
-    spots.sort((a, b) => between(b, approach) - between(a, approach));
+    if (!declared) spots.sort((a, b) => between(b, approach) - between(a, approach));
     const [radioSpot, cradleSpot] = spots;
     this.radio = buildRadio();
     this.radio.add(mesh(new THREE.BoxGeometry(0.6, 0.62, 0.45), mat({ color: 0x4a3b2a, roughness: 0.95 }), 0, -0.31, 0));
@@ -407,7 +391,7 @@ export class Objectives {
   setupRescue() {
     const { level, world } = this.game;
     const avoid = world.items.filter((i) => i.kind !== 'fuse');
-    const [spot] = spreadSpots(level, 1, { avoid, minFromStart: 8 });
+    const spot = this.declared()?.survivor ?? spreadSpots(level, 1, { avoid, minFromStart: 8 })[0];
     this.survivorModel = buildSurvivor();
     this.placeProp(this.survivorModel.group, spot);
     this.survivorModel.group.rotation.y = Math.random() * Math.PI * 2;
@@ -439,8 +423,10 @@ export class Objectives {
   /** Host: the mission's progress, for the other players. */
   snapshot() {
     if (!this.active) return null;
+    if (this.extra?.snapshot) return { mission: this.mission, ...this.extra.snapshot(this) };
     const { survivor } = this;
     return {
+      mission: this.mission,
       taken: this.things.map((thing) => !!thing.taken),
       exitUnlocked: this.exitUnlocked,
       code: this.code,
@@ -458,6 +444,11 @@ export class Objectives {
   /** Client: takes the host's progress. */
   applySnapshot(state, playerId) {
     if (!state || !this.active || (this.mission === 'rescue' && !state.survivor)) return;
+    if (this.extra && state.mission !== this.mission) return;
+    if (this.extra?.applySnapshot) {
+      this.extra.applySnapshot(this, state, playerId);
+      return;
+    }
     this.exitUnlocked = state.exitUnlocked;
     this.things.forEach((thing, i) => {
       if (state.taken[i] === !!thing.taken) return;
@@ -497,17 +488,20 @@ export class Objectives {
     this.time += dt;
     if (this.mission === 'keycard') this.cardLight.intensity = this.hasCard ? 0 : 1 + Math.sin(this.time * 3) * 0.4;
     if (this.mission === 'rescue') this.poseSurvivor(this.survivor.following ? 'stand' : 'curled', dt);
+    this.extra?.tick?.(this, dt);
     this.drawPanel();
   }
 
   // ------------------------------------------------ per frame
 
-  update(dt) {
+  update(dt, keys = null) {
     if (!this.active || this.game.mode !== 'playing') return;
     this.time += dt;
     if (this.mission === 'radio') this.updateRadio(dt);
     if (this.mission === 'rescue') this.updateRescue(dt);
     if (this.mission === 'keycard') this.cardLight.intensity = 1 + Math.sin(this.time * 3) * 0.4;
+    this.extra?.update?.(this, dt, keys);
+    this.extra?.tick?.(this, dt);
     this.drawPanel();
   }
 
@@ -614,7 +608,7 @@ export class Objectives {
   interactables() {
     if (!this.active) return [];
     const list = this.things.filter((thing) => !thing.taken);
-    if (this.mission !== 'rescue') {
+    if (!NO_LOCKED_EXIT.includes(this.mission)) {
       const exit = this.game.world.exit;
       list.push({ kind: 'lockedExit', x: exit.x, z: exit.z - 0.1 });
     }
@@ -627,6 +621,8 @@ export class Objectives {
 
   promptFor(target) {
     if (!this.active || !target) return undefined;
+    const fromExtra = this.extra?.prompt?.(this, target);
+    if (fromExtra !== undefined) return fromExtra;
     switch (target.kind) {
       case 'keycard': return '[E] Take keycard';
       case 'note': return '[E] Read note';
@@ -653,10 +649,33 @@ export class Objectives {
     }
   }
 
+  /** The use key, for missions with something to use (the camera). Returns true if it was handled here. */
+  handleUse(actor = this.game.player) {
+    return !!this.extra?.handleUse?.(this, actor);
+  }
+
+  /** Around the monster's own update: lets a mission close part of the building to it. */
+  beforeMonster() { this.extra?.beforeMonster?.(this); }
+  afterMonster() { this.extra?.afterMonster?.(this); }
+
+  /** True if nothing can catch someone standing here. */
+  protects(place) {
+    return !!this.extra?.protects?.(this, place);
+  }
+
+  /** Everyone has been caught. Returns where they start again if the mission gives them another chance, or null. */
+  recover() {
+    return this.extra?.recover?.(this) ?? null;
+  }
+
   /** Returns true if the interaction was handled here. `actor` is who did it: { x, z, id } for a co-op teammate. */
   interact(target, actor = this.game.player) {
     if (!this.active || !target) return false;
     const { game } = this;
+    if (this.extra?.interact) {
+      const handled = this.extra.interact(this, target, actor);
+      if (handled) return true;
+    }
     switch (target.kind) {
       case 'keycard':
         target.taken = true;
@@ -751,6 +770,7 @@ export class Objectives {
   /** Whether stepping into the exit wins. */
   canEscape(who = this.game.player) {
     if (!this.active) return true;
+    if (this.extra?.canEscape) return this.extra.canEscape(this, who);
     if (this.mission === 'rescue') return this.exitUnlocked && between(this.survivor, who) < 6;
     return this.exitUnlocked;
   }
@@ -760,6 +780,8 @@ export class Objectives {
     if (reason === 'survivor') return ['They took them', 'It found the survivor. You were supposed to get them out.'];
     if (!this.active) return null;
     if (!escaped) return null;
+    const fromExtra = this.extra?.ending?.(this);
+    if (fromExtra) return fromExtra;
     return {
       keycard: ['You got out', 'The code worked. It is still down there.'],
       radio: ['You got out', 'The radio is still crying in the cradle.'],
@@ -767,13 +789,19 @@ export class Objectives {
     }[this.mission] ?? null;
   }
 
+  /** Extra fields the new UI HUD reads via adapter.readGameState. */
+  hudState() {
+    return this.extra?.hudState?.(this) ?? {};
+  }
+
   // ------------------------------------------------ HUD
 
   drawPanel() {
-    const lines = [];
     let title = '';
-    let progress = null;
-    if (this.mission === 'keycard') {
+    let lines = [];
+    if (this.extra?.hud) {
+      ({ title, lines } = this.extra.hud(this));
+    } else if (this.mission === 'keycard') {
       title = 'Keycard & Code';
       lines.push(`<span class="line ${this.hasCard ? 'done' : ''}">${this.hasCard ? '✓' : '•'} Keycard</span>`);
       lines.push(`<span class="line ${this.notesFound === 3 ? 'done' : ''}">${this.notesFound === 3 ? '✓' : '•'} Code notes ${this.notesFound}/3 &nbsp; ${this.codeText}</span>`);

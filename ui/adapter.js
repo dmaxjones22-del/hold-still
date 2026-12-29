@@ -77,6 +77,8 @@ export function readGameState(game, run) {
   } else if (o.mission === 'rescue' && o.survivor) {
     state.survivorFollowing = !!o.survivor.following;
     state.survivorDistance = Math.hypot(o.survivor.x - p.x, o.survivor.z - p.z);
+  } else if (typeof o.hudState === 'function') {
+    Object.assign(state, o.hudState());
   }
 
   if (coop) {

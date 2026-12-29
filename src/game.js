@@ -290,6 +290,7 @@ export class Game {
     const isAuthority = !coop?.active || coop.isHost;
     if (isAuthority) {
       const survivors = coop?.livingSurvivors?.() ?? [player];
+      this.objectives.beforeMonster();
       for (const threat of this.threats()) {
         for (const s of survivors) {
           if (threat.kind === 'tally' && typeof threat.breathe === 'function') {
@@ -320,6 +321,7 @@ export class Game {
           if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
         }
       }
+      this.objectives.afterMonster();
     } else {
       for (const threat of this.threats()) {
         tickSaltsThreat(threat, dt, [player], this);
@@ -340,7 +342,7 @@ export class Game {
     tickSaltsClouds(this, dt);
     coop?.update(dt, keys);
     if (this.mode !== 'playing') return; // the team's round ended during that step
-    if (isAuthority) this.objectives.update(dt);
+    if (isAuthority) this.objectives.update(dt, keys);
     if (this.mode !== 'playing') return;
     look.fade = damp(look.fade, 0, 1.6, dt);
     if (coop?.out) {
@@ -521,6 +523,13 @@ export class Game {
     else if (action === 'flashlight') this.toggleFlashlight();
     else if (action === 'burst') this.fireBurst();
     else if (action === 'throw' || action === 'use') {
+      // Camera flash: host applies the photo for guests via reportUse (slot is not cleared).
+      if (this.objectives.handleUse()) {
+        if (player.inventory.current === 'camera' && coop?.active && !coop.isHost) {
+          coop.reportUse(player.inventory.selected, 'camera');
+        }
+        return;
+      }
       const { selected, current } = player.inventory;
       if (useSelectedItem(this)) coop?.reportUse(selected, current);
     }
@@ -760,15 +769,30 @@ export class Game {
   // ---------------------------------------------------------------- endings
 
   caught(reason) {
+    if (this.objectives.protects(this.player)) return;
     // Smelling salts in a slot: one-shot self-revive.
     if (trySelfRevive(this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.
     if (this.coop?.active && this.coop.onLocalCaught(reason)) return;
+    const spot = this.objectives.recover();
+    if (spot) {
+      this.audio.caught();
+      this.wakeAt(spot);
+      return;
+    }
     this.reason = reason;
     this.lungeFrom = clamp(this.monster.distanceTo(this.player) - 0.6, 1.1, 2.4);
     if (this.player.locker) this.player.locker.open = true;
     this.audio.caught();
     this.setMode('caught');
+  }
+
+  /** Comes round somewhere else, out of the dark. */
+  wakeAt({ x, z }) {
+    const { player } = this;
+    if (player.locker) player.leaveLocker();
+    Object.assign(player, { x, z, velocity: { x: 0, z: 0 }, fidget: 0 });
+    this.look.fade = 1;
   }
 
   /** It turns you around to face it, lunges, and everything goes dark. */
