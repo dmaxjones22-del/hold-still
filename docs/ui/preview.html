@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hold Still — UI Preview</title>
+<link rel="icon" href="./ui/favicon.svg">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#050505;color:#d9d2c0;font:13px/1.4 system-ui,sans-serif}
+#background{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+.preview-tools{position:fixed;z-index:100;left:0;right:0;top:0;height:36px;display:flex;align-items:center;justify-content:center;gap:5px;padding:2px 8px;background:#0c0c0a;border-bottom:1px solid #514b3e;box-sizing:border-box}
+body:not(.clean) #hold-still-ui{top:36px}
+body:not(.clean) #background{top:36px;height:calc(100% - 36px)}
+.preview-tools label{padding:0 6px;color:#e79a37;font:11px monospace;text-transform:uppercase;letter-spacing:.08em}
+.preview-tools select,.preview-tools button{background:#1b1a16;color:#e8e1d0;border:1px solid #514b3e;border-radius:2px;padding:6px 8px;font:inherit;cursor:pointer}
+.preview-tools button:hover{border-color:#e79a37}
+body.clean .preview-tools{display:none}
+</style>
+</head>
+<body>
+<img id="background" src="./preview-assets/hospital.jpg" alt="">
+<nav class="preview-tools" aria-label="UI preview controls">
+<label for="preview-screen">Preview</label>
+<select id="preview-screen"></select>
+<button type="button" id="preview-clean" title="Hide preview controls. Press F2 to show them again.">Hide controls</button>
+</nav>
+<script type="module" src="./preview.js"></script>
+</body>
+</html>
