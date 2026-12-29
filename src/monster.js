@@ -329,6 +329,7 @@ export class Monster {
     this.turnTowards(next, dt * 8);
     this.x += ((next.x - this.x) / distance) * step;
     this.z += ((next.z - this.z) / distance) * step;
+    this.level.collide(this, 0.25);
     this.keepClear();
     this.speed = pace;
 
@@ -377,19 +378,22 @@ export class Monster {
     // Takes the side it is already on, unless there is a wall there.
     for (const side of aside > 0 ? [-1, 1] : [1, -1]) {
       const beside = { x: obstacle.x - dirZ * side * ELBOW_ROOM, z: obstacle.z + dirX * side * ELBOW_ROOM };
-      if (!this.level.blocksMovement(this.level.cellAt(beside.x, beside.z))) return beside;
+      if (this.level.canWalk(this.x, this.z, beside.x, beside.z, 0.25)) return beside;
     }
     return next;
   }
 
-  /** Never overlaps someone holding still, however tight the gap. */
+  /** Keeps from overlapping someone holding still, wherever there is room to. */
   keepClear() {
     const { obstacle } = this;
     const distance = obstacle ? this.distanceTo(obstacle) || 1 : Infinity;
     const gap = ELBOW_ROOM - 0.1;
     if (distance >= gap) return;
-    this.x = obstacle.x + ((this.x - obstacle.x) / distance) * gap;
-    this.z = obstacle.z + ((this.z - obstacle.z) / distance) * gap;
+    const x = obstacle.x + ((this.x - obstacle.x) / distance) * gap;
+    const z = obstacle.z + ((this.z - obstacle.z) / distance) * gap;
+    if (this.level.blocksMovement(this.level.cellAt(x, z))) return; // brushing past beats being shoved into a wall
+    this.x = x;
+    this.z = z;
     this.level.collide(this, 0.25);
   }
 }
