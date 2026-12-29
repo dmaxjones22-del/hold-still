@@ -35,7 +35,7 @@ def goto_game(page, map_id="original", monster_id="listener", mode_id="fuses"):
     params.append(f"monster={monster_id}")
     if mode_id != "fuses":
         params.append(f"mode={mode_id}")
-    url = f"{BASE}/index.html?" + "&".join(params)
+    url = f"{BASE}/play/?" + "&".join(params)
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_function("window.holdStill !== undefined", timeout=15000)
 
@@ -55,7 +55,7 @@ with sync_playwright() as pw:
           goto_game(page, "original", "listener", "fuses")
           page.wait_for_timeout(400)
           layout = page.evaluate("""() => {
-            const ids = ['#map-picker', '#monster-picker', '#objective-picker', '#start', '.controls', '.warning'];
+            const ids = ['#map-picker', '#monster-picker', '#objective-picker', '#btn-solo', '.controls', '.warning'];
             const rects = {};
             for (const sel of ids) {
               const el = document.querySelector(sel);
@@ -217,7 +217,7 @@ with sync_playwright() as pw:
       # 3a. Fuses on flooded
       errs.clear()
       goto_game(page, "flooded", "hollow", "fuses")
-      page.click("#start")
+      page.click("#btn-solo")
       park_monster()
       for _ in range(3):
           approach_and_use("g.world.items.find(i => i.kind === 'fuse' && !i.taken)")
@@ -228,7 +228,7 @@ with sync_playwright() as pw:
       # 3b. Keycard on school
       errs.clear()
       goto_game(page, "school", "still", "keycard")
-      page.click("#start")
+      page.click("#btn-solo")
       park_monster()
       approach_and_use("g.objectives.things.find(t => t.kind === 'keycard')")
       for idx in range(3):
@@ -240,7 +240,7 @@ with sync_playwright() as pw:
       # 3c. Radio on mine
       errs.clear()
       goto_game(page, "mine", "crawler", "radio")
-      page.click("#start")
+      page.click("#btn-solo")
       park_monster()
       approach_and_use("g.objectives.radioThing")
       approach_and_use("g.objectives.cradleThing")
@@ -250,7 +250,7 @@ with sync_playwright() as pw:
       # 3d. Rescue on school (plus survivor curled & following screenshots!)
       errs.clear()
       goto_game(page, "school", "listener", "rescue")
-      page.click("#start")
+      page.click("#btn-solo")
       park_monster()
       # Position player facing curled survivor with flashlight on for merged-survivor-curled.png
       page.evaluate("""() => {
@@ -369,7 +369,7 @@ with sync_playwright() as pw:
       ]
       for map_id, monster_id, mode_id, fname in combos:
           goto_game(page, map_id, monster_id, mode_id)
-          page.click("#start")
+          page.click("#btn-solo")
           page.evaluate("""() => {
             const { game: g, renderer, post } = window.holdStill;
             renderer.setAnimationLoop(null);

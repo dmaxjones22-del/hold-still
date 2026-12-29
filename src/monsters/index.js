@@ -39,7 +39,7 @@ export const ROSTER = [
 
 const STORE_KEY = 'holdStill.monster';
 
-function chosenId() {
+export function chosenId() {
   const asked = new URLSearchParams(location.search).get('monster');
   let saved = null;
   try { saved = localStorage.getItem(STORE_KEY); } catch {}

@@ -60,12 +60,12 @@ export class Hollow extends Monster {
     Sounds.sniff(this.audio, this);
   }
 
-  followTune(dt, player) {
+  followTune(dt, player, party) {
     this.stateTime += dt;
     this.tuneLeft -= dt;
     this.speed = 0;
     this.faceHeight = null;
-    this.obstacle = player.isStill && !player.locker ? player : null;
+    this.obstacle = (party ?? [player]).find((s) => s.isStill && !s.locker) ?? null;
     if (this.walkTo(this.tune, SPELLBOUND_SPEED, dt)) this.heading += Math.sin(this.stateTime * 1.4) * dt * 0.8;
     if (this.tuneLeft <= 0) this.startSearch(this.tune, player);
     this.animate(dt);
@@ -75,10 +75,10 @@ export class Hollow extends Monster {
     Sounds.hollowStep(this.audio, this, weight);
   }
 
-  update(dt, player) {
+  update(dt, player, party = null) {
     this.lastPlayer = player;
     if (this.state === 'entranced') {
-      this.followTune(dt, player);
+      this.followTune(dt, player, party);
       return;
     }
     this.sniffIn = (this.sniffIn ?? Math.random() * 3) - dt;
@@ -86,6 +86,6 @@ export class Hollow extends Monster {
       this.sniffIn = 3 + Math.random() * 4;
       if (this.distanceTo(player) < 14) Sounds.sniff(this.audio, this);
     }
-    super.update(dt, player);
+    super.update(dt, player, party);
   }
 }

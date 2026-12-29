@@ -61,6 +61,9 @@ export class Game {
     this.shownHints = new Set();
     this.time = 0;
     this.objectives = new Objectives(this);
+    /** Set by main.js when a co-op session is active. */
+    this.coop = null;
+    this._coopPrompt = null;
     this.showTitle();
   }
 
@@ -77,12 +80,21 @@ export class Game {
   }
 
   start() {
-    this.world.reset();
+    const seed = this.coop?.seed ?? null;
+    this.world.reset(seed);
     stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
     this.monster.reset();
     const [spot] = this.level.find('S');
-    this.player.reset(spot, this.level.map?.startYaw ?? Math.PI);
+    const yaw = this.level.map?.startYaw ?? Math.PI;
+    // Spread co-op spawns a little so nobody starts inside someone else.
+    let start = spot;
+    if (this.coop?.active && this.coop.roster?.length) {
+      const index = Math.max(0, this.coop.roster.findIndex((p) => p.id === this.coop.playerId));
+      const side = (index % 2 === 0 ? 1 : -1) * Math.ceil(index / 2) * 0.7;
+      start = { x: spot.x + Math.cos(yaw) * side, z: spot.z - Math.sin(yaw) * side };
+    }
+    this.player.reset(start, yaw);
     for (const locker of this.level.lockers) locker.open = false;
     this.installed = 0;
     this.seconds = 0;
@@ -142,10 +154,40 @@ export class Game {
     const { player, monster, look } = this;
     this.seconds += dt;
     this.world.blackout = false;
-    player.update(dt, keys);
-    monster.update(dt, player);
+
+    const coop = this.coop;
+    const downed = coop?.downed;
+    if (!downed) player.update(dt, keys);
+
+    // Host (or solo) runs monster AI. Clients render monster from snapshots.
+    const isAuthority = !coop || coop.isHost;
+    if (isAuthority) {
+      const survivors = coop?.livingSurvivors?.() ?? [player];
+      if (typeof monster.updateParty === 'function') monster.updateParty(dt, survivors, player);
+      else monster.update(dt, survivors[0] || player, survivors);
+    } else {
+      monster.animate?.(dt);
+    }
     if (this.mode !== 'playing') return; // caught during that step
+
+    // Before the downed check, so a flare or snare keeps working while the host waits for a revive.
     this.activeItems.update(dt);
+    coop?.update(dt, keys);
+    if (coop?.downed) {
+      this.hud.update(dt, {
+        battery: player.battery,
+        stamina: player.stamina,
+        noise: this.loudness,
+        installed: this.installed,
+        carried: player.fuses,
+        bottles: player.bottles,
+        player,
+        prompt: 'You are down — wait for a revive',
+        holdStill: false,
+        fidget: 0,
+      });
+      return;
+    }
 
     const distance = monster.distanceTo(player);
     const chased = monster.isComingFor(player);
@@ -159,13 +201,16 @@ export class Game {
     player.interference = clamp(1 - distance / 7, 0, 1);
     player.subjectDistance = this.isInFront(monster) ? distance : Infinity;
     this.loudness = Math.max(0, this.loudness - dt * 1.4);
-    this.objectives.update(dt);
+    if (isAuthority) this.objectives.update(dt);
 
     if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
     else if (chased) this.hint('seen', 'It has seen you. Holding still won’t help. Get into a locker, or break a bottle somewhere else.');
     for (const locker of this.level.lockers) if (locker.open && player.tuck === (player.locker ? 1 : 0)) locker.open = false;
 
     this.target = this.findTarget();
+    // Locker occupancy: one player each.
+    if (this.target?.kind === 'locker' && coop && this._lockerTaken(this.target.locker)) this.target = null;
+    const prompt = this._coopPrompt || (inEarshot ? '' : this.promptFor(this.target));
     this.hud.update(dt, {
       battery: player.battery,
       stamina: player.stamina,
@@ -174,7 +219,7 @@ export class Game {
       carried: player.fuses,
       bottles: player.bottles,
       player,
-      prompt: inEarshot ? '' : this.promptFor(this.target),
+      prompt,
       holdStill: inEarshot || (chased && monster.blind && distance < 9),
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
@@ -188,6 +233,16 @@ export class Game {
     });
     if (this.objectives.active) this.objectives.drawCarrying();
     if (this.level.cellAt(player.x, player.z).char === 'X' && this.objectives.canEscape()) this.escape();
+  }
+
+  _lockerTaken(locker) {
+    if (this.player.locker === locker) return false;
+    const coop = this.coop;
+    if (!coop) return false;
+    for (const remote of coop.remotes.values()) {
+      if (remote.hidden && Math.hypot(remote.x - locker.front.x, remote.z - locker.front.z) < 0.6) return true;
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- interaction
@@ -246,10 +301,14 @@ export class Game {
 
   act(action) {
     if (this.mode !== 'playing') return;
+    if (this.coop?.downed) return;
     const { player } = this;
     if (player.inventory.handleAction(action)) return;
-    if (action === 'interact') this.interact();
-    else if (action === 'crouch') player.toggleCrouch();
+    if (action === 'interact') {
+      if (this.coop?.reviveTarget) return; // holding E to revive
+      if (this.coop?.interceptInteract?.()) return;
+      this.interact();
+    } else if (action === 'crouch') player.toggleCrouch();
     else if (action === 'flashlight') this.toggleFlashlight();
     else if (action === 'burst') this.fireBurst();
     else if (action === 'throw' || action === 'use') useSelectedItem(this);
@@ -305,6 +364,11 @@ export class Game {
   }
 
   hide(locker) {
+    if (this._lockerTaken(locker)) {
+      this.audio.denied();
+      this.hud.say('Someone is already in there.', 2);
+      return;
+    }
     const { player } = this;
     player.hideIn(locker);
     locker.open = true;
@@ -388,6 +452,8 @@ export class Game {
   // ---------------------------------------------------------------- endings
 
   caught(reason) {
+    // Co-op: downed + revive instead of an instant solo death cinematic.
+    if (this.coop?.active && this.coop.onLocalCaught(reason)) return;
     this.reason = reason;
     this.lungeFrom = clamp(this.monster.distanceTo(this.player) - 0.6, 1.1, 2.4);
     if (this.player.locker) this.player.locker.open = true;
@@ -425,6 +491,20 @@ export class Game {
   }
 
   escape() {
+    if (this.coop?.active) {
+      this.coop.markEscaped();
+      this.audio.escaped();
+      this.hud.say('You reached the exit. Waiting for the rest of the team…', 5);
+      // Keep playing as escaped spectator-ish until team resolves, unless solo-host alone.
+      if (this.coop.isHost) {
+        const living = this.coop.allMemberStates().filter((p) => !p.downed && !p.escaped);
+        if (living.length === 0) {
+          this.look.tint.setRGB(0.93, 0.96, 1);
+          this.setMode('escaped');
+        }
+      }
+      return;
+    }
     this.audio.escaped();
     this.look.tint.setRGB(0.93, 0.96, 1);
     this.setMode('escaped');

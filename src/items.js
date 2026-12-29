@@ -43,7 +43,8 @@ export function extraItemSpawns(level, existing = []) {
   }
 
   const exits = level.find('X');
-  const fixed = [...existing, ...exits, ...level.find('SPMH'), ...level.lockers.map((locker) => locker.front)];
+  // Whole cells rather than exact positions, which are scattered at random and would differ between co-op players.
+  const fixed = [...existing.map((item) => level.cellAt(item.x, item.z)), ...exits, ...level.find('SPMH'), ...level.lockers.map((locker) => locker.front)];
   const candidates = level.floor.filter((cell) => cell.char === '.' && walked.has(cell)
     && walked.get(cell) >= 2
     && !fixed.some((spot) => distance(spot, cell) < CELL * 1.5));
@@ -199,6 +200,9 @@ const BUILDERS = {
   noisemaker: buildNoisemaker, adrenaline: buildAdrenaline, soundgrenade: buildSoundGrenade, musicbox: buildMusicBox, flare: buildFlare, snare: buildSnare,
 };
 
+/** Items a co-op guest may ask the host to put into play. */
+export const DEPLOYABLE = ['noisemaker', 'soundgrenade', 'musicbox', 'flare', 'snare'];
+
 /** Called at the end of World.buildItems. */
 export function addExtraItems(world, add) {
   let spot = 0;
@@ -230,6 +234,7 @@ export class ActiveItems {
   constructor(game) {
     this.game = game;
     this.active = [];
+    this.nextId = 1;
     // Made once and kept dark: adding a light mid-run makes the renderer rebuild every material, which freezes the game.
     this.lights = Array.from({ length: 2 }, () => {
       const light = new THREE.PointLight(0xff4a2a, 0, 12, 1.3);
@@ -265,27 +270,73 @@ export class ActiveItems {
     return this.lights.find((slot) => slot.item === item)?.light;
   }
 
-  throwItem(kind) {
-    const { game } = this;
+  /** In co-op only the host's items affect the world. Guests ask the host for theirs, and show copies of all of them. */
+  get isGuest() {
+    const { coop } = this.game;
+    return Boolean(coop && !coop.isHost);
+  }
+
+  /** `spec` is plain data, so it can also arrive from another player. */
+  deploy(spec) {
+    if (this.isGuest) this.game.coop.net.action('item', spec);
+    else this.add(spec);
+  }
+
+  add({ id = this.nextId++, kind, x, y, z, velocity = null }) {
     const mesh = kind === 'flare' ? buildFlare(true) : BUILDERS[kind]();
-    mesh.position.copy(game.camera.position);
-    mesh.position.y -= 0.2;
-    const velocity = game.player.forward().multiplyScalar(11);
+    mesh.position.set(x, y, z);
+    this.game.scene.add(mesh);
+    const item = { id, kind, mesh, velocity: velocity && new THREE.Vector3(...velocity), landed: !velocity, elapsed: 0, rings: 0 };
+    this.active.push(item);
+    return item;
+  }
+
+  throwItem(kind) {
+    const { camera, player } = this.game;
+    const velocity = player.forward().multiplyScalar(11);
     velocity.y += 2;
-    game.scene.add(mesh);
-    this.active.push({ kind, mesh, velocity, landed: false, elapsed: 0, rings: 0 });
+    const { x, y, z } = camera.position;
+    this.deploy({ kind, x, y: y - 0.2, z, velocity: velocity.toArray() });
   }
 
   /** Sets a snare on the floor a step ahead, or underfoot when there is no room. */
   setSnare() {
-    const { game } = this;
-    const { player, level } = game;
+    const { player, level } = this.game;
     const ahead = { x: player.x - Math.sin(player.yaw) * 0.9, z: player.z - Math.cos(player.yaw) * 0.9 };
     const { x, z } = level.canWalk(player.x, player.z, ahead.x, ahead.z, 0.25) ? ahead : player;
-    const mesh = buildSnare();
-    mesh.position.set(x, 0, z);
-    game.scene.add(mesh);
-    this.active.push({ kind: 'snare', mesh, landed: true, elapsed: 0 });
+    this.deploy({ kind: 'snare', x, y: 0, z });
+  }
+
+  /** Host: what guests need to draw the items in play. */
+  snapshot() {
+    return this.active.map(({ id, kind, mesh, landed, sprung }) => ({
+      id, kind, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, landed, sprung: Boolean(sprung),
+    }));
+  }
+
+  /** Guest: matches the items in play to the host's list. */
+  mirror(list) {
+    for (const item of [...this.active]) if (!list.some((entry) => entry.id === item.id)) this.remove(item);
+    for (const entry of list) {
+      const item = this.active.find((other) => other.id === entry.id)
+        ?? Object.assign(this.add(entry), { landed: entry.kind === 'snare' });
+      item.mesh.position.set(entry.x, entry.y, entry.z);
+      if (entry.landed && !item.landed) {
+        item.landed = true;
+        this.land(item);
+      }
+      if (entry.sprung && !item.sprung) this.spring(item);
+    }
+  }
+
+  spring(item) {
+    const { audio, hud } = this.game;
+    const at = item.mesh.position;
+    audio.burst({ at, duration: 0.12, freq: 2200, type: 'bandpass', gain: 5, echo: 0.8 });
+    audio.tone({ at, type: 'square', from: 320, to: 110, duration: 0.25, gain: 0.8, echo: 0.6 });
+    hud.say('It’s caught in the snare. Get away from it.', 3);
+    item.sprung = true;
+    item.elapsed = 0;
   }
 
   land(item) {
@@ -312,9 +363,9 @@ export class ActiveItems {
       look.tintAmount = Math.max(look.tintAmount, 0.45);
     }
     if (monster.deafen && monster.distanceTo(at) < SOUND_GRENADE_RANGE) {
-      monster.deafen(SOUND_GRENADE_SECONDS);
+      if (!this.isGuest) monster.deafen(SOUND_GRENADE_SECONDS);
       game.hud.say('It can’t hear anything. Move.', 3);
-    } else game.makeNoise(at.x, at.z, GRENADE_NOISE);
+    } else if (!this.isGuest) game.makeNoise(at.x, at.z, GRENADE_NOISE);
   }
 
   /** Runs an item that has landed. Returns true once it is used up. */
@@ -332,7 +383,7 @@ export class ActiveItems {
           audio.tone({ at, type: 'triangle', from: TUNE[item.rings % TUNE.length], duration: 0.8, gain: 0.5, echo: 0.7 });
           item.rings++;
         }
-        if (monster.entrance && monster.distanceTo(at) < MUSIC_BOX_RANGE) monster.entrance(at, Math.max(0, MUSIC_BOX_SECONDS - item.elapsed));
+        if (!this.isGuest && monster.entrance && monster.distanceTo(at) < MUSIC_BOX_RANGE) monster.entrance(at, Math.max(0, MUSIC_BOX_SECONDS - item.elapsed));
         return item.elapsed >= MUSIC_BOX_SECONDS;
       case 'flare': {
         const left = FLARE_SECONDS - item.elapsed;
@@ -341,17 +392,13 @@ export class ActiveItems {
           audio.burst({ at, duration: 0.4, freq: 3800, type: 'highpass', gain: 0.35, attack: 0.1, echo: 0.1 });
           item.rings++;
         }
-        if (monster.hold && monster.distanceTo(at) < FLARE_RANGE && level.canSee(at.x, at.z, monster.x, monster.z)) monster.hold(0.15);
+        if (!this.isGuest && monster.hold && monster.distanceTo(at) < FLARE_RANGE && level.canSee(at.x, at.z, monster.x, monster.z)) monster.hold(0.15);
         return left <= 0;
       }
       case 'snare':
         if (item.sprung) return item.elapsed >= SNARE_SECONDS;
-        if (!monster.snare || monster.distanceTo(at) > SNARE_RANGE || !monster.snare(SNARE_SECONDS)) return false;
-        audio.burst({ at, duration: 0.12, freq: 2200, type: 'bandpass', gain: 5, echo: 0.8 });
-        audio.tone({ at, type: 'square', from: 320, to: 110, duration: 0.25, gain: 0.8, echo: 0.6 });
-        game.hud.say('It’s caught in the snare. Get away from it.', 3);
-        item.sprung = true;
-        item.elapsed = 0;
+        if (this.isGuest || !monster.snare || monster.distanceTo(at) > SNARE_RANGE || !monster.snare(SNARE_SECONDS)) return false;
+        this.spring(item);
         return false;
       default:
         return false;
@@ -365,6 +412,7 @@ export class ActiveItems {
       game.audio.tone({ at, type: 'square', from: i % 2 ? 1850 : 1450, duration: 0.09, gain: 0.18, delay: i * 0.09 });
     }
     item.rings++;
+    if (this.isGuest) return;
     // Don't pull it into a new chase when it has already reached this noisemaker.
     const monster = game.monster;
     if (item.rings > 1 && monster.distanceTo(at) < 2) {
@@ -380,6 +428,7 @@ export class ActiveItems {
     for (const item of [...this.active]) {
       const { mesh, velocity } = item;
       if (!item.landed) {
+        if (this.isGuest) continue; // the host moves it
         const steps = Math.max(1, Math.ceil(dt / 0.02));
         const h = dt / steps;
         for (let i = 0; i < steps; i++) {
@@ -414,13 +463,13 @@ export class ActiveItems {
       }
       item.elapsed += dt;
       if (item.kind !== 'noisemaker') {
-        if (this.run(item)) this.remove(item);
+        if (this.run(item) && !this.isGuest) this.remove(item);
         continue;
       }
       const base = item.baseX ?? (item.baseX = mesh.position.x);
       mesh.position.x = base + Math.sin(item.elapsed * 70) * 0.012;
       if (item.elapsed >= NOISEMAKER_SECONDS) {
-        this.remove(item);
+        if (!this.isGuest) this.remove(item);
       } else if (item.elapsed >= item.rings * 1.5) {
         this.ring(item);
       }

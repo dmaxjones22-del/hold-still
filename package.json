@@ -1,0 +1,30 @@
+{
+  "name": "hold-still",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hold Still — first-person browser horror, with online co-op",
+  "main": "server/index.mjs",
+  "scripts": {
+    "start": "node server/index.mjs",
+    "dev": "node server/index.mjs",
+    "test": "node tests/check-maps.mjs && node tests/check-monsters.mjs",
+    "test:coop": "node tests/coop-sync.mjs",
+    "test:all": "npm test && npm run test:coop",
+    "capture": "node tests/capture-screens.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dmaxjones22-del/hold-still.git"
+  },
+  "license": "ISC"
+}

@@ -120,8 +120,10 @@ export class Crawler extends Walker {
     return this.state === 'chase' && this.distanceTo(player) < 14;
   }
 
-  update(dt, player) {
-    this.lastPlayer = player;
+  update(dt, player, party = null) {
+    const survivors = (party && party.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
+    const focus = this.pickFocus?.(survivors) || survivors[0] || player;
+    this.lastPlayer = focus;
     this.stateTime += dt;
     this.alive += dt;
     this.speed = 0;
@@ -129,14 +131,29 @@ export class Crawler extends Walker {
     if (this.lureLeft === 0) this.lureSpot = null;
 
     switch (this.state) {
-      case 'vent': this.inVent(dt, player); break;
-      case 'emerge': this.emerge(dt, player); break;
-      case 'prowl': this.prowl(dt, player); break;
-      case 'chase': this.chase(dt, player); break;
-      case 'lured': this.lured(dt, player); break;
+      case 'vent': this.inVent(dt, focus); break;
+      case 'emerge': this.emerge(dt, focus); break;
+      case 'prowl': this.prowl(dt, focus, survivors); break;
+      case 'chase': this.chase(dt, focus, survivors); break;
+      case 'lured': this.lured(dt, focus); break;
       case 'stunned': this.snared(); break;
     }
     this.animate(dt);
+  }
+
+  pickFocus(survivors) {
+    if (!survivors?.length) return null;
+    let best = survivors[0];
+    let bestScore = -Infinity;
+    for (const s of survivors) {
+      const dist = this.distanceTo(s);
+      let score = 80 - dist;
+      if (!s.isStill) score += 35;
+      if (s.flashlightOn) score += 20;
+      if (s.locker) score -= 20;
+      if (score > bestScore) { bestScore = score; best = s; }
+    }
+    return best;
   }
 
   inVent(dt, player) {
@@ -210,10 +227,11 @@ export class Crawler extends Walker {
     return distance < (player.flashlightOn ? SIGHT_RANGE : 5) || (!player.isStill && distance < 8);
   }
 
-  prowl(dt, player) {
+  prowl(dt, player, survivors = null) {
     this.outLeft -= dt;
     if (this.lureSpot) return this.enter('lured');
-    if (this.sees(player)) {
+    const party = survivors || [player];
+    if (party.some((s) => this.sees(s))) {
       this.enter('chase');
       Sounds.ventRattle(this.audio, this, 1.2);
       return;
@@ -226,17 +244,22 @@ export class Crawler extends Walker {
     if (this.outLeft <= 0) this.leave();
   }
 
-  chase(dt, player) {
+  chase(dt, player, survivors = null) {
     this.outLeft -= dt;
     if (this.lureSpot) return this.enter('lured');
-    if (player.locker) {
+    const party = (survivors || [player]).filter((s) => s && !s.locker);
+    if (!party.length) {
       this.enter('prowl');
       return;
     }
-    if (this.sees(player)) this.chaseGoal = { x: player.x, z: player.z };
-    if (this.distanceTo(player) < CATCH_DISTANCE && this.level.canSee(this.x, this.z, player.x, player.z)) {
-      this.onCatch('chase');
-      return;
+    const seen = party.find((s) => this.sees(s)) || player;
+    if (this.sees(seen)) this.chaseGoal = { x: seen.x, z: seen.z };
+    for (const s of party) {
+      if (this.distanceTo(s) < CATCH_DISTANCE && this.level.canSee(this.x, this.z, s.x, s.z)) {
+        if (s.id != null && this.onCatchRemote) this.onCatchRemote(s.id, 'chase');
+        else this.onCatch('chase');
+        return;
+      }
     }
     if (this.chaseGoal && this.walkTo(this.chaseGoal, CHASE_SPEED, dt, 0.5)) {
       this.chaseGoal = null;
