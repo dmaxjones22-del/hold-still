@@ -110,7 +110,7 @@ const tests = {
     await press(page, 'coop');
     await press(page, 'host');
     check('menu: host setup has all three pickers and a name', await page.locator('[data-pick="map"]').count() === 4
-      && await page.locator('[data-pick="monster"]').count() === 4 && await page.locator('[data-pick="mission"]').count() === 4
+      && await page.locator('[data-pick="monster"]').count() === 8 && await page.locator('[data-pick="mission"]').count() === 4
       && await page.locator('#hs-host-name').count() === 1);
     await press(page, 'back');
     await press(page, 'exit');
@@ -150,7 +150,7 @@ const tests = {
     await page.click('[data-bind="interact"][data-index="0"]');
     await page.keyboard.press('KeyG');
     await page.click('[data-bind="flashlight"][data-index="0"]');
-    await page.keyboard.press('KeyC');
+    await page.keyboard.press('KeyZ');
     const swapped = await page.textContent('[data-bind="crouch"][data-index="0"]');
     check('settings: taking a used key swaps the two', swapped === 'F', swapped);
 
@@ -185,7 +185,7 @@ const tests = {
     await page.keyboard.press('KeyF');
     const crept = await page.evaluate(() => window.holdStill.game.player.crouching);
     const same = await lit();
-    await page.keyboard.press('KeyC');
+    await page.keyboard.press('KeyZ');
     check('keys: swapped keys do each other\'s job', same === wasLit && crept && await lit() !== wasLit);
 
     await page.evaluate(() => {

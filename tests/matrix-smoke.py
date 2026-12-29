@@ -17,7 +17,8 @@ SCREENS = Path(os.environ.get("SCREENS_DIR", Path(__file__).resolve().parent.par
 SCREENS.mkdir(parents=True, exist_ok=True)
 
 MAPS = ["original", "flooded", "school", "mine"]
-MONSTERS = ["listener", "still", "hollow", "crawler"]
+MONSTERS = ["watcher", "still", "hollow", "crawler", "mimic", "tally", "moth", "lullaby"]
+WILDCARDS = ["hunger", "faceless", "tenant", "collector", "hostess", "echo"]
 MISSIONS = ["fuses", "keycard", "radio", "rescue"]
 
 failures = []
@@ -28,13 +29,17 @@ def record(name, ok, detail=""):
     if not ok:
         failures.append((name, detail))
 
-def goto_game(page, map_id="original", monster_id="listener", mode_id="fuses"):
+def goto_game(page, map_id="original", monster_id="watcher", mode_id="fuses", wildcard=None):
     params = ["debug"]
     if map_id != "original":
         params.append(f"map={map_id}")
     params.append(f"monster={monster_id}")
     if mode_id != "fuses":
         params.append(f"mode={mode_id}")
+    if wildcard is None:
+        params.append("wildcard=off")
+    elif wildcard:
+        params.append(f"wildcard={wildcard}")
     url = f"{BASE}/play/?" + "&".join(params)
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_function("window.holdStill !== undefined", timeout=15000)
@@ -56,7 +61,7 @@ with sync_playwright() as pw:
           errs = []
           page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
           page.on("pageerror", lambda e: errs.append(str(e)))
-          goto_game(page, "original", "listener", "fuses")
+          goto_game(page, "original", "watcher", "fuses")
           page.wait_for_timeout(400)
           def outside(selectors):
               return page.evaluate("""(selectors) => selectors.filter((selector) => {
@@ -80,7 +85,7 @@ with sync_playwright() as pw:
 
     if PART == "all" or PART.startswith("map:"):
       run_maps = [PART.split(":", 1)[1]] if PART.startswith("map:") else MAPS
-      # ---- 2. Full 4x4x4 = 64-combination Matrix Smoke Test ----
+      # ---- 2. Full maps × selectable monsters × missions matrix (wildcards off) ----
       # One context per map (since changing map reloads, while monster & mission can switch via URL)
       ctx = browser.new_context(viewport={"width": 1280, "height": 720})
       page = ctx.new_page()
@@ -144,7 +149,62 @@ with sync_playwright() as pw:
                       page.remove_listener("console", on_con)
                       page.remove_listener("pageerror", on_err)
 
-      record(f"matrix-{PART} ({time.time()-t0:.1f}s)", len(matrix_failed) == 0, f"{matrix_passed}/{len(run_maps)*16} passed; failed={matrix_failed[:3]}")
+      expected = len(run_maps) * len(MONSTERS) * len(MISSIONS)
+      record(f"matrix-{PART} ({time.time()-t0:.1f}s)", len(matrix_failed) == 0, f"{matrix_passed}/{expected} passed; failed={matrix_failed[:3]}")
+      ctx.close()
+
+      # ---- 2b. Sampled main + wildcard smoke (wildcards forced via URL) ----
+      ctx = browser.new_context(viewport={"width": 1280, "height": 720})
+      page = ctx.new_page()
+      wild_failed = []
+      samples = [
+          ("watcher", "hunger", "fuses"),
+          ("hollow", "faceless", "keycard"),
+          ("still", "tenant", "radio"),
+          ("crawler", "collector", "rescue"),
+          ("mimic", "hostess", "fuses"),  # faceless/echo blocked with mimic
+          ("tally", "echo", "fuses"),
+          ("moth", "hunger", "keycard"),
+          ("lullaby", "faceless", "fuses"),
+      ]
+      for monster_id, wild_id, mode_id in samples:
+          errs = []
+          on_con = lambda m: errs.append(m.text) if m.type == "error" else None
+          on_err = lambda e: errs.append(str(e))
+          page.on("console", on_con)
+          page.on("pageerror", on_err)
+          try:
+              goto_game(page, "original", monster_id, mode_id, wildcard=wild_id)
+              res = page.evaluate("""() => {
+                const { game, renderer } = window.holdStill;
+                renderer.setAnimationLoop(null);
+                game.start();
+                const keys = new Set();
+                const dt = 1 / 30;
+                for (let i = 0; i < 300; i++) game.update(dt, keys);
+                const wild = game.wildcard;
+                return {
+                  monster: game.monster.kind,
+                  wildcard: game.wildcardId || wild?.kind || null,
+                  wildFinite: !wild || Number.isFinite(wild.x + wild.z),
+                  finite: Number.isFinite(game.monster.x + game.monster.z),
+                };
+              }""")
+              ok = (
+                  not errs
+                  and res["monster"] == monster_id
+                  and res["finite"]
+                  and res["wildFinite"]
+                  and res["wildcard"] == wild_id
+              )
+              if not ok:
+                  wild_failed.append((f"{monster_id}+{wild_id}/{mode_id}", res, errs))
+          except Exception as exc:
+              wild_failed.append((f"{monster_id}+{wild_id}", None, [str(exc)]))
+          finally:
+              page.remove_listener("console", on_con)
+              page.remove_listener("pageerror", on_err)
+      record("wildcard-samples", len(wild_failed) == 0, str(wild_failed[:3]))
       ctx.close()
 
     if PART in ("all", "completions"):
@@ -245,7 +305,7 @@ with sync_playwright() as pw:
 
       # 3d. Rescue on school (plus survivor curled & following screenshots!)
       errs.clear()
-      goto_game(page, "school", "listener", "rescue")
+      goto_game(page, "school", "watcher", "rescue")
       start_solo(page)
       park_monster()
       # Position player facing curled survivor with flashlight on for merged-survivor-curled.png

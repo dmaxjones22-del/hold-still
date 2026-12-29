@@ -129,6 +129,8 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     <p class="lede" style="font-size:13px;color:var(--dim);margin:0">Map is fixed to this page. Pick it on the title screen before hosting.</p>
     <label>Monster<select id="lobby-monster">${ROSTER.map((m) => `<option value="${m.id}">${m.name}</option>`).join('')}</select></label>
     <label>Mission<select id="lobby-mission">${MISSIONS.map((m) => `<option value="${m.id}">${m.name}</option>`).join('')}</select></label>
+    <label>Max wildcards<select id="lobby-wildcard-max">${[0, 1, 2, 3].map((n) => `<option value="${n}">${n}${n === 0 ? ' (off)' : ''}</option>`).join('')}</select></label>
+    <label>Wildcard spawn chance (%)<input id="lobby-wildcard-chance" type="number" min="0" max="100" step="1" value="35"></label>
   `;
   // Map cannot hot-swap (the mesh world is baked). Host picks it before creating the room.
   settingsBox.querySelector('#lobby-map').disabled = true;
@@ -172,13 +174,19 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     const map = lobby.querySelector('#lobby-map');
     const monster = lobby.querySelector('#lobby-monster');
     const mission = lobby.querySelector('#lobby-mission');
+    const wildMax = lobby.querySelector('#lobby-wildcard-max');
+    const wildChance = lobby.querySelector('#lobby-wildcard-chance');
     map.value = msg.settings.map;
     monster.value = msg.settings.monster;
     mission.value = msg.settings.mission;
+    wildMax.value = String(msg.settings.wildcardMax ?? 1);
+    wildChance.value = String(msg.settings.wildcardChance ?? 35);
     const host = msg.hostId === coop.playerId || msg.players.find((p) => p.id === coop.playerId)?.isHost;
     map.disabled = true;
     monster.disabled = !host;
     mission.disabled = !host;
+    wildMax.disabled = !host;
+    wildChance.disabled = !host;
     lobby.querySelector('#lobby-start').style.display = host ? '' : 'none';
     // The roster also changes when someone drops out of a round, which shouldn't pull the others out of it.
     if (msg.phase === 'lobby') showScreen('lobby');
@@ -191,15 +199,21 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
 
   function pushSettings() {
     if (!coop.isHost) return;
+    const chance = Number(lobby.querySelector('#lobby-wildcard-chance').value);
     coop.setSettings({
       map: lobby.querySelector('#lobby-map').value || DEFAULT_MAP,
       monster: lobby.querySelector('#lobby-monster').value,
       mission: lobby.querySelector('#lobby-mission').value,
+      wildcardMax: Number(lobby.querySelector('#lobby-wildcard-max').value),
+      wildcardChance: Number.isFinite(chance) ? chance : 35,
     });
   }
 
   lobby.querySelector('#lobby-monster').onchange = pushSettings;
   lobby.querySelector('#lobby-mission').onchange = pushSettings;
+  lobby.querySelector('#lobby-wildcard-max').onchange = pushSettings;
+  lobby.querySelector('#lobby-wildcard-chance').onchange = pushSettings;
+  lobby.querySelector('#lobby-wildcard-chance').oninput = pushSettings;
   lobby.querySelector('#copy-link').onclick = async () => {
     const value = lobby.querySelector('#lobby-link').value;
     try {
@@ -224,7 +238,10 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
   hostPrompt.querySelector('#host-go').onclick = () => {
     const name = hostPrompt.querySelector('#host-name').value.trim() || 'Survivor';
     const solo = getSoloSettings();
-    coop.hostGame({ name, ...solo });
+    const wild = typeof solo.wildcardMax === 'number'
+      ? { wildcardMax: solo.wildcardMax, wildcardChance: solo.wildcardChance ?? 35 }
+      : {};
+    coop.hostGame({ name, ...solo, ...wild });
   };
 
   join.querySelector('#join-cancel').onclick = () => showScreen('title');

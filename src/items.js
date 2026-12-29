@@ -11,10 +11,22 @@ import {
 
 /** What turns up in the special spots for each monster, repeated in order until the spots run out. */
 const SPECIALS = {
-  listener: ['soundgrenade'],
+  watcher: ['soundgrenade'],
   hollow: ['musicbox', 'soundgrenade'],
   still: ['flare'],
   crawler: ['snare'],
+  mimic: ['soundgrenade'],
+  tally: ['soundgrenade'],
+  moth: ['flare'],
+  lullaby: ['soundgrenade'],
+  // Wildcards (and legacy ids) — only used if stockSpecials is called with that kind in tests.
+  hunger: [],
+  rot: [],
+  hostess: ['soundgrenade'],
+  echo: [],
+  collector: ['soundgrenade'],
+  tenant: ['soundgrenade'],
+  faceless: ['flare'],
 };
 const SPECIAL_SPOTS = 4;
 /** A missed or misused grenade is as loud as breaking glass. */
@@ -212,7 +224,8 @@ export function addExtraItems(world, add) {
       continue;
     }
     // The monster can still be changed on the title screen, so every special that could go here is built up front.
-    for (const special of new Set(Object.values(SPECIALS).map((list) => list[spot % list.length]))) {
+    const kinds = [...new Set(Object.values(SPECIALS).flatMap((list) => (list.length ? [list[spot % list.length]] : [])))];
+    for (const special of kinds) {
       add(special, BUILDERS[special](), cell.x, 0.12, cell.z);
       world.items.at(-1).specialSpot = spot;
     }
@@ -222,9 +235,14 @@ export function addExtraItems(world, add) {
 
 /** Leaves out only the special items made for this monster. Called at the start of every run. */
 export function stockSpecials(world, monsterKind) {
-  const list = SPECIALS[monsterKind] ?? SPECIALS.listener;
+  const list = SPECIALS[monsterKind] ?? SPECIALS.watcher;
   for (const item of world.items) {
-    if (item.specialSpot !== undefined) world.setTaken(item, item.kind !== list[item.specialSpot % list.length]);
+    if (item.specialSpot === undefined) continue;
+    if (!list.length) {
+      world.setTaken(item, true);
+      continue;
+    }
+    world.setTaken(item, item.kind !== list[item.specialSpot % list.length]);
   }
 }
 
@@ -337,12 +355,24 @@ export class ActiveItems {
   land(item) {
     const at = item.mesh.position;
     const { game } = this;
+    if (!this.isGuest) this.tryFeedHunger(item.kind, at.x, at.z);
     if (item.kind === 'noisemaker') this.ring(item);
     else if (item.kind === 'soundgrenade') this.detonate(item);
     else if (item.kind === 'flare') {
       this.lightUp(item, 0xff4a2a);
       game.audio.burst({ at, duration: 0.5, freq: 3200, type: 'highpass', gain: 1.4, attack: 0.02 });
     }
+  }
+
+  /** The Hunger eats thrown gear that lands on its growth. */
+  tryFeedHunger(kind, x, z) {
+    for (const monster of this.game.threats?.() ?? [this.game.monster, this.game.wildcard]) {
+      if (monster?.feed?.(kind, x, z)) {
+        this.game.hud.say('It feeds. The growth goes quiet.', 2.5);
+        return true;
+      }
+    }
+    return false;
   }
 
   detonate(item) {

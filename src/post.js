@@ -96,6 +96,7 @@ export class PostProcess {
 
   /** Picture settings. The numbers are multipliers, where 1 is the original look; `maxTint` caps full-screen flashes. */
   configure({ resolution, brightness, grain, distortion, vignette, maxTint }) {
+    this._baseDistortion = distortion;
     this.uniforms.uBrightness.value = brightness;
     this.uniforms.uGrain.value = grain;
     this.uniforms.uDistortion.value = distortion;
@@ -121,6 +122,12 @@ export class PostProcess {
     this.uniforms.uFade.value = look.fade;
     this.uniforms.uTint.value.copy(look.tint);
     this.uniforms.uTintAmount.value = Math.min(look.tintAmount, this.maxTint);
+    // Echo banish progress: distortion fades as you keep it out of sight.
+    if (look.echoIgnore != null && this.uniforms.uDistortion) {
+      const base = this._baseDistortion ?? this.uniforms.uDistortion.value;
+      this._baseDistortion = base;
+      this.uniforms.uDistortion.value = base * (1 - Math.min(1, Math.max(0, look.echoIgnore)) * 0.85);
+    }
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);
     this.renderer.setRenderTarget(null);

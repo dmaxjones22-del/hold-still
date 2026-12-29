@@ -9,7 +9,8 @@ export const BINDINGS = {
   left: ['Move left', 'KeyA', 'ArrowLeft'],
   right: ['Move right', 'KeyD', 'ArrowRight'],
   sprint: ['Run', 'ShiftLeft', 'ShiftRight'],
-  crouch: ['Creep (toggle)', 'KeyC', null],
+  crouch: ['Creep (toggle)', 'KeyZ', null],
+  holdBreath: ['Hold breath', 'KeyC', null],
   interact: ['Interact / hide / revive', 'KeyE', null],
   flashlight: ['Toggle flashlight', 'KeyF', null],
   burst: ['Flashlight burst', 'Mouse0', null],
@@ -76,6 +77,11 @@ export const TABS = [
       toggle('showChat', 'Team messages', true),
       toggle('pauseOnBlur', 'Pause when tab is hidden', true, 'Solo only. Co-op keeps running.'),
     ]},
+    { title: 'Wildcard monsters', items: [
+      range('wildcardMax', 'Max wildcards per round', 1, 0, 3, 1, '', '0 turns them off. Each slot may spawn a quieter second threat. In co-op the host’s values apply.'),
+      range('wildcardChance', 'Spawn chance', 35, 0, 100, 1, '%', 'Rolled once per remaining slot after home affinities. 100% with 3 slots is allowed for testing.'),
+      { id: 'resetMimicMemory', type: 'action', label: 'Forget what The Mimic learned', description: 'Clears The Mimic’s saved habits from this browser.' },
+    ]},
   ]},
   { id: 'accessibility', label: 'Accessibility', icon: 'access', groups: [
     { title: 'Interface', items: [
@@ -99,7 +105,8 @@ export const TABS = [
 ];
 
 const ALL = TABS.flatMap((t) => t.groups.flatMap((g) => g.items.flatMap((i) => ({ ...i, tab: t.id }))));
-export const DEFAULTS = Object.freeze({ ...Object.fromEntries(ALL.map((i) => [i.id, i.def])) });
+const STORED = ALL.filter((i) => i.type !== 'action');
+export const DEFAULTS = Object.freeze({ ...Object.fromEntries(STORED.map((i) => [i.id, i.def])) });
 
 export function keyLabel(code) {
   if (!code) return '—';
@@ -147,7 +154,7 @@ export class Settings {
   sanitize(data) {
     const src = data && typeof data === 'object' ? data : {};
     const out = {};
-    for (const item of ALL) out[item.id] = sanitizeValue(item, src[item.id]);
+    for (const item of STORED) out[item.id] = sanitizeValue(item, src[item.id]);
     out.bindings = defaultBindings();
     if (src.bindings && typeof src.bindings === 'object') {
       const next = defaultBindings();
@@ -184,7 +191,7 @@ export class Settings {
   }
 
   set(key, value) {
-    const item = ALL.find((i) => i.id === key);
+    const item = STORED.find((i) => i.id === key);
     if (!item) throw new Error(`Unknown setting: ${key}`);
     this.values[key] = sanitizeValue(item, value);
     this.commit(key);
@@ -216,7 +223,7 @@ export class Settings {
   }
 
   reset(tab) {
-    for (const item of ALL) if (!tab || item.tab === tab) this.values[item.id] = item.def;
+    for (const item of STORED) if (!tab || item.tab === tab) this.values[item.id] = item.def;
     if (!tab || tab === 'controls') this.values.bindings = defaultBindings();
     this.commit(tab ?? '*');
   }
@@ -239,7 +246,7 @@ export class Settings {
 export function canonicalKey(action) {
   return {
     forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD',
-    sprint: 'ShiftLeft', crouch: 'KeyC', interact: 'KeyE', flashlight: 'KeyF',
+    sprint: 'ShiftLeft', crouch: 'KeyZ', holdBreath: 'HoldBreath', interact: 'KeyE', flashlight: 'KeyF',
     throw: 'KeyQ', slot0: 'Digit1', slot1: 'Digit2', slot2: 'Digit3',
   }[action] ?? null;
 }
@@ -255,10 +262,12 @@ export function renderControl(item, value) {
     control = `<button type="button" role="switch" class="switch" id="${id}" data-setting="${item.id}" aria-checked="${!!value}" aria-labelledby="${id}-label" ${desc ? `aria-describedby="${id}-desc"` : ''}><span class="switch-text">${value ? 'On' : 'Off'}</span><i></i></button>`;
   } else if (item.type === 'choice') {
     control = `<select id="${id}" data-setting="${item.id}" ${desc ? `aria-describedby="${id}-desc"` : ''}>${item.options.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  } else if (item.type === 'action') {
+    control = `<button type="button" class="btn small" data-action="${item.id}" ${desc ? `aria-describedby="${id}-desc"` : ''}>Reset</button>`;
   } else {
     control = `<input type="text" id="${id}" data-setting="${item.id}" maxlength="${item.max}" value="${esc(value)}">`;
   }
-  const label = item.type === 'toggle'
+  const label = item.type === 'toggle' || item.type === 'action'
     ? `<span class="setting-label" id="${id}-label">${esc(item.label)}${desc}</span>`
     : `<label class="setting-label" id="${id}-label" for="${id}">${esc(item.label)}${desc}</label>`;
   return `<div class="setting-row">${label}<div class="setting-control">${control}</div></div>`;

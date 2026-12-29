@@ -90,7 +90,7 @@ try {
   // In-hospital gameplay look
   {
     const page = await context.newPage();
-    await page.goto(`${BASE}/play/?debug&map=original&monster=listener&mode=fuses&force=1`, {
+    await page.goto(`${BASE}/play/?debug&map=original&monster=watcher&mode=fuses&force=1`, {
       waitUntil: 'networkidle',
       timeout: 60000,
     });
@@ -145,7 +145,7 @@ try {
       const { coop } = window.holdStill;
       await new Promise((resolve) => {
         coop.net.on('lobby', () => resolve());
-        coop.hostGame({ name: 'Host', map: 'original', monster: 'listener', mission: 'fuses' });
+        coop.hostGame({ name: 'Host', map: 'original', monster: 'watcher', mission: 'fuses' });
       });
     });
     await page.waitForTimeout(2500); // it fades in, and frames are slow here

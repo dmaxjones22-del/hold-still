@@ -8,6 +8,9 @@ import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
+import { setWildcards, clearWildcards } from './monsters/index.js';
+import { rollWildcards } from './monsters/wildcard.js';
+import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -39,6 +42,10 @@ export class Game {
     this.world = new World(this.scene, this.level, (at) => {
       this.audio.shatter(at);
       this.makeNoise(at.x, at.z, NOISE.glass);
+      for (const monster of this.threats()) {
+        monster?.feed?.('bottle', at.x, at.z);
+        monster?.hitByBottle?.(at);
+      }
     });
     this.player = new Player({
       scene: this.scene,
@@ -49,6 +56,16 @@ export class Game {
     });
     this.monster = new Monster({ level: this.level, model: new MonsterModel(), audio, onCatch: (reason) => this.caught(reason) });
     this.scene.add(this.monster.model.root);
+    this.wildcards = [];
+    this.wildcardInfos = [];
+    this.wildcardIds = [];
+    this.wildcard = null;
+    this.wildcardInfo = null;
+    this.wildcardId = null;
+    this.wildcardMax = 1;
+    this.wildcardChance = 0.35;
+    this.wildcardRevealed = false;
+    this.banished = [];
 
     this.interactables = [
       ...this.world.items,
@@ -89,7 +106,35 @@ export class Game {
     this.player.light.intensity = 0;
     this._coopPrompt = null;
     this.audio.hush();
+    clearWildcards(this);
+    this.banished = [];
     Object.assign(this.look, { fade: 0, tintAmount: 0 });
+  }
+
+  /** Main monster plus any wildcards still in play. */
+  threats() {
+    return [this.monster, ...(this.wildcards ?? [])].filter((m) => m && !m.banished);
+  }
+
+  /** Banishes a wildcard for the rest of the round (host/solo). Guests apply via snapshot. */
+  banishWildcard(kind, { silent = false } = {}) {
+    if (!kind || this.banished.includes(kind)) return false;
+    const monster = (this.wildcards ?? []).find((m) => m.kind === kind) ?? (this.wildcard?.kind === kind ? this.wildcard : null);
+    if (monster) silenceWildcard(monster);
+    this.banished = [...this.banished, kind];
+    if (!silent) announceBanish(this, kind);
+    return true;
+  }
+
+  applyBanished(list) {
+    for (const kind of list ?? []) {
+      if (this.banished.includes(kind)) continue;
+      this.banishWildcard(kind, { silent: true });
+    }
+  }
+
+  banishLabel() {
+    return this.banished.map((id) => BANISH_NAMES[id] ?? id);
   }
 
   start() {
@@ -98,19 +143,64 @@ export class Game {
     stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
     this.monster.reset();
+    this.monster.game = this;
+    this.monster.world = this.world;
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
     const { spot, yaw } = this.spawnFor(Math.max(0, index));
     this.player.reset(spot, yaw);
-    for (const locker of this.level.lockers) locker.open = false;
+    for (const locker of this.level.lockers) {
+      locker.open = false;
+      locker.locked = false;
+    }
     this.installed = 0;
     this.seconds = 0;
     this.loudness = 0; // 0..1, for the noise meter
     this.target = null;
-    Object.assign(this.look, { fear: 0, fade: 1, tintAmount: 0 });
+    this.wildcardRevealed = false;
+    this.banished = [];
+    Object.assign(this.look, { fear: 0, fade: 1, tintAmount: 0, echoIgnore: 0 });
     this.setMode('playing');
     this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
+    this.rollWildcard(seed); // after mission so home affinities can match
     this.coop?.onRunStart();
+  }
+
+  /** Host/solo: maybe spawn quiet second threats. Guests apply from the host snapshot. */
+  rollWildcard(seed) {
+    if (this.coop?.active && !this.coop.isHost) return;
+    const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    const urlOverride = params?.get('wildcard') ?? null;
+    const urlMaxRaw = params?.get('wildcards');
+    const urlChanceRaw = params?.get('wildcardChance');
+    const coopSettings = this.coop?.active ? this.coop.settings : null;
+    const max = coopSettings?.wildcardMax ?? this.wildcardMax ?? 1;
+    const chancePct = coopSettings?.wildcardChance ?? (this.wildcardChance <= 1 ? this.wildcardChance * 100 : this.wildcardChance);
+    const rollSeed = (seed ?? ((Math.random() * 1e9) | 0)) ^ 0xA5A5;
+    const mapId = this.level.map?.id ?? 'original';
+    const missionId = this.objectives?.mission ?? 'fuses';
+    const { ids } = rollWildcards({
+      mainId: this.monster.kind,
+      mapId,
+      missionId,
+      max,
+      chance: Math.min(1, Math.max(0, Number(chancePct) / 100)),
+      urlOverride,
+      urlMax: urlMaxRaw != null ? Number(urlMaxRaw) : null,
+      urlChance: urlChanceRaw != null ? Number(urlChanceRaw) : null,
+      seed: rollSeed,
+    });
+    setWildcards(this, ids);
+  }
+
+  applyWildcardIds(ids) {
+    const list = Array.isArray(ids) ? ids.filter(Boolean) : (ids ? [ids] : []);
+    setWildcards(this, list);
+  }
+
+  /** @deprecated Prefer applyWildcardIds. */
+  applyWildcardId(id) {
+    this.applyWildcardIds(id ? [id] : []);
   }
 
   /** Where the player at this place in the roster starts. Spread a little so nobody starts inside someone else. */
@@ -171,16 +261,40 @@ export class Game {
     this.world.blackout = false;
 
     const coop = this.coop;
-    if (!coop?.out) player.update(dt, keys);
+    if (!coop?.out) {
+      player.holdingBreath = keys.has('HoldBreath');
+      player.update(dt, keys);
+    }
 
     // Host (or solo) runs monster AI. Clients render monster from snapshots.
     const isAuthority = !coop?.active || coop.isHost;
     if (isAuthority) {
       const survivors = coop?.livingSurvivors?.() ?? [player];
-      if (typeof monster.updateParty === 'function') monster.updateParty(dt, survivors, player);
-      else monster.update(dt, survivors[0] || player, survivors);
+      for (const threat of this.threats()) {
+        for (const s of survivors) {
+          if (threat.kind === 'tally' && typeof threat.breathe === 'function') {
+            threat.breathe(dt, s, { holdingBreath: s === player ? player.holdingBreath : !!s.holdingBreath, fear: look.fear });
+          }
+        }
+        threat.game = this;
+        threat.world = this.world;
+        if (typeof threat.updateParty === 'function') threat.updateParty(dt, survivors, player);
+        else threat.update(dt, survivors[0] || player, survivors);
+        if (threat.banished) continue;
+        if (threat.hint && threat.hint !== this._lastMonsterHint) {
+          this._lastMonsterHint = threat.hint;
+          this.hud.say(threat.hint, 3.5);
+        }
+        if (threat.wildcard && threat.notice && !this.wildcardRevealed) {
+          this.wildcardRevealed = true;
+          this.hud.say(threat.notice, 3);
+        }
+        if (threat.banishProgress != null && threat.banishProgress > 0 && threat.banishProgress < 1) {
+          look.echoIgnore = threat.kind === 'echo' ? threat.banishProgress : look.echoIgnore;
+        }
+      }
     } else {
-      monster.animate?.(dt);
+      for (const threat of this.threats()) threat.animate?.(dt);
     }
     if (this.mode !== 'playing') return; // caught during that step
 
@@ -283,15 +397,42 @@ export class Game {
   }
 
   allInteractables() {
-    return [...this.interactables, ...this.objectives.interactables()];
+    const extras = [];
+    for (const threat of this.wildcards ?? []) {
+      if (threat.banished) continue;
+      if (threat.keys && !threat.keys.taken) {
+        extras.push({ kind: 'tenantKeys', x: threat.keys.x, z: threat.keys.z, threat });
+      }
+      if (threat.hasKeys && threat.prison) {
+        extras.push({
+          kind: 'tenantDoor',
+          x: threat.prison.front?.x ?? threat.prison.x,
+          z: threat.prison.front?.z ?? threat.prison.z,
+          locker: threat.prison,
+          threat,
+          reach: 2.4,
+        });
+      }
+      if (threat.nest && !threat.nest.smashed) {
+        extras.push({ kind: 'collectorNest', x: threat.nest.x, z: threat.nest.z, threat, reach: 1.8 });
+      }
+    }
+    return [...this.interactables, ...this.objectives.interactables(), ...extras];
   }
 
   promptFor(target) {
     const custom = this.objectives.promptFor(target);
     if (custom !== undefined) return custom;
     const { player } = this;
+    for (const threat of this.threats()) {
+      if (threat?.boxPrompt) return '[E] Wind the music box';
+      if (threat?.promptNear && threat.kind === 'hunger' && threat.sated <= 0) return 'Drop an item to feed it';
+    }
     const missing = FUSES_NEEDED - this.installed;
     switch (target?.kind) {
+      case 'tenantKeys': return '[E] Take the keys';
+      case 'tenantDoor': return '[E] Lock it in';
+      case 'collectorNest': return '[E] Smash the stash (hold)';
       case 'battery':
       case 'bottle':
       case 'noisemaker':
@@ -301,7 +442,9 @@ export class Game {
       case 'flare':
       case 'snare': return player.inventory.prompt(target.kind);
       case 'fuse': return '[E] Take fuse';
-      case 'locker': return '[E] Hide';
+      case 'locker':
+        if (target.locker?.locked) return '[E] Force the lock';
+        return '[E] Hide';
       case 'leave': return '[E] Get out';
       case 'generator':
         if (missing === 0) return '';
@@ -319,6 +462,11 @@ export class Game {
     if (action === 'interact') {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive
       if (coop?.interceptInteract(this.target)) return;
+      // Hold-to-smash the Collector nest while E is held.
+      if (this.target?.kind === 'collectorNest' && this.target.threat?.smashNest) {
+        this.target.threat.smashNest(1 / 30, player);
+        return;
+      }
       this.interact();
     } else if (action === 'crouch') player.toggleCrouch();
     else if (action === 'flashlight') this.toggleFlashlight();
@@ -341,8 +489,26 @@ export class Game {
 
   interact() {
     const { player, world, audio, target } = this;
+    for (const threat of this.threats()) {
+      if (threat?.boxPrompt && threat.wind) {
+        // Hold-to-wind continues while E is held via repeated act; one tap still helps.
+        threat.wind(0.35);
+        return;
+      }
+    }
     if (this.objectives.interact(target)) return;
     switch (target?.kind) {
+      case 'tenantKeys':
+        if (target.threat?.takeKeys()) this.hud.say('Keys. Find the marked door.', 3);
+        else audio.denied();
+        break;
+      case 'tenantDoor':
+        if (target.threat?.useKeysOnPrison()) this.hud.say('Locked in. The latches open.', 3.5);
+        else audio.denied();
+        break;
+      case 'collectorNest':
+        target.threat?.smashNest?.(0.35, player);
+        break;
       case 'battery':
       case 'bottle':
       case 'noisemaker':
@@ -366,7 +532,16 @@ export class Game {
         audio.pickUpFuse();
         this.hintFuse();
         break;
-      case 'locker': this.hide(target.locker); break;
+      case 'locker':
+        if (target.locker?.locked) {
+          const tenant = this.threats().find((m) => m?.forceLock);
+          if (tenant) tenant.forceLock(target.locker, 0.4);
+          else audio.denied();
+          this.makeNoise(target.locker.front.x, target.locker.front.z, 12);
+          return;
+        }
+        this.hide(target.locker);
+        break;
       case 'leave': this.leaveLocker(); break;
       case 'generator': this.fitFuses(); break;
       case 'exit': if (!world.powered) audio.denied(); break;

@@ -192,11 +192,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, monster, mission }) {
+  hostGame({ name, map, monster, mission, wildcardMax, wildcardChance }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, monster, mission });
+    this.net.create({ name, map, monster, mission, wildcardMax, wildcardChance });
   }
 
   joinGame({ code, name }) {
@@ -323,12 +323,21 @@ export class CoopSession {
         faceHeight: monster.faceHeight,
         goal: monster.goal ? { x: round(monster.goal.x), z: round(monster.goal.z) } : null,
         inspecting: game.level.lockers.indexOf(monster.inspecting),
+        seed: monster.seed,
+        ticks: monster.ticks,
+        delay: monster.delay,
+        disguiseName: monster.disguiseName ?? monster.model?.disguise?.name,
+        hint: monster.hint || undefined,
+        bait: monster.bait ? { x: round(monster.bait.x), z: round(monster.bait.z), kind: monster.bait.kind } : undefined,
       },
       taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
       activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
       cries: this.cries,
       events: this.events,
+      wildcard: game.wildcardId || null,
+      wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 3),
+      banished: [...(game.banished ?? [])].slice(0, 6),
     };
     this.cries = [];
     this.events = [];
@@ -339,6 +348,12 @@ export class CoopSession {
   applySnapshot(state) {
     const { game } = this;
     game.seconds = state.seconds;
+    const nextWild = Array.isArray(state.wildcards)
+      ? state.wildcards
+      : (state.wildcard ? [state.wildcard] : []);
+    const cur = game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []);
+    if (nextWild.join() !== cur.join()) game.applyWildcardIds(nextWild);
+    if (Array.isArray(state.banished)) game.applyBanished(state.banished);
     this._applyMonster(state.monster);
     for (const { kind, strength } of state.cries) playCry(game.monster, kind, strength);
     const taken = new Set(state.taken);
@@ -370,11 +385,13 @@ export class CoopSession {
 
   _applyMonster(state) {
     const { monster, level } = this.game;
-    for (const key of ['state', 'speed', 'anger', 'watched', 'pinned', 'alive', 'faceHeight', 'goal']) {
+    for (const key of ['state', 'speed', 'anger', 'watched', 'pinned', 'alive', 'faceHeight', 'goal', 'seed', 'ticks', 'delay', 'disguiseName', 'hint', 'bait']) {
       if (key in state) monster[key] = state[key];
     }
     monster.inspecting = level.lockers[state.inspecting] ?? null;
     if ('watched' in state) monster.model.frozen = state.watched ? 1 : 0;
+    if (typeof monster.rebuild === 'function' && 'ticks' in state) monster.rebuild(state.ticks);
+    if (state.disguiseName && monster.model?.setDisguise) monster.model.setDisguise({ name: state.disguiseName });
     this.monsterTarget = state;
     if (between(monster, state) > 4) Object.assign(monster, { x: state.x, z: state.z, heading: state.heading });
   }

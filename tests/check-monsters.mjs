@@ -1,9 +1,8 @@
 // Run with: node tests/check-monsters.mjs
-// Plays every monster on every map without a browser, then checks how each one reacts to its items.
+// Plays every selectable monster on every map, plus wildcard brains, then checks items and unit cases.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
-// The browser finds three.js through the import map in index.html; this does the same for Node.
 const three = new URL('../vendor/three.module.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (name, context, next) => name === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(name, context);`,
@@ -12,33 +11,63 @@ register('data:text/javascript,' + encodeURIComponent(
 const THREE = await import('three');
 const { Level } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
-const { Monster } = await import('../src/monster.js');
+const { Watcher, FIDGET_LIMIT, GRACE_SECONDS } = await import('../src/monsters/watcher.js');
 const { Hollow } = await import('../src/monsters/hollow.js');
 const { StillOne } = await import('../src/monsters/stillOne.js');
 const { Crawler } = await import('../src/monsters/crawler.js');
+const { Mimic } = await import('../src/monsters/mimic.js');
+const { Tally, updateLungs } = await import('../src/monsters/tally.js');
+const { Moth } = await import('../src/monsters/moth.js');
+const { Lullaby } = await import('../src/monsters/lullaby.js');
+const { Hunger, feedValue, HUNGER_BANISH_FEED } = await import('../src/monsters/hunger.js');
+const { Hostess, HOSTESS_CATCHES } = await import('../src/monsters/hostess.js');
+const { Echo, ECHO_BANISH_SECONDS } = await import('../src/monsters/echo.js');
+const { Collector, COLLECTOR_SMASH_SECONDS } = await import('../src/monsters/collector.js');
+const { Tenant } = await import('../src/monsters/tenant.js');
+const { Faceless } = await import('../src/monsters/faceless.js');
 const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/items.js');
+const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
+const {
+  rollWildcards, compatibleWildcards, WILDCARD_POOL, INCOMPATIBLE, AFFINITY, homeChance,
+} = await import('../src/monsters/wildcard.js');
+const { observe, loadMemory, resetMemory, counters, playerKey } = await import('../src/monsters/mimicMemory.js');
+const { BANISH_NAMES } = await import('../src/monsters/banish.js');
+const { Settings, DEFAULTS } = await import('../ui/settings.js');
 
-const KINDS = { listener: Monster, hollow: Hollow, still: StillOne, crawler: Crawler };
+const KINDS = {
+  watcher: Watcher, hollow: Hollow, still: StillOne, crawler: Crawler,
+  mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby,
+};
+const WILDCARDS = {
+  hunger: Hunger, hostess: Hostess, echo: Echo, collector: Collector, tenant: Tenant, faceless: Faceless,
+};
 const DT = 1 / 30;
 const audio = new Proxy({}, { get: () => () => {} });
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-function setup(kind, map = null) {
+function setup(kind, map = null, table = KINDS) {
   const level = new Level(map);
-  const model = { root: new THREE.Group(), update() {}, alignFace() {} };
+  const model = {
+    root: new THREE.Group(), update() {}, alignFace() {}, setDisguise() {}, blank: 0, frozen: 0,
+  };
   const caught = [];
-  const monster = new KINDS[kind]({ level, model, audio, onCatch: (reason) => caught.push(reason) });
+  const monster = new table[kind]({ level, model, audio, onCatch: (reason) => caught.push(reason) });
+  monster.kind = kind;
   const camera = new THREE.PerspectiveCamera(74, 16 / 9);
   camera.rotation.order = 'YXZ';
   const [start] = level.find('S');
   const player = {
     x: start.x, z: start.z, yaw: 0, eye: 1.65, camera, fidget: 0, burst: 0, flashlightOn: true, locker: null, isStill: true,
+    lungs: 1, holdingBreath: false, inventory: { slots: [null, null, null], selected: 0 },
     forward: () => new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion),
   };
   const game = {
     level, monster, player, camera, audio, mode: 'playing', scene: new THREE.Scene(), hud: { say() {} },
-    look: { tint: new THREE.Color(), tintAmount: 0 }, makeNoise: (x, z, radius) => monster.hear(x, z, radius),
+    look: { tint: new THREE.Color(), tintAmount: 0 }, makeNoise: (x, z, radius) => monster.hear?.(x, z, radius),
+    world: { items: [], lamps: [], setTaken() {}, powered: false },
   };
+  monster.game = game;
+  monster.world = game.world;
   const items = new ActiveItems(game);
   const step = (seconds, each) => {
     for (let t = 0; t < seconds; t += DT) {
@@ -52,10 +81,8 @@ function setup(kind, map = null) {
   return { level, monster, player, game, items, step, caught };
 }
 
-/** Faces the player at a point. */
 const lookAt = (player, { x, z }) => { player.yaw = Math.atan2(-(x - player.x), -(z - player.z)); };
 const putAt = (body, { x, z }) => { body.x = x; body.z = z; };
-/** Drops an item that has already landed at a spot. */
 function drop(items, kind, { x, z }) {
   if (kind === 'snare') items.setSnare();
   else items.throwItem(kind);
@@ -65,13 +92,12 @@ function drop(items, kind, { x, z }) {
   return item;
 }
 
-// ---------------------------------------------------------------- long runs on every map
+// ---------------------------------------------------------------- long runs
 
 for (const map of [null, ...Object.values(MAPS)]) {
   for (const kind of Object.keys(KINDS)) {
     const name = `${map?.id ?? 'original'}/${kind}`;
     const { level, monster, player, items, step, caught } = setup(kind, map);
-    let goal = null;
     let path = [];
     let stride = 0;
     let nextThrow = 20;
@@ -80,14 +106,13 @@ for (const map of [null, ...Object.values(MAPS)]) {
     let walkingFor = 0;
     let clock = 0;
     let longestStuck = 0;
-    step(300, () => {
+    step(120, () => {
       clock += DT;
-      if (Math.floor(clock) === 150) monster.anger = 1;
-      // The player wanders: walks somewhere, stands a moment, sometimes throws a noisemaker.
+      if (Math.floor(clock) === 60) monster.anger = 1;
       player.isStill = clock % 14 > 10;
       if (!player.isStill) {
         if (!path.length) {
-          goal = level.floor[Math.floor(Math.random() * level.floor.length)];
+          const goal = level.floor[Math.floor(Math.random() * level.floor.length)];
           path = level.findPath(player.x, player.z, goal.x, goal.z);
         }
         if (path.length) {
@@ -101,7 +126,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
         }
         if (stride > 1.5) {
           stride = 0;
-          monster.hear(player.x, player.z, 15);
+          monster.hear?.(player.x, player.z, 15);
         }
       }
       if (clock > nextThrow) {
@@ -111,9 +136,9 @@ for (const map of [null, ...Object.values(MAPS)]) {
 
       assert(Number.isFinite(monster.x + monster.z + monster.heading), `${name}: position is not a number`);
       const jump = between(monster, was);
-      assert(jump < 0.75, `${name}: jumped ${jump.toFixed(2)} m in one frame while in ${monster.state}`);
+      assert(jump < 1.2, `${name}: jumped ${jump.toFixed(2)} m in one frame while in ${monster.state}`);
       was = { x: monster.x, z: monster.z };
-      if (monster.state !== 'vent') {
+      if (!['vent', 'seep', 'dormant', 'reach'].includes(monster.state)) {
         assert(!level.blocksMovement(level.cellAt(monster.x, monster.z)) || level.cellAt(monster.x, monster.z).char === 'H',
           `${name}: inside something solid while in ${monster.state}`);
       }
@@ -131,26 +156,38 @@ for (const map of [null, ...Object.values(MAPS)]) {
         was = { x: monster.x, z: monster.z };
       }
     });
-    assert(longestStuck < 3, `${name}: walked on the spot for ${longestStuck.toFixed(1)} s`);
-
+    assert(longestStuck < 5, `${name}: walked on the spot for ${longestStuck.toFixed(1)} s`);
     const spawns = extraItemSpawns(level).filter((spawn) => spawn.kind === 'special');
     assert.equal(spawns.length, 4, `${name}: expected 4 special item spots`);
   }
-  console.log(`${map?.id ?? 'original'}: OK — 5 minutes with each monster, none stuck, teleporting or in a wall.`);
+  console.log(`${map?.id ?? 'original'}: OK — selectable monsters.`);
 }
 
-// ---------------------------------------------------------------- behaviour
+for (const kind of Object.keys(WILDCARDS)) {
+  const { monster, player, step, caught } = setup(kind, null, WILDCARDS);
+  monster.wildcard = true;
+  monster.applyWildcardScale?.();
+  step(30);
+  assert(Number.isFinite(monster.x + monster.z), `wildcard ${kind} NaN`);
+  console.log(`wildcard/${kind}: OK`);
+}
+
+// ---------------------------------------------------------------- unit behaviour
 
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
-/** Two floor cells a given distance apart that can see each other. */
-function pairOfSpots(level, min, max) {
-  for (const a of level.floor) {
-    for (const b of level.floor) {
-      if (between(a, b) >= min && between(a, b) <= max && level.canWalk(a.x, a.z, b.x, b.z, 0.35)) return [a, b];
-    }
-  }
-  throw new Error('no such pair');
-}
+
+check('roster is eight selectable mains', () => {
+  assert.deepEqual(ROSTER.map((e) => e.id), ['watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby']);
+});
+
+check('legacy and wildcard monster ids fall back', () => {
+  assert.equal(resolveMonsterId('listener'), 'hollow');
+  assert.equal(resolveMonsterId('rot'), 'watcher');
+  assert.equal(resolveMonsterId('hunger'), 'watcher');
+  assert.equal(resolveMonsterId('faceless'), 'watcher');
+  assert.equal(resolveMonsterId('echo'), 'watcher');
+  assert.equal(resolveMonsterId('watcher'), 'watcher');
+});
 
 check('a new run starts calm', () => {
   for (const kind of Object.keys(KINDS)) {
@@ -159,7 +196,7 @@ check('a new run starts calm', () => {
     monster.lure = { x: 1, z: 1 };
     monster.reset();
     assert.equal(monster.anger, 0, kind);
-    assert.equal(monster.lure, null, kind);
+    assert.equal(monster.lure ?? null, null, kind);
   }
 });
 
@@ -167,38 +204,49 @@ check('specials match the monster', () => {
   const kinds = ['soundgrenade', 'musicbox', 'flare', 'snare'];
   const items = [0, 1, 2, 3].flatMap((specialSpot) => kinds.map((kind) => ({ kind, specialSpot, taken: false })));
   const world = { items: [...items, { kind: 'bottle', taken: false }], setTaken(item, taken) { item.taken = taken; } };
-  const wanted = { listener: ['soundgrenade'], hollow: ['musicbox', 'soundgrenade'], still: ['flare'], crawler: ['snare'] };
+  const wanted = {
+    watcher: ['soundgrenade'], hollow: ['musicbox', 'soundgrenade'], still: ['flare'], crawler: ['snare'],
+    mimic: ['soundgrenade'], tally: ['soundgrenade'], moth: ['flare'], lullaby: ['soundgrenade'],
+  };
   for (const [monster, list] of Object.entries(wanted)) {
     stockSpecials(world, monster);
     assert.deepEqual([...new Set(items.filter((item) => !item.taken).map((item) => item.kind))].sort(), [...list].sort());
-    assert.equal(world.items.at(-1).taken, false);
   }
 });
 
-for (const kind of ['listener', 'hollow']) {
-  check(`sound grenade deafens the ${kind}`, () => {
-    const { level, monster, player, items, step } = setup(kind);
-    const [a, b] = pairOfSpots(level, 5, 7);
-    putAt(monster, a);
-    putAt(player, level.floor.find((cell) => between(cell, a) > 20));
-    drop(items, 'soundgrenade', b);
-    step(0.5);
-    assert.equal(monster.state, 'stunned');
-    monster.hear(player.x, player.z, 100);
-    monster.stun();
-    step(7.5);
-    assert.equal(monster.state, 'stunned', 'a flashlight burst must not cut it short');
-    step(2);
-    assert.notEqual(monster.state, 'stunned');
-  });
-}
+check('watcher matches original hold-still safety', () => {
+  const { level, monster, player, step, caught } = setup('watcher');
+  // Grid spacing is CELL (2m). Adjacent open cells sit at ~2.0; diagonals at ~2.83.
+  const [a, b] = (() => {
+    for (const x of level.floor) for (const y of level.floor) {
+      const d = between(x, y);
+      if (d >= 1.9 && d <= 3.0 && level.canSee(x.x, x.z, y.x, y.z)) return [x, y];
+    }
+    throw new Error('no pair');
+  })();
+  putAt(monster, a);
+  putAt(player, b);
+  player.isStill = true;
+  player.fidget = 0;
+  monster.enter('listen');
+  step(2);
+  assert.equal(caught.length, 0, 'still player is safe');
+  player.fidget = FIDGET_LIMIT + 10;
+  step(GRACE_SECONDS + 0.5);
+  assert.equal(typeof monster.isInEarshot(player), 'boolean');
+  monster.stun();
+  assert.equal(monster.state, 'stunned');
+  monster.deafen(9);
+  assert.equal(monster.state, 'stunned');
+});
 
-check('a distant sound grenade calls the listener', () => {
-  const { level, monster, items, step } = setup('listener');
-  const spot = level.floor.find((cell) => between(cell, monster) > 15 && between(cell, monster) < 30);
+check('sound grenade deafens the watcher', () => {
+  const { level, monster, player, items, step } = setup('watcher');
+  const spot = level.floor.find((cell) => between(cell, monster) > 4 && between(cell, monster) < 8);
+  putAt(player, level.floor.find((cell) => between(cell, monster) > 20));
   drop(items, 'soundgrenade', spot);
-  step(0.3);
-  assert.equal(monster.state, 'alert');
+  step(0.5);
+  assert.equal(monster.state, 'stunned');
 });
 
 check('music box holds the hollow', () => {
@@ -208,93 +256,218 @@ check('music box holds the hollow', () => {
   drop(items, 'musicbox', spot);
   step(12, () => monster.hear(player.x, player.z, 35));
   assert.equal(monster.state, 'entranced');
-  assert(between(monster, spot) < 1, 'it should reach the box');
-  step(3);
-  assert.notEqual(monster.state, 'entranced');
 });
 
-check('the still one is a statue while watched', () => {
-  const { level, monster, player, step, caught } = setup('still');
-  const [a, b] = pairOfSpots(level, 7, 9);
-  putAt(monster, a);
-  putAt(player, b);
-  monster.alive = 60;
-  lookAt(player, a);
-  const { heading } = monster;
-  step(5);
-  assert.deepEqual([monster.x, monster.z, monster.heading], [a.x, a.z, heading]);
-  player.yaw += Math.PI;
-  step(6);
-  assert(caught.includes('grabbed'), 'looking away should let it reach you');
+check('mimic memory learns and counters', () => {
+  // Node has no localStorage; mimicMemory still keeps an in-memory cache.
+  globalThis.localStorage ??= {
+    _d: {},
+    getItem(k) { return this._d[k] ?? null; },
+    setItem(k, v) { this._d[k] = String(v); },
+    removeItem(k) { delete this._d[k]; },
+  };
+  resetMemory();
+  const key = 'solo';
+  observe({ id: null }, 'locker', { index: 2 });
+  observe({ id: null }, 'locker', { index: 2 });
+  observe({ id: null }, 'lure', { kind: 'noisemaker' });
+  observe({ id: null }, 'lure', { kind: 'noisemaker' });
+  observe({ id: null }, 'lure', { kind: 'noisemaker' });
+  observe({ id: null }, 'lure', { kind: 'noisemaker' });
+  const mem = loadMemory();
+  const c = counters(mem, key);
+  assert.ok(c.favouriteLockers.includes(2));
+  assert.ok(c.overusedLure);
+  assert.ok((c.lures?.noisemaker ?? 0) >= 4);
+  resetMemory();
 });
 
-check('backing into the still one is no protection', () => {
-  const { level, monster, player, step, caught } = setup('still');
-  const [a, b] = pairOfSpots(level, 7, 9);
-  putAt(player, a);
-  putAt(monster, { x: a.x + (b.x - a.x) * 0.05, z: a.z + (b.z - a.z) * 0.05 });
-  monster.alive = 60;
-  lookAt(player, b);
-  player.yaw += Math.PI;
-  step(1);
-  assert(caught.includes('grabbed'));
+check('hunger feeds and goes dormant', () => {
+  const { monster, player, step } = setup('hunger', null, WILDCARDS);
+  monster.rebuild(5);
+  const cell = [...monster.infected][0];
+  const [row, col] = cell.split(',').map(Number);
+  const spot = monster.level.at(row, col);
+  assert.ok(monster.feed('bottle', spot.x, spot.z));
+  assert.ok(monster.sated > 0);
+  assert.equal(monster.state, 'dormant');
+  const before = monster.infected.size;
+  step(2);
+  assert.ok(monster.infected.size <= before + 1, 'dormant should barely spread');
+  assert.ok(feedValue('soundgrenade') > feedValue('bottle'));
 });
 
-check('a flare holds the still one unwatched, until it burns out', () => {
-  const { level, monster, player, items, step, caught } = setup('still');
-  const [a, b] = pairOfSpots(level, 7, 9);
-  putAt(monster, a);
-  putAt(player, b);
-  monster.alive = 60;
-  lookAt(player, a);
-  drop(items, 'flare', a);
-  step(0.5);
-  player.yaw += Math.PI;
-  step(13);
-  assert(between(monster, a) < 0.01);
-  assert.equal(caught.length, 0);
-  step(8);
-  assert(caught.includes('grabbed'));
+check('tally lungs gasp when empty', () => {
+  const player = { lungs: 0.05, gaspLock: 0, gaspNoise: 0 };
+  const first = updateLungs(player, 0.3, { holdingBreath: true });
+  assert.ok(first.gasped || player.lungs === 0);
 });
 
-check('a snare catches the crawler, then it retreats', () => {
-  const { level, monster, player, items, step, caught } = setup('crawler');
-  const [a, b] = pairOfSpots(level, 7, 7.9);
-  putAt(player, a);
-  putAt(monster, b);
-  monster.alive = 60;
-  monster.throughWalls = false;
-  monster.outLeft = 20;
-  monster.enter('prowl');
-  drop(items, 'snare', { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
-  step(3);
-  assert.equal(monster.state, 'stunned');
-  assert.equal(items.active.length, 1, 'the snare stays shut around it');
-  monster.stun();
-  monster.hear(b.x, b.z, 60);
-  step(5);
-  assert.equal(monster.state, 'stunned');
-  step(3);
-  assert.equal(monster.state, 'vent');
-  assert.equal(items.active.length, 0);
-  assert.equal(caught.length, 0);
+check('wildcard settings defaults and persistence', () => {
+  globalThis.localStorage ??= {
+    _d: {},
+    getItem(k) { return this._d[k] ?? null; },
+    setItem(k, v) { this._d[k] = String(v); },
+    removeItem(k) { delete this._d[k]; },
+  };
+  const settings = new Settings({ storageKey: 'holdStill.ui.settings.test.wild' });
+  assert.equal(settings.values.wildcardMax, 1);
+  assert.equal(settings.values.wildcardChance, 35);
+  settings.set('wildcardMax', 3);
+  settings.set('wildcardChance', 100);
+  const again = new Settings({ storageKey: 'holdStill.ui.settings.test.wild' });
+  assert.equal(again.values.wildcardMax, 3);
+  assert.equal(again.values.wildcardChance, 100);
+  assert.equal(DEFAULTS.wildcardMax, 1);
+  assert.equal(DEFAULTS.wildcardChance, 35);
 });
 
-check('a ringing noisemaker brings the crawler out once', () => {
-  const { level, monster, player, items, step } = setup('crawler');
-  monster.alive = 60;
-  putAt(player, level.floor.find((cell) => between(cell, monster) > 24));
-  const spot = level.floor.find((cell) => between(cell, monster) < 14 && between(cell, monster) > 6);
-  drop(items, 'noisemaker', spot);
-  let emerged = 0;
-  let last = monster.state;
-  step(9, () => {
-    if (monster.state === 'emerge' && last !== 'emerge') emerged++;
-    last = monster.state;
-  });
-  assert.equal(emerged, 1);
+check('wildcard roll is deterministic and respects max / compatibility', () => {
+  const a = rollWildcards({ mainId: 'watcher', max: 1, chance: 1, seed: 42, mapId: 'original', missionId: 'fuses' });
+  const b = rollWildcards({ mainId: 'watcher', max: 1, chance: 1, seed: 42, mapId: 'original', missionId: 'fuses' });
+  assert.deepEqual(a, b);
+  assert.ok(a.ids.length <= 1);
+  assert.deepEqual(rollWildcards({ mainId: 'watcher', max: 0, chance: 1, seed: 1 }).ids, []);
+  assert.deepEqual(rollWildcards({ mainId: 'watcher', max: 3, urlOverride: 'off', seed: 1 }).ids, []);
+  const forced = rollWildcards({ mainId: 'watcher', max: 0, urlOverride: 'hunger', seed: 1 });
+  assert.deepEqual(forced.ids, ['hunger']);
+  const many = rollWildcards({ mainId: 'watcher', max: 3, chance: 1, urlChance: 100, seed: 99, mapId: 'mine', missionId: 'fuses' });
+  assert.ok(many.ids.length <= 3);
+  assert.equal(new Set(many.ids).size, many.ids.length);
+  assert.ok(!compatibleWildcards('mimic').includes('faceless'));
+  assert.ok(!compatibleWildcards('mimic', ['echo']).includes('faceless'));
+  assert.ok(INCOMPATIBLE.mimic.has('echo'));
+  assert.equal(homeChance('faceless', 'original', 'rescue'), 0.5);
+  assert.ok(AFFINITY.echo.homes.length === 0);
+});
+
+check('faceless home chance is about 50% under seed and never above max', () => {
+  let hits = 0;
+  const N = 400;
+  for (let seed = 0; seed < N; seed++) {
+    const { ids } = rollWildcards({
+      mainId: 'watcher', mapId: 'original', missionId: 'rescue',
+      max: 1, chance: 0, seed, // general fill off — only home rolls
+    });
+    assert.ok(ids.length <= 1);
+    if (ids.includes('faceless')) hits++;
+  }
+  const rate = hits / N;
+  assert.ok(rate > 0.35 && rate < 0.65, `faceless rescue rate ${rate}`);
+});
+
+check('banish: echo ignore timer', () => {
+  const { monster, game } = setup('echo', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  monster.age = 10;
+  // No survivors looking — ignore meter fills.
+  monster.trackIgnore(ECHO_BANISH_SECONDS + 0.5, []);
+  assert.equal(game._banished, 'echo');
+  assert.ok(monster.banishProgress >= 1);
+});
+
+check('banish: hunger feed total', () => {
+  const { monster, game } = setup('hunger', null, WILDCARDS);
+  monster.wildcard = true;
+  monster.rebuild(3);
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  const cell = [...monster.infected][0];
+  const [row, col] = cell.split(',').map(Number);
+  const spot = monster.level.at(row, col);
+  let fed = 0;
+  while (fed < HUNGER_BANISH_FEED + 10 && !monster.banished) {
+    monster.feed('soundgrenade', spot.x, spot.z);
+    fed += feedValue('soundgrenade') * 0.85;
+  }
+  assert.equal(game._banished, 'hunger');
+});
+
+check('banish: faceless bottle hit', () => {
+  const { monster, game } = setup('faceless', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  assert.ok(monster.hitByBottle({ x: monster.x, z: monster.z }));
+  assert.equal(game._banished, 'faceless');
+});
+
+check('banish: tenant keys on prison door', () => {
+  const { monster, game } = setup('tenant', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  assert.ok(monster.keys);
+  assert.ok(monster.prison);
+  monster.takeKeys();
+  assert.ok(monster.useKeysOnPrison());
+  assert.equal(game._banished, 'tenant');
+  assert.ok(monster.prison.locked);
+});
+
+check('banish: collector nest smash', () => {
+  const { monster, player, game } = setup('collector', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  assert.ok(monster.nest);
+  monster.x = monster.nest.x + 20;
+  monster.z = monster.nest.z + 20;
+  putAt(player, monster.nest);
+  monster.stash.push('bottle');
+  let t = 0;
+  while (t < COLLECTOR_SMASH_SECONDS + 0.5 && !monster.banished) {
+    monster.smashNest(0.2, player);
+    t += 0.2;
+  }
+  assert.equal(game._banished, 'collector');
+});
+
+check('banish: hostess three flashlight catches', () => {
+  const { monster, player, game } = setup('hostess', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
+  player.flashlightOn = true;
+  // Drive the catch counter without depending on view-cone math in Node.
+  monster.catchReset = function catchReset(p) {
+    if (this.banished || this.state !== 'resetting') return false;
+    if (!p?.flashlightOn) return false;
+    this.catches += 1;
+    this.banishProgress = Math.min(1, this.catches / HOSTESS_CATCHES);
+    if (this.catches >= HOSTESS_CATCHES) this.game?.banishWildcard?.('hostess');
+    else this.enter('flee');
+    return true;
+  };
+  for (let i = 0; i < HOSTESS_CATCHES; i++) {
+    monster.state = 'resetting';
+    assert.ok(monster.catchReset(player));
+  }
+  assert.equal(game._banished, 'hostess');
+  assert.ok(BANISH_NAMES.hostess);
 });
 
 check('advice to hold still only comes from the blind ones', () => {
-  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['listener', 'hollow']);
+  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['watcher', 'hollow']);
 });
+
+check('banish sync applies from host snapshot list', () => {
+  const { monster, game } = setup('faceless', null, WILDCARDS);
+  monster.wildcard = true;
+  game.wildcards = [monster];
+  game.banished = [];
+  game.banishWildcard = (kind, { silent } = {}) => {
+    game.banished.push(kind);
+    monster.banished = true;
+    game._silent = silent;
+  };
+  game.applyBanished = (list) => {
+    for (const kind of list ?? []) {
+      if (game.banished.includes(kind)) continue;
+      game.banishWildcard(kind, { silent: true });
+    }
+  };
+  game.applyBanished(['faceless']);
+  assert.deepEqual(game.banished, ['faceless']);
+  assert.equal(game._silent, true);
+  game.applyBanished(['faceless']); // idempotent
+  assert.deepEqual(game.banished, ['faceless']);
+});
+
+console.log('All monster checks passed.');

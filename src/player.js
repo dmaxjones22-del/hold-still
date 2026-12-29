@@ -70,6 +70,11 @@ export class Player {
     this.crouching = false;
     this.stamina = 1;
     this.exhausted = false;
+    this.lungs = 1; // hold-breath meter for The Tally
+    this.holdingBreath = false;
+    this.gaspFor = 0;
+    this.rotSlow = 1;
+    this.rotExposure = 0;
 
     // Held low and to one side, so it throws shadows you can see.
     this.light.position.set(0.26, -0.24, 0.05);
@@ -149,9 +154,10 @@ export class Player {
     this.velocity.x = damp(this.velocity.x, ((-sin * forward + cos * right) / length) * gait.speed, 11, dt);
     this.velocity.z = damp(this.velocity.z, ((-cos * forward - sin * right) / length) * gait.speed, 11, dt);
 
+    const slow = this.rotSlow ?? 1;
     const from = { x: this.x, z: this.z };
-    this.x += this.velocity.x * dt;
-    this.z += this.velocity.z * dt;
+    this.x += this.velocity.x * dt * slow;
+    this.z += this.velocity.z * dt * slow;
     this.level.collide(this, RADIUS);
     const travelled = Math.hypot(this.x - from.x, this.z - from.z);
     if (travelled / dt > 0.2) this.stillFor = 0;

@@ -475,7 +475,7 @@ const tests = {
   async cries() {
     // What makes each monster cry out, using its own code on the host, and the sound the guest should get for it.
     const cases = {
-      listener: [
+      watcher: [
         ['screams at a sound close by', 'alert', (m) => { m.state = 'patrol'; m.goal = null; m.hear(m.x, m.z, 30); }],
         ['growls at a sound far away', 'growl', (m, far) => { m.state = 'patrol'; m.goal = null; m.hear(far.x, far.z, 500); }],
         ['shrieks when deafened', 'hurt', (m) => { m.stun(); }],
@@ -515,7 +515,7 @@ const tests = {
         check(`cries: ${monster} ${what}, once, for the host and the guest`, here.some((c) => c.kind === (parts[sound] ?? sound))
           && kinds(here) === kinds(there) && there.every((c) => Math.hypot(c.x - at.x, c.z - at.z) < 1.5), { here, there, at });
       }
-      if (monster === 'listener') {
+      if (monster === 'watcher') {
         await guest.evaluate(() => { window.cries.length = 0; });
         await room.page.evaluate(() => {
           const { coop } = window.holdStill;

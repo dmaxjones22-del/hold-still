@@ -1,0 +1,217 @@
+// Wildcard second threats. Never offered in the picker — only rolled at round start.
+//
+// Settings: wildcardMax (0–3, default 1) and wildcardChance (0–100%, default 35).
+// Order: home affinity rolls first (each counts toward max), then fill remaining slots
+// with the general chance against a weighted pool. No duplicates; INCOMPATIBLE still applies.
+//
+// Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
+
+export const WILDCARD_POOL = ['hunger', 'faceless', 'tenant', 'collector', 'hostess', 'echo'];
+
+/** Pairs that are confusing or unfair together. Main id → wildcards to skip. */
+export const INCOMPATIBLE = {
+  mimic: new Set(['faceless', 'echo']),
+  echo: new Set(['mimic', 'faceless']),
+  faceless: new Set(['mimic', 'echo']),
+  hostess: new Set(['hostess']),
+  collector: new Set(['collector']),
+  tenant: new Set(['tenant']),
+  hunger: new Set(['hunger']),
+  moth: new Set([]),
+};
+
+/**
+ * Easy-to-edit affinity table.
+ * `homes`: independent spawn chances when the current map/mission matches (rolled before the general pool).
+ * `weight`: relative pick weight in the general fill pool (echo stays even; tweak freely).
+ * Upcoming maps (forest, warehouse, hospital, farm) are listed so they work when those maps land.
+ */
+export const AFFINITY = {
+  tenant: {
+    weight: 1,
+    homes: [
+      { maps: ['school', 'hospital', 'original'], chance: 0.35 },
+    ],
+  },
+  hunger: {
+    weight: 1,
+    homes: [
+      { maps: ['flooded', 'mine', 'farm'], chance: 0.38 },
+    ],
+  },
+  collector: {
+    weight: 1,
+    homes: [
+      { missions: ['keycard', 'fuses'], chance: 0.32 },
+      { maps: ['warehouse'], chance: 0.36 },
+    ],
+  },
+  faceless: {
+    weight: 1,
+    homes: [
+      { missions: ['rescue'], chance: 0.5 },
+      { maps: ['forest'], chance: 0.35 },
+    ],
+  },
+  hostess: {
+    weight: 1,
+    homes: [
+      { missions: ['fuses', 'radio'], chance: 0.3 },
+    ],
+  },
+  echo: {
+    weight: 1,
+    homes: [],
+  },
+};
+
+/** Reduced strength when spawned as a wildcard. */
+export function wildcardScale(id) {
+  const base = { speed: 0.62, anger: 0, noticeDelay: 12 };
+  if (id === 'hunger') return { ...base, seeds: 2, tickChance: 0.35, reach: 0.5 };
+  if (id === 'echo') return { ...base, delayBonus: 2.5, speed: 0.7 };
+  if (id === 'faceless') return { ...base, speed: 0.7, charge: 0.75 };
+  if (id === 'tenant') return { ...base, lockRate: 0.55 };
+  if (id === 'collector') return { ...base, linger: 1.35, speed: 0.7 };
+  if (id === 'hostess') return { ...base, undoRate: 0.6 };
+  return base;
+}
+
+export function compatibleWildcards(mainId, taken = []) {
+  const blocked = new Set(INCOMPATIBLE[mainId] ?? []);
+  for (const id of taken) {
+    blocked.add(id);
+    for (const other of INCOMPATIBLE[id] ?? []) blocked.add(other);
+  }
+  return WILDCARD_POOL.filter((id) => id !== mainId && !blocked.has(id));
+}
+
+function mulberry32(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6D2B79F5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function clampInt(value, min, max, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function homeMatches(home, mapId, missionId) {
+  if (home.maps?.includes(mapId)) return true;
+  if (home.missions?.includes(missionId)) return true;
+  return false;
+}
+
+/** Best matching home chance for this wildcard on the current map/mission, or null. */
+export function homeChance(id, mapId, missionId) {
+  const entry = AFFINITY[id];
+  if (!entry?.homes?.length) return null;
+  let best = null;
+  for (const home of entry.homes) {
+    if (!homeMatches(home, mapId, missionId)) continue;
+    if (best == null || home.chance > best) best = home.chance;
+  }
+  return best;
+}
+
+function pickWeighted(pool, rand) {
+  let total = 0;
+  const weights = pool.map((id) => {
+    const w = Math.max(0, AFFINITY[id]?.weight ?? 1);
+    total += w;
+    return w;
+  });
+  if (total <= 0) return pool[Math.floor(rand() * pool.length)] ?? null;
+  let roll = rand() * total;
+  for (let i = 0; i < pool.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) return pool[i];
+  }
+  return pool[pool.length - 1] ?? null;
+}
+
+/**
+ * @param {{
+ *   mainId: string,
+ *   mapId?: string,
+ *   missionId?: string,
+ *   max?: number,
+ *   chance?: number,
+ *   urlOverride?: string|null,
+ *   urlMax?: number|null,
+ *   urlChance?: number|null,
+ *   seed: number,
+ * }} opts
+ * @returns {{ ids: string[], seed: number }}
+ */
+export function rollWildcards({
+  mainId,
+  mapId = 'original',
+  missionId = 'fuses',
+  max = 1,
+  chance = 0.35,
+  urlOverride = null,
+  urlMax = null,
+  urlChance = null,
+  seed,
+}) {
+  const maxSlots = clampInt(urlMax ?? max, 0, 3, 1);
+  // `chance` is a 0–1 probability. URL `wildcardChance` is 0–100.
+  const generalChance = (() => {
+    if (urlChance != null && Number.isFinite(Number(urlChance))) {
+      return Math.min(1, Math.max(0, Number(urlChance) / 100));
+    }
+    const c = Number(chance);
+    if (!Number.isFinite(c)) return 0.35;
+    return Math.min(1, Math.max(0, c));
+  })();
+
+  if (urlOverride === 'off' || urlOverride === '0' || urlOverride === 'false') return { ids: [], seed };
+  // Forced id for tests — ignores max (including 0).
+  if (urlOverride && WILDCARD_POOL.includes(urlOverride)) {
+    const ok = compatibleWildcards(mainId).includes(urlOverride);
+    return { ids: ok ? [urlOverride] : [], seed };
+  }
+  if (maxSlots <= 0) return { ids: [], seed };
+
+  const rand = mulberry32(seed >>> 0);
+  const ids = [];
+
+  // 1. Home affinity rolls (independent; each counts toward max).
+  const homeOrder = [...WILDCARD_POOL];
+  for (let i = homeOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [homeOrder[i], homeOrder[j]] = [homeOrder[j], homeOrder[i]];
+  }
+  for (const id of homeOrder) {
+    if (ids.length >= maxSlots) break;
+    if (!compatibleWildcards(mainId, ids).includes(id)) continue;
+    const chanceHome = homeChance(id, mapId, missionId);
+    if (chanceHome == null) continue;
+    if (rand() < chanceHome) ids.push(id);
+  }
+
+  // 2. Fill remaining slots with the general spawn-chance roll.
+  while (ids.length < maxSlots) {
+    if (rand() >= generalChance) break;
+    const pool = compatibleWildcards(mainId, ids);
+    if (!pool.length) break;
+    const pick = pickWeighted(pool, rand);
+    if (!pick) break;
+    ids.push(pick);
+  }
+
+  return { ids, seed };
+}
+
+/** @deprecated Prefer rollWildcards. Returns the first id for older call sites. */
+export function rollWildcard(opts) {
+  const { ids, seed } = rollWildcards(opts);
+  return { id: ids[0] ?? null, seed, ids };
+}

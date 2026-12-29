@@ -24,7 +24,7 @@ export class HoldStillUI {
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
-    this.selection = { map:'original', monster:'listener', mission:'fuses', ...(options.selection ?? {}) };
+    this.selection = { map:'original', monster:'watcher', mission:'fuses', ...(options.selection ?? {}) };
     this.setupMode = 'solo';
     this.joinCode = options.room ?? '';
     this.lobby = { code:'----', invite:'', hostId:null, playerId:null, players:[], settings:{...this.selection} };
@@ -520,6 +520,7 @@ export class HoldStillUI {
       [['forward','left','backward','right'].map(k).join(''), 'Move'],
       [k('sprint'),'Run — loud, and uses breath'],
       [k('crouch'),'Creep — slow and quiet'],
+      [k('holdBreath'),'Hold breath — against The Tally'],
       [k('interact'),'Pick up, hide in a locker, or hold to revive'],
       [k('flashlight'),'Toggle flashlight'],
       [k('burst'),'Flashlight burst — uses 25% battery'],
@@ -691,6 +692,10 @@ export class HoldStillUI {
           }});
         break;
       case 'audio-test': this.clickSound(true); this.emit('audio-test',{}); break;
+      case 'resetMimicMemory':
+        this.emit('reset-mimic-memory', {});
+        this.toast('The Mimic forgets what it learned here.');
+        break;
       default: this.emit(action,{});
     }
   }

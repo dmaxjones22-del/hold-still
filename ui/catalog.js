@@ -7,11 +7,16 @@ export const MAPS = [
   { id: 'mine', name: 'Red Hollow Mine', description: 'Narrow, branching mine tunnels full of dead ends. Plan your way back out before you take a fuse, and hide when it closes in.' },
 ];
 
+/** Selectable mains only. Wildcards are never listed here. */
 export const MONSTERS = [
-  { id: 'listener', name: 'The Listener', description: 'Blind, and listening. Hold still and it can’t find you. The squeal and sound grenades deafen it.' },
+  { id: 'watcher', name: 'The Watcher', description: 'Blind, and listening — the original. Hold still and it can’t find you. The squeal and sound grenades deafen it.' },
   { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your eyes and your light on it. Flares hold it still.' },
   { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.' },
   { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Listen for the rattling. Glass pulls it away, snares hold it.' },
+  { id: 'mimic', name: 'The Mimic', description: 'It wears your friends’ faces and learns how you hide. Watch the gait and the name tag. It remembers across rounds.' },
+  { id: 'tally', name: 'The Tally', description: 'It counts your breaths. Hold your breath to go quiet — but run out and the gasp gives you away.' },
+  { id: 'moth', name: 'The Moth', description: 'Drawn to light, not sound. Your beam is a beacon; darkness hides you. Trade sight for safety.' },
+  { id: 'lullaby', name: 'The Lullaby', description: 'A music box somewhere keeps it calm. Wind the box before the tune dies — when the music stops, it hunts.' },
 ];
 
 export const MISSIONS = [
@@ -23,7 +28,6 @@ export const MISSIONS = [
 
 const icon = (body, view = 24) => `<svg class="icon" viewBox="0 0 ${view} ${view}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
-// These four are drawn on the 32-unit grid of src/inventory.js.
 const scaled = (body) => `<g transform="scale(.75)" stroke-width="2.1">${body}</g>`;
 
 const PATHS = {
@@ -78,9 +82,9 @@ export const ITEMS = {
 export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';
 
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, Number(n) || 0));
-export function clock(seconds) {
-  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+export const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, n));
+export const clock = (seconds) => {
+  const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-export const find = (list, id) => list.find((x) => x.id === id) ?? list[0];
+};
+export const find = (list, id) => list.find((item) => item.id === id) ?? list[0];

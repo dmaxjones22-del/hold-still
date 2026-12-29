@@ -7,9 +7,18 @@ import { MAX_PLAYERS } from './protocol.js';
 
 const FAR = 1000; // metres, well past the edge of any map
 const MONSTER_STATES = new Set([
-  'patrol', 'alert', 'hunt', 'search', 'listen', 'peek', 'stunned', 'entranced', // Listener and Hollow
+  'patrol', 'alert', 'hunt', 'search', 'listen', 'peek', 'stunned', 'entranced', // Watcher and Hollow
   'frozen', 'stalking', // Still One
   'vent', 'lured', 'emerge', 'prowl', 'chase', // Crawler
+  'stalk', 'ambush', 'mimic', // Mimic
+  'seep', 'surge', 'feast', 'dormant', 'reach', // Hunger
+  'drift', 'drawn', 'dive', 'roost', // Moth
+  'roam', 'resetting', 'flee', // Hostess
+  'follow', 'echo', // Echo
+  'watch', 'snatch', 'bait', 'retreat', // Collector
+  'wander', 'windDown', // Lullaby
+  'herd', 'ambush', // Tenant (ambush shared)
+  'idle', 'calm', 'revealed', 'charge', // Faceless
 ]);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -38,6 +47,14 @@ function readMonster(raw) {
   if ('watched' in raw) monster.watched = !!raw.watched;
   if ('pinned' in raw) monster.pinned = number(raw.pinned, 0, 1e4);
   if ('alive' in raw) monster.alive = number(raw.alive, 0, 1e6);
+  if ('seed' in raw) monster.seed = whole(raw.seed, 0, 2 ** 31);
+  if ('ticks' in raw) monster.ticks = whole(raw.ticks, 0, 1e7);
+  if ('delay' in raw) monster.delay = number(raw.delay, 0, 30);
+  if ('disguiseName' in raw) monster.disguiseName = text(raw.disguiseName, 18);
+  if ('hint' in raw) monster.hint = text(raw.hint, 80);
+  if ('bait' in raw && isObject(raw.bait)) {
+    monster.bait = { ...place(raw.bait), kind: text(raw.bait.kind, 24) };
+  }
   return monster;
 }
 
@@ -120,6 +137,13 @@ export function readSnapshot(raw) {
       seconds: number(event.seconds, 0, 10),
       denied: event.denied === true,
     })),
+    wildcard: typeof state.wildcard === 'string' && state.wildcard.length <= 24 ? state.wildcard : null,
+    wildcards: list(state.wildcards, 3)
+      .filter((id) => typeof id === 'string' && id.length <= 24)
+      .slice(0, 3),
+    banished: list(state.banished, 6)
+      .filter((id) => typeof id === 'string' && id.length <= 24)
+      .slice(0, 6),
   };
 }
 
