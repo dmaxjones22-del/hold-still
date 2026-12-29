@@ -1,4 +1,5 @@
 // Procedural WebAudio: every sound is synthesised, and anything with a place in the building is positioned in 3D.
+import { selectedMap } from './maps.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
 
@@ -150,14 +151,21 @@ export class AudioEngine {
 
   buildAmbience() {
     const { ctx } = this;
-    const drone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 170 });
-    for (const [type, frequency] of [['sawtooth', 41], ['sawtooth', 43.3], ['triangle', 61.8]]) this.oscillator(type, frequency).connect(drone);
-    drone.connect(new GainNode(ctx, { gain: 0.045 })).connect(this.ambience);
+    // Map themes may tune the drone / draught so outdoors, warehouses and wards feel distinct.
+    const profile = selectedMap?.theme?.ambience ?? { drone: 41, draught: 260, gain: 0.045 };
+    const base = profile.drone ?? 41;
+    const drone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: Math.max(90, base * 4) });
+    for (const [type, frequency] of [['sawtooth', base], ['sawtooth', base * 1.056], ['triangle', base * 1.5]]) {
+      this.oscillator(type, frequency).connect(drone);
+    }
+    drone.connect(new GainNode(ctx, { gain: profile.gain ?? 0.045 })).connect(this.ambience);
 
-    // Air moving through the vents, rising and falling.
+    // Air moving through the vents (or trees / ducts), rising and falling.
     const draught = new GainNode(ctx, { gain: 0.035 });
     this.oscillator('sine', 0.07).connect(new GainNode(ctx, { gain: 0.025 })).connect(draught.gain);
-    this.noiseLoop().connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 260, Q: 1.4 })).connect(draught).connect(this.ambience);
+    this.noiseLoop().connect(new BiquadFilterNode(ctx, {
+      type: 'bandpass', frequency: profile.draught ?? 260, Q: 1.4,
+    })).connect(draught).connect(this.ambience);
   }
 
   /** A wet clicking rattle that follows the monster around. */

@@ -69,6 +69,17 @@ for (const map of [null, ...Object.values(MAPS)]) {
     }
     const x = (map.title.col + .5) * 2, z = (map.title.row + .5) * 2;
     assert(level.canWalk(x, z, x + 16, z, .35), name + ': title camera view is blocked');
+    // Optional mode-anchor spots (dawn/getaway/evidence/beacons/supply/lockdown) must be walkable.
+    if (map.anchors) {
+      const spots = [
+        map.anchors.vehicle, map.anchors.safeRoom, map.anchors.blastDoor,
+        ...(map.anchors.beacons ?? []), ...(map.anchors.breakers ?? []), ...(map.anchors.anomalies ?? []),
+      ].filter(Boolean);
+      for (const spot of spots) {
+        const cell = level.at(spot.row, spot.col);
+        assert(cell && fromPlayer.has(cell), name + ': anchor ' + (spot.id ?? '?') + ' unreachable');
+      }
+    }
   }
 
   level.exitOpen = true;

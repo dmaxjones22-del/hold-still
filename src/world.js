@@ -169,7 +169,7 @@ export class World {
     }
     for (const [x, z, turn] of this.level.map?.smears ?? SMEARS) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 2.6), decal(smearTexture()));
-      mesh.position.set(x, this.level.map?.theme.style === 'flooded' ? 0.045 : 0.012, z);
+      mesh.position.set(x, (this.level.map?.theme.style === 'flooded' || this.level.map?.theme.floodedTrack) ? 0.045 : 0.012, z);
       mesh.rotation.set(-Math.PI / 2, 0, turn);
       this.group.add(mesh);
     }

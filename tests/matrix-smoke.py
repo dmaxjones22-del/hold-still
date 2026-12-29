@@ -16,7 +16,7 @@ PART = sys.argv[2] if len(sys.argv) > 2 else "all"
 SCREENS = Path(os.environ.get("SCREENS_DIR", Path(__file__).resolve().parent.parent / "test-results"))
 SCREENS.mkdir(parents=True, exist_ok=True)
 
-MAPS = ["original", "flooded", "school", "mine"]
+MAPS = ["original", "flooded", "school", "mine", "forest", "warehouse", "hospital", "farm", "subway", "lodge"]
 MONSTERS = ["listener", "still", "hollow", "crawler"]
 MISSIONS = ["fuses", "keycard", "radio", "rescue"]
 
@@ -80,7 +80,7 @@ with sync_playwright() as pw:
 
     if PART == "all" or PART.startswith("map:"):
       run_maps = [PART.split(":", 1)[1]] if PART.startswith("map:") else MAPS
-      # ---- 2. Full 4x4x4 = 64-combination Matrix Smoke Test ----
+      # ---- 2. Full maps x monsters x missions matrix smoke test ----
       # One context per map (since changing map reloads, while monster & mission can switch via URL)
       ctx = browser.new_context(viewport={"width": 1280, "height": 720})
       page = ctx.new_page()

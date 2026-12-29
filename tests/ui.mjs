@@ -109,7 +109,7 @@ const tests = {
     await press(page, 'back');
     await press(page, 'coop');
     await press(page, 'host');
-    check('menu: host setup has all three pickers and a name', await page.locator('[data-pick="map"]').count() === 4
+    check('menu: host setup has all three pickers and a name', await page.locator('[data-pick="map"]').count() === 10
       && await page.locator('[data-pick="monster"]').count() === 4 && await page.locator('[data-pick="mission"]').count() === 4
       && await page.locator('#hs-host-name').count() === 1);
     await press(page, 'back');
