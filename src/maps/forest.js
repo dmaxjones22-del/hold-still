@@ -6,11 +6,13 @@ export const forest = {
   generatorHint: "The generator sits by the ranger cabin, humming under the trees.",
   theme: {
     style: 'forest',
+    outdoor: true,
     lamp: 11060440,
     ambient: 2766912,
     fog: 396812,
     fogDensity: 0.09,
     ambience: {"drone":38,"draught":180,"gain":0.05},
+    outdoorMuffle: 0.4,
   },
   startYaw: 0,
   title: { row: 12, col: 2 },

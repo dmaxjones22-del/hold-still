@@ -24,7 +24,8 @@ export function bake(root, movingParts = []) {
     for (const child of [...object.children]) {
       if (movingParts.includes(child)) continue;
       collect(child);
-      if (!child.isMesh) continue;
+      // InstancedMesh is a Mesh, but merging would drop every instance matrix — leave them alone.
+      if (!child.isMesh || child.isInstancedMesh) continue;
       const geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
       geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, child.matrixWorld));
       const key = `${child.material.uuid}/${child.castShadow}`;

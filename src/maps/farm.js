@@ -6,11 +6,13 @@ export const farm = {
   generatorHint: "The generator is in the barn, under the hayloft stairs.",
   theme: {
     style: 'farm',
+    outdoor: true,
     lamp: 16764023,
     ambient: 4864040,
     fog: 1708040,
     fogDensity: 0.06,
     ambience: {"drone":36,"draught":140,"gain":0.05},
+    outdoorMuffle: 0.35,
   },
   startYaw: 0,
   title: { row: 12, col: 2 },

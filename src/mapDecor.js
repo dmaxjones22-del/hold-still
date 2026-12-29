@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CELL, SIDES, WALL_HEIGHT } from './level.js';
+import { applyAtmosphere } from './mapAtmosphere.js';
 
 let seed = 17;
 const rand = (a = 0, b = 1) => {
@@ -354,6 +355,50 @@ export function decorateMap(world, scene) {
     mesh.material.needsUpdate = true;
   }
 
+  const addWater = (addFn) => {
+    const ripple = texture(128, 128, (ctx, w, h) => {
+      fill(ctx, '#397c72', w, h);
+      ctx.strokeStyle = 'rgba(170,220,205,.35)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 18; i++) {
+        ctx.beginPath();
+        ctx.ellipse(rand(0, w), rand(0, h), rand(5, 22), rand(2, 7), 0, 0, Math.PI * 1.5);
+        ctx.stroke();
+      }
+    });
+    const waterMat = new THREE.MeshStandardMaterial({
+      map: ripple, color: 0x79b8aa, transparent: true, opacity: .48,
+      roughness: .12, metalness: .25, depthWrite: false,
+    });
+    const waterGroup = new THREE.Group();
+    for (const { row, col, x, z } of level.cells) {
+      if (!world.isRoom(row, col)) continue;
+      const water = addFn(new THREE.PlaneGeometry(CELL, CELL), waterMat, x, .035, z, waterGroup);
+      water.rotation.x = -Math.PI / 2;
+    }
+    bake(waterGroup, []);
+    world.group.add(waterGroup);
+    world.water = ripple;
+  };
+
+  // Signature landmarks / sky / tall racks live in mapAtmosphere — skip the light per-cell pass for those styles.
+  const ATMOSPHERE = new Set(['forest', 'warehouse', 'hospital', 'farm', 'subway', 'lodge']);
+  if (ATMOSPHERE.has(style)) {
+    applyAtmosphere(world, scene, style);
+    if (style === 'subway' && theme.floodedTrack) {
+      const addFn = (geometry, material, x, y, z, parent) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        return mesh;
+      };
+      addWater(addFn);
+    }
+    return;
+  }
+
   const details = new THREE.Group();
   world.group.add(details);
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...extra });
@@ -597,29 +642,5 @@ export function decorateMap(world, scene) {
 
   bake(details, []);
 
-  if (style === 'flooded' || (style === 'subway' && theme.floodedTrack)) {
-    const ripple = texture(128, 128, (ctx, w, h) => {
-      fill(ctx, '#397c72', w, h);
-      ctx.strokeStyle = 'rgba(170,220,205,.35)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 18; i++) {
-        ctx.beginPath();
-        ctx.ellipse(rand(0, w), rand(0, h), rand(5, 22), rand(2, 7), 0, 0, Math.PI * 1.5);
-        ctx.stroke();
-      }
-    });
-    const waterMat = new THREE.MeshStandardMaterial({
-      map: ripple, color: 0x79b8aa, transparent: true, opacity: .48,
-      roughness: .12, metalness: .25, depthWrite: false,
-    });
-    const waterGroup = new THREE.Group();
-    for (const { row, col, x, z } of level.cells) {
-      if (!world.isRoom(row, col)) continue;
-      const water = add(new THREE.PlaneGeometry(CELL, CELL), waterMat, x, .035, z, waterGroup);
-      water.rotation.x = -Math.PI / 2;
-    }
-    bake(waterGroup, []);
-    world.group.add(waterGroup);
-    world.water = ripple;
-  }
+  if (style === 'flooded') addWater(add);
 }

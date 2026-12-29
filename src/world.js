@@ -7,6 +7,8 @@ import * as props from './props.js';
 import { addExtraItems } from './items.js';
 import { ceilingTexture, floorTexture, scrawlTexture, smearTexture, wallTexture } from './textures.js';
 
+const wallH = (level) => level.wallHeight ?? WALL_HEIGHT;
+
 export const FUSES_NEEDED = 3;
 
 const LAMP_COLOUR = 0xd3e4c4;
@@ -101,6 +103,7 @@ export class World {
 
   buildShell() {
     const { level } = this;
+    const height = wallH(level);
     const lockerFronts = new Set(level.lockers.map((locker) => `${locker.x},${locker.z}`));
     const walls = [[], [], []];
     const floors = [[], []];
@@ -110,33 +113,48 @@ export class World {
       if (!this.isRoom(row, col)) continue;
       const quarterTurn = () => (Math.floor(Math.random() * 4) * Math.PI) / 2;
       pick(floors).push(matrixAt(x, 0, z, -Math.PI / 2, 0, quarterTurn()));
-      pick(ceilings).push(matrixAt(x, WALL_HEIGHT, z, Math.PI / 2, 0, quarterTurn()));
+      // Outdoor maps keep no ceiling — sky shows through.
+      if (!level.outdoor) pick(ceilings).push(matrixAt(x, height, z, Math.PI / 2, 0, quarterTurn()));
       for (const [dr, dc] of SIDES) {
         const wallX = x + (dc * CELL) / 2;
         const wallZ = z + (dr * CELL) / 2;
         const isExit = level.at(row + dr, col + dc).char === 'X';
         if (this.isRoom(row + dr, col + dc) || isExit || lockerFronts.has(`${wallX},${wallZ}`)) continue;
-        pick(walls).push(matrixAt(wallX, WALL_HEIGHT / 2, wallZ, 0, Math.atan2(-dc, -dr)));
+        pick(walls).push(matrixAt(wallX, height / 2, wallZ, 0, Math.atan2(-dc, -dr)));
       }
     }
 
-    const panel = new THREE.PlaneGeometry(CELL, WALL_HEIGHT);
+    const panel = new THREE.PlaneGeometry(CELL, height);
     const tile = new THREE.PlaneGeometry(CELL, CELL);
     // Record the shell so additional maps can apply their own surfaces.
     const firstShell = this.group.children.length;
-    for (const set of walls) this.group.add(instanced(panel, new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.85 }), set));
-    for (const set of floors) this.group.add(instanced(tile, new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.42 }), set));
-    for (const set of ceilings) this.group.add(instanced(tile, new THREE.MeshStandardMaterial({ map: ceilingTexture(), roughness: 1 }), set));
+    const kinds = [];
+    for (const set of walls) {
+      if (!set.length) continue;
+      this.group.add(instanced(panel, new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.85 }), set));
+      kinds.push('wall');
+    }
+    for (const set of floors) {
+      if (!set.length) continue;
+      this.group.add(instanced(tile, new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.42 }), set));
+      kinds.push('floor');
+    }
+    for (const set of ceilings) {
+      if (!set.length) continue;
+      this.group.add(instanced(tile, new THREE.MeshStandardMaterial({ map: ceilingTexture(), roughness: 1 }), set));
+      kinds.push('ceiling');
+    }
     if (level.map) {
-      this.shell = this.group.children.slice(firstShell).map((mesh, i) => ({
-        mesh, kind: i < walls.length ? 'wall' : i < walls.length + floors.length ? 'floor' : 'ceiling',
-      }));
+      this.shell = this.group.children.slice(firstShell).map((mesh, i) => ({ mesh, kind: kinds[i] }));
     }
   }
 
   /** Runs pipes along the ceiling of every corridor. */
   buildPipes() {
+    // Outdoor maps have open sky — no ductwork.
+    if (this.level.outdoor) return;
     const isRoom = (row, col) => this.isRoom(row, col);
+    const height = wallH(this.level);
     const isOpenArea = (row, col) => [[-1, -1], [-1, 1], [1, -1], [1, 1]]
       .some(([dr, dc]) => isRoom(row + dr, col) && isRoom(row, col + dc) && isRoom(row + dr, col + dc));
     const isCorridor = (row, col) => isRoom(row, col) && !isOpenArea(row, col);
@@ -145,12 +163,14 @@ export class World {
     const thin = [];
     for (const { row, col, x, z } of this.level.cells) {
       if (!isCorridor(row, col)) continue;
+      const pipeY = height - 0.2;
+      const thinY = height - 0.38;
       if (isCorridor(row, col - 1) && isCorridor(row, col + 1)) {
-        wide.push(matrixAt(x, 2.8, z - 0.82, 0, 0, Math.PI / 2));
-        thin.push(matrixAt(x, 2.62, z - 0.9, 0, 0, Math.PI / 2));
+        wide.push(matrixAt(x, pipeY, z - 0.82, 0, 0, Math.PI / 2));
+        thin.push(matrixAt(x, thinY, z - 0.9, 0, 0, Math.PI / 2));
       } else if (isCorridor(row - 1, col) && isCorridor(row + 1, col)) {
-        wide.push(matrixAt(x - 0.82, 2.8, z, Math.PI / 2));
-        thin.push(matrixAt(x - 0.9, 2.62, z, Math.PI / 2));
+        wide.push(matrixAt(x - 0.82, pipeY, z, Math.PI / 2));
+        thin.push(matrixAt(x - 0.9, thinY, z, Math.PI / 2));
       }
     }
     const material = new THREE.MeshStandardMaterial({ color: 0x4a4238, roughness: 0.6, metalness: 0.2 });
@@ -193,11 +213,12 @@ export class World {
   }
 
   buildLamps() {
+    const height = wallH(this.level);
     this.lamps = this.level.find('*').map(({ x, z }, i) => {
       const { group, tubeMaterial } = props.buildLamp();
-      this.place(group, x, WALL_HEIGHT, z, i % 2 ? Math.PI / 2 : 0);
-      const light = new THREE.SpotLight(LAMP_COLOUR, 0, 11, 1.15, 0.7, 1.3);
-      light.position.set(x, WALL_HEIGHT - 0.15, z);
+      this.place(group, x, height, z, i % 2 ? Math.PI / 2 : 0);
+      const light = new THREE.SpotLight(LAMP_COLOUR, 0, Math.max(11, height * 3.2), 1.15, 0.7, 1.3);
+      light.position.set(x, height - 0.15, z);
       light.target.position.set(x, 0, z);
       light.castShadow = true;
       light.shadow.mapSize.set(512, 512);
@@ -314,6 +335,25 @@ export class World {
 
   update(dt, time, monster) {
     if (this.water) this.water.offset.set(time * 0.025, time * 0.015);
+    if (this.snowParticles) {
+      const pos = this.snowParticles.geometry.attributes.position;
+      const depth = this.level.rows * CELL;
+      for (let i = 0; i < pos.count; i++) {
+        pos.array[i * 3 + 1] -= dt * (0.6 + (i % 5) * 0.15);
+        if (pos.array[i * 3 + 1] < 0.1) pos.array[i * 3 + 1] = 8 + (i % 7);
+        pos.array[i * 3] += Math.sin(time + i) * dt * 0.15;
+        if (pos.array[i * 3 + 2] > depth) pos.array[i * 3 + 2] = 0;
+      }
+      pos.needsUpdate = true;
+    }
+    if (this.atmosphereLights) {
+      for (const entry of this.atmosphereLights) {
+        if (entry.kind === 'blink') entry.light.intensity = entry.base * (Math.sin(time * 3.2) > 0.2 ? 1 : 0.08);
+        else if (entry.kind === 'fire') entry.light.intensity = entry.base * (0.75 + Math.sin(time * 11 + entry.light.position.x) * 0.25);
+        else if (entry.kind === 'flicker') entry.light.intensity = entry.base * (0.45 + Math.random() * 0.55);
+        else if (entry.kind === 'sodium') entry.light.intensity = entry.base * (0.85 + Math.sin(time * 2 + entry.light.position.z) * 0.15);
+      }
+    }
     this.updateLamps(dt, time, monster);
     this.updateBottles(dt);
     this.updateShards(dt);
@@ -371,7 +411,7 @@ export class World {
       const { mesh, velocity } = bottle;
       velocity.y -= 12 * dt;
       const next = mesh.position.clone().addScaledVector(velocity, dt);
-      const hit = next.y < 0.06 || next.y > WALL_HEIGHT || this.level.blocksSight(this.level.cellAt(next.x, next.z));
+      const hit = next.y < 0.06 || next.y > wallH(this.level) || this.level.blocksSight(this.level.cellAt(next.x, next.z));
       if (!hit) {
         mesh.position.copy(next);
         mesh.rotation.x += dt * 14;

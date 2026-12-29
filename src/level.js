@@ -53,6 +53,9 @@ export class Level {
     const layout = map ? map.grid : MAP;
     this.rows = layout.length;
     this.cols = layout[0].length;
+    // Warehouse / lodge themes raise the ceiling; outdoor maps still use the default for props that need a height.
+    this.wallHeight = Number(map?.theme?.wallHeight) > 0 ? Number(map.theme.wallHeight) : WALL_HEIGHT;
+    this.outdoor = !!map?.theme?.outdoor;
     this.exitOpen = false;
 
     this.cells = layout.flatMap((line, row) => {
