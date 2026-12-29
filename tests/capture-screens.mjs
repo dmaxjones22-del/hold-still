@@ -148,7 +148,7 @@ try {
         coop.hostGame({ name: 'Host', map: 'original', monster: 'listener', mission: 'fuses' });
       });
     });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(2500); // it fades in, and frames are slow here
     await shot(page, 'coop-lobby');
     await page.close();
   }
