@@ -2,9 +2,9 @@
 
 A first-person browser horror game. Something down here is blind, and it is listening.
 
-The public site lives at `/`. The game is at `/play/`. Invite links use `/play/?room=CODE` (a root `?room=` also redirects there).
+The game is at `/`, and invite links are `/?room=CODE`. `/play/` is its old address and serves the same page, so older links still work.
 
-The client is static HTML + ES modules. Online co-op uses a small Node server that also serves the site locally.
+The client is static HTML + ES modules. Online co-op uses a small Node server that also serves the game locally.
 
 ## Solo (local)
 
@@ -18,9 +18,9 @@ or:
 powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8081
 ```
 
-Then open http://localhost:8081/play/
+Then open http://localhost:8081/
 
-## Co-op + site (2–4 players)
+## Co-op (2–4 players)
 
 Needs Node 20+.
 
@@ -35,11 +35,11 @@ npm install
 npm start
 ```
 
-Open http://localhost:8081/ for the landing page, or http://localhost:8081/play/ for the game.
+Open http://localhost:8081/.
 
 1. Pick map / monster / mission on the game title screen (map is fixed once the page loads).
 2. **Host co-op** → share the **4-letter code** or invite link.
-3. Friends join via the site (**Join with code**) or open `/play/?room=CODE`.
+3. Friends enter the code under **Play co-op**, or open the invite link.
 4. Host presses **Start**. Solo **Go in** still works as before.
 
 ### Co-op rules (short)
@@ -53,9 +53,9 @@ Open http://localhost:8081/ for the landing page, or http://localhost:8081/play/
 - A player who drops has 15 seconds to reconnect to the same place.
 - If the host stays disconnected mid-game, the session ends. In the lobby, host migrates to another player.
 
-### Source link on the site
+### Source link
 
-`site-config.js` has `showSource: true` (repo is public). Set it to `false` to hide the GitHub links in the nav, hero, changelog, and footer.
+`site-config.js` has `showSource: true` (repo is public). Set it to `false` to hide the GitHub link in the credits.
 
 ## Tests
 
@@ -63,12 +63,11 @@ Open http://localhost:8081/ for the landing page, or http://localhost:8081/play/
 npm test                 # map integrity and monster behaviour
 npm run test:server      # WebSocket server: bad input, limits, public files, reconnecting
 npm run test:coop        # 3 headless clients sync check
-npm run test:coop-rules  # co-op rules, lobby and landing page in real browsers
+npm run test:coop-rules  # co-op rules and lobby in real browsers
 npm run test:coop-remote # co-op with the co-op server on another origin than the game
 npm run test:ui          # every screen, the HUD, settings and key bindings in real browsers
 npm run test:all         # all of the above
 python3 tests/matrix-smoke.py http://127.0.0.1:8081   # every map x monster x mission; needs a running server and Playwright for Python
-npm run capture          # refresh media/screenshots/*.jpg for the gallery
 ```
 
 If a port is taken, choose another: `SYNC_TEST_PORT` for `test:coop`, `COOP_TEST_PORT` for `test:coop-rules`, `REMOTE_TEST_PORT` for `test:coop-remote` (which also uses the port after it), `UI_TEST_PORT` for `test:ui`.
@@ -79,6 +78,6 @@ If a port is taken, choose another: `SYNC_TEST_PORT` for `test:coop`, `COOP_TEST
 
 The published app runs differently: `npm run build` copies the public files to `dist/`, and `api/server.mjs` handles `/ws` and `/health` as a function (see `vercel.json`). Several copies of it can run at once, so rooms are shared through Postgres, using `DATABASE_URL` from the host. Tables are created from `migrations/` during the build. `TEST_DATABASE_URL=postgres://… npm run test:server` tests that setup.
 
-Co-op can also run on a host of its own, for when the site's host doesn't pass WebSockets through: `npm run start:coop` serves only rooms and `/health`, to the sites in `ALLOWED_ORIGINS`. `render.yaml` deploys it to Render, and `HOLD_STILL_COOP_URL` in `site-config.js` points the game at it. Steps are in [docs/COOP-HOSTING.md](docs/COOP-HOSTING.md), and every setting is in `.env.example`. To try another server without changing the setting, open `/play/?server=https://…`.
+Co-op can also run on a host of its own, for when the site's host doesn't pass WebSockets through: `npm run start:coop` serves only rooms and `/health`, to the sites in `ALLOWED_ORIGINS`. `render.yaml` deploys it to Render, and `HOLD_STILL_COOP_URL` in `site-config.js` points the game at it. Steps are in [docs/COOP-HOSTING.md](docs/COOP-HOSTING.md), and every setting is in `.env.example`. To try another server without changing the setting, open `/?server=https://…`.
 
 Only the files and folders listed in `server/public-files.mjs` are ever served. Add new public ones there.

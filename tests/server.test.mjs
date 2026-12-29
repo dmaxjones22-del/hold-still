@@ -148,16 +148,20 @@ test('joining by guesswork is throttled per connection and per address', async (
 test('only public files are served', async (t) => {
   const server = await startServer(t);
   const get = (path) => fetch(server.http + path, { redirect: 'manual' });
-  for (const path of ['/', '/play/', '/src/main.js', '/css/site.css', '/og.jpg']) {
+  for (const path of ['/', '/play/', '/src/main.js', '/css/style.css', '/og.jpg']) {
     assert.equal((await get(path)).status, 200, path);
   }
   for (const path of ['/server/index.mjs', '/package.json', '/.git/HEAD', '/tests/coop-sync.mjs', '/README.md',
     '/node_modules/ws/package.json', '/src/..%2fpackage.json', '/src/%2e%2e/server/app.mjs', '/src/..%5cpackage.json', '/src/%00']) {
     assert.equal((await get(path)).status, 404, path);
   }
-  const invite = await get('/?room=ABCD');
-  assert.equal(invite.status, 302);
-  assert.equal(invite.headers.get('location'), '/play/?room=ABCD');
+  const game = await (await get('/')).text();
+  assert.match(game, /src="\/src\/boot\.js"/);
+  for (const path of ['/play', '/play/', '/play/index.html', '/play/?room=ABCD', '/?room=ABCD']) {
+    const answer = await get(path);
+    assert.equal(answer.status, 200, path);
+    assert.equal(await answer.text(), game, path);
+  }
   const health = await (await get('/health')).json();
   assert.equal(health.ok, true);
   assert.match(health.ip, /127\.0\.0\.1|::1/);

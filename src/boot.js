@@ -3,11 +3,13 @@ import { createUI } from '/ui/index.js';
 import { ITEMS } from './inventory.js';
 import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
 
+const { showSource, sourceUrl } = window.HOLD_STILL_SITE ?? {};
 const ui = createUI({
   initialScreen: 'loading',
   selection: { map: selectedMap?.id ?? DEFAULT_MAP },
   maps: MAP_CHOICES,
   items: ITEMS,
+  sourceUrl: showSource ? sourceUrl : null,
   mapImages: Object.fromEntries(MAP_CHOICES.map(({ id }) => [id, `/assets/maps/${id}.jpg`])),
 });
 window.holdStillUI = ui;
