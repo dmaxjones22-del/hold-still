@@ -64,7 +64,10 @@ function play(mission, { map = null, kind = 'listener' } = {}) {
   game.monster.kind = kind;
   const heard = [];
   const hear = game.monster.hear.bind(game.monster);
-  game.monster.hear = (x, z, radius) => { heard.push({ x, z, radius }); hear(x, z, radius); };
+  game.monster.hear = (x, z, radius, loudness) => {
+    heard.push({ x, z, radius, loudness: loudness ?? radius });
+    hear(x, z, radius, loudness);
+  };
   rememberMission(mission);
   const o = game.objectives = new Objectives(game);
   o.reset();
@@ -113,7 +116,7 @@ for (const [id, map] of Object.entries(ALL_MAPS)) {
       heard.length = 0;
       hold(o.vehicleThing, logic.GETAWAY_START_HOLD - 0.5);
       assert.equal(o.canEscape(), false);
-      assert.ok(heard.some((noise) => noise.radius === logic.GETAWAY_START_NOISE), 'the engine is loud');
+      assert.ok(heard.some((noise) => noise.loudness === logic.GETAWAY_START_NOISE), 'the engine is loud');
       o.update(DT, null);
       assert.equal(o.startHold.progress, 0, 'letting go starts again');
       hold(o.vehicleThing, logic.GETAWAY_START_HOLD + 0.2);
@@ -130,7 +133,7 @@ for (const [id, map] of Object.entries(ALL_MAPS)) {
         Object.assign(player, { x: anomaly.x, z: anomaly.z });
         heard.length = 0;
         assert.equal(o.handleUse(), true);
-        assert.ok(heard.some((noise) => noise.radius === logic.EVIDENCE_FLASH_NOISE), 'the flash is loud');
+        assert.ok(heard.some((noise) => noise.loudness === logic.EVIDENCE_FLASH_NOISE), 'the flash is loud');
         run(1.1);
       }
       assert.equal(o.hudState().photos, logic.EVIDENCE_NEEDED);
@@ -292,7 +295,11 @@ describe('the safe room keeps every monster out', () => {
     for (const kind of Object.keys(KINDS)) {
       it(`${id}, ${kind}`, () => {
         const { game, level, o, monster, player } = play('supply', { map, kind });
-        Object.assign(player, { x: o.safeRoom.cell.x, z: o.safeRoom.cell.z, isStill: false, fidget: 500 });
+        Object.assign(player, {
+          x: o.safeRoom.cell.x, z: o.safeRoom.cell.z, isStill: false, fidget: 500,
+          // Hiding in the safe room — don’t freeze the Still One through a window or doorway.
+          flashlightOn: kind !== 'still',
+        });
         const visited = new Set();
         for (let t = 0; t < 240; t += DT) {
           if (Math.floor(t) % 6 === 0 && Math.floor(t) !== Math.floor(t - DT)) game.makeNoise(player.x, player.z, 35);

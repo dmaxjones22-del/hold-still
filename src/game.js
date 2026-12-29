@@ -374,8 +374,13 @@ export class Game {
     player.subjectDistance = this.isInFront(monster) ? distance : Infinity;
     this.loudness = Math.max(0, this.loudness - dt * 1.4);
 
+    const seesYou = monster.weakSight && typeof monster.seesPlayer === 'function' && monster.seesPlayer(player);
     if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
-    else if (chased) this.hint('seen', 'It has seen you. Holding still won’t help. Get into a locker, or break a bottle somewhere else.');
+    else if (chased && monster.weakSight) {
+      this.hint('watcher', seesYou
+        ? 'It spotted you. Go dark, break line of sight, or lure it away.'
+        : 'It heard you. Stay still in the dark and it may not see you.');
+    } else if (chased) this.hint('seen', 'It has seen you. Holding still won’t help. Get into a locker, or break a bottle somewhere else.');
     for (const locker of this.level.lockers) if (locker.open && player.tuck === (player.locker ? 1 : 0)) locker.open = false;
 
     this.target = this.findTarget();
@@ -391,7 +396,9 @@ export class Game {
       bottles: player.bottles,
       player,
       prompt,
-      holdStill: inEarshot || (chased && monster.blind && distance < 9),
+      holdStill: inEarshot
+        || (chased && monster.blind && distance < 9)
+        || (chased && monster.weakSight && !seesYou && player.isStill && distance < 9),
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
     this.audio.update(dt, {

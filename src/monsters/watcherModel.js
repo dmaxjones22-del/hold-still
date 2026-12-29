@@ -124,16 +124,18 @@ export class WatcherModel {
       socket.scale.set(0.85, 1.35, 0.7);
       socket.rotation.z = side * 0.35;
     }
-    // Blind: clouded right over, with no pupils.
+    // Clouded vision — milky lids with faint pupils beneath.
     const clouded = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.93, 0.84), fog: false });
+    const pupil = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.18, 0.16, 0.14), fog: false });
     const eyes = [-1, 1].map((side) => {
       const eye = this.attach(this.head, new THREE.IcosahedronGeometry(0.022, 1), clouded, side * 0.045, 0.214, 0.112);
       eye.scale.set(0.85, 1.1, 0.6);
+      this.attach(eye, new THREE.IcosahedronGeometry(0.008, 0), pupil, 0, 0, 0.014);
       return eye;
     });
     // Constant-size points keep the eyes visible as pinpricks right down a dark corridor.
     const pinpricks = new THREE.BufferGeometry().setFromPoints(eyes.map((eye) => eye.position.clone().setZ(0.13)));
-    this.head.add(new THREE.Points(pinpricks, new THREE.PointsMaterial({ color: new THREE.Color(2.4, 2.1, 1.6), size: 1, sizeAttenuation: false, fog: false })));
+    this.head.add(new THREE.Points(pinpricks, new THREE.PointsMaterial({ color: new THREE.Color(2.2, 1.9, 1.45), size: 1, sizeAttenuation: false, fog: false })));
 
     this.mouth = this.joint(this.head, 0, 0.07, 0.07);
     this.attach(this.mouth, new THREE.IcosahedronGeometry(1, 2), this.dark);

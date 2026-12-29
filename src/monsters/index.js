@@ -46,7 +46,7 @@ export const ROSTER = [
   {
     id: 'watcher',
     name: 'The Watcher',
-    blurb: 'Blind, and listening — the original. Hold still and it can’t find you. The squeal and sound grenades deafen it.',
+    blurb: 'Half-blind, and listening — the original. It sees poorly and hunts mostly by sound. Hold still in the dark and it may pass you by. Sound grenades deafen it.',
     make: (options) => new Watcher({ ...options, model: new WatcherModel() }),
   },
   {

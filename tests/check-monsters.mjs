@@ -12,6 +12,7 @@ const THREE = await import('three');
 const { Level } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
 const { Watcher, FIDGET_LIMIT, GRACE_SECONDS } = await import('../src/monsters/watcher.js');
+const { watcherSeesPlayer, WATCHER_SIGHT_RANGE } = await import('../src/monsters/watcherSight.js');
 const { Hollow } = await import('../src/monsters/hollow.js');
 const { StillOne } = await import('../src/monsters/stillOne.js');
 const { Crawler } = await import('../src/monsters/crawler.js');
@@ -32,7 +33,7 @@ const { Taxidermist } = await import('../src/monsters/taxidermist.js');
 const { Grinner } = await import('../src/monsters/grinner.js');
 const { Swarm, SWARM_FLARE_HITS } = await import('../src/monsters/swarm.js');
 const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/items.js');
-const { ITEMS, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
+const { ITEMS, isMissionItem, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
 const { exposeToSalts, tickSaltsThreat } = await import('../src/salts.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
 const {
@@ -94,6 +95,7 @@ function setup(kind, map = null, table = KINDS) {
 }
 
 const lookAt = (player, { x, z }) => { player.yaw = Math.atan2(-(x - player.x), -(z - player.z)); };
+const faceMonsterAt = (monster, { x, z }) => { monster.heading = Math.atan2(x - monster.x, z - monster.z); };
 const putAt = (body, { x, z }) => { body.x = x; body.z = z; };
 function drop(items, kind, { x, z }) {
   if (kind === 'snare') items.setSnare();
@@ -198,7 +200,8 @@ check('roster is ten selectable mains', () => {
 });
 
 check('inventory is exactly ten carryables including salts', () => {
-  assert.deepEqual(Object.keys(ITEMS).sort(), [
+  const carry = Object.keys(ITEMS).filter((kind) => !isMissionItem(kind)).sort();
+  assert.deepEqual(carry, [
     'adrenaline', 'battery', 'bottle', 'flare', 'mirror', 'musicbox', 'salts', 'snare', 'soundgrenade', 'worklamp',
   ].sort());
   assert.ok(!Object.hasOwn(ITEMS, 'noisemaker'));
@@ -524,7 +527,62 @@ check('banish: hostess three flashlight catches', () => {
 });
 
 check('advice to hold still only comes from the blind ones', () => {
-  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['watcher', 'hollow']);
+  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['hollow']);
+  assert.equal(setup('watcher').monster.weakSight, true);
+});
+
+check('watcher sight: moving survivor in front within range', () => {
+  const { level, monster, player } = setup('watcher');
+  const base = level.floor.find((cell) => level.floor.some((other) => {
+    const d = between(cell, other);
+    return d >= 4.5 && d <= WATCHER_SIGHT_RANGE - 0.5 && level.canSee(cell.x, cell.z, other.x, other.z);
+  }));
+  putAt(monster, base);
+  const target = level.floor.find((cell) => {
+    const d = between(cell, base);
+    return d >= 5 && d <= 6.5 && level.canSee(base.x, base.z, cell.x, cell.z);
+  });
+  putAt(player, target);
+  faceMonsterAt(monster, player);
+  player.isStill = false;
+  player.flashlightOn = false;
+  assert.ok(watcherSeesPlayer(monster, player, level));
+  monster.enter('patrol');
+  monster.update(0.05, player);
+  assert.equal(monster.state, 'alert');
+});
+
+check('watcher sight: still and unlit at six metres stays unseen', () => {
+  const { level, monster, player } = setup('watcher');
+  const base = level.floor.find((cell) => level.floor.some((other) => between(cell, other) >= 5.5 && level.canSee(cell.x, cell.z, other.x, other.z)));
+  putAt(monster, base);
+  const target = level.floor.find((cell) => {
+    const d = between(cell, base);
+    return d >= 5.5 && d <= 6.5 && level.canSee(base.x, base.z, cell.x, cell.z);
+  });
+  putAt(player, target);
+  faceMonsterAt(monster, player);
+  player.isStill = true;
+  player.flashlightOn = false;
+  player.fidget = 0;
+  assert.ok(!watcherSeesPlayer(monster, player, level));
+});
+
+check('watcher sight: nothing behind the creature', () => {
+  const { level, monster, player } = setup('watcher');
+  const base = level.floor[20];
+  putAt(monster, base);
+  const ahead = level.floor.find((cell) => between(cell, base) >= 5 && between(cell, base) <= 6 && level.canSee(base.x, base.z, cell.x, cell.z));
+  faceMonsterAt(monster, ahead);
+  putAt(player, level.floor.find((cell) => {
+    const d = between(cell, base);
+    if (d < 4 || d > 6) return false;
+    const toCell = Math.atan2(cell.x - base.x, cell.z - base.z);
+    return Math.abs(Math.atan2(Math.sin(toCell - monster.heading), Math.cos(toCell - monster.heading))) > 1.2
+      && level.canSee(base.x, base.z, cell.x, cell.z);
+  }));
+  player.isStill = false;
+  assert.ok(!watcherSeesPlayer(monster, player, level));
 });
 
 check('ten wildcards in the pool; ten selectable mains', () => {

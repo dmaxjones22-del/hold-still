@@ -1,7 +1,7 @@
-// The Watcher — the game's original blind, sound-hunting monster, restored from the first commit.
-// Behaviour matches that first ship: patrol → alert → hunt → listen → search → peek; stunned when deafened.
-// Holding still keeps you safe. Adapted only for co-op party focus, cry sync, and stun/deafen from items.
+// The Watcher — half-blind and sound-hunting: patrol → alert → hunt → listen → search → peek; stunned when deafened.
+// Poor eyes in a narrow cone; hold still in the dark and it may walk past. Co-op party focus, cry sync, stun/deafen.
 import { cry } from './sounds.js';
+import { watcherSeesPlayer } from './watcherSight.js';
 
 const RADIUS = 0.35;
 const SPEED = { patrol: 1.7, creep: 0.9, search: 2.2, hunt: 4.6 };
@@ -24,13 +24,14 @@ const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 export class Watcher {
-  /** Holding still hides you from it. */
-  blind = true;
+  /** Poor sight (see watcherSight.js); sound is still the main hunt. */
+  blind = false;
+  weakSight = true;
 
   constructor({ level, model, audio, onCatch }) {
     Object.assign(this, { level, model, audio, onCatch });
     this.deaths = {
-      chase: ['It caught you', 'It hunts by sound. Hold still and it walks past.'],
+      chase: ['It caught you', 'It hears poorly at a distance — but up close, hold still in the dark.'],
       moved: ['You moved', 'When it is this close, let go of the keys and the mouse.'],
     };
     this.reset();
@@ -80,15 +81,24 @@ export class Watcher {
     return ['alert', 'hunt'].includes(this.state) && !!this.goal && between(this.goal, player) < 8;
   }
 
+  seesPlayer(player) {
+    return watcherSeesPlayer(this, player, this.level);
+  }
+
   update(dt, player, party = null) {
     this.stateTime += dt;
     this.speed = 0;
     this.faceHeight = null;
     const survivors = (party && party.length ? party : [player]).filter(Boolean);
     const focus = this.pickFocus(survivors) || player;
-    this.obstacle = survivors.find((s) => s.isStill && !s.locker) || null;
+    this.obstacle = survivors.find((s) => s.isStill && !s.locker && (this.isInEarshot(s) || this.seesPlayer(s))) || null;
     for (const survivor of survivors) {
       if (this.catches(dt, survivor)) return;
+    }
+
+    if (this.state !== 'stunned' && !['alert', 'hunt'].includes(this.state)) {
+      const seen = survivors.find((s) => this.seesPlayer(s));
+      if (seen) this.spotted(seen);
     }
 
     switch (this.state) {
@@ -136,6 +146,15 @@ export class Watcher {
       listen: listening || state === 'alert' ? 1 : 0,
     });
     model.alignFace(this.faceHeight, 1 - Math.exp(-7 * dt));
+  }
+
+  spotted(player) {
+    this.goal = { x: player.x, z: player.z };
+    this.repathIn = 0;
+    if (this.state === 'alert' || this.state === 'hunt') return;
+    this.reactionTime = this.state === 'patrol' ? ALERT_SECONDS : STARTLED_SECONDS;
+    this.enter('alert');
+    cry(this, 'alert');
   }
 
   hear(x, z, radius) {
