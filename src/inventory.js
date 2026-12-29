@@ -12,7 +12,9 @@ export const MUSIC_BOX_LURE = 45; // how far the tune pulls noise-seekers
 export const FLARE_RANGE = 6;
 export const FLARE_SECONDS = 16;
 export const SNARE_RANGE = 1;
-export const SNARE_SECONDS = 9;
+/** Seconds the trap holds a main monster before the jaws spend. */
+export const SNARE_SECONDS = 3.5;
+export const SNARE_WILDCARD_SECONDS = 2.5;
 export const MIRROR_SECONDS = 8;
 export const WORK_LAMP_RANGE = 8;
 export const WORK_LAMP_SECONDS = 30;
@@ -71,8 +73,8 @@ export const ITEMS = {
   },
   snare: {
     label: 'Snare',
-    description: 'Place at a vent exit — holds the Crawler',
-    hint: 'Set the snare at a vent or crawlspace exit. When the Crawler crosses it, it is held fast.',
+    description: 'Armed jaws on the floor — holds any monster that steps on them',
+    hint: 'Set a snare on open floor. Anything that walks over it is clamped for a few seconds, then the trap is spent. The Crawler only trips floor snares and retreats afterward.',
     icon: svg('<path d="M4 20c2-9 22-9 24 0M4 20c2 8 22 8 24 0M8 15l2 4 3-6 3 6 3-6 3 6 2-4M8 25l2-4 3 5 3-5 3 5 3-5 2 4"/>'),
   },
   salts: {

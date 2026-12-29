@@ -35,6 +35,9 @@ const { Swarm, SWARM_FLARE_HITS } = await import('../src/monsters/swarm.js');
 const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/items.js');
 const { ITEMS, isMissionItem, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
 const { exposeToSalts, tickSaltsThreat } = await import('../src/salts.js');
+const {
+  catchInSnare, SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS,
+} = await import('../src/snareTrap.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
 const {
   rollWildcards, compatibleWildcards, WILDCARD_POOL, INCOMPATIBLE, AFFINITY, homeChance,
@@ -347,6 +350,59 @@ check('salts frenzy scales down for wildcards', () => {
   assert.ok(monster.saltsStunFor < SALTS_CLOUD_STUN);
   assert.ok(monster.saltsFrenzyPending < SALTS_FRENZY_MIN);
   assert.ok(monster.saltsFrenzyPending > SALTS_FRENZY_MIN * 0.5);
+});
+
+check('snare: holds the Watcher on the floor', () => {
+  const { monster } = setup('watcher');
+  const at = { x: monster.x + 0.2, z: monster.z + 0.2 };
+  putAt(monster, at);
+  monster.enter('hunt');
+  assert.ok(catchInSnare(monster, at, SNARE_HOLD_SECONDS));
+  assert.equal(monster.state, 'stunned');
+  assert.ok((monster.stunFor ?? 0) >= SNARE_HOLD_SECONDS - 0.01);
+});
+
+check('snare: holds the Grinner', () => {
+  const { monster } = setup('grinner');
+  const at = { x: monster.x, z: monster.z };
+  monster.enter('stalk');
+  assert.ok(catchInSnare(monster, at, SNARE_HOLD_SECONDS));
+  assert.equal(monster.state, 'stunned');
+});
+
+check('snare: holds the Hunger wildcard briefly', () => {
+  const { monster } = setup('hunger', null, WILDCARDS);
+  monster.wildcard = true;
+  const at = { x: monster.x, z: monster.z };
+  assert.ok(catchInSnare(monster, at, SNARE_WILDCARD_HOLD_SECONDS));
+  assert.ok((monster.snareHold ?? 0) >= SNARE_WILDCARD_HOLD_SECONDS - 0.01);
+  assert.equal(monster.state, 'dormant');
+});
+
+check('snare: crawler on a wall does not trip the trap', () => {
+  const { monster } = setup('crawler');
+  monster.surface = 'wall';
+  monster.height = 2;
+  monster.enter('climb');
+  assert.ok(!catchInSnare(monster, { x: monster.x, z: monster.z }, SNARE_HOLD_SECONDS));
+  monster.surface = 'floor';
+  monster.enter('prowl');
+  assert.ok(catchInSnare(monster, { x: monster.x, z: monster.z }, SNARE_HOLD_SECONDS));
+  assert.equal(monster.state, 'stunned');
+});
+
+check('snare: still catches a frenzied monster', () => {
+  const { monster, player, game } = setup('watcher');
+  game.threats = () => [monster];
+  game.seconds = 0;
+  exposeToSalts(monster, game);
+  while ((monster.saltsStunFor ?? 0) > 0) tickSaltsThreat(monster, 0.1, [player], game);
+  tickSaltsThreat(monster, 0.05, [player], game);
+  assert.ok((monster.frenzyFor ?? 0) > 0);
+  const at = { x: monster.x, z: monster.z };
+  assert.ok(catchInSnare(monster, at, SNARE_HOLD_SECONDS));
+  assert.equal(monster.frenzyFor ?? 0, 0);
+  assert.equal(monster.state, 'stunned');
 });
 
 check('hunger feeds and goes dormant', () => {

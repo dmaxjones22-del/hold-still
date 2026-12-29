@@ -13,6 +13,7 @@ import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
 import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfRevive } from './salts.js';
+import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -299,6 +300,10 @@ export class Game {
         }
         threat.game = this;
         threat.world = this.world;
+        if (tickSnarePin(threat, dt)) {
+          threat.animate?.(dt);
+          continue;
+        }
         // Salts stun → frenzy takes over AI while active.
         if (tickSaltsThreat(threat, dt, survivors, this)) {
           if (threat.banished) continue;

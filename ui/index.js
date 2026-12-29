@@ -447,7 +447,8 @@ export class HoldStillUI {
         '<div class="player-name"><b>' + esc(p.name) + '</b><small>' + (p.id === l.playerId ? 'You' : 'Connected') + '</small></div>' +
         '<span class="badge ' + (host ? 'amber' : '') + '">' + (host ? 'Host' : 'Joined') + '</span></li>';
     }).join('');
-    return this.header('Online co-op / Lobby') + '<div class="content lobby-content">' +
+    return this.header('Online co-op / Lobby') + '<div class="content lobby-shell">' +
+      '<div class="lobby-scroll lobby-content">' +
       '<div class="page-heading"><div><div class="eyebrow">Survive together</div><h2>Co-op lobby</h2></div><div class="row">' +
       btn('settings',ico('settings')+' Settings','ghost') + btn('leave-lobby',ico('exit')+' Leave','ghost') + '</div></div>' +
       '<div class="lobby-grid"><div class="lobby-left">' +
@@ -470,7 +471,8 @@ export class HoldStillUI {
       '<li>Each survivor has their own flashlight, breath and three inventory slots.</li>' +
       '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for 3.2 seconds to revive them.</li>' +
       '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
-      '</div></div><div class="lobby-actions"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission.' : 'The host chooses the run.') + '</span></p>' +
+      '</div></div></div>' +
+      '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission.' : 'The host chooses the run.') + '</span></p>' +
       (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large','data-autofocus') : '<div class="waiting"><span class="pulse"></span>Waiting for the host to start</div>') +
       '</div></div>';
   }

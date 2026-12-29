@@ -91,7 +91,7 @@ export const ITEMS = {
   soundgrenade: { label: 'Sound Grenade', description: 'Big burst — stuns the Watcher and the Hollow' },
   musicbox: { label: 'Music Box', description: 'Lures noise-seekers; keeps the Lullaby calm' },
   flare: { label: 'Flare', description: 'Freezes the Still One; thrown, decoys the Moth' },
-  snare: { label: 'Snare', description: 'Place at a vent exit — holds the Crawler' },
+  snare: { label: 'Snare', description: 'Floor jaws — holds any monster that steps on them' },
   salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — or throw a stun-then-frenzy cloud' },
   mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic' },
   worklamp: { label: 'Work Lamp', description: 'Steadies lights — stops the Taxidermist; baits the Moth' },

@@ -6,10 +6,13 @@ import { bake } from './bake.js';
 import { CELL, SIDES } from './level.js';
 import {
   ADRENALINE_SECONDS, BATTERY_CHARGE, FLARE_RANGE, FLARE_SECONDS, ITEMS, MIRROR_SECONDS, MUSIC_BOX_LURE,
-  MUSIC_BOX_RANGE, MUSIC_BOX_SECONDS, SNARE_RANGE, SNARE_SECONDS, SOUND_GRENADE_RANGE,
+  MUSIC_BOX_RANGE, MUSIC_BOX_SECONDS, SOUND_GRENADE_RANGE,
   SOUND_GRENADE_SECONDS, WORK_LAMP_RANGE, WORK_LAMP_SECONDS,
 } from './inventory.js';
 import { tryHitThreats } from './monsters/hits.js';
+import {
+  SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, animateSnareClamp, trySnareThreats,
+} from './snareTrap.js';
 import { applySalts, shatterSalts } from './salts.js';
 
 /**
@@ -383,8 +386,9 @@ export class ActiveItems {
 
   /** Host: what guests need to draw the items in play. */
   snapshot() {
-    return this.active.map(({ id, kind, mesh, landed, sprung }) => ({
-      id, kind, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, landed, sprung: Boolean(sprung),
+    return this.active.map(({ id, kind, mesh, landed, sprung, snareVictimWildcard }) => ({
+      id, kind, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, landed,
+      sprung: Boolean(sprung), snareVictimWildcard: Boolean(snareVictimWildcard),
     }));
   }
 
@@ -399,6 +403,7 @@ export class ActiveItems {
         item.landed = true;
         this.land(item);
       }
+      if (entry.snareVictimWildcard) item.snareVictimWildcard = true;
       if (entry.sprung && !item.sprung) this.spring(item);
     }
   }
@@ -580,8 +585,15 @@ export class ActiveItems {
         return left <= 0;
       }
       case 'snare':
-        if (item.sprung) return item.elapsed >= SNARE_SECONDS;
-        if (this.isGuest || !monster.snare || monster.distanceTo(at) > SNARE_RANGE || !monster.snare(SNARE_SECONDS)) return false;
+        if (item.sprung) {
+          animateSnareClamp(item.mesh, item.elapsed);
+          const hold = item.snareVictimWildcard ? SNARE_WILDCARD_HOLD_SECONDS : SNARE_HOLD_SECONDS;
+          return item.elapsed >= hold;
+        }
+        if (this.isGuest) return false;
+        const victim = trySnareThreats(game, at);
+        if (!victim) return false;
+        item.snareVictimWildcard = !!victim.wildcard;
         this.spring(item);
         return false;
       case 'salts':

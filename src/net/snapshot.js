@@ -186,6 +186,7 @@ function readActiveItem(raw) {
     y: number(raw.y, -5, 20),
     landed: raw.landed === true,
     sprung: raw.sprung === true,
+    snareVictimWildcard: raw.snareVictimWildcard === true,
   };
 }
 
