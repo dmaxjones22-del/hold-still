@@ -1,4 +1,4 @@
-import { MAPS, MONSTERS, MISSIONS, ITEMS, ico, esc, clamp, clock, find } from './catalog.js';
+import { ico, esc, clamp, clock, find } from './catalog.js';
 import { keyLabel } from './settings.js';
 
 function initial() {
@@ -245,7 +245,7 @@ export class GameHud {
 
     this.put('objective', v.showObjectives ?
       '<div class="eyebrow">' + esc(find(this.ui.catalog.maps, s.map).name) + '</div>' +
-      '<h3>' + esc(find(MISSIONS, s.mission).name) + '</h3><ul>' +
+      '<h3>' + esc(find(this.ui.catalog.missions, s.mission).name) + '</h3><ul>' +
       mission.lines.map((l) => '<li class="' + (l.done ? 'done' : '') + ' ' + (l.warn ? 'warn' : '') + '"><span class="check">' +
       (l.done ? '✓' : l.warn ? '!' : '') + '</span><span>' + esc(l.text) + '</span></li>').join('') + '</ul>' : '');
 
@@ -285,7 +285,7 @@ export class GameHud {
     this.el('downfx').classList.toggle('on', s.localStatus === 'downed');
 
     const cross = this.el('crosshair');
-    cross.hidden = !v.crosshair || s.localStatus === 'downed';
+    cross.hidden = !v.crosshair || s.localStatus !== 'active';
     cross.classList.toggle('target', !!s.prompt);
 
     let promptHtml = esc(s.prompt ?? '').replace(/\[(\w+)\]/g, (_, key) =>
@@ -296,11 +296,12 @@ export class GameHud {
     }
     this.put('prompt', s.prompt && s.localStatus !== 'downed' ? '<div class="prompt-box">' + promptHtml + '</div>' : '');
 
+    const watching = s.spectating ? '<p>Spectating <b>' + esc(s.spectating) + '</b> · ' + k('left') + ' ' + k('right') + ' to switch</p>' : '';
     this.put('center', s.localStatus === 'downed'
       ? '<div class="down-banner"><span class="eyebrow">A teammate can bring you back</span><h2>You are down</h2><p>They need to hold interact near you for 3.2 seconds.</p>' +
-        (s.spectating ? '<p>Spectating <b>' + esc(s.spectating) + '</b> · ' + k('left') + ' ' + k('right') + ' to switch</p>' : '') + '</div>'
+        watching + '</div>'
       : s.localStatus === 'escaped'
-        ? '<div class="down-banner escaped-banner"><span class="eyebrow">Exit reached</span><h2>You got out</h2><p>Waiting for the rest of the team…</p></div>' : '');
+        ? '<div class="down-banner escaped-banner"><span class="eyebrow">Exit reached</span><h2>You got out</h2><p>Waiting for the rest of the team…</p>' + watching + '</div>' : '');
 
     const stance = {
       still: ['Still', 'Making no footsteps'], walking: ['Walking', 'Footsteps carry'],
@@ -326,13 +327,15 @@ export class GameHud {
 
     const slots = s.inventory?.slots ?? [];
     const selected = s.inventory?.selected ?? 0;
-    const current = ITEMS[slots[selected]];
+    const items = this.ui.catalog.items;
+    const known = (kind) => (Object.hasOwn(items, kind ?? '') ? items[kind] : null);
+    const current = known(slots[selected]);
     const useKeys = set.values.bindings.throw.filter(Boolean).map((c) => '<kbd>' + esc(keyLabel(c)) + '</kbd>').join(' ');
     this.put('inventory',
       (s.adrenaline > 0 ? '<div class="adrenaline">' + ico('adrenaline') + ' Adrenaline <b>' + (Math.ceil(s.adrenaline * 10) / 10).toFixed(1) + 's</b></div>' : '') +
       '<div class="inventory" aria-label="Inventory">' + Array.from({length:3}, (_,i) => {
-        const item = ITEMS[slots[i]];
-        return '<div class="slot ' + (i === selected ? 'selected' : '') + ' ' + (item ? '' : 'empty') + '" aria-label="Slot ' + (i+1) + ': ' + (item ? item.label : 'Empty') + '">' +
+        const item = known(slots[i]);
+        return '<div class="slot ' + (i === selected ? 'selected' : '') + ' ' + (item ? '' : 'empty') + '" data-item="' + (item ? slots[i] : '') + '" aria-label="Slot ' + (i+1) + ': ' + (item ? item.label : 'Empty') + '">' +
           '<span class="slot-key">' + esc(set.label('slot' + i)) + '</span>' + (item ? ico(slots[i]) : '<span class="empty-mark">—</span>') +
           '<span class="slot-label">' + (item ? item.label : 'Empty') + '</span></div>';
       }).join('') + '</div>' +

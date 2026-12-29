@@ -12,6 +12,8 @@ const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
   'A flashlight burst uses a quarter of your battery.',
   'The Listener is blind. Hold still when it gets close.',
+  'Lockers hide one person each.',
+  'A bottle breaks where you throw it, and that is where it goes.',
 ];
 const btn = (action, label, cls = '', extra = '') =>
   '<button type="button" class="btn ' + cls + '" data-action="' + action + '" ' + extra + '>' + label + '</button>';
@@ -21,13 +23,13 @@ export class HoldStillUI {
     this.options = options;
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
-    this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS };
+    this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
     this.selection = { map:'original', monster:'listener', mission:'fuses', ...(options.selection ?? {}) };
     this.setupMode = 'solo';
     this.joinCode = options.room ?? '';
     this.lobby = { code:'----', invite:'', hostId:null, playerId:null, players:[], settings:{...this.selection} };
     this.result = { escaped:false, title:'It caught you', note:'', seconds:0 };
-    this.loading = { progress:0, label:'Going down…', tip:TIPS[0] };
+    this.loading = { progress:0, label:'Going down…', tip:options.freezeTimers ? TIPS[0] : TIPS[Math.floor(Math.random() * TIPS.length)] };
     this.tab = 'graphics';
     this.screen = null;
     this.returnTo = 'menu';
@@ -356,12 +358,16 @@ export class HoldStillUI {
 
   bestKey(s) { return [s.map, s.monster, s.mission, s.coop ? 'coop' : 'solo'].join(':'); }
 
-  bestTime(s) {
+  bestSeconds(s) {
     try {
-      const data = JSON.parse(localStorage.getItem('holdStill.ui.records.v1') || '{}');
-      const n = data[this.bestKey(s)];
-      return typeof n === 'number' ? clock(n) : null;
+      const n = JSON.parse(localStorage.getItem('holdStill.ui.records.v1') || '{}')[this.bestKey(s)];
+      return typeof n === 'number' ? n : null;
     } catch { return null; }
+  }
+
+  bestTime(s) {
+    const n = this.bestSeconds(s);
+    return n === null ? null : clock(n);
   }
 
   recordEscape(s) {
@@ -460,7 +466,7 @@ export class HoldStillUI {
       '<li>Pickups and mission objectives are shared.</li>' +
       '<li>Each survivor has their own flashlight, breath and three inventory slots.</li>' +
       '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for 3.2 seconds to revive them.</li>' +
-      '<li>All living survivors must reach the exit.</li></ul></section>' +
+      '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
       '</div></div><div class="lobby-actions"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission.' : 'The host chooses the run.') + '</span></p>' +
       (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large','data-autofocus') : '<div class="waiting"><span class="pulse"></span>Waiting for the host to start</div>') +
       '</div></div>';
@@ -526,7 +532,7 @@ export class HoldStillUI {
       btn('back',ico('back')+' Back','ghost') + '</div><div class="howto-grid">' +
       '<section class="panel howto-panel"><h3>Controls</h3><div class="control-list">' + rows.map(([a,b]) => '<div><span class="keys">'+a+'</span><span>'+b+'</span></div>').join('') + '</div></section>' +
       '<section class="panel howto-panel"><h3>What’s down there</h3>' + this.catalog.monsters.map((m) => '<article class="field-note"><h4>'+esc(m.name)+'</h4><p>'+esc(m.description ?? m.blurb ?? '')+'</p></article>').join('') +
-      '<h3 class="spaced">In your pockets</h3><div class="item-guide">' + Object.entries(ITEMS).map(([id,i]) => '<div>'+ico(id)+'<span><b>'+i.label+'</b><small>'+i.description+'</small></span></div>').join('') + '</div></section>' +
+      '<h3 class="spaced">In your pockets</h3><div class="item-guide">' + Object.entries(this.catalog.items).map(([id,i]) => '<div>'+ico(id)+'<span><b>'+i.label+'</b><small>'+i.description+'</small></span></div>').join('') + '</div></section>' +
       '</div></div>' + this.footer();
   }
 

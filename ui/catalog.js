@@ -8,10 +8,10 @@ export const MAPS = [
 ];
 
 export const MONSTERS = [
-  { id: 'listener', name: 'The Listener', description: 'Blind, and listening. Hold still and it can’t find you. The squeal deafens it.' },
-  { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your eyes and your light on it. It hears nothing.' },
-  { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. The squeal doesn’t hurt it, it calls it. Be quiet, use bottles.' },
-  { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Listen for the rattling. Breaking glass pulls it away.' },
+  { id: 'listener', name: 'The Listener', description: 'Blind, and listening. Hold still and it can’t find you. The squeal and sound grenades deafen it.' },
+  { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your eyes and your light on it. Flares hold it still.' },
+  { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.' },
+  { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Listen for the rattling. Glass pulls it away, snares hold it.' },
 ];
 
 export const MISSIONS = [
@@ -23,7 +23,14 @@ export const MISSIONS = [
 
 const icon = (body, view = 24) => `<svg class="icon" viewBox="0 0 ${view} ${view}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
+// These four are drawn on the 32-unit grid of src/inventory.js.
+const scaled = (body) => `<g transform="scale(.75)" stroke-width="2.1">${body}</g>`;
+
 const PATHS = {
+  soundgrenade: scaled('<rect x="11" y="11" width="10" height="17" rx="3"/><path d="M13 11V7h6v4M19 7l5 3v6M11 17h10M11 22h10M5 14c-2 3-2 7 0 10M27 19c1 2 1 4 0 6"/>'),
+  musicbox: scaled('<path d="M5 16h22v11H5zM5 16l3-7h19v7M13 23v-4l6-1v4"/><circle cx="12" cy="23" r="1.4"/><circle cx="18" cy="22" r="1.4"/>'),
+  flare: scaled('<path d="M7 27l12-12 3 3-12 12zM21 13l2-6M24 15l5-1M22 11l5-6"/>'),
+  snare: scaled('<path d="M4 20c2-9 22-9 24 0M4 20c2 8 22 8 24 0M8 15l2 4 3-6 3 6 3-6 3 6 2-4M8 25l2-4 3 5 3-5 3 5 3-5 2 4"/>'),
   bottle: '<path d="M10 2h4v5l3 5v10H7V12l3-5z"/><path d="M7 14h10v5H7zM10 4h4"/>',
   battery: '<rect x="6" y="5" width="12" height="17" rx="1"/><path d="M10 5V2h4v3M13 8l-3 6h4l-3 5"/>',
   noisemaker: '<circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M3 7l3-4 4 2M21 7l-3-4-4 2M7 19l-2 3M17 19l2 3"/>',
@@ -62,6 +69,10 @@ export const ITEMS = {
   battery: { label: 'Battery', description: 'Restores 50% flashlight charge' },
   noisemaker: { label: 'Noisemaker', description: 'Throw to ring for 6 seconds' },
   adrenaline: { label: 'Adrenaline', description: '4 seconds of fast, loud running' },
+  soundgrenade: { label: 'Sound grenade', description: 'Throw close to it to deafen it for 9 seconds' },
+  musicbox: { label: 'Music box', description: 'Throw it. The Hollow follows the tune for 14 seconds' },
+  flare: { label: 'Flare', description: 'Throw it. The Still One can’t move in its light' },
+  snare: { label: 'Snare', description: 'Set it at your feet. It holds The Crawler for 9 seconds' },
 };
 
 export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';

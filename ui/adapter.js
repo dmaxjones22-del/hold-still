@@ -1,174 +1,135 @@
-// Optional bridge between the existing Hold Still game and the new UI.
-// See ../INTEGRATION.md for the remaining changes in src/main.js and src/audio.js.
-import { canonicalKey } from './settings.js';
+// Bridge between the game and the UI: live state to the HUD, remapped keys to the game, and settings to the engine.
+import { clamp, clock } from './catalog.js';
+import { canonicalKey, keyLabel } from './settings.js';
 
-const clamp = (n) => Math.min(1, Math.max(0, Number(n) || 0));
 const DEATHS = {
   chase: ['It caught you', 'It runs at every sound you make. Stop moving and it can’t find you.'],
   moved: ['You moved', 'When it is this close, let go of the keys and the mouse.'],
 };
-const formatTime = (seconds) => {
-  const s = Math.max(0, Number(seconds) || 0);
-  return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-};
 
-/** Drop-in replacement for the existing Hud class. Create after the UI. */
+/** Stands in for the old Hud class. The game calls `say` and `update`; everything shown is read from the live game. */
 export class LegacyHudBridge {
   constructor(ui) {
     this.ui = ui;
-    this.root = ui.hudView;
-    this.inventory = {
-      update: (player) => ui.hud.update({
-        inventory: { slots: [...player.inventory.slots], selected: player.inventory.selected },
-        adrenaline: player.adrenaline || 0,
-      }),
-    };
+    this.game = null; // set once the game exists: it needs a HUD to be built
+    this.map = 'original';
+    this.fps = 0;
   }
-  setVisible(visible) {
-    // Screen visibility is controlled by ui.show().
-    if (visible && this.ui.screen !== 'hud' && this.ui.screen !== 'pause') this.ui.show('hud');
+
+  /** What is being played now, which can differ from what is picked in the menus. */
+  get run() {
+    return { map: this.map, monster: this.game.monster.kind, mission: this.game.objectives.mission };
   }
+
+  /** The game's texts name the original keys. */
   say(text, seconds) {
-    // The new HUD has its own spectating panel.
-    const spectating = /^Spectating (.*?)  ·  /.exec(String(text));
-    if (spectating) {
-      this.ui.hud.update({ spectating: spectating[1] });
-      return;
-    }
-    this.ui.hud.say(text, seconds);
+    const { settings } = this.ui;
+    const use = settings.values.bindings.throw.filter(Boolean).map(keyLabel).join(' or ');
+    const slots = [0, 1, 2].map((i) => settings.label('slot' + i)).join('/');
+    this.ui.hud.say(String(text).replace(/right-click or Q\b/i, use).replace('1–3', slots), seconds);
   }
-  set(key, value, apply) {
-    apply?.(value);
-  }
-  update(dt, data) {
-    const patch = {};
-    for (const key of ['battery','stamina','noise','installed','prompt','holdStill','fidget']) {
-      if (data[key] !== undefined) patch[key] = data[key];
-    }
-    if (data.carried !== undefined) patch.carried = data.carried;
-    if (data.player) {
-      patch.inventory = { slots:[...data.player.inventory.slots], selected:data.player.inventory.selected };
-      patch.adrenaline = data.player.adrenaline || 0;
-    }
-    this.ui.hud.update(patch, this.ui.hud.messageLeft > 0 ? dt : 0);
+
+  update(dt, { prompt, holdStill, fidget }) {
+    syncGame(this.ui, this.game, this.run, { prompt, holdStill, fidget, fps: this.fps }, dt);
   }
 }
 
+const CREEPING_EYE = 1.35; // metres; between crouching (1.0) and standing (1.65)
+
+function memberStatus(m) {
+  if (m.escaped) return 'escaped';
+  if (m.downed) return 'downed';
+  if (m.locker >= 0) return 'hiding';
+  return m.eye < CREEPING_EYE ? 'creeping' : 'active';
+}
+
 /** Read everything the HUD needs from the live game. */
-export function readGameState(game, selection, previous = {}) {
+export function readGameState(game, run) {
   const p = game.player;
   const o = game.objectives;
   const coop = game.coop?.active ? game.coop : null;
-  const speed = Math.hypot(p.velocity?.x || 0, p.velocity?.y || 0, p.velocity?.z || 0);
+  const speed = Math.hypot(p.velocity.x, p.velocity.z);
   let stance = 'still';
   if (p.locker) stance = 'hiding';
-  else if (speed > .2) {
-    if (p.crouching) stance = 'creeping';
-    else if (p.adrenaline > 0) stance = 'adrenaline';
-    else if (speed > 3.3) stance = 'running';
-    else stance = 'walking';
-  } else if (p.crouching) stance = 'creeping';
+  else if (p.crouching) stance = 'creeping';
+  else if (speed > .2) stance = p.adrenaline > 0 ? 'adrenaline' : speed > 3.3 ? 'running' : 'walking';
 
   const state = {
-    battery:p.battery, stamina:p.stamina, noise:game.loudness || 0,
-    exhausted:!!p.exhausted, flashlightOn:!!p.flashlightOn,
-    burstCooldown:p.burstCooldown || 0, adrenaline:p.adrenaline || 0,
-    stance, seconds:game.seconds || 0,
-    inventory:{slots:[...p.inventory.slots],selected:p.inventory.selected},
-    mission:o?.mission || selection.mission,
-    map:selection.map, monster:game.monster?.kind || selection.monster,
-    installed:game.installed || 0, carried:p.fuses || 0, needed:3,
-    powered:!!game.world?.powered,
-    coop:!!coop, room:coop?.code || '',
-    localStatus:'active', spectating:'', team:[], revive:null,
-    monsterCue:'',
+    ...run,
+    battery:p.battery, stamina:p.stamina, noise:game.loudness,
+    exhausted:p.exhausted, flashlightOn:p.flashlightOn,
+    burstCooldown:p.burstCooldown, adrenaline:p.adrenaline,
+    stance, seconds:game.seconds,
+    inventory:{ slots:[...p.inventory.slots], selected:p.inventory.selected },
+    installed:game.installed, carried:p.fuses, needed:3,
+    powered:!!game.world.powered, exitUnlocked:!!o.exitUnlocked,
+    coop:!!coop, room:coop?.code ?? '',
+    localStatus:'active', spectating:'', team:[], revive:null, monsterCue:'',
   };
-  if (o?.mission === 'keycard') {
+  if (o.mission === 'keycard') {
     state.hasCard = !!o.hasCard;
-    state.notesFound = o.notesFound || 0;
-    try { state.code = o.notes?.some((n) => n.taken) ? o.codeText : ''; } catch { state.code = ''; }
-  }
-  if (o?.mission === 'radio') {
+    state.notesFound = o.notesFound;
+    state.code = o.notesFound ? o.codeText : '';
+  } else if (o.mission === 'radio') {
     state.carryingRadio = !!o.carryingRadio;
     state.radioPlaced = !!o.radioPlaced;
-  }
-  if (o?.mission === 'rescue' && o.survivor) {
+  } else if (o.mission === 'rescue' && o.survivor) {
     state.survivorFollowing = !!o.survivor.following;
-    state.survivorDistance = Math.hypot(o.survivor.x-p.x,o.survivor.z-p.z);
+    state.survivorDistance = Math.hypot(o.survivor.x - p.x, o.survivor.z - p.z);
   }
-  state.exitUnlocked = !!o?.exitUnlocked;
 
   if (coop) {
     state.team = coop.allMemberStates().map((m) => ({
-      id:m.id, name:m.name || 'Survivor', self:m.id===coop.playerId,
-      status:m.escaped ? 'escaped' : m.downed ? 'downed' : m.locker ? 'hiding' : 'active',
-      battery:clamp(m.battery),
-      distance:Math.hypot(m.x-p.x,m.z-p.z),
+      id:m.id, name:m.name || 'Survivor', self:m.id === coop.playerId, status:memberStatus(m),
+      battery:clamp(m.battery), distance:Math.hypot(m.x - p.x, m.z - p.z),
     }));
     state.localStatus = coop.escaped ? 'escaped' : coop.downed ? 'downed' : 'active';
-    state.spectating = coop.downed ? (previous.spectating || '') : '';
-    state.revive = coop.reviveTarget ? { name:coop.reviveTarget.name, progress:clamp(coop.reviveProgress / 3.2) } : null;
+    state.spectating = coop.out ? coop.spectating ?? '' : '';
+    state.revive = coop.reviveTarget ? { name:coop.reviveTarget.name, progress:clamp(coop.reviveProgress) } : null;
   }
-  if (game.monster?.kind === 'still') {
+  if (game.monster.kind === 'still') {
     if (game.monster.pinned > 0) state.monsterCue = 'The Still One is pinned';
     else if (game.monster.watched) state.monsterCue = 'The Still One is being watched';
   }
   return state;
 }
 
-/** Call once per animation frame, after game.update(). */
-export function syncGame(ui, game, selection, frame = 0) {
+/** Brings the HUD up to date. `extra` holds what only the game's own frame knows: the prompt and the warning. */
+export function syncGame(ui, game, run, extra = {}, dt = 0) {
   const before = ui.hud.state;
-  const next = readGameState(game, selection, before);
-  if (frame) next.fps = frame;
-  ui.hud.update(next);
+  const next = { ...readGameState(game, run), ...extra };
+  if (next.localStatus !== 'active') next.prompt = ''; // the banner says it instead
+  ui.hud.update(next, dt);
 
-  // Notifications for changes; skip the first synchronised frame.
-  if (before.coop && next.coop && before.seconds <= next.seconds) {
-    for (const m of next.team) {
-      const old = before.team.find((p) => p.id === m.id);
-      if (old && old.status !== m.status) {
-        if (m.status === 'downed') ui.hud.notify(m.name + ' is down', 'Hold ' + ui.settings.label('interact') + ' nearby to revive', 'danger');
-        else if (m.status === 'escaped') ui.hud.notify(m.name + ' escaped', '', 'success');
-        else if (old.status === 'downed') ui.hud.notify(m.name + ' was revived', '', 'success');
-      }
-    }
+  if (!before.seconds || before.seconds > next.seconds) return; // the first frame of a run
+  for (const m of next.team) {
+    const old = before.team.find((p) => p.id === m.id);
+    if (!old || old.status === m.status || m.self) continue;
+    if (m.status === 'downed') ui.hud.notify(m.name + ' is down', 'Hold ' + ui.settings.label('interact') + ' nearby to revive', 'danger');
+    else if (m.status === 'escaped') ui.hud.notify(m.name + ' escaped', '', 'success');
+    else if (old.status === 'downed') ui.hud.notify(m.name + ' was revived', '', 'success');
   }
-  if (before.seconds > 0 && next.seconds >= before.seconds) {
-    const powered = next.mission === 'fuses' ? next.powered : next.exitUnlocked;
-    const was = before.mission === 'fuses' ? before.powered : before.exitUnlocked;
-    if (powered && !was) ui.hud.notify('The exit is open', 'Get out', 'success');
-  }
+  if (next.powered && !before.powered) ui.hud.notify('The exit is open', 'Get out', 'success');
 }
 
 /** Convert any ending, including a host disconnect, into result-screen data. */
-export function resultData(ui, game, selection, result) {
-  const seconds = result.seconds ?? game.seconds ?? 0;
-  const escaped = !!result.escaped;
-  const coop = !!result.coop;
-  const disconnected = coop && !!result.reason && !game.coop?.active && result.seconds === undefined;
+export function resultData(ui, game, run, result) {
+  const { seconds, escaped } = result;
   const pair = result.ending ?? (escaped
-    ? ['You got out', 'It took you ' + formatTime(seconds) + '. It is still down there.']
-    : (game.monster?.deaths?.[result.reason] ?? DEATHS[result.reason] ?? DEATHS.chase));
+    ? ['You got out', 'It took you ' + clock(seconds) + '. It is still down there.']
+    : (game.monster.deaths?.[result.reason] ?? DEATHS[result.reason] ?? DEATHS.chase));
   const data = {
-    ...ui.hud.state,
-    map:selection.map, monster:selection.monster, mission:game.objectives?.mission || selection.mission,
-    ...result,
-    seconds,
-    title:result.title || (disconnected ? 'Session ended' : pair[0]),
-    note:result.note ?? (disconnected ? 'The host left or the connection ended.' : pair[1]),
-    disconnected,
+    ...ui.hud.state, ...run, ...result,
+    title:result.title || pair[0],
+    note:result.note ?? pair[1],
+    coop:!!result.coop,
+    disconnected:!!result.coop && !game.coop?.active, // there is no room to go back to
   };
   if (escaped) {
     const record = ui.recordEscape(data);
     data.best = record.best;
     data.isNewBest = record.isNew;
-  } else {
-    try {
-      const records = JSON.parse(localStorage.getItem('holdStill.ui.records.v1') || '{}');
-      data.best = records[ui.bestKey(data)] ?? null;
-    } catch { data.best = null; }
-  }
+  } else data.best = ui.bestSeconds(data);
   return data;
 }
 
@@ -210,8 +171,8 @@ export function installInput(ui, input, { onAction, onLook, requestPointerLock }
       e.stopImmediatePropagation();
       return;
     }
+    stop(e); // the UI has already taken pause and chat if they apply now
     if (action === 'pause' || action === 'chat') return;
-    stop(e);
     if (e.repeat) return;
     held.set(e.code, canonicalKey(action));
     const canonical = canonicalKey(action);
@@ -308,33 +269,72 @@ export function installInput(ui, input, { onAction, onLook, requestPointerLock }
 }
 
 /** Apply settings to existing renderer, camera and audio objects. */
-export function applyGameSettings(values, { game, renderer, post, audio }) {
-  game.camera.fov = values.fov;
-  game.camera.updateProjectionMatrix();
+export function applyGameSettings(v, { game, renderer, post, audio }) {
+  if (game.camera.fov !== v.fov) {
+    game.camera.fov = v.fov;
+    game.camera.updateProjectionMatrix();
+  }
+  post.configure({
+    resolution:v.resolution, brightness:v.brightness / 100, grain:v.grain / 100, distortion:v.distortion / 100,
+    vignette:v.vignette / 100, maxTint:v.reduceFlashing ? .25 : 1,
+  });
+  if (renderer.shadowMap.enabled !== v.shadows) {
+    renderer.shadowMap.enabled = v.shadows;
+    game.player.light.castShadow = v.shadows;
+    game.scene.traverse(({ material }) => {
+      for (const m of [material].flat()) if (m) m.needsUpdate = true;
+    });
+  }
+  game.player.cameraMotion = (v.reducedMotion ? Math.min(v.cameraShake, 25) : v.cameraShake) / 100;
+  game.player.reduceFlashing = v.reduceFlashing;
+  game.tutorialHints = v.tutorialHints;
 
-  post.uiSettings = values;
-  post.resize(window.innerWidth, window.innerHeight);
+  if (!audio.ctx) return; // it starts with the first run, which applies them again
+  const levels = [[audio.master, v.muted ? 0 : .85 * v.master / 100], [audio.music, v.music / 100], [audio.sfx, v.sfx / 100], [audio.ambience, v.ambience / 100]];
+  for (const [bus, level] of levels) bus.gain.setTargetAtTime(level, audio.ctx.currentTime, .03);
+}
 
-  if (renderer) {
-    const changed = renderer.shadowMap.enabled !== values.shadows;
-    renderer.shadowMap.enabled = values.shadows;
-    if (changed) {
-      game.scene.traverse((object) => {
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const m of materials) if (m) m.needsUpdate = true;
-      });
+const CAPTION_RANGE = 24; // metres
+const AUDIO_CAPTIONS = {
+  growl:'Monster growls', alert:'Monster screams', hurt:'Monster shrieks', monsterStep:'Heavy footsteps',
+  shatter:'Glass breaking', lockerDoor:'Locker door', installFuse:'Fuse clunks into place', powerUp:'Power returning',
+};
+const MONSTER_CAPTIONS = {
+  stoneScrape:'Stone scraping', stoneLock:'Stone cracks', sniff:'Sniffing', hollowCall:'Clicking call', hollowStep:'Wet footsteps',
+  ventRattle:'Vents rattling', skitter:'Claws skittering', grateBurst:'A grate bangs open',
+};
+const SURVIVOR_CAPTIONS = { whimper:'Someone whimpering', hushedPlea:'The survivor whispers', raggedBreath:'Ragged breathing' };
+
+/** Where a sound is from where the player looks. */
+function direction(player, at) {
+  const dx = at.x - player.x, dz = at.z - player.z;
+  if (Math.hypot(dx, dz) < 1.5) return 'right here';
+  const turn = Math.atan2(-dx, -dz) - player.yaw; // anticlockwise is to the left
+  const angle = Math.atan2(Math.sin(turn), Math.cos(turn));
+  if (Math.abs(angle) < Math.PI / 4) return 'ahead';
+  if (Math.abs(angle) > Math.PI * 3 / 4) return 'behind you';
+  return angle > 0 ? 'to your left' : 'to your right';
+}
+
+/** Describes the sounds that matter, by wrapping what plays them. */
+export function installCaptions(ui, game, { monsterSounds, survivorSounds }) {
+  const caption = (label, at) => {
+    if (!ui.settings.values.captions || game.mode !== 'playing') return;
+    const far = Math.hypot(at.x - game.player.x, at.z - game.player.z);
+    if (far <= CAPTION_RANGE) ui.hud.caption(label, direction(game.player, at));
+  };
+  const wrap = (sounds, labels, place) => {
+    for (const [name, label] of Object.entries(labels)) {
+      const play = sounds[name];
+      sounds[name] = function captioned(...args) {
+        const at = place(args);
+        // The crying radio borrows the monster's growl, but passes a bare position.
+        caption(name === 'growl' && at !== game.monster ? 'The radio wails' : label, at);
+        return play.apply(this, args);
+      };
     }
-  }
-  game.player.light.castShadow = values.shadows;
-  game.player.uiCameraMotion = values.reducedMotion ? Math.min(values.cameraShake,25) / 100 : values.cameraShake / 100;
-  game.player.uiReduceFlashing = values.reduceFlashing;
-
-  audio.uiSettings = values;
-  if (audio.ctx) {
-    const gain = (param, value) => param.setTargetAtTime(value,audio.ctx.currentTime,.03);
-    gain(audio.master.gain, values.muted ? 0 : .85 * values.master / 100);
-    if (audio.music) gain(audio.music.gain,values.music/100);
-    if (audio.sfx) gain(audio.sfx.gain,values.sfx/100);
-    if (audio.ambienceBus) gain(audio.ambienceBus.gain,values.ambience/100);
-  }
+  };
+  wrap(game.audio, AUDIO_CAPTIONS, ([at]) => at);
+  wrap(monsterSounds, MONSTER_CAPTIONS, ([, at]) => at);
+  wrap(survivorSounds, SURVIVOR_CAPTIONS, ([, at]) => at);
 }
