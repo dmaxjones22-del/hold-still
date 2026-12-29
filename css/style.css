@@ -215,3 +215,20 @@ h1 i {
 @media (prefers-reduced-motion: reduce) {
   h1 i { animation: none; }
 }
+
+#mobile-block {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 2rem;
+  background: rgba(5, 5, 5, .94);
+  text-align: center;
+  color: var(--bone);
+  pointer-events: auto;
+}
+#mobile-block a { color: var(--amber); }

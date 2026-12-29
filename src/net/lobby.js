@@ -2,7 +2,7 @@
 import { DEFAULT_MAP, MAP_CHOICES } from '../maps.js';
 import { ROSTER } from '../monsters/index.js';
 import { MISSIONS } from '../objectives.js';
-import { parseRoomFromUrl } from './protocol.js';
+import { parseRoomFromUrl, roomLink } from './protocol.js';
 
 const STYLE = `
 #coop-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
@@ -171,9 +171,7 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
   }
 
   function roomLinkSafe(code) {
-    const url = new URL(location.href);
-    url.searchParams.set('room', code);
-    return url.toString();
+    return roomLink(code);
   }
 
   function pushSettings() {
@@ -242,11 +240,14 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     startCoopGame(msg);
   };
 
-  // Deep link ?room=CODE
+  // Deep links from the marketing site: ?room=CODE or ?host=1
+  const params = new URLSearchParams(location.search);
   const room = parseRoomFromUrl();
   if (room) {
     join.querySelector('#join-code').value = room;
     showScreen('join');
+  } else if (params.has('host')) {
+    showScreen('host');
   }
 
   return { flashError, setChatVisible, appendChat };

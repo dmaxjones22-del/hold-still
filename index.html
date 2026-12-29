@@ -4,68 +4,213 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#050505">
-  <title>Hold Still</title>
+  <title>Hold Still — co-op browser horror</title>
+  <meta name="description" content="Something down here is blind, and it is listening. Solo or 2–4 player online co-op horror in the browser.">
   <meta property="og:title" content="Hold Still">
   <meta property="og:description" content="Co-op horror. Hold still — or it will find you.">
   <meta property="og:image" content="/og.jpg">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
+  <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="description" content="A first-person co-op horror game. 2–4 survivors against something blind that is listening.">
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/style.css">
-  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+  <script src="/site-config.js"></script>
 </head>
 <body>
-  <canvas id="view"></canvas>
+  <header class="top">
+    <a class="brand" href="/">Hold Still</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#gallery">Gallery</a>
+      <a href="#how">How to play</a>
+      <a href="#changelog">Changelog</a>
+      <a id="source-link" class="source-link" href="https://github.com/dmaxjones22-del/hold-still">Source</a>
+      <a href="/play/">Play</a>
+    </nav>
+  </header>
 
-  <div id="hud" class="hidden">
-    <div class="crosshair"></div>
-    <div id="prompt"></div>
-    <div id="message" role="status"></div>
-    <div id="hold-still">Hold still</div>
-    <div class="meters">
-      <div class="meter"><span>Light</span><div class="bar"><i id="battery"></i></div></div>
-      <div class="meter"><span>Breath</span><div class="bar"><i id="stamina"></i></div></div>
-      <div class="meter"><span>Noise</span><div class="bar"><i id="noise"></i></div></div>
+  <section class="hero">
+    <div class="hero-media" id="hero-media" aria-hidden="true"></div>
+    <div class="wrap hero-copy">
+      <h1>Hold St<i>i</i>ll</h1>
+      <p class="tagline">Something down here is blind, and it is listening. Hold still — or it will find you.</p>
+      <div class="cta-row">
+        <a class="btn" data-desktop href="/play/">Play Solo</a>
+        <a class="btn ghost" data-desktop href="/play/?host=1">Host Co-op</a>
+        <button type="button" class="btn ghost" data-desktop id="join-toggle">Join with code</button>
+      </div>
+      <form class="join-panel" id="join-panel" action="/play/" method="get">
+        <input name="room" id="join-code" maxlength="6" placeholder="CODE" autocomplete="off" aria-label="Room code" required>
+        <button class="btn" type="submit">Join</button>
+      </form>
+      <p class="mobile-note">The game needs a keyboard and desktop browser. Browse the site here, then play on a computer.</p>
+      <p class="hero-source"><a id="source-hero" class="source-link" href="https://github.com/dmaxjones22-del/hold-still">Source on GitHub</a></p>
     </div>
-    <div class="carrying">
-      <div class="item"><span>Fuses</span><div id="fuses" class="pips"></div></div>
-      <div class="item"><span>Bottles</span><b id="bottles">0</b></div>
+  </section>
+
+  <section class="block" id="features">
+    <div class="wrap">
+      <h2>Down there</h2>
+      <p class="lead">Four maps, four things that hunt you, four ways out — and online co-op for a small team that should have stayed quiet.</p>
+      <div class="feature-grid">
+        <article class="feature">
+          <h3>Maps</h3>
+          <ul>
+            <li><strong>Hospital Basement</strong> — the original labyrinth</li>
+            <li><strong>Blackwater Pump Station</strong> — flooded rings, few lockers</li>
+            <li><strong>St. Agnes School</strong> — long corridors and classrooms</li>
+            <li><strong>Red Hollow Mine</strong> — branching tunnels, dead-end fuses</li>
+          </ul>
+        </article>
+        <article class="feature">
+          <h3>Monsters</h3>
+          <ul>
+            <li><strong>The Listener</strong> — blind; hold still or it finds you</li>
+            <li><strong>The Still One</strong> — moves only when you look away</li>
+            <li><strong>The Hollow</strong> — hears further; the squeal calls it</li>
+            <li><strong>The Crawler</strong> — travels the vents, drops out nearby</li>
+          </ul>
+        </article>
+        <article class="feature">
+          <h3>Missions</h3>
+          <ul>
+            <li><strong>Fuse Run</strong> — three fuses, generator, exit</li>
+            <li><strong>Keycard &amp; Code</strong> — card, notes, keypad</li>
+            <li><strong>The Crying Radio</strong> — carry the wail to the cradle</li>
+            <li><strong>Bring Them Out</strong> — lead a noisy survivor out</li>
+          </ul>
+        </article>
+        <article class="feature">
+          <h3>Gear &amp; co-op</h3>
+          <ul>
+            <li><strong>3-slot inventory</strong> — bottles, batteries, noisemakers, adrenaline</li>
+            <li><strong>Shared world</strong> — pickups and progress count for the team</li>
+            <li><strong>2–4 players online</strong> — host a room, share a link or code</li>
+            <li><strong>Downed &amp; revive</strong> — hold E to get a teammate back up</li>
+          </ul>
+        </article>
+      </div>
     </div>
-  </div>
-
-  <section id="screen-title" class="screen">
-    <h1>Hold St<i>i</i>ll</h1>
-    <p class="lede">Something down here is blind, and it is listening.<br>Hold still and it can’t find you.</p>
-    <button id="start" class="btn">Go in</button>
-    <ul class="controls">
-      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>
-      <li><kbd>Shift</kbd> Run. It will hear you.</li>
-      <li><kbd>C</kbd> Creep. Slow, but quiet.</li>
-      <li><kbd>E</kbd> Pick up items, hide in lockers, revive teammates</li>
-      <li><kbd>F</kbd> Flashlight</li>
-      <li><kbd>Left click</kbd> Deafen it, up close</li>
-      <li data-inventory-control><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>Wheel</kbd> Select item slot</li>
-      <li><kbd>Right click</kbd><kbd>Q</kbd> Use selected item</li>
-      <li><kbd>Enter</kbd> Co-op text ping</li>
-    </ul>
-    <p class="warning">Flashing lights and sudden loud noises. Best with headphones.</p>
   </section>
 
-  <section id="screen-paused" class="screen dim hidden">
-    <h2>Paused</h2>
-    <p>It’s waiting.</p>
-    <button id="resume" class="btn">Keep going</button>
+  <section class="block" id="gallery">
+    <div class="wrap">
+      <h2>From the dark</h2>
+      <p class="lead">Frames captured from the live game — title screen, maps, and the things waiting in them.</p>
+      <div class="gallery" id="gallery-grid">
+        <figure>
+          <img src="/media/screenshots/title.jpg" alt="Hold Still title screen" width="960" height="600" loading="lazy">
+          <figcaption>Title screen</figcaption>
+        </figure>
+        <figure>
+          <img src="/media/screenshots/hospital.jpg" alt="Hospital basement corridor" width="960" height="600" loading="lazy">
+          <figcaption>Hospital Basement</figcaption>
+        </figure>
+        <figure>
+          <img src="/media/screenshots/still-one.jpg" alt="The Still One in a corridor" width="960" height="600" loading="lazy">
+          <figcaption>The Still One</figcaption>
+        </figure>
+        <figure>
+          <img src="/media/screenshots/coop-lobby.jpg" alt="Co-op lobby" width="960" height="600" loading="lazy">
+          <figcaption>Co-op lobby</figcaption>
+        </figure>
+      </div>
+    </div>
   </section>
 
-  <section id="screen-end" class="screen dim hidden">
-    <h2 id="end-title"></h2>
-    <p id="end-note"></p>
-    <button id="again" class="btn">Go back in</button>
+  <section class="block" id="how">
+    <div class="wrap">
+      <h2>How to play</h2>
+      <p class="lead">It can’t see you. Sound is what gets you killed. Headphones help.</p>
+      <div class="controls-grid">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
+        <div><kbd>Shift</kbd> Run — it will hear you</div>
+        <div><kbd>C</kbd> Creep — slow, quiet</div>
+        <div><kbd>E</kbd> Pick up, hide, revive</div>
+        <div><kbd>F</kbd> Flashlight</div>
+        <div><kbd>Left click</kbd> Flashlight burst / squeal</div>
+        <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / wheel Select item</div>
+        <div><kbd>Q</kbd> / right-click Use item</div>
+      </div>
+    </div>
   </section>
 
-  <script type="module" src="src/main.js"></script>
+  <section class="block" id="changelog">
+    <div class="wrap">
+      <h2>Changelog</h2>
+      <p class="lead">What’s new in the build. <a id="source-changelog" class="source-link" href="https://github.com/dmaxjones22-del/hold-still">View commits on GitHub</a>.</p>
+      <ol class="changelog">
+        <li>
+          <time datetime="2026-12-29">29 Dec 2026</time>
+          <h3>Online co-op</h3>
+          <p>Host or join rooms with a short code or invite link. Shared pickups, mission progress, and monster AI. Downed teammates can be revived. Text chat pings. Public site at the root; game at <code>/play/</code>.</p>
+        </li>
+        <li>
+          <time datetime="2026-12-29">29 Dec 2026</time>
+          <h3>Maps, monsters, missions</h3>
+          <ul>
+            <li>Four maps: Hospital, Pump Station, School, Mine</li>
+            <li>Four monsters: Listener, Still One, Hollow, Crawler</li>
+            <li>Four missions: Fuses, Keycard, Radio, Rescue</li>
+            <li>3-slot inventory — bottles, batteries, noisemakers, adrenaline</li>
+          </ul>
+        </li>
+        <li>
+          <time datetime="2025">Earlier</time>
+          <h3>Hold Still</h3>
+          <p>First-person browser horror: blind hunter, flashlight, lockers, generator, and the rule that still defines the game — hold still and it can’t find you.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <footer class="wrap">
+    <p>Hold Still · flashing lights and sudden loud noises</p>
+    <p><a href="/play/">Go in</a> · <a id="source-footer" class="source-link" href="https://github.com/dmaxjones22-del/hold-still">Source on GitHub</a></p>
+  </footer>
+
+  <script>
+    (function () {
+      const cfg = window.HOLD_STILL_SITE || {};
+      const sourceIds = ['source-link', 'source-hero', 'source-footer', 'source-changelog'];
+      for (const id of sourceIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (cfg.sourceUrl) el.href = cfg.sourceUrl;
+        el.hidden = !cfg.showSource;
+        el.classList.toggle('is-hidden', !cfg.showSource);
+      }
+
+      const hero = document.getElementById('hero-media');
+      const shot = new Image();
+      shot.onload = () => {
+        hero.style.setProperty('--hero-shot', 'url("/media/screenshots/title.jpg")');
+        hero.classList.add('has-shot');
+      };
+      shot.src = '/media/screenshots/title.jpg';
+
+      const toggle = document.getElementById('join-toggle');
+      const panel = document.getElementById('join-panel');
+      const input = document.getElementById('join-code');
+      toggle.addEventListener('click', () => {
+        panel.classList.toggle('open');
+        if (panel.classList.contains('open')) input.focus();
+      });
+      panel.addEventListener('submit', (e) => {
+        const code = input.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (code.length < 4) {
+          e.preventDefault();
+          input.focus();
+          return;
+        }
+        input.value = code;
+      });
+
+      const room = new URLSearchParams(location.search).get('room');
+      if (room) location.replace('/play/?room=' + encodeURIComponent(room.toUpperCase()));
+    })();
+  </script>
 </body>
 </html>

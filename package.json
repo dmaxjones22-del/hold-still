@@ -10,7 +10,8 @@
     "dev": "node server/index.mjs",
     "test": "node tests/check-maps.mjs",
     "test:coop": "node tests/coop-sync.mjs",
-    "test:all": "npm test && npm run test:coop"
+    "test:all": "npm test && npm run test:coop",
+    "capture": "node tests/capture-screens.mjs"
   },
   "engines": {
     "node": ">=20"

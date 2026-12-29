@@ -143,13 +143,13 @@ function currentSettings() {
 }
 
 function settingsUrl({ map, monster, mission, room }) {
-  const url = new URL(location.href);
-  url.search = '';
+  const url = new URL('/play/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
   if (monster && monster !== 'listener') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
   if (room) url.searchParams.set('room', room);
   if (new URLSearchParams(location.search).has('debug')) url.searchParams.set('debug', '');
+  if (new URLSearchParams(location.search).has('host')) url.searchParams.set('host', '');
   return url;
 }
 

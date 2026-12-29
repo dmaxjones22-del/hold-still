@@ -12,12 +12,9 @@ export function wsUrl() {
 }
 
 export function roomLink(code) {
-  const url = new URL(location.href);
+  // Always point invites at the game route so the marketing site can sit at /.
+  const url = new URL('/play/', location.origin);
   url.searchParams.set('room', code);
-  // Drop solo pickers from the invite so joiners land cleanly in the lobby.
-  url.searchParams.delete('map');
-  url.searchParams.delete('monster');
-  url.searchParams.delete('mode');
   return url.toString();
 }
 

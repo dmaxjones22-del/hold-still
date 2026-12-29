@@ -250,7 +250,23 @@ const server = http.createServer((req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     let pathname = decodeURIComponent(url.pathname);
+
+    // Invite links on the marketing root jump into the game.
+    if ((pathname === '/' || pathname === '/index.html') && url.searchParams.has('room')) {
+      const dest = new URL('/play/', url.origin);
+      for (const [key, value] of url.searchParams) dest.searchParams.set(key, value);
+      res.writeHead(302, { Location: dest.pathname + dest.search });
+      res.end();
+      return;
+    }
+
+    if (pathname === '/play') {
+      res.writeHead(302, { Location: '/play/' + (url.search || '') });
+      res.end();
+      return;
+    }
     if (pathname === '/') pathname = '/index.html';
+    if (pathname === '/play/') pathname = '/play/index.html';
     if (pathname === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
@@ -263,9 +279,12 @@ const server = http.createServer((req, res) => {
       return;
     }
     const ext = path.extname(file).toLowerCase();
+    const cache = ['.jpg', '.jpeg', '.png', '.svg', '.woff2'].includes(ext)
+      ? 'public, max-age=3600'
+      : 'no-cache';
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': cache,
     });
     fs.createReadStream(file).pipe(res);
   } catch (err) {

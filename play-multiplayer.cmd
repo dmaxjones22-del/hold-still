@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
-echo Starting Hold Still co-op server...
-echo Open http://localhost:8081/  then Host or Join.
+echo Starting Hold Still site + co-op server...
+echo Site: http://localhost:8081/   Game: http://localhost:8081/play/
 start "" http://localhost:8081/
 where node >nul 2>&1
 if errorlevel 1 (
