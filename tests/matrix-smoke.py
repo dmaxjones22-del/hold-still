@@ -35,7 +35,7 @@ def goto_game(page, map_id="original", monster_id="listener", mode_id="fuses"):
     params.append(f"monster={monster_id}")
     if mode_id != "fuses":
         params.append(f"mode={mode_id}")
-    url = f"{BASE}/play/?" + "&".join(params)
+    url = f"{BASE}/?" + "&".join(params)
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_function("window.holdStill !== undefined", timeout=15000)
 

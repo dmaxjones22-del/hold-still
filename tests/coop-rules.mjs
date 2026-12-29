@@ -59,7 +59,7 @@ const ready = (page) => until(page, () => !!window.ends, null, 30000);
 const inLobby = () => window.holdStill.coop.active && window.holdStill.ui.screen === 'lobby';
 
 async function hostRoom(query = '', name = 'Host') {
-  const page = await openPage(`/play/?debug${query}`);
+  const page = await openPage(`/?debug${query}`);
   await ready(page);
   await page.click('[data-action="coop"]');
   await page.click('[data-action="host"]');
@@ -70,7 +70,7 @@ async function hostRoom(query = '', name = 'Host') {
 }
 
 async function joinRoom(code, name = 'Guest') {
-  const page = await openPage(`/play/?debug&room=${code}`);
+  const page = await openPage(`/?debug&room=${code}`);
   await ready(page);
   await page.fill('#hs-join-name', name);
   await page.click('.coop-card form button[type="submit"]');
@@ -682,33 +682,6 @@ const tests = {
     const toast = await room.page.evaluate(() => { const { textContent, className } = window.holdStill.ui.root.querySelector('.toast'); return { textContent, className }; });
     check('toast: "Invite link copied" is a notice, not an error', toast.textContent === 'Invite link copied' && !/danger/.test(toast.className), toast);
     await Promise.all([room.page, guest].map((page) => page.context().close()));
-  },
-
-  async landing() {
-    const context = await browser.newContext({ viewport: { width: 375, height: 720 } });
-    const page = await context.newPage();
-    await page.goto(`${BASE}/`);
-    const small = await page.evaluate(() => {
-      const range = document.createRange();
-      const lines = (node) => { range.selectNodeContents(node); return new Set([...range.getClientRects()].map((r) => Math.round(r.bottom / 20))).size; };
-      return { word: lines(document.querySelector('.hero h1 span')), overflow: document.documentElement.scrollWidth - innerWidth };
-    });
-    check('landing: the title does not break mid-word at 375 px', small.word === 1 && small.overflow <= 0, small);
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/landing-375.png` });
-    await page.setViewportSize({ width: 1280, height: 720 });
-    const ratios = await page.$$eval('.gallery img', (images) => images.map((i) => i.clientWidth / i.clientHeight));
-    check('landing: gallery pictures are landscape', ratios.length > 0 && ratios.every((r) => r > 1.4 && r < 1.8), ratios);
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/landing-1280.png`, fullPage: true });
-    check('landing: the controls list Enter', (await page.$$eval('kbd', (keys) => keys.map((k) => k.textContent))).includes('Enter'));
-    check('landing: og:image is absolute', /^https:\/\//.test(await page.getAttribute('meta[property="og:image"]', 'content')));
-
-    // As on a host that serves the page without redirecting first.
-    const html = await (await fetch(`${BASE}/`)).text();
-    await page.route((url) => url.pathname === '/' && url.search !== '', (route) => route.fulfill({ contentType: 'text/html', body: html }));
-    await page.goto(`${BASE}/?room=ABCD`).catch(() => {}); // the redirect can interrupt this load
-    await page.waitForURL('**/play/?room=ABCD', { timeout: 10000 }).catch(() => {});
-    check('landing: an invite link goes to the game without the server', page.url() === `${BASE}/play/?room=ABCD`, page.url());
-    await context.close();
   },
 };
 

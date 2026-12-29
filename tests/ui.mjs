@@ -89,7 +89,7 @@ const use = (page, find) => page.evaluate((source) => {
 
 const tests = {
   async menus() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     check('menu: opens on the main menu', await screen(page) === 'menu');
     const old = await page.evaluate(() => [...document.querySelectorAll('#hud, .screen')].filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none').map((el) => el.id));
     check('menu: the old screens are hidden, and what the missions write to is still there', old.length === 0
@@ -113,18 +113,15 @@ const tests = {
       && await page.locator('[data-pick="monster"]').count() === 4 && await page.locator('[data-pick="mission"]').count() === 4
       && await page.locator('#hs-host-name').count() === 1);
     await press(page, 'back');
-    await press(page, 'exit');
-    await press(page, 'cancel-modal');
-    check('menu: leaving for the website asks first', await screen(page) === 'menu');
-    await press(page, 'exit');
-    await press(page, 'confirm-modal');
-    await page.waitForURL(`${BASE}/`);
-    check('menu: and then leaves', true);
+    check('menu: nothing leads to a website any more', await page.locator('[data-action="exit"]').count() === 0);
+    await press(page, 'credits');
+    const source = await page.getAttribute('.credits-grid a', 'href');
+    check('credits: link to the source', source === 'https://github.com/dmaxjones22-del/hold-still', source);
     await page.context().close();
   },
 
   async settings() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     await press(page, 'settings');
     for (const tab of ['graphics', 'audio', 'controls', 'gameplay', 'accessibility']) {
       await page.click(`[data-tab="${tab}"]`);
@@ -217,7 +214,7 @@ const tests = {
   },
 
   async solo() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     await goIn(page, { monster: 'hollow', mission: 'fuses' });
     check('solo: starts what was picked', await run(page) === 'original,hollow,fuses,playing', await run(page));
     check('hud: names the mission and starts with empty pockets', (await hud(page, 'objective')).includes('Fuse Run') && await slots(page) === '*,,', await slots(page));
@@ -294,7 +291,7 @@ const tests = {
   },
 
   async missions() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     const again = async (mission) => {
       await page.evaluate(() => window.holdStill.ui.emit('main-menu'));
       await goIn(page, { mission });
@@ -322,7 +319,7 @@ const tests = {
   },
 
   async links() {
-    const page = await openPage('/play/?debug');
+    const page = await openPage('/?debug');
     await press(page, 'solo');
     await pick(page, 'monster', 'crawler');
     await pick(page, 'mission', 'radio');
@@ -336,31 +333,35 @@ const tests = {
     check('map: with everything as picked', await run(page) === 'mine,crawler,radio,playing', await run(page));
     await page.context().close();
 
-    const linked = await openPage('/play/?debug&map=school&monster=still&mode=keycard');
+    const linked = await openPage('/?debug&map=school&monster=still&mode=keycard');
     const menu = await linked.textContent('.menu-run');
     await goIn(linked);
     check('links: ?map= ?monster= ?mode=', await run(linked) === 'school,still,keycard,playing' && /Still One/.test(menu) && /Keycard/.test(menu), [await run(linked), menu]);
     await linked.context().close();
 
-    const invited = await openPage('/play/?debug&room=ABCD');
+    const invited = await openPage('/?debug&room=ABCD');
     check('links: ?room= opens joining with the code filled in', await screen(invited) === 'coop' && await invited.inputValue('#hs-join-code') === 'ABCD');
     await invited.click('.coop-card form button[type="submit"]');
     const refused = await until(invited, () => window.holdStill.ui.root.querySelector('.page-coop [data-error]')?.textContent);
     check('links: a wrong code says so', refused && await screen(invited) === 'coop');
     await invited.context().close();
-    const hosting = await openPage('/play/?debug&host=1');
+    const old = await openPage('/play/?debug&room=ABCD&map=mine&mode=radio');
+    const there = await old.evaluate(() => [window.holdStill.ui.screen, window.holdStill.ui.joinCode, window.holdStill.game.level.map?.id, window.holdStill.ui.selection.mission].join());
+    check('links: the old /play/ address keeps working, with everything in it', there === 'coop,ABCD,mine,radio', there);
+    await old.context().close();
+    const hosting = await openPage('/?debug&host=1');
     check('links: ?host=1 opens hosting', await screen(hosting) === 'setup' && await hosting.locator('#hs-host-name').count() === 1);
     await hosting.context().close();
 
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const phone = await context.newPage();
-    await phone.goto(`${BASE}/play/`);
+    await phone.goto(`${BASE}/`);
     check('mobile: "play on desktop" covers everything', await phone.evaluate(() => !!document.elementFromPoint(195, 400)?.closest('#mobile-block')));
     await context.close();
   },
 
   async coop() {
-    const host = await openPage('/play/?debug');
+    const host = await openPage('/?debug');
     await press(host, 'coop');
     await press(host, 'host');
     await pick(host, 'mission', 'keycard');
@@ -371,7 +372,7 @@ const tests = {
     const invite = await host.inputValue('#hs-invite');
     check('co-op: with a code and an invite link', /^[A-Z0-9]{4}$/.test(code) && invite.includes(`room=${code}`), { code, invite });
 
-    const guest = await openPage('/play/?debug');
+    const guest = await openPage('/?debug');
     await press(guest, 'coop');
     await guest.fill('#hs-join-name', 'Ben');
     await guest.fill('#hs-join-code', code.toLowerCase());
@@ -455,7 +456,7 @@ const tests = {
     await goIn(guest);
     check('co-op: solo still works afterwards', (await run(guest)).endsWith('playing') && !(await guest.evaluate(() => window.holdStill.ui.hud.state.coop)));
 
-    const third = await openPage(`/play/?debug&room=${code}`);
+    const third = await openPage(`/?debug&room=${code}`);
     await third.click('.coop-card form button[type="submit"]');
     await onScreen(third, 'lobby');
     await press(host, 'start-coop');

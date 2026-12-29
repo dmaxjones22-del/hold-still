@@ -46,13 +46,8 @@ try {
     $res = $ctx.Response
     try {
       $path = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath)
-      if ($path -eq '/') { $path = '/index.html' }
-      if ($path -eq '/play' -or $path -eq '/play/') { $path = '/play/index.html' }
-      # Root invite links: ?room=CODE → /play/?room=CODE
-      if (($path -eq '/index.html') -and $ctx.Request.Url.Query -match '[?&]room=') {
-        $res.Redirect('/play/' + $ctx.Request.Url.Query)
-        continue
-      }
+      # /play is the game's old address.
+      if ($path -in '/', '/play', '/play/', '/play/index.html') { $path = '/index.html' }
       $file = [IO.Path]::GetFullPath((Join-Path $root $path.TrimStart('/')))
       if ($file.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $file -PathType Leaf)) {
         $bytes = [IO.File]::ReadAllBytes($file)

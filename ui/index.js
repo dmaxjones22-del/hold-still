@@ -336,7 +336,6 @@ export class HoldStillUI {
       ['howto','How to survive','book'],
       ['settings','Settings','settings'],
       ['credits','Credits','credits'],
-      ['exit','Exit to website','exit'],
     ];
     return this.header('Solo / 2–4 player co-op') +
       '<div class="menu-main"><div class="menu-left">' +
@@ -344,7 +343,7 @@ export class HoldStillUI {
       '<h1 class="main-title">' + this.logo() + '</h1>' +
       '<p class="lede">Something down here is blind, and it is listening.<br>Hold still and it can’t find you.</p>' +
       '<nav class="main-nav" aria-label="Main menu">' +
-      items.map(([a,l,i], n) => '<button type="button" class="nav-item ' + (n === 0 ? 'first' : '') + (a === 'exit' ? ' quit' : '') + '" data-action="' + a + '"' +
+      items.map(([a,l,i], n) => '<button type="button" class="nav-item ' + (n === 0 ? 'first' : '') + '" data-action="' + a + '"' +
         (n === 0 ? ' data-autofocus' : '') + '><span class="nav-index">0' + (n+1) + '</span><span>' + l + '</span>' + ico(i) + '</button>').join('') +
       '</nav></div>' +
       '<aside class="menu-run panel">' +
@@ -451,7 +450,7 @@ export class HoldStillUI {
       '<section class="panel invite-panel"><div><div class="eyebrow">Room code</div><div class="room-code" aria-label="Room code ' + esc(l.code) + '">' +
       [...String(l.code)].map((c) => '<span>' + esc(c) + '</span>').join('') + '</div></div>' +
       '<div class="invite-copy"><label class="eyebrow" for="hs-invite">Invite link</label><div class="copy-row"><input id="hs-invite" readonly value="' + esc(l.invite) + '">' +
-      btn('copy-invite',ico('copy')+' Copy','primary small') + '</div><small class="muted">Share the code or link. Friends can also join from the website.</small></div></section>' +
+      btn('copy-invite',ico('copy')+' Copy','primary small') + '</div><small class="muted">Share the code or link. Friends can also enter the code under Play co-op.</small></div></section>' +
       '<section class="panel lobby-players"><div class="panel-title"><h3>Survivors</h3><span class="mono">' + l.players.length + ' / 4</span></div><ul class="player-slots">' + slots + '</ul></section>' +
       '<section class="panel lobby-chat"><div class="panel-title"><h3>Team messages</h3>' + ico('chat') + '</div><div class="lobby-chat-log" aria-live="polite">' + this.chatHtml() + '</div>' +
       '<form data-form="lobby-chat" class="chat-form"><label class="sr-only" for="hs-lobby-chat">Message your team</label><input id="hs-lobby-chat" maxlength="80" autocomplete="off" placeholder="Ping the team…"><button class="btn small" type="submit" aria-label="Send message">' + ico('send') + '</button></form></section>' +
@@ -537,11 +536,12 @@ export class HoldStillUI {
   }
 
   renderCredits() {
+    const source = this.options.sourceUrl;
     return this.header('Credits') + '<div class="content credits-content"><div class="credits-logo">' + LOGO_MARK + this.logo() + '</div>' +
       '<p class="lede">Something down here is blind, and it is listening.</p>' +
       '<div class="credits-grid">' +
       '<div><span class="eyebrow">Game</span><b>Hold Still</b><p>A first-person browser horror game.</p></div>' +
-      '<div><span class="eyebrow">Source</span><b><a href="https://github.com/dmaxjones22-del/hold-still" target="_blank" rel="noopener noreferrer">dmaxjones22-del / hold-still</a></b><p>Released under the ISC License.</p></div>' +
+      (source ? '<div><span class="eyebrow">Source</span><b><a href="' + esc(source) + '" target="_blank" rel="noopener noreferrer">Source on GitHub</a></b><p>Released under the ISC License.</p></div>' : '') +
       '<div><span class="eyebrow">3D engine</span><b>Three.js</b><p>Real-time rendering in the browser.</p></div>' +
       '<div><span class="eyebrow">Networking</span><b>Node.js &amp; ws</b><p>Online co-op for 2–4 survivors.</p></div>' +
       '<div><span class="eyebrow">Sound</span><b>Procedural Web Audio</b><p>Sounds synthesized by the game.</p></div>' +
@@ -650,9 +650,6 @@ export class HoldStillUI {
       case 'howto': this.show('howto'); break;
       case 'credits': this.show('credits'); break;
       case 'back': this.back(); break;
-      case 'exit':
-        this.confirm({title:'Exit to website?',text:'You will leave the game and return to the Hold Still website.',confirmLabel:'Exit',onConfirm:()=>this.emit('exit',{})});
-        break;
       case 'start-solo': this.emit('solo',{...this.selection}); break;
       case 'create-room': {
         const name = this.view.querySelector('#hs-host-name')?.value.trim() || 'Survivor';
