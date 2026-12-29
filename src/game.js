@@ -4,7 +4,7 @@ import { Level } from './level.js';
 import { FIDGET_LIMIT, Monster } from './monster.js';
 import { MonsterModel } from './monsterModel.js';
 import { Player } from './player.js';
-import { ActiveItems, useSelectedItem } from './items.js';
+import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
@@ -78,6 +78,7 @@ export class Game {
 
   start() {
     this.world.reset();
+    stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
     this.monster.reset();
     const [spot] = this.level.find('S');
@@ -227,7 +228,11 @@ export class Game {
       case 'battery':
       case 'bottle':
       case 'noisemaker':
-      case 'adrenaline': return player.inventory.prompt(target.kind);
+      case 'adrenaline':
+      case 'soundgrenade':
+      case 'musicbox':
+      case 'flare':
+      case 'snare': return player.inventory.prompt(target.kind);
       case 'fuse': return '[E] Take fuse';
       case 'locker': return '[E] Hide';
       case 'leave': return '[E] Get out';
@@ -268,6 +273,10 @@ export class Game {
       case 'bottle':
       case 'noisemaker':
       case 'adrenaline':
+      case 'soundgrenade':
+      case 'musicbox':
+      case 'flare':
+      case 'snare':
         if (!isInventoryItem(target.kind) || !player.inventory.add(target.kind)) {
           audio.denied();
           this.hud.say('Inventory full. Use an item to free a slot.', 2.5);

@@ -5,6 +5,14 @@ export const BATTERY_CHARGE = 0.5;
 export const ADRENALINE_SECONDS = 4;
 export const NOISEMAKER_SECONDS = 6;
 export const NOISEMAKER_RADIUS = 60;
+export const SOUND_GRENADE_RANGE = 11;
+export const SOUND_GRENADE_SECONDS = 9;
+export const MUSIC_BOX_RANGE = 30;
+export const MUSIC_BOX_SECONDS = 14;
+export const FLARE_RANGE = 6;
+export const FLARE_SECONDS = 16;
+export const SNARE_RANGE = 1;
+export const SNARE_SECONDS = 9;
 
 const svg = (paths) => '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + paths + '</svg>';
 
@@ -38,6 +46,31 @@ export const ITEMS = {
     description: '4 seconds of fast, loud running',
     hint: 'Use the adrenaline for a few seconds of fast running. It will hear you.',
     icon: svg('<path d="M8 20l12-12 4 4-12 12-5 1zM20 8l3-3M21 3l8 8M13 15l3 3M16 12l3 3M7 25l-4 4"/>'),
+  },
+  // Each of these is made for particular monsters, and only turns up when one of them is down there (see items.js).
+  soundgrenade: {
+    label: 'Sound grenade',
+    description: 'Throw close to it to deafen it for ' + SOUND_GRENADE_SECONDS + ' seconds',
+    hint: 'A sound grenade. Throw it near something that hunts by ear and it goes deaf. Too far away, and it only calls it.',
+    icon: svg('<rect x="11" y="11" width="10" height="17" rx="3"/><path d="M13 11V7h6v4M19 7l5 3v6M11 17h10M11 22h10M5 14c-2 3-2 7 0 10M27 19c1 2 1 4 0 6"/>'),
+  },
+  musicbox: {
+    label: 'Music box',
+    description: 'Throw it. The Hollow follows the tune for ' + MUSIC_BOX_SECONDS + ' seconds',
+    hint: 'A music box. Throw it away from where you are going. The Hollow hears nothing else until the tune ends.',
+    icon: svg('<path d="M5 16h22v11H5zM5 16l3-7h19v7M13 23v-4l6-1v4"/><circle cx="12" cy="23" r="1.4"/><circle cx="18" cy="22" r="1.4"/>'),
+  },
+  flare: {
+    label: 'Flare',
+    description: 'Throw it. The Still One can’t move in its light',
+    hint: 'A road flare. While it burns, The Still One can’t move in its light, even if you look away.',
+    icon: svg('<path d="M7 27l12-12 3 3-12 12zM21 13l2-6M24 15l5-1M22 11l5-6"/>'),
+  },
+  snare: {
+    label: 'Snare',
+    description: 'Set it at your feet. It holds The Crawler for ' + SNARE_SECONDS + ' seconds',
+    hint: 'A snare. Set it on the floor, keep it between you and The Crawler, and let it run across.',
+    icon: svg('<path d="M4 20c2-9 22-9 24 0M4 20c2 8 22 8 24 0M8 15l2 4 3-6 3 6 3-6 3 6 2-4M8 25l2-4 3 5 3-5 3 5 3-5 2 4"/>'),
   },
 };
 
