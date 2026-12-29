@@ -85,7 +85,6 @@ export class Tenant extends Walker {
     this._lockMul = scale?.lockRate ?? 0.55;
   }
 
-  hear() {}
 
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;

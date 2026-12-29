@@ -72,10 +72,10 @@ export class Crawler extends Walker {
     if (this.model) this.model.vent = 1;
   }
 
-  hear(x, z, radius) {
-    if (this.state === 'stunned') return;
-    if (radius < 40) {
-      if (!['prowl', 'climb', 'chase'].includes(this.state) || this.distanceTo({ x, z }) > radius * 0.6) return;
+  hear(x, z, radius, loudness = radius) {
+    if (this.state === 'stunned' || this.distanceTo({ x, z }) > radius) return;
+    if (loudness < 40) {
+      if (!['prowl', 'climb', 'chase'].includes(this.state)) return;
       const open = !this.level.blocksMovement(this.level.cellAt(x, z));
       this.prowlGoal = open ? { x, z } : this.level.nearestFloor(x, z);
       this.investigating = true;

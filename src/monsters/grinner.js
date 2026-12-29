@@ -12,6 +12,7 @@ const PERIPH_MIN = THREE.MathUtils.degToRad(50);
 const PERIPH_MAX = THREE.MathUtils.degToRad(80);
 const DIRECT = THREE.MathUtils.degToRad(28);
 const PUSH_BACK = 2.2;
+const NOISE_BLINK = 3;
 
 export class Grinner extends Walker {
   blind = false;
@@ -38,13 +39,18 @@ export class Grinner extends Walker {
     this.enter('lurk');
   }
 
-  hear() {}
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;
     this.enter('stunned');
     cry(this, 'hurt');
   }
   isInEarshot() { return false; }
+
+  /** A noise beside it brings the next blink forward. */
+  onNoise() {
+    this.blinkIn = Math.min(this.blinkIn, NOISE_BLINK);
+  }
+
   isComingFor(player) {
     return this.target === player && this.distanceTo(player) < 8;
   }

@@ -59,7 +59,6 @@ export class Puppeteer extends Walker {
     return { x: spot.x, z: spot.z, y: 3.4 };
   }
 
-  hear() {}
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;
     this.enter('stunned');

@@ -268,12 +268,12 @@ const tests = {
     }
     await press(page, 'howto');
     const guide = await page.textContent('.item-guide');
-    check('how to: lists all eight items', ['Bottle', 'Battery', 'Noisemaker', 'Adrenaline', 'Sound grenade', 'Music box', 'Flare', 'Snare'].every((item) => guide.includes(item)), guide);
+    check('how to: lists the ten carryables', ['Glass Bottle', 'Battery', 'Adrenaline', 'Sound Grenade', 'Music Box', 'Flare', 'Snare', 'Smelling Salts', 'Hand Mirror', 'Work Lamp'].every((item) => guide.includes(item)) && !guide.includes('Noisemaker'), guide);
     await press(page, 'back');
     await press(page, 'coop');
     await press(page, 'host');
     check('menu: host setup has all three pickers and a name', await page.locator('[data-pick="map"]').count() === 4
-      && await page.locator('[data-pick="monster"]').count() === 8 && await page.locator('[data-pick="mission"]').count() === 4
+      && await page.locator('[data-pick="monster"]').count() === 10 && await page.locator('[data-pick="mission"]').count() === 4
       && await page.locator('#hs-host-name').count() === 1);
     await press(page, 'back');
     check('menu: nothing leads to a website any more', await page.locator('[data-action="exit"]').count() === 0);

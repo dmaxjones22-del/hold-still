@@ -226,6 +226,7 @@ function spawnWildcardMonster(game, id) {
   monster.anger = 0;
   monster.scale = wildcardScale(entry.id);
   wireMonster(monster, game);
+  monster.onCry = (kind, strength) => game.coop?.passOnCry(kind, strength, monster);
   if (typeof monster.applyWildcardScale === 'function') monster.applyWildcardScale(monster.scale);
   game.scene.add(monster.model.root);
   return { monster, entry };

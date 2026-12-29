@@ -40,7 +40,6 @@ export class Lullaby extends Walker {
     return { ...(pick(far.length ? far : this.level.floor)) };
   }
 
-  hear() {}
 
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;

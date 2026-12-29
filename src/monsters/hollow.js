@@ -14,11 +14,11 @@ export class Hollow extends Monster {
     };
   }
 
-  /** Hears about half again as far as the original. */
-  hear(x, z, radius) {
+  /** Farther ears come from HEARING.hollow — do not stack another multiplier here. */
+  hear(x, z, radius, loudness) {
     if (this.state === 'entranced') return;
     const before = this.state;
-    super.hear(x, z, radius * 1.5);
+    super.hear(x, z, radius, loudness);
     if (before === 'patrol' && this.state === 'alert') cry(this, 'sniff');
   }
 

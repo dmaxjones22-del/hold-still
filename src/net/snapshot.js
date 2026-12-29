@@ -131,7 +131,7 @@ export function readSnapshot(raw) {
         && (DEPLOYABLE.includes(item.kind) || THROWABLE.includes(item.kind)))
       .map(readActiveItem),
     cries: list(state.cries, 8).filter((cry) => isObject(cry) && isCry(cry.kind))
-      .map((cry) => ({ kind: cry.kind, strength: number(cry.strength, 0, 1.5, 1) })),
+      .map((cry) => ({ kind: cry.kind, strength: number(cry.strength, 0, 1.5, 1), at: isObject(cry.at) ? place(cry.at) : null })),
     hits: list(state.hits, 12).filter(isObject).map((hit) => ({
       kind: text(hit.kind, 24),
       monster: text(hit.monster, 24),

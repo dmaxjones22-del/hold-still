@@ -48,7 +48,6 @@ export class Echo extends Walker {
     this.delayBonus = scale?.delayBonus ?? 2.5;
   }
 
-  hear() {}
 
   stun(seconds = STUN_SECONDS) {
     this.frozen = Math.max(this.frozen, seconds);

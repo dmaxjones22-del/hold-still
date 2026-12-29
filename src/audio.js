@@ -90,18 +90,68 @@ export class AudioEngine {
     return source;
   }
 
+  /** Distance (metres) at which a positional sound is completely silent. */
+  static MAX_HEAR = 48;
+
+  /**
+   * 1 nearby, 0 from MAX_HEAR on. The panner's inverse curve sounds natural but only levels off at its
+   * maxDistance, so this takes sounds the rest of the way down to silence.
+   */
+  static audibility(distance) {
+    return Math.min(1, Math.max(0, (AudioEngine.MAX_HEAR - distance) / (AudioEngine.MAX_HEAR * 0.4)));
+  }
+
+  /** How much of a sound at this spot reaches the listener. Before the first frame nobody is listening from anywhere yet. */
+  reach({ x, z }) {
+    return this.ear ? AudioEngine.audibility(Math.hypot(this.ear.x - x, this.ear.z - z)) : 1;
+  }
+
   panner({ x, z }) {
     return new PannerNode(this.ctx, {
-      panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 3.5, rolloffFactor: 1.2, positionX: x, positionY: 1.3, positionZ: z,
+      panningModel: 'HRTF',
+      distanceModel: 'inverse',
+      refDistance: 2.8,
+      rolloffFactor: 1.35,
+      maxDistance: AudioEngine.MAX_HEAR,
+      positionX: x,
+      positionY: 1.3,
+      positionZ: z,
     });
   }
 
-  /** Where a sound plays: at a spot in the building, or in your head when `at` is omitted. */
+  /**
+   * Where a sound plays: at a spot in the building, or in your head when `at` is omitted.
+   * Through walls: a cheap low-pass when the listener cannot see the source.
+   */
   output(at, echo, bus = this.sfx) {
+    const reach = at ? this.reach(at) : 1;
+    if (reach === 0) return new GainNode(this.ctx, { gain: 0 });
     const out = at ? this.panner(at) : new GainNode(this.ctx);
-    out.connect(bus);
-    out.connect(new GainNode(this.ctx, { gain: echo })).connect(bus.echo);
+    let chain = out;
+    if (reach < 1) {
+      const fade = new GainNode(this.ctx, { gain: reach });
+      chain.connect(fade);
+      chain = fade;
+    }
+    if (at && this._occluded?.(at)) {
+      const muffler = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: 520, Q: 0.7 });
+      const duck = new GainNode(this.ctx, { gain: 0.55 });
+      chain.connect(muffler).connect(duck);
+      chain = duck;
+      echo *= 0.45;
+    }
+    chain.connect(bus);
+    if (bus.echo) chain.connect(new GainNode(this.ctx, { gain: echo })).connect(bus.echo);
     return out;
+  }
+
+  /** Muffles sounds the listener has no line of sight to. */
+  setOcclusion(level) {
+    this._occluded = ({ x, z }) => {
+      const { ear } = this;
+      if (!ear || Math.hypot(ear.x - x, ear.z - z) < 1.2) return false;
+      return !level.canSee(ear.x, ear.z, x, z);
+    };
   }
 
   envelope({ gain, attack, duration, delay }) {
@@ -213,6 +263,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const { listener } = this.ctx;
+    this.ear = { x: camera.position.x, z: camera.position.z };
     const ease = (param, value, time = 0.05) => param.setTargetAtTime(value, now, time);
     ease(listener.positionX, camera.position.x);
     ease(listener.positionY, camera.position.y);
@@ -225,7 +276,7 @@ export class AudioEngine {
     ease(this.voice.positionZ, monster.z);
     const excited = ['alert', 'hunt', 'chase', 'stunned'].includes(monster.state);
     const listening = ['listen', 'peek'].includes(monster.state);
-    ease(this.voiceLevel.gain, monster.silent ? 0 : excited ? 2.2 : listening ? 1.6 : 1, 0.2);
+    ease(this.voiceLevel.gain, monster.silent ? 0 : (excited ? 2.2 : listening ? 1.6 : 1) * this.reach(monster), 0.2);
     ease(this.rattle.frequency, excited ? 31 : listening ? 9 : 17, 0.2);
     ease(this.strings.gain, chased ? 0.7 : 0, chased ? 0.3 : 0.9);
 
@@ -275,9 +326,10 @@ export class AudioEngine {
 
   // ---------------------------------------------------------------- player
 
-  footstep(volume) {
-    this.burst({ duration: 0.11, freq: rand(300, 440), gain: volume * 2.8, echo: 0.25 });
-    this.burst({ duration: 0.05, freq: rand(1700, 2400), type: 'bandpass', gain: volume * 0.6, delay: 0.015, echo: 0.2 });
+  /** Local footsteps stay in-head (you feel them); remotes pass `at` for distance falloff. */
+  footstep(volume, at = null) {
+    this.burst({ at, duration: 0.11, freq: rand(300, 440), gain: volume * 2.8, echo: 0.25 });
+    this.burst({ at, duration: 0.05, freq: rand(1700, 2400), type: 'bandpass', gain: volume * 0.6, delay: 0.015, echo: 0.2 });
   }
 
   click() {
@@ -289,9 +341,10 @@ export class AudioEngine {
     this.tone({ type: 'square', from: 110, duration: 0.09, gain: 0.05, delay: 0.03 });
   }
 
-  pickUp() {
-    this.burst({ duration: 0.06, freq: 1500, type: 'bandpass', q: 2, gain: 0.45 });
-    this.tone({ type: 'triangle', from: 520, to: 780, duration: 0.14, gain: 0.16, delay: 0.03 });
+  /** `at` is for a teammate's; your own plays in your head. The same goes for the squeal and throws. */
+  pickUp(at = null) {
+    this.burst({ at, duration: 0.06, freq: 1500, type: 'bandpass', q: 2, gain: 0.45 });
+    this.tone({ at, type: 'triangle', from: 520, to: 780, duration: 0.14, gain: 0.16, delay: 0.03 });
   }
 
   pickUpFuse() {
@@ -301,10 +354,10 @@ export class AudioEngine {
   }
 
   /** The overloaded flashlight: a pop, then two notes of feedback grinding against each other. */
-  squeal() {
-    this.burst({ duration: 0.35, freq: 1400, sweepTo: 180, gain: 1.4, echo: 0.6 });
-    this.tone({ type: 'square', from: 2350, to: 3900, duration: 0.8, gain: 0.14, attack: 0.02, echo: 0.7 });
-    this.tone({ type: 'sawtooth', from: 2420, to: 3760, duration: 0.8, gain: 0.16, attack: 0.02, echo: 0.7 });
+  squeal(at = null) {
+    this.burst({ at, duration: 0.35, freq: 1400, sweepTo: 180, gain: 1.4, echo: 0.6 });
+    this.tone({ at, type: 'square', from: 2350, to: 3900, duration: 0.8, gain: 0.14, attack: 0.02, echo: 0.7 });
+    this.tone({ at, type: 'sawtooth', from: 2420, to: 3760, duration: 0.8, gain: 0.16, attack: 0.02, echo: 0.7 });
   }
 
   lockerDoor(at) {
@@ -312,8 +365,8 @@ export class AudioEngine {
     this.burst({ at, duration: 0.25, freq: 420, type: 'bandpass', q: 3, gain: 2.6, delay: 0.26, echo: 0.6 });
   }
 
-  throwBottle() {
-    this.burst({ duration: 0.22, freq: 700, sweepTo: 1500, type: 'bandpass', gain: 0.25, attack: 0.08 });
+  throwBottle(at = null) {
+    this.burst({ at, duration: 0.22, freq: 700, sweepTo: 1500, type: 'bandpass', gain: 0.25, attack: 0.08 });
   }
 
   shatter(at) {

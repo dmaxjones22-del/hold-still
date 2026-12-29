@@ -37,7 +37,6 @@ export class Swarm extends Walker {
     this._speedMul = scale?.speed ?? 0.75;
   }
 
-  hear() {}
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;
     this.enter('stunned');
@@ -82,7 +81,6 @@ export class Swarm extends Walker {
       // Noise that pulls the main monster toward the cloud / survivors.
       const at = Math.random() < 0.5 ? this : focus;
       this.game?.makeNoise?.(at.x, at.z, NOISE_RADIUS);
-      this.game?.monster?.hear?.(at.x, at.z, NOISE_RADIUS);
       if (!this.notice) this.notice = 'Something is buzzing in the dark.';
     }
 

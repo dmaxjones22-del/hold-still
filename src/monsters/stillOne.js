@@ -45,7 +45,6 @@ export class StillOne extends Walker {
     this.enter('stalking');
   }
 
-  hear() {}
 
   stun() {
     this.pinned = PIN_SECONDS;
@@ -55,6 +54,11 @@ export class StillOne extends Walker {
   /** Burning light holds it like a stare does. Called every frame it stands in a flare's glow. */
   hold(seconds) {
     this.heldFor = Math.max(this.heldFor, seconds);
+  }
+
+  /** Only turns its wandering; what it follows is what it can reach unseen. */
+  onNoise(spot) {
+    if (this.alive > OPENING_SECONDS) this.wanderGoal = spot;
   }
 
   isInEarshot() {

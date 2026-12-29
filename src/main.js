@@ -90,6 +90,7 @@ async function capturePointer() {
 
 function play() {
   audio.init();
+  audio.setOcclusion(game.level);
   applySettings();
   ui.hud.reset();
   game.start();

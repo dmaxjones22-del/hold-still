@@ -90,16 +90,16 @@ export class Tally extends Walker {
     this.update(dt, focus || survivors?.[0], survivors);
   }
 
-  hear(x, z, radius) {
+  hear(x, z, radius, loudness = radius) {
     if (this.state === 'stunned') return;
     const distance = this.distanceTo({ x, z });
     // Footsteps only matter up close; a gasp or a nearby breath is what it follows.
-    if (radius < 16 && distance > radius * 0.55) return;
+    if (loudness < 16 && distance > radius * 0.55) return;
     if (distance > radius * (1 + this.anger * 0.2)) return;
     const reachable = !this.level.blocksMovement(this.level.cellAt(x, z));
     this.goal = reachable ? { x, z } : this.level.nearestFloor(x, z);
     this.lastBreath = this.goal;
-    this.gaspGoal = radius >= GASP_RADIUS - 1;
+    this.gaspGoal = loudness >= GASP_RADIUS - 1;
     this.repathIn = 0;
     if (this.state === 'alert' || this.state === 'hunt') return;
     this.enter('alert');
@@ -144,7 +144,7 @@ export class Tally extends Walker {
   }
 
   emitBreath(survivor, radius) {
-    if (this.game?.makeNoise) this.game.makeNoise(survivor.x, survivor.z, radius);
+    if (this.game?.makeNoise) this.game.makeNoise(survivor.x, survivor.z, radius, 'breath');
     else this.hear(survivor.x, survivor.z, radius);
   }
 

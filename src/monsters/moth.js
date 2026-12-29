@@ -35,7 +35,6 @@ export class Moth extends Walker {
   }
 
   /** Almost deaf. A squeal or a bottle is just another noise in a dark hall. */
-  hear() {}
 
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;

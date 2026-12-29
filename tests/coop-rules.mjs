@@ -491,7 +491,7 @@ const tests = {
       ],
     };
     for (const [monster, triggers] of Object.entries(cases)) {
-      const room = await hostRoom(`&monster=${monster}`);
+      const room = await hostRoom(`&monster=${monster}&wildcard=off`);
       const guest = await joinRoom(room.code);
       await startRound(room.page, guest);
       for (const page of [room.page, guest]) {
@@ -527,6 +527,63 @@ const tests = {
       }
       await Promise.all([room.page, guest].map((page) => page.context().close()));
     }
+  },
+
+  async sounds() {
+    const room = await hostRoom('&wildcard=hush');
+    const guest = await joinRoom(room.code);
+    await startRound(room.page, guest);
+    const start = await START(room.page);
+    await place(room.page, guest, start);
+    for (const page of [room.page, guest]) {
+      await page.evaluate(() => {
+        const { audio } = window.holdStill.game;
+        window.sounds = [];
+        for (const name of ['squeal', 'lockerDoor']) audio[name] = (at) => window.sounds.push({ name, at: at ? { x: at.x, z: at.z } : null });
+        audio.footstep = (volume, at) => window.sounds.push({ name: 'footstep', at: at ?? null, volume });
+        audio.burst = audio.tone = ({ at }) => { if (at) window.sounds.push({ name: 'part', at: { x: at.x, z: at.z } }); };
+      });
+    }
+    const heard = (page, name) => page.evaluate((what) => window.sounds.filter((s) => s.name === what), name);
+    const by = (spot) => (sound) => sound.at && Math.hypot(sound.at.x - spot.x, sound.at.z - spot.z) < 3;
+
+    await wait(300);
+    check('sounds: a teammate standing still makes none', (await Promise.all([room.page, guest].flatMap((page) => ['footstep', 'squeal', 'lockerDoor'].map((name) => heard(page, name))))).every((list) => list.length === 0));
+
+    for (const [who, from, to] of [['host', room.page, guest], ['guest', guest, room.page]]) {
+      await to.evaluate(() => { window.sounds.length = 0; });
+      await from.evaluate(() => window.holdStill.game.fireBurst());
+      await wait(500);
+      const squeals = await heard(to, 'squeal');
+      check(`sounds: the ${who}'s squeal is heard once, from where they are`, squeals.length === 1 && squeals.every(by(start)), squeals);
+
+      await from.evaluate(() => window.holdStill.input.keys.add('KeyW'));
+      await wait(1500);
+      await from.evaluate(() => window.holdStill.input.keys.delete('KeyW'));
+      const at = await from.evaluate(() => ({ x: window.holdStill.game.player.x, z: window.holdStill.game.player.z }));
+      const steps = (await heard(to, 'footstep')).filter((s) => s.at);
+      check(`sounds: the ${who}'s footsteps are heard, from where they are`, steps.length > 0 && by(at)(steps.at(-1)), { steps, at });
+    }
+
+    await guest.evaluate(() => { window.sounds.length = 0; });
+    const locker = await room.page.evaluate(() => { const { game } = window.holdStill; game.hide(game.level.lockers[0]); return { x: game.level.lockers[0].x, z: game.level.lockers[0].z }; });
+    await wait(500);
+    const doors = await heard(guest, 'lockerDoor');
+    check("sounds: the guest hears the host's locker, once", doors.length === 1 && doors.every(by(locker)), doors);
+
+    // A wildcard's cry goes out from where the host has it, which is not where the main monster is.
+    await guest.evaluate(() => { window.sounds.length = 0; });
+    const wildcard = await room.page.evaluate(() => {
+      const { game } = window.holdStill;
+      const { x, z } = game.level.find('X')[0];
+      Object.assign(game.wildcards[0], { x, z });
+      game.wildcards[0].overload({ x, z });
+      return { x, z };
+    });
+    await wait(400);
+    const cries = await heard(guest, 'part');
+    check('sounds: the guest hears a wildcard, from where it is', cries.some(by(wildcard)), cries);
+    await Promise.all([room.page, guest].map((page) => page.context().close()));
   },
 
   async radio() {

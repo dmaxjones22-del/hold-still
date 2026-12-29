@@ -49,7 +49,6 @@ export class Faceless extends Walker {
     this._chargeMul = scale?.charge ?? 0.75;
   }
 
-  hear() {}
 
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;

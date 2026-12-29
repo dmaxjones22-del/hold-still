@@ -40,6 +40,8 @@ const {
 } = await import('../src/monsters/wildcard.js');
 const { observe, loadMemory, resetMemory, counters, playerKey } = await import('../src/monsters/mimicMemory.js');
 const { BANISH_NAMES } = await import('../src/monsters/banish.js');
+const { HEARING, broadcastNoise, hearingRange, hushMuteScale } = await import('../src/monsters/hearing.js');
+const { AudioEngine } = await import('../src/audio.js');
 const { Settings, DEFAULTS } = await import('../ui/settings.js');
 
 const KINDS = {
@@ -612,6 +614,187 @@ check('banish sync applies from host snapshot list', () => {
   assert.equal(game._silent, true);
   game.applyBanished(['faceless']); // idempotent
   assert.deepEqual(game.banished, ['faceless']);
+});
+
+// ---------------------------------------------------------------- distance hearing
+
+/** Noise goes to these threats the way Game.makeNoise sends it. */
+function wireNoise(game, threats) {
+  game.threats = () => threats;
+  game.makeNoise = (x, z, loudness, sound) => broadcastNoise(threats, x, z, loudness, sound);
+}
+
+check('hearing: table covers every roster and wildcard kind', () => {
+  for (const { id } of ROSTER) assert.ok(HEARING[id], `missing HEARING.${id}`);
+  for (const id of Object.keys(WILDCARDS)) assert.ok(HEARING[id], `missing HEARING.${id}`);
+  assert.equal(HEARING.hush.silence, true);
+  assert.ok(HEARING.hollow.mul > HEARING.watcher.mul);
+  assert.ok(HEARING.watcher.mul > HEARING.grinner.mul);
+});
+
+check('hearing: range scales with loudness and mul', () => {
+  assert.equal(hearingRange('watcher', 40), 40);
+  assert.equal(hearingRange('hollow', 40), 40 * HEARING.hollow.mul);
+  assert.equal(hearingRange('grinner', 40), 40 * HEARING.grinner.mul);
+  assert.equal(hearingRange('hush', 99), 0);
+  assert.equal(hearingRange('watcher', 0), 0);
+});
+
+check('hearing: beyond range is ignored', () => {
+  const { monster, game } = setup('watcher');
+  wireNoise(game, [monster]);
+  monster.enter('patrol');
+  monster.goal = null;
+  // Walk step (15 m for Watcher) — place noise far past that.
+  const far = monster.level.nearestFloor(monster.x + 40, monster.z);
+  assert.ok(between(monster, far) > hearingRange('watcher', 15));
+  game.makeNoise(far.x, far.z, 15);
+  assert.equal(monster.state, 'patrol');
+  assert.equal(monster.goal, null);
+});
+
+check('hearing: within range is heard', () => {
+  const { monster, game } = setup('watcher');
+  wireNoise(game, [monster]);
+  monster.enter('patrol');
+  monster.goal = null;
+  const near = monster.level.nearestFloor(monster.x + 4, monster.z);
+  assert.ok(between(monster, near) < hearingRange('watcher', 15));
+  game.makeNoise(near.x, near.z, 15);
+  assert.equal(monster.state, 'alert');
+  assert.ok(monster.goal);
+});
+
+check('hearing: better ears react where worse ears do not', () => {
+  const hollowSetup = setup('hollow');
+  const grinnerSetup = setup('grinner');
+  const hollow = hollowSetup.monster;
+  const grinner = grinnerSetup.monster;
+  // Share one noise source: place both monsters, fire loudness 40 from a spot
+  // that Hollow hears (mul 1.55 → ~62 m) and Grinner does not (mul 0.22 → ~8.8 m).
+  const noiseAt = hollow.level.nearestFloor(hollow.x + 18, hollow.z);
+  const dist = between(hollow, noiseAt);
+  assert.ok(dist > hearingRange('grinner', 40), `dist ${dist} should beat grinner range`);
+  assert.ok(dist < hearingRange('hollow', 40), `dist ${dist} should be inside hollow range`);
+
+  hollow.enter('patrol');
+  hollow.goal = null;
+  grinner.x = hollow.x;
+  grinner.z = hollow.z;
+  grinner.level = hollow.level;
+  grinner.blinkIn = 9;
+
+  const game = hollowSetup.game;
+  wireNoise(game, [hollow, grinner]);
+  game.makeNoise(noiseAt.x, noiseAt.z, 40);
+
+  assert.equal(hollow.state, 'alert', 'Hollow should hear the smash');
+  assert.ok(hollow.goal, 'Hollow should chase the smash');
+  assert.equal(grinner.blinkIn, 9, 'Grinner should ignore the distant smash');
+  game.makeNoise(grinner.x, grinner.z, 40);
+  assert.ok(grinner.blinkIn < 9, 'Grinner should notice one right beside it');
+});
+
+check('hearing: Hush dampens noise for everyone else', () => {
+  const { monster: watcher, game } = setup('watcher');
+  const { monster: hush } = setup('hush', null, WILDCARDS);
+  const noise = watcher.level.nearestFloor(watcher.x + 8, watcher.z);
+  const dist = between(watcher, noise);
+  assert.ok(dist < hearingRange('watcher', 15), 'walk step should reach Watcher without Hush');
+  assert.ok(dist > hearingRange('watcher', 15) * 0.25, 'far enough that hush damp kills it');
+
+  watcher.enter('patrol');
+  watcher.goal = null;
+  wireNoise(game, [watcher]);
+  game.makeNoise(noise.x, noise.z, 15);
+  assert.equal(watcher.state, 'alert', 'Watcher hears the walk without Hush');
+
+  watcher.enter('patrol');
+  watcher.goal = null;
+  hush.x = noise.x;
+  hush.z = noise.z;
+  const scale = hushMuteScale([hush, watcher], noise.x, noise.z);
+  assert.ok(scale < 0.4, `expected strong hush damp, got ${scale}`);
+  wireNoise(game, [hush, watcher]);
+  game.makeNoise(noise.x, noise.z, 15);
+  assert.equal(watcher.state, 'patrol', 'Hush should muffle a walk step at the source');
+});
+
+check('hearing: a bottle in range still lures the crawler, a footstep does not, and one out of range is ignored', () => {
+  const { monster, game } = setup('crawler');
+  wireNoise(game, [monster]);
+  const spotAt = (min, max) => monster.level.floor.find((cell) => between(cell, monster) > min && between(cell, monster) < max);
+  const near = spotAt(5, 9);
+  const far = spotAt(hearingRange('crawler', 45) + 1, Infinity);
+  assert.ok(near && far);
+  game.makeNoise(near.x, near.z, 15);
+  assert.equal(monster.lureSpot, null);
+  game.makeNoise(far.x, far.z, 45);
+  assert.equal(monster.lureSpot, null);
+  game.makeNoise(near.x, near.z, 45);
+  assert.ok(monster.lureSpot);
+});
+
+check('hearing: the tally hears a gasp much further than a footstep as loud', () => {
+  const { monster, game } = setup('tally');
+  wireNoise(game, [monster]);
+  const spot = monster.level.floor.find((cell) => between(cell, monster) > hearingRange('tally', 40) + 1 && between(cell, monster) < 38);
+  monster.enter('patrol');
+  game.makeNoise(spot.x, spot.z, 40);
+  assert.equal(monster.state, 'patrol');
+  game.makeNoise(spot.x, spot.z, 40, 'breath');
+  assert.equal(monster.state, 'alert');
+  assert.equal(monster.gaspGoal, true);
+});
+
+check('hearing: a noise in range turns a wandering moth, one out of range does not', () => {
+  const { monster, game } = setup('moth');
+  wireNoise(game, [monster]);
+  const old = { x: monster.x, z: monster.z };
+  const range = hearingRange('moth', 45);
+  const near = monster.level.floor.find((cell) => between(cell, monster) > 3 && between(cell, monster) < range);
+  const far = monster.level.floor.find((cell) => between(cell, monster) > range + 1);
+  monster.goal = old;
+  game.makeNoise(far.x, far.z, 45);
+  assert.equal(monster.goal, old);
+  game.makeNoise(near.x, near.z, 45);
+  assert.ok(between(monster.goal, near) < 1);
+});
+
+check('audio: silent beyond range, faded near the edge, muffled behind walls', () => {
+  class FakeNode {
+    constructor(ctx, options = {}) { this.options = options; this.to = []; }
+    connect(node) { this.to.push(node); return node; }
+  }
+  const names = ['GainNode', 'PannerNode', 'BiquadFilterNode'];
+  const before = names.map((name) => globalThis[name]);
+  for (const name of names) globalThis[name] = class extends FakeNode {};
+  try {
+    const engine = new AudioEngine();
+    engine.ctx = {};
+    engine.sfx = new FakeNode();
+    let clear = true;
+    engine.setOcclusion({ canSee: () => clear });
+    engine.ear = { x: 0, z: 0 };
+    const reaches = (node) => node === engine.sfx || node.to.some(reaches);
+    const nodes = (node) => [node, ...node.to.flatMap(nodes)];
+    const muffled = (node) => nodes(node).some((item) => item instanceof globalThis.BiquadFilterNode);
+
+    const near = engine.output({ x: 5, z: 0 }, 0.3);
+    assert.ok(near instanceof globalThis.PannerNode && reaches(near) && !muffled(near));
+    assert.ok(!reaches(engine.output({ x: AudioEngine.MAX_HEAR + 1, z: 0 }, 0.3)));
+    assert.ok(reaches(engine.output(null, 0.3)), 'your own sounds always play');
+    clear = false;
+    const behind = engine.output({ x: 5, z: 0 }, 0.3);
+    assert.ok(reaches(behind) && muffled(behind));
+
+    assert.equal(AudioEngine.audibility(5), 1);
+    const edge = AudioEngine.audibility(AudioEngine.MAX_HEAR * 0.9);
+    assert.ok(edge > 0 && edge < 1);
+    assert.equal(AudioEngine.audibility(AudioEngine.MAX_HEAR), 0);
+  } finally {
+    names.forEach((name, i) => { globalThis[name] = before[i]; });
+  }
 });
 
 console.log('All monster checks passed.');

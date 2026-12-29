@@ -75,12 +75,12 @@ export class Mimic extends Walker {
     this.game?.hud?.say?.('No reflection — that is the Mimic.', 3);
   }
 
-  hear(x, z, radius) {
+  hear(x, z, radius, loudness = radius) {
     if (this.state === 'stunned' || this.distanceTo({ x, z }) > radius * (1 + this.anger * 0.2)) return;
     const key = cellKey(this.level, x, z);
     const stats = counters(this.memory, playerKey(this.lastPlayer));
-    if (radius >= 30) {
-      observe(this.lastPlayer, 'lure', { kind: radius >= 45 ? 'bottle' : 'musicbox', key });
+    if (loudness >= 30) {
+      observe(this.lastPlayer, 'lure', { kind: loudness >= 45 ? 'bottle' : 'musicbox', key });
       this.memory = loadMemory();
       if ((stats.lureSpots[key] || 0) > 3) return;
     }

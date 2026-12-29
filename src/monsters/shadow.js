@@ -43,12 +43,19 @@ export class SecondShadow extends Walker {
     this._speedMul = scale?.speed ?? 0.72;
   }
 
-  hear() {}
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;
     this.enter('stunned');
   }
   isInEarshot() { return false; }
+
+  /** Once it is loose, it goes after whoever is making noise beside it. */
+  onNoise(spot) {
+    if (!this.detached) return;
+    const loud = this._survivors?.find((survivor) => between(survivor, spot) < 1.5);
+    if (loud) this.host = loud;
+  }
+
   isComingFor(player) {
     return this.detached && this.host === player && this.distanceTo(player) < 10;
   }
@@ -92,6 +99,7 @@ export class SecondShadow extends Walker {
   update(dt, player, party = null) {
     if (this.banished) return;
     const survivors = (party?.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
+    this._survivors = survivors;
     const focus = this.host && survivors.includes(this.host) ? this.host : (survivors[0] || player);
     this.alive += dt;
     this.stateTime += dt;

@@ -12,7 +12,7 @@ const EYE_CROUCHING = 1.0;
 const EYE_IN_LOCKER = 1.55;
 
 // `noise` is how far a footstep carries, in metres. Running can be heard across most of the building.
-const GAITS = {
+export const GAITS = {
   crouch: { speed: 1.4, stride: 1.1, noise: 4, volume: 0.05 },
   walk: { speed: 2.7, stride: 1.5, noise: 15, volume: 0.2 },
   sprint: { speed: 5.2, stride: 2.2, noise: 35, volume: 0.55 },

@@ -89,7 +89,6 @@ export class Hunger extends Walker {
     while (this.ticks < target) this.spreadOnce();
   }
 
-  hear() {}
   stun() {}
   deafen() {}
   isInEarshot() { return false; }

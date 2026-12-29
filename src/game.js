@@ -13,6 +13,7 @@ import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
 import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfRevive } from './salts.js';
+import { broadcastNoise } from './monsters/hearing.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -705,6 +706,7 @@ export class Game {
     const { position, quaternion } = remote.camera;
     const origin = new THREE.Vector3(position.x, position.y, position.z);
     const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion);
+    this.audio.throwBottle({ x: origin.x, z: origin.z });
     if (kind === 'bottle') this.world.throwBottle(origin, direction);
     else this.activeItems.throwItem(kind, origin, direction);
   }
@@ -715,11 +717,15 @@ export class Game {
     this.coop?.reportNoise(radius);
   }
 
-  makeNoise(x, z, radius) {
+  /** `loudness` is how far the Watcher would hear it, in metres. Other ears: monsters/hearing.js. */
+  makeNoise(x, z, loudness, sound = null) {
     if (this.mode !== 'playing') return;
     // The meter only shows noise coming from the player, not glass breaking down the hall.
-    if (Math.hypot(x - this.player.x, z - this.player.z) < 1) this.loudness = Math.max(this.loudness, Math.min(1, radius / LOUD));
-    if (!this.coop?.active || this.coop.isHost) this.monster.hear(x, z, radius);
+    if (Math.hypot(x - this.player.x, z - this.player.z) < 1) {
+      this.loudness = Math.max(this.loudness, Math.min(1, loudness / LOUD));
+    }
+    if (this.coop?.active && !this.coop.isHost) return;
+    broadcastNoise(this.threats(), x, z, loudness, sound);
   }
 
   /** Shows a line to the whole team. */

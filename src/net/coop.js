@@ -7,6 +7,7 @@ import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { GRACE_SECONDS } from '../monster.js';
 import { applyHitEvent } from '../monsters/hits.js';
 import { playCry } from '../monsters/sounds.js';
+import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { RemotePlayer } from './remotePlayer.js';
@@ -359,7 +360,7 @@ export class CoopSession {
     if (nextWild.join() !== cur.join()) game.applyWildcardIds(nextWild);
     if (Array.isArray(state.banished)) game.applyBanished(state.banished);
     this._applyMonster(state.monster);
-    for (const { kind, strength } of state.cries) playCry(game.monster, kind, strength);
+    for (const { kind, strength, at } of state.cries) playCry(at ? { ...at, audio: game.audio } : game.monster, kind, strength);
     for (const hit of state.hits ?? []) applyHitEvent(game, hit);
     const taken = new Set(state.taken);
     game.world.items.forEach((item, i) => {
@@ -599,9 +600,9 @@ export class CoopSession {
     return [...this.remotes.values()].some((remote) => remote.locker === locker);
   }
 
-  /** Host: the monster just cried out here, and the others should hear it too. */
-  passOnCry(kind, strength) {
-    if (this.active && this.isHost) this.cries.push({ kind, strength });
+  /** Host: a monster just cried out here, and the others should hear it too. `at` is for one that isn't the main monster. */
+  passOnCry(kind, strength, at = null) {
+    if (this.active && this.isHost) this.cries.push({ kind, strength, at: at ? { x: round(at.x), z: round(at.z) } : undefined });
   }
 
   /** Host: shows a line to one player. */
@@ -797,7 +798,11 @@ export class CoopSession {
   update(dt, keys) {
     if (!this.active || this.game.mode !== 'playing') return;
     const now = performance.now();
-    for (const remote of this.remotes.values()) remote.update(dt);
+    for (const remote of this.remotes.values()) {
+      const before = { x: remote.x, z: remote.z };
+      remote.update(dt);
+      this._remoteSounds(remote, Math.hypot(remote.x - before.x, remote.z - before.z), dt);
+    }
     this.game._coopPrompt = this._updateReviveHold(keys);
 
     if (this.isHost) {
@@ -855,6 +860,28 @@ export class CoopSession {
     if ('lastPlayerDistance' in monster) monster.lastPlayerDistance = monster.distanceTo(player);
     this.closeFor = monster.isInEarshot(player) ? this.closeFor + dt : 0;
     if (this.closeFor < GRACE_SECONDS) player.fidget = 0;
+  }
+
+  /** What a teammate can be heard doing, from where they are: footsteps, the flashlight squeal and locker doors. */
+  _remoteSounds(remote, moved, dt) {
+    const { audio } = this.game;
+    const at = { x: remote.x, z: remote.z };
+    if (remote.burst > 0.5 && !remote.squealed) audio.squeal(at);
+    remote.squealed = remote.burst > 0.5;
+    // The host already hears the door when it opens it for them.
+    const door = remote.locker ?? null;
+    const last = remote.heardLocker ?? null;
+    if (!this.isHost && door !== last) audio.lockerDoor(door ?? last);
+    remote.heardLocker = door;
+
+    if (!remote.living || remote.hidden || moved > 1) return; // a metre in one frame is a correction, not a step
+    const speed = moved / dt;
+    if (!(speed > 0.3)) return;
+    remote.stride = (remote.stride ?? 0) + moved;
+    const gait = speed > 3.8 ? GAITS.sprint : speed > 2 ? GAITS.walk : GAITS.crouch;
+    if (remote.stride < gait.stride) return;
+    remote.stride = 0;
+    audio.footstep(gait.volume, at);
   }
 
   /** Client: the monster's own footsteps come from its walking code, which only runs on the host. */

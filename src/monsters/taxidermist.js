@@ -9,6 +9,7 @@ const SPEED = { lunge: 5.2, relocate: 0 };
 const CATCH_DISTANCE = 1.2;
 const STUN_SECONDS = 3.5;
 const OPENING = 10;
+const NOISE_FLICKER = 2;
 const FIGURE_COUNT = [6, 10];
 const BUZZ_LEAD = 0.55;
 
@@ -92,7 +93,6 @@ export class Taxidermist extends Walker {
     this.speed = 0;
   }
 
-  hear() {}
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;
     this.flickering = false;
@@ -100,6 +100,12 @@ export class Taxidermist extends Walker {
     cry(this, 'hurt');
   }
   isInEarshot() { return false; }
+
+  /** A noise beside it brings the next flicker forward. */
+  onNoise() {
+    this.nextFlickerIn = Math.min(this.nextFlickerIn, NOISE_FLICKER);
+  }
+
   isComingFor() {
     return this.flickering && this.state === 'lunge';
   }

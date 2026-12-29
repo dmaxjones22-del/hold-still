@@ -60,7 +60,6 @@ export class Hostess extends Walker {
     return true;
   }
 
-  hear() {}
 
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;

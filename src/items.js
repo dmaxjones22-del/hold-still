@@ -235,7 +235,25 @@ const buildWorkLamp = () => copyOf('worklamp', (g) => {
   part(g, new THREE.CylinderGeometry(0.14, 0.1, 0.08, 10), steel, 0, 0.55, 0);
 });
 
+/** Local builders (not props.js) so Node tests can import this module without a DOM. */
+const buildBottle = () => copyOf('bottle', (g) => {
+  const glass = mat(0x3f7a4c, 0x0d2a14);
+  const outline = [[0, 0], [0.045, 0], [0.045, 0.17], [0.017, 0.23], [0.017, 0.3], [0, 0.3]];
+  const points = outline.map(([r, h]) => new THREE.Vector2(r, h));
+  part(g, new THREE.LatheGeometry(points, 8), glass, 0, 0, 0);
+});
+
+const buildBattery = () => copyOf('battery', (g) => {
+  const body = mat(0xc9a227, 0x3a2c04);
+  for (const x of [-0.05, 0.05]) {
+    const cell = part(g, new THREE.CylinderGeometry(0.04, 0.04, 0.17, 10), body, x, 0.045, 0);
+    cell.rotation.x = Math.PI / 2;
+  }
+});
+
 const BUILDERS = {
+  bottle: buildBottle,
+  battery: buildBattery,
   adrenaline: buildAdrenaline, soundgrenade: buildSoundGrenade, musicbox: buildMusicBox,
   flare: buildFlare, snare: buildSnare, salts: buildSalts, mirror: buildMirror, worklamp: buildWorkLamp,
 };
@@ -259,6 +277,7 @@ export function addExtraItems(world, add) {
     // The monster can still be changed on the title screen, so every special that could go here is built up front.
     const kinds = [...new Set(Object.values(SPECIALS).flatMap((list) => (list.length ? [list[spot % list.length]] : [])))];
     for (const special of kinds) {
+      if (!BUILDERS[special]) continue;
       add(special, BUILDERS[special](), cell.x, 0.12, cell.z);
       world.items.at(-1).specialSpot = spot;
     }

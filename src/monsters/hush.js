@@ -38,11 +38,12 @@ export class Hush extends Walker {
     this._speedMul = scale?.speed ?? 0.7;
   }
 
-  hear() {}
   stun(seconds = STUN_SECONDS) {
     this.stunFor = seconds;
     this.enter('stunned');
   }
+  /** Deaf — HEARING.hush.mul is 0; makeNoise never calls this. */
+  hear() {}
   isInEarshot() { return false; }
   isComingFor() { return false; }
 
