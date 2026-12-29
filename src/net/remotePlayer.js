@@ -235,14 +235,10 @@ export class RemotePlayer {
     this.legL.rotation.x = swing;
     this.legR.rotation.x = -swing;
 
-    const aimX = this.x - Math.sin(this.yaw) * 8;
-    const aimZ = this.z - Math.cos(this.yaw) * 8;
-    this.lightTarget.position.set(aimX, this.eye - Math.sin(this.pitch) * 4, aimZ);
-    this.light.position.set(
-      this.x + Math.cos(this.yaw) * 0.22,
-      this.eye - 0.15,
-      this.z - Math.sin(this.yaw) * 0.22,
-    );
+    // Both belong to `root`, which already stands where they do and faces their way (-Z).
+    const hand = this.eye - 0.15;
+    this.light.position.set(0.22, hand, 0);
+    this.lightTarget.position.set(0.22, hand + Math.sin(this.pitch) * 8, -Math.cos(this.pitch) * 8);
     this.light.intensity = this.flashlightOn && !this.downed && !this.hidden ? 55 : 0;
     this.label.visible = !this.hidden;
   }
