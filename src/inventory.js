@@ -76,7 +76,7 @@ export const ITEMS = {
   medicine: {
     label: 'Medicine',
     description: 'Deliver to the safe room',
-    hint: 'Carry medicine back to the safe room. It takes a pocket — bring one at a time.',
+    hint: 'Carry the medicine back to the safe room, one at a time.',
     icon: svg('<rect x="10" y="4" width="12" height="24" rx="2"/><path d="M14 10h4M16 8v8M10 18h12"/>'),
   },
   camera: {
@@ -94,11 +94,13 @@ export const ITEMS = {
   carkeys: {
     label: 'Car keys',
     description: 'Needed to start the vehicle',
-    hint: 'Find the keys, then use them at the vehicle with the fuel loaded.',
+    hint: 'The car is by the exit. Put the keys in with [E].',
     icon: svg('<circle cx="12" cy="14" r="5"/><path d="M16 14h10l-2 3M22 14v5M25 14v3"/>'),
   },
 };
 
+/** Carried for a mission: delivered or aimed, never used up. */
+export const isMissionItem = (kind) => ['medicine', 'camera', 'fuel', 'carkeys'].includes(kind);
 export const isInventoryItem = (kind) => Object.hasOwn(ITEMS, kind ?? '');
 
 export class Inventory {

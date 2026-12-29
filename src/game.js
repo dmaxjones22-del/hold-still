@@ -177,8 +177,10 @@ export class Game {
     const isAuthority = !coop?.active || coop.isHost;
     if (isAuthority) {
       const survivors = coop?.livingSurvivors?.() ?? [player];
+      this.objectives.beforeMonster();
       if (typeof monster.updateParty === 'function') monster.updateParty(dt, survivors, player);
       else monster.update(dt, survivors[0] || player, survivors);
+      this.objectives.afterMonster();
     } else {
       monster.animate?.(dt);
     }
@@ -514,13 +516,28 @@ export class Game {
   // ---------------------------------------------------------------- endings
 
   caught(reason) {
+    if (this.objectives.protects(this.player)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.
     if (this.coop?.active && this.coop.onLocalCaught(reason)) return;
+    const spot = this.objectives.recover();
+    if (spot) {
+      this.audio.caught();
+      this.wakeAt(spot);
+      return;
+    }
     this.reason = reason;
     this.lungeFrom = clamp(this.monster.distanceTo(this.player) - 0.6, 1.1, 2.4);
     if (this.player.locker) this.player.locker.open = true;
     this.audio.caught();
     this.setMode('caught');
+  }
+
+  /** Comes round somewhere else, out of the dark. */
+  wakeAt({ x, z }) {
+    const { player } = this;
+    if (player.locker) player.leaveLocker();
+    Object.assign(player, { x, z, velocity: { x: 0, z: 0 }, fidget: 0 });
+    this.look.fade = 1;
   }
 
   /** It turns you around to face it, lunges, and everything goes dark. */

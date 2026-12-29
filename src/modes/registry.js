@@ -5,12 +5,12 @@ export const MISSIONS = [
   { id: 'keycard', name: 'Keycard & Code', blurb: 'The exit has a card reader and a keypad. Find the keycard and the 3 code notes, then unlock the door.' },
   { id: 'radio', name: 'The Crying Radio', blurb: 'Carry the crying radio to the relay cradle. It wails as you carry it, and it draws the monster.' },
   { id: 'rescue', name: 'Bring Them Out', blurb: 'Find the survivor hiding in the dark. They follow you, and they are not quiet. Get you both to the exit.' },
-  { id: 'dawn', name: 'Dawn', blurb: 'Survive until sunrise. The clock is ticking, and it gets hungrier as the light comes.' },
-  { id: 'getaway', name: 'Getaway', blurb: 'Find fuel and the car keys, fill the vehicle, then hold the ignition — it is loud — and drive out.' },
-  { id: 'evidence', name: 'Evidence', blurb: 'Find a camera, photograph the anomalies around the map, then get the proof to the exit.' },
-  { id: 'beacons', name: 'Beacons', blurb: 'Light three signal fires, then hold out for rescue or reach the extraction point.' },
-  { id: 'supply', name: 'Supply Run', blurb: 'A safe room the monster cannot enter. Bring back four medicines, one at a time.' },
-  { id: 'lockdown', name: 'Lockdown', blurb: 'Restore power at two breaker panels, force the blast door open, and get out.' },
+  { id: 'dawn', name: 'Dawn', blurb: 'Survive until sunrise. There is nowhere to go and nothing to find, and it gets worse as the light comes.' },
+  { id: 'getaway', name: 'Getaway', blurb: 'Find two fuel cans and the keys for the car by the exit, then start it. The engine takes a while, and it is loud.' },
+  { id: 'evidence', name: 'Evidence', blurb: 'Find the camera, photograph five anomalies, and get the proof out. Every flash gives you away.' },
+  { id: 'beacons', name: 'Beacons', blurb: 'Light three signal fires. Then last a minute until the helicopter comes, or run for the extraction point.' },
+  { id: 'supply', name: 'Supply Run', blurb: 'It can’t enter the safe room. Bring four medicines back there, one at a time. Each one saves a checkpoint.' },
+  { id: 'lockdown', name: 'Lockdown', blurb: 'Set the switches on two breaker panels in the right order, then force the blast door while the alarms scream.' },
 ];
 
 const STORE_KEY = 'holdStill.objective';

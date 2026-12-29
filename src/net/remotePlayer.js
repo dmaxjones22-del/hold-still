@@ -113,6 +113,7 @@ export class RemotePlayer {
     this.inventory = Array(INVENTORY_SIZE).fill(null);
     this.ack = 0; // last action of theirs the host has dealt with
     this.revivingId = null;
+    this.holding = null; // the mission thing they are holding [E] on, as { what, index }
     this.reviveProgress = 0;
     this.poseAt = 0;
     this.travel = 0; // metres they may still move, which refills with time
@@ -133,6 +134,9 @@ export class RemotePlayer {
 
   /** Where the host last accepted them to be, without the smoothing used for drawing. */
   get at() { return { x: this._tx, z: this._tz }; }
+
+  /** Which way they last said they were facing, without the smoothing used for drawing. */
+  get aim() { return this._tyaw; }
 
   setLocker(lockers, index) {
     this.lockerIndex = lockers[index] ? index : -1;
@@ -181,6 +185,8 @@ export class RemotePlayer {
     this.fidget = number(pose.fidget, 0, 200, 0);
     this.flashlightOn = pose.flashlightOn === true && !this.hidden;
     this.revivingId = Number.isInteger(pose.revivingId) ? pose.revivingId : null;
+    const { what, index } = pose.holding ?? {};
+    this.holding = typeof what === 'string' && Number.isInteger(index) ? { what, index } : null;
     const moved = this.living && !this.hidden ? this.stepTowards(pose, level, elapsed) : 0;
     // Someone who is visibly walking can't claim to be holding still.
     this.isStill = pose.isStill !== false && moved / elapsed < 0.6;

@@ -1,18 +1,14 @@
-// Beacons — light 3 signal fires (hold-E), then survive the wait or reach extract.
+// Beacons: light three signal fires, then either last until the helicopter comes or get to the extraction point.
 import * as THREE from 'three';
 import { resolveModeAnchors } from '../modeAnchors.js';
-import { HoldAction, between, clock, isHoldingInteract, mat, mesh } from './common.js';
-import {
-  BEACONS_HOLD, BEACONS_HOLD_NOISE, BEACONS_NEEDED, BEACONS_RESCUE_WAIT, beaconsReady,
-} from './logic.js';
+import { HoldAction, everyoneOut, mat, mesh } from './common.js';
+import { between, clock } from './placement.js';
+import { BEACONS_EXTRACT_RANGE, BEACONS_HOLD, BEACONS_HOLD_NOISE, BEACONS_NEEDED, BEACONS_RESCUE_WAIT } from './logic.js';
 
-export const meta = {
-  id: 'beacons',
-  name: 'Beacons',
-  blurb: 'Light three signal fires, then hold out for rescue or reach the extraction point.',
-};
+const FIRE_LIGHT = 9;
+const FIRE_RANGE = 11;
 
-function buildBeacon(lit = false) {
+function buildBeacon() {
   const g = new THREE.Group();
   g.add(
     mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.25, 8), mat({ color: 0x3a2a18 }), 0, 0.12, 0),
@@ -22,7 +18,7 @@ function buildBeacon(lit = false) {
   );
   const flame = mesh(
     new THREE.ConeGeometry(0.18, 0.55, 6),
-    new THREE.MeshStandardMaterial({ color: 0xff6622, emissive: 0xff4400, emissiveIntensity: lit ? 3 : 0 }),
+    new THREE.MeshStandardMaterial({ color: 0xff6622, emissive: 0xff4400, emissiveIntensity: 0 }),
     0, 0.85, 0,
   );
   g.add(flame);
@@ -41,186 +37,117 @@ function buildExtract() {
 }
 
 export function setup(o) {
-  const { level, world } = o.game;
-  const avoid = world.items.filter((i) => i.kind !== 'fuse');
-  const anchors = resolveModeAnchors(level, 'beacons', { avoid });
+  const anchors = resolveModeAnchors(o.game.level, 'beacons', { avoid: o.itemSpots() });
   o.beaconsNeeded = BEACONS_NEEDED;
   o.waitLeft = BEACONS_RESCUE_WAIT;
   o.waitStarted = false;
   o.rescueArrived = false;
-  o.holds = [];
 
-  o.beaconThings = (anchors.beacons ?? []).map((cell, index) => {
-    const object = o.placeProp(buildBeacon(false), cell);
-    const light = o.glow(cell, 0xff6622, 0.3);
-    light.intensity = 0.2;
-    const hold = new HoldAction(BEACONS_HOLD, { noise: BEACONS_HOLD_NOISE });
-    o.holds.push(hold);
+  o.beaconThings = anchors.beacons.map((cell, index) => {
+    const light = o.glow(cell, 0xff6622, 1.2);
+    light.intensity = 0.4;
+    light.distance = FIRE_RANGE;
     return o.addThing({
-      kind: 'beacon', index, x: cell.x, z: cell.z, object, light, cell, lit: false, hold, reach: 2.4,
+      kind: 'beacon', index, x: cell.x, z: cell.z, reach: 2.4, holdable: true,
+      fire: o.placeProp(buildBeacon(), cell), fireLight: light, hold: new HoldAction(BEACONS_HOLD, BEACONS_HOLD_NOISE),
     });
   });
-
-  const extract = anchors.extract;
-  o.extractProp = o.placeProp(buildExtract(), extract);
-  o.extractThing = o.addThing({
-    kind: 'extract', x: extract.x, z: extract.z, cell: extract, reach: 2.6,
-  });
+  const { extract } = anchors;
+  o.placeProp(buildExtract(), extract);
+  o.extractThing = o.addThing({ kind: 'extract', x: extract.x, z: extract.z, reach: 2.6 });
   o.extractLight = o.glow(extract, 0x6dff8a, 0.6);
-
-  o.game.hud.say('Light the three signal fires. Then hold out for the helicopter, or reach extraction.', 8);
+  o.game.hud.say('Light the three signal fires. Then hold out for the helicopter, or reach extraction by the exit.', 8);
 }
+
+const litCount = (o) => o.beaconThings.filter((beacon) => beacon.taken).length;
 
 export function update(o, dt, keys) {
-  const target = o.game.target;
-  const holding = isHoldingInteract(keys);
-
-  for (const beacon of o.beaconThings) {
-    if (beacon.lit) continue;
-    const on = target === beacon || (target?.kind === 'beacon' && target.index === beacon.index);
-    if (beacon.hold.tick(dt, { holding, onTarget: on, at: o.game.player, game: o.game })) {
-      lightBeacon(o, beacon);
+  const { game } = o;
+  if (!o.waitStarted) {
+    for (const beacon of o.beaconThings) {
+      if (beacon.taken || !beacon.hold.tick(dt, o.holderOf(beacon, keys), game)) continue;
+      beacon.taken = true;
+      game.makeNoise(beacon.x, beacon.z, BEACONS_HOLD_NOISE * 1.3);
+      o.waitStarted = litCount(o) >= o.beaconsNeeded;
+      game.announce(o.waitStarted ? 'All three are burning. Hold out for the helicopter, or get to extraction.' : `Signal fire ${litCount(o)}/${o.beaconsNeeded} lit.`, 5);
     }
+    return;
   }
 
-  if (!o.waitStarted && beaconsReady({ lit: litCount(o), needed: o.beaconsNeeded })) {
-    o.waitStarted = true;
-    o.game.announce('Fires are lit. Survive the wait — or reach extraction.', 5);
+  o.waitLeft = Math.max(0, o.waitLeft - dt);
+  if (o.waitLeft === 0) {
+    o.rescueArrived = true;
+    everyoneOut(o);
+    return;
   }
-
-  if (o.waitStarted && !o.rescueArrived) {
-    o.waitLeft = Math.max(0, o.waitLeft - dt);
-    if (o.waitLeft <= 0) {
-      o.rescueArrived = true;
-      o.unlockExit();
-      o.game.announce('The helicopter is here. Get to the exit.', 5);
-    }
+  // Whoever gets to extraction is out. The others can follow, or wait for the helicopter.
+  const { coop } = game;
+  if (!coop?.active) {
+    if (between(game.player, o.extractThing) < BEACONS_EXTRACT_RANGE) game.escape();
+    return;
   }
-
-  // Standing on extract after all beacons are lit also unlocks escape.
-  if (o.waitStarted && !o.exitUnlocked) {
-    const p = o.game.player;
-    if (between(p, o.extractThing) < 2.2) {
-      o.unlockExit();
-      o.rescueArrived = true;
-      o.game.announce('Extraction marked. Get out.', 4);
-    }
+  for (const survivor of coop.livingSurvivors()) {
+    if (between(survivor.at ?? survivor, o.extractThing) < BEACONS_EXTRACT_RANGE) coop.markEscaped(survivor.id ?? coop.playerId);
   }
 }
 
-function litCount(o) {
-  return o.beaconThings.filter((b) => b.lit).length;
-}
-
-function lightBeacon(o, beacon) {
-  beacon.lit = true;
-  beacon.taken = true;
-  if (beacon.object?.userData.flame) {
-    beacon.object.userData.flame.material.emissiveIntensity = 4;
+export function tick(o) {
+  const flicker = 0.85 + Math.sin(o.time * 11) * 0.08 + Math.sin(o.time * 23) * 0.07;
+  for (const { taken, hold, fire, fireLight } of o.beaconThings) {
+    const strength = taken ? flicker : hold.progress * 0.4;
+    fire.userData.flame.material.emissiveIntensity = strength * 4;
+    fireLight.intensity = 0.4 + strength * FIRE_LIGHT;
   }
-  if (beacon.light) beacon.light.intensity = 2.8;
-  o.game.makeNoise(beacon.x, beacon.z, BEACONS_HOLD_NOISE * 1.4);
-  o.game.announce(`Beacon ${litCount(o)}/${o.beaconsNeeded} lit.`, 3);
+  o.extractLight.intensity = o.waitStarted ? 2.2 + Math.sin(o.time * 6) : 0.6;
 }
 
 export function prompt(o, target) {
   switch (target.kind) {
-    case 'beacon':
-      if (target.lit) return 'The signal fire is burning';
-      if (target.hold?.active) return `Lighting… ${Math.ceil(target.hold.left)}s`;
-      return 'Hold [E] Light the signal fire';
-    case 'extract':
-      if (!o.waitStarted) return 'Light all signal fires first';
-      if (o.exitUnlocked) return 'Extraction ready — reach the exit';
-      return '[E] Mark extraction (or wait for rescue)';
-    case 'lockedExit':
-      if (o.exitUnlocked) return undefined;
-      if (!o.waitStarted) return 'The exit is sealed until the fires are lit.';
-      return `Rescue in ${clock(o.waitLeft)} — or reach extraction`;
+    case 'beacon': return target.hold.active ? `Lighting… ${Math.ceil(target.hold.left)}s` : 'Hold [E] Light the signal fire';
+    case 'extract': return o.waitStarted ? 'Step into the ring to get out' : 'Extraction. Light all the signal fires first';
     default: return undefined;
   }
 }
 
-export function interact(o, target, actor = o.game.player) {
-  switch (target.kind) {
-    case 'beacon':
-      // Local players hold [E] in update(); co-op remotes tap to advance.
-      if (!target.lit && actor !== o.game.player && target.hold) {
-        target.hold.progress = Math.min(1, target.hold.progress + 0.4);
-        o.game.makeNoise(actor.x, actor.z, BEACONS_HOLD_NOISE);
-        if (target.hold.progress >= 1) lightBeacon(o, target);
-      }
-      return true;
-    case 'extract':
-      if (!o.waitStarted) {
-        o.game.audio.denied();
-        return true;
-      }
-      if (!o.exitUnlocked) {
-        o.unlockExit();
-        o.rescueArrived = true;
-        o.game.announce('Extraction marked. Get out.', 4);
-      }
-      return true;
-    case 'lockedExit':
-      if (o.exitUnlocked) return true;
-      o.game.audio.denied();
-      return true;
-    default:
-      return false;
-  }
-}
+/** Fires are held, and extraction only has to be reached, so there is nothing to do on a press. */
+export const interact = (o, target) => target.kind === 'beacon' || target.kind === 'extract';
 
-export function ending(escaped) {
-  if (!escaped) return null;
-  return ['You got out', 'The fires are still burning. Something will see them.'];
+export const canEscape = () => false;
+
+export function ending(o) {
+  return o.rescueArrived
+    ? ['The helicopter came', 'Three fires were enough. From the air the building looks empty.']
+    : ['You reached extraction', 'The fires burn behind you. Something is standing beside one.'];
 }
 
 export function snapshot(o) {
   return {
     taken: o.things.map((thing) => !!thing.taken),
-    exitUnlocked: o.exitUnlocked,
-    lit: o.beaconThings.map((b) => !!b.lit),
     waitLeft: o.waitLeft,
     waitStarted: o.waitStarted,
     rescueArrived: o.rescueArrived,
-    holdProgress: o.beaconThings.map((b) => b.hold?.progress ?? 0),
+    holdProgress: o.beaconThings.map((beacon) => beacon.hold.progress),
   };
 }
 
 export function applySnapshot(o, state) {
-  if (!state) return;
-  o.exitUnlocked = state.exitUnlocked;
-  o.waitLeft = state.waitLeft ?? o.waitLeft;
-  o.waitStarted = !!state.waitStarted;
-  o.rescueArrived = !!state.rescueArrived;
-  o.beaconThings.forEach((b, i) => {
-    if (state.lit?.[i] && !b.lit) lightBeacon(o, b);
-    if (b.hold) b.hold.progress = state.holdProgress?.[i] ?? 0;
-  });
-  o.things.forEach((thing, i) => {
-    if (state.taken[i] === !!thing.taken) return;
-    thing.taken = state.taken[i];
-    if (thing.object && thing.kind !== 'beacon') thing.object.visible = !thing.taken;
+  o.waitLeft = state.waitLeft;
+  o.waitStarted = state.waitStarted;
+  o.rescueArrived = state.rescueArrived;
+  o.beaconThings.forEach((beacon, i) => {
+    beacon.taken = !!state.taken[i];
+    beacon.hold.progress = state.holdProgress[i] ?? 0;
   });
 }
 
 export function hud(o) {
-  const lit = litCount(o);
-  const title = 'Beacons';
-  const lines = [
-    `<span class="line ${lit >= o.beaconsNeeded ? 'done' : ''}">${lit >= o.beaconsNeeded ? '✓' : '•'} Signal fires ${lit}/${o.beaconsNeeded}</span>`,
-  ];
-  if (o.waitStarted && !o.exitUnlocked) {
-    lines.push(`<span class="line warn">Rescue in ${clock(o.waitLeft)} — or reach extract</span>`);
-  } else {
-    lines.push(`<span class="line ${o.exitUnlocked ? 'done' : ''}">${o.exitUnlocked ? '✓ Exit open. Get out.' : 'Hold out for rescue'}</span>`);
-  }
-  return { title, lines };
-}
-
-export function carrying(o) {
-  return o.beaconThings.map((b) => `<i class="${b.lit ? 'fitted' : b.hold?.active ? 'carried' : ''}"></i>`).join('');
+  return {
+    title: 'Beacons',
+    lines: [
+      `<span class="line ${o.waitStarted ? 'done' : ''}">Signal fires ${litCount(o)}/${o.beaconsNeeded}</span>`,
+      `<span class="line ${o.waitStarted ? 'warn' : ''}">${o.waitStarted ? `Rescue in ${clock(o.waitLeft)}, or reach extraction` : 'Then hold out for rescue'}</span>`,
+    ],
+  };
 }
 
 export function hudState(o) {
@@ -228,7 +155,7 @@ export function hudState(o) {
     beaconsLit: litCount(o),
     beaconsNeeded: o.beaconsNeeded,
     waitLeft: o.waitLeft,
-    waitStarted: !!o.waitStarted,
-    rescueArrived: !!o.rescueArrived,
+    waitStarted: o.waitStarted,
+    rescueArrived: o.rescueArrived,
   };
 }

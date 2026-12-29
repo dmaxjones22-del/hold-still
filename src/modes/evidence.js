@@ -1,20 +1,15 @@
-// Evidence — find a camera, photograph anomalies (flash = noise + light), then exit.
+// Evidence: find the camera, photograph the anomalies (every flash is noise and light), then get the proof out.
 import * as THREE from 'three';
 import { resolveModeAnchors } from '../modeAnchors.js';
-import { between, inventoryFor, mat, mesh } from './common.js';
-import { ensureMissionItems } from './items.js';
+import { applyTaken, mat, mesh, pickUp, returnLost } from './common.js';
+import { between } from './placement.js';
 import {
-  EVIDENCE_AIM_DOT, EVIDENCE_AIM_RANGE, EVIDENCE_FLASH_NOISE, EVIDENCE_FLASH_RANGE,
-  EVIDENCE_NEEDED, evidenceCanUnlock,
+  EVIDENCE_AIM_DOT, EVIDENCE_AIM_RANGE, EVIDENCE_FLASH_COOLDOWN, EVIDENCE_FLASH_NOISE, EVIDENCE_FLASH_RANGE, EVIDENCE_NEEDED,
 } from './logic.js';
 
-ensureMissionItems();
-
-export const meta = {
-  id: 'evidence',
-  name: 'Evidence',
-  blurb: 'Find a camera, photograph the anomalies around the map, then get the proof to the exit.',
-};
+const FLASH_SECONDS = 0.18;
+/** How long the flash holds something that freezes when it is seen. */
+const FLASH_PIN = 1.2;
 
 const ANOMALY_STYLES = [
   { name: 'glyph', color: 0x66ffcc, build: buildGlyph },
@@ -87,224 +82,169 @@ function buildEye() {
   return g;
 }
 
-function facingDot(player, target) {
-  const dx = target.x - player.x;
-  const dz = target.z - player.z;
-  const dist = Math.hypot(dx, dz) || 1;
-  return (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / dist;
-}
-
 export function setup(o) {
-  const { level, world } = o.game;
-  const avoid = world.items.filter((i) => i.kind !== 'fuse');
-  const anchors = resolveModeAnchors(level, 'evidence', { avoid });
+  const anchors = resolveModeAnchors(o.game.level, 'evidence', { avoid: o.itemSpots() });
   o.photosNeeded = EVIDENCE_NEEDED;
-  o.photos = 0;
-  o.hasCamera = false;
+  o.flashes = 0;
+  o.flashSpot = { x: 0, z: 0 };
+  o.flashedAt = -Infinity;
+  // Lives in the scene for the whole run: adding a light later makes every material recompile.
+  o.flashLight = new THREE.PointLight(0xffffff, 0, EVIDENCE_FLASH_RANGE, 1.5);
+  o.group.add(o.flashLight);
 
-  const camCell = anchors.camera;
-  const cam = o.placeProp(buildCamera(), camCell, 0.7);
-  cam.add(mesh(new THREE.BoxGeometry(0.5, 0.7, 0.4), mat({ color: 0x4a3b2a, roughness: 0.95 }), 0, -0.35, 0));
-  o.cameraLight = o.glow(camCell, 0x88aaff, 0.5);
-  o.cameraThing = o.addThing({ kind: 'camera', x: camCell.x, z: camCell.z, object: cam, cell: camCell });
-
-  o.anomalies = (anchors.anomalies ?? []).map((cell, index) => {
+  const { camera } = anchors;
+  const prop = o.placeProp(buildCamera(), camera, 0.7);
+  prop.add(mesh(new THREE.BoxGeometry(0.5, 0.7, 0.4), mat({ color: 0x4a3b2a, roughness: 0.95 }), 0, -0.35, 0));
+  o.cameraThing = o.addThing({ kind: 'camera', x: camera.x, z: camera.z, object: prop, light: o.glow(camera, 0x88aaff, 0.5) });
+  o.anomalies = anchors.anomalies.map((cell, index) => {
     const style = ANOMALY_STYLES[index % ANOMALY_STYLES.length];
-    const object = o.placeProp(style.build(), cell);
-    const light = o.glow(cell, style.color, 0.9);
     return o.addThing({
-      kind: 'anomaly', index, name: style.name, x: cell.x, z: cell.z, object, light, cell, photographed: false,
+      kind: 'anomaly', index, x: cell.x, z: cell.z, object: o.placeProp(style.build(), cell), glow: o.glow(cell, style.color, 0.9),
     });
   });
-
   o.game.hud.say('Find the camera. Photograph every anomaly, then get out. The flash will call it.', 8);
+}
+
+/** An anomaly that has been photographed counts as taken, but stays where it is. */
+const photosOf = (o) => o.anomalies.filter((anomaly) => anomaly.taken).length;
+const complete = (o) => photosOf(o) >= o.photosNeeded;
+
+export function update(o) {
+  returnLost(o, [o.cameraThing], 0);
+}
+
+export function tick(o) {
+  o.flashLight.intensity = o.time - o.flashedAt < FLASH_SECONDS ? 40 : 0;
 }
 
 export function prompt(o, target) {
   switch (target.kind) {
     case 'camera': return '[E] Take camera';
-    case 'anomaly':
-      if (target.photographed) return 'Already photographed';
-      if (!o.hasCamera && inventoryCountSafe(o) === 0) return 'Needs the camera';
-      return 'Aim and use the camera';
+    case 'anomaly': return o.game.player.inventory.count('camera') ? 'Aim, and use the camera' : 'Needs the camera';
     case 'lockedExit':
-      if (o.exitUnlocked) return undefined;
-      if (evidenceCanUnlock({ photos: o.photos, needed: o.photosNeeded, hasCamera: o.hasCamera })) {
-        return '[E] Seal the evidence and unlock the exit';
-      }
-      return `Locked: photograph anomalies ${o.photos}/${o.photosNeeded}`;
+      if (o.exitUnlocked) return '';
+      return complete(o) ? '[E] Unlock the exit' : `Locked: photograph the anomalies (${photosOf(o)}/${o.photosNeeded})`;
     default: return undefined;
   }
 }
 
-function inventoryCountSafe(o) {
-  return o.game.player.inventory.count('camera');
-}
-
 export function interact(o, target, actor) {
-  const { game } = o;
-  const inv = inventoryFor(game, actor);
   switch (target.kind) {
-    case 'camera': {
-      if (!inv.add('camera')) {
-        game.audio.denied();
-        game.hud.say('Inventory full. Use an item to free a slot.', 2.5);
-        return true;
-      }
-      target.taken = true;
-      if (target.object) target.object.visible = false;
-      if (o.cameraLight) o.cameraLight.intensity = 0;
-      o.hasCamera = true;
-      game.audio.pickUp();
-      game.makeNoise(actor.x, actor.z, 6);
-      game.announce('Camera ready. Aim at the anomalies and use it.', 5);
-      return true;
-    }
-    case 'anomaly':
-      game.audio.denied();
-      game.hud.say('Select the camera and use it while aiming at the anomaly.', 3);
-      return true;
+    case 'camera': pickUp(o, target, actor, 'A camera. Select it, aim at the anomalies and use it.'); return true;
+    case 'anomaly': o.tell(actor, 'Select the camera, aim at the anomaly and use it.', 3, true); return true;
     case 'lockedExit':
       if (o.exitUnlocked) return true;
-      if (evidenceCanUnlock({ photos: o.photos, needed: o.photosNeeded, hasCamera: o.hasCamera })) {
+      if (complete(o)) {
         o.unlockExit();
-        game.announce('Evidence sealed. The door is open. GO.', 5);
-      } else game.audio.denied();
+        o.game.announce('You have the proof. The door is open. GO.', 5);
+      } else o.tell(actor, `${o.photosNeeded - photosOf(o)} still to photograph.`, 2, true);
       return true;
-    default:
-      return false;
+    default: return false;
   }
 }
 
-/** Use-key handler: photograph the aimed anomaly when the camera is selected. */
-export function handleUse(o, actor = o.game.player) {
+/** The use key. `actor` is a teammate when the host works out their photo. Returns true if it was the camera. */
+export function handleUse(o, actor) {
   const { game } = o;
-  const inv = actor === game.player ? game.player.inventory : null;
-  if (actor === game.player && inv?.current !== 'camera') return false;
-  if (actor === game.player && game.player.locker) {
-    game.audio.denied();
-    game.hud.say('Get out of the locker to use the camera.', 2);
+  const own = actor === game.player;
+  if (own && game.player.inventory.current !== 'camera') return false;
+  if (own && game.player.locker) {
+    o.tell(actor, 'Get out of the locker to use the camera.', 2, true);
     return true;
   }
-  o.hasCamera = true;
-  // Guests only flash locally; the host applies the photo via reportUse.
-  if (game.coop?.active && !game.coop.isHost && actor === game.player) {
-    flash(o, actor);
+  if (o.time - o.flashedAt < EVIDENCE_FLASH_COOLDOWN) return true;
+  showFlash(o, actor);
+  if (own) {
+    game.look.tint.setRGB(1, 0.98, 0.9);
+    game.look.tintAmount = 0.85;
+  }
+  if (game.coop?.active && !game.coop.isHost) return true; // the host decides what is in the picture
+
+  o.flashes++;
+  startle(game, actor);
+  const anomaly = inFrame(o, actor);
+  if (!anomaly) {
+    o.tell(actor, 'Nothing new in the frame.', 2);
     return true;
   }
-  const target = bestAnomaly(o, actor);
-  // Flash always fires — noise and light even on a miss.
-  flash(o, actor);
-  if (!target) {
-    if (actor === game.player) game.hud.say('Nothing in frame. Aim at a glowing anomaly.', 2.5);
-    return true;
-  }
-  if (target.photographed) {
-    if (actor === game.player) game.hud.say('Already photographed.', 2);
-    return true;
-  }
-  target.photographed = true;
-  target.taken = true;
-  o.photos++;
-  if (target.light) target.light.intensity = 0.15;
-  if (target.object) target.object.scale.setScalar(0.85);
-  game.announce(`Photo ${o.photos}/${o.photosNeeded}.`, 3);
-  if (o.photos >= o.photosNeeded) {
-    game.announce('All anomalies logged. Unlock the exit.', 5);
-  }
+  anomaly.taken = true;
+  dim(anomaly);
+  game.announce(complete(o) ? 'That is all of them. Unlock the exit.' : `Photo ${photosOf(o)}/${o.photosNeeded}.`, 4);
   return true;
 }
 
-function bestAnomaly(o, actor = o.game.player) {
+function showFlash(o, { x, z }) {
+  o.flashedAt = o.time;
+  o.flashSpot = { x, z };
+  o.flashLight.position.set(x, 1.5, z);
+  o.game.audio.burst({ at: { x, z }, duration: 0.08, freq: 900, type: 'bandpass', gain: 1.4 });
+}
+
+/** What the flash does to the monster: the noise always carries, and the light matters if it can see it. */
+function startle(game, at) {
+  const { level, monster } = game;
+  game.makeNoise(at.x, at.z, EVIDENCE_FLASH_NOISE);
+  if (between(monster, at) > EVIDENCE_FLASH_RANGE || !level.canSee(at.x, at.z, monster.x, monster.z)) return;
+  if (monster.seeFlash) monster.seeFlash(at);
+  else if ('pinned' in monster) monster.pinned = Math.max(monster.pinned, FLASH_PIN);
+}
+
+function inFrame(o, actor) {
   let best = null;
-  let bestScore = EVIDENCE_AIM_DOT;
+  let bestFacing = EVIDENCE_AIM_DOT;
   for (const anomaly of o.anomalies) {
-    if (anomaly.photographed) continue;
-    const dist = between(actor, anomaly);
-    if (dist > EVIDENCE_AIM_RANGE) continue;
-    const dot = facingDot(actor, anomaly);
-    if (dot < bestScore) continue;
-    if (!o.game.level.canSee(actor.x, actor.z, anomaly.x, anomaly.z)) continue;
+    const dx = anomaly.x - actor.x;
+    const dz = anomaly.z - actor.z;
+    const distance = Math.hypot(dx, dz);
+    if (anomaly.taken || distance > EVIDENCE_AIM_RANGE) continue;
+    const facing = distance < 0.5 ? 1 : (-dx * Math.sin(actor.yaw) - dz * Math.cos(actor.yaw)) / distance;
+    if (facing < bestFacing || !o.game.level.canSee(actor.x, actor.z, anomaly.x, anomaly.z)) continue;
     best = anomaly;
-    bestScore = dot;
+    bestFacing = facing;
   }
   return best;
 }
 
-function flash(o, at) {
-  const { game } = o;
-  game.makeNoise(at.x, at.z, EVIDENCE_FLASH_NOISE);
-  game.look.tint.setRGB(1, 0.98, 0.9);
-  game.look.tintAmount = 0.85;
-  game.audio.burst?.({ duration: 0.08, freq: 900, type: 'bandpass', gain: 0.55 });
-  // Brief point light so Still One / vision hunters react to the flash.
-  const light = new THREE.PointLight(0xffffff, 8, EVIDENCE_FLASH_RANGE, 1.5);
-  light.position.set(at.x, 1.5, at.z);
-  game.scene.add(light);
-  setTimeout(() => game.scene.remove(light), 180);
-  // Still One: treat a nearby flash as being watched briefly.
-  if (game.monster.kind === 'still' && between(game.monster, at) < EVIDENCE_FLASH_RANGE) {
-    game.monster.watched = true;
-    game.monster.pinned = Math.max(game.monster.pinned ?? 0, 1.2);
-  }
+function dim(anomaly) {
+  anomaly.glow.intensity = 0.15;
+  anomaly.object.scale.setScalar(0.85);
 }
 
-export function ending(escaped) {
-  if (!escaped) return null;
-  return ['You got out', 'The photos are still warm. Something in them moved.'];
-}
+export const ending = () => ['You got the proof out', 'The photos are still warm. Something in them has moved.'];
 
 export function snapshot(o) {
   return {
     taken: o.things.map((thing) => !!thing.taken),
     exitUnlocked: o.exitUnlocked,
-    photos: o.photos,
-    hasCamera: o.hasCamera,
-    photographed: o.anomalies.map((a) => !!a.photographed),
+    flashes: o.flashes,
+    flashSpot: o.flashSpot,
   };
 }
 
 export function applySnapshot(o, state) {
-  if (!state) return;
   o.exitUnlocked = state.exitUnlocked;
-  o.photos = state.photos ?? o.photos;
-  o.hasCamera = !!state.hasCamera;
-  o.things.forEach((thing, i) => {
-    if (state.taken[i] === !!thing.taken) return;
-    thing.taken = state.taken[i];
-    if (thing.object) thing.object.visible = !thing.taken;
+  applyTaken([o.cameraThing], state.taken);
+  o.anomalies.forEach((anomaly, i) => {
+    if (!state.taken[i + 1] || anomaly.taken) return; // the camera is the first thing
+    anomaly.taken = true;
+    dim(anomaly);
   });
-  o.anomalies.forEach((a, i) => {
-    a.photographed = !!state.photographed?.[i];
-    if (a.photographed && a.light) a.light.intensity = 0.15;
-  });
+  // Our own flash was already shown when the key was pressed.
+  if (state.flashes > o.flashes && o.time - o.flashedAt > EVIDENCE_FLASH_COOLDOWN) showFlash(o, state.flashSpot);
+  o.flashes = state.flashes;
 }
 
 export function hud(o) {
-  const title = 'Evidence';
-  const lines = [
-    `<span class="line ${o.hasCamera ? 'done' : ''}">${o.hasCamera ? '✓' : '•'} Camera</span>`,
-    `<span class="line ${o.photos >= o.photosNeeded ? 'done' : ''}">${o.photos >= o.photosNeeded ? '✓' : '•'} Photos ${o.photos}/${o.photosNeeded}</span>`,
-    `<span class="line ${o.exitUnlocked ? 'done' : ''}">${o.exitUnlocked ? '✓ Exit unlocked. Get out.' : 'Unlock the exit'}</span>`,
-  ];
-  return { title, lines };
-}
-
-export function carrying(o) {
-  const states = [
-    o.hasCamera ? 'fitted' : '',
-    ...Array.from({ length: Math.min(3, o.photosNeeded) }, (_, i) => {
-      const filled = Math.floor((o.photos / o.photosNeeded) * 3);
-      return i < filled ? 'carried' : '';
-    }),
-  ];
-  return states.map((s) => `<i class="${s}"></i>`).join('');
+  return {
+    title: 'Evidence',
+    lines: [
+      `<span class="line ${o.cameraThing.taken ? 'done' : ''}">Camera</span>`,
+      `<span class="line ${complete(o) ? 'done' : ''}">Photos ${photosOf(o)}/${o.photosNeeded}</span>`,
+      `<span class="line ${o.exitUnlocked ? 'done' : ''}">${o.exitUnlocked ? 'Exit open. Get out.' : 'Unlock the exit'}</span>`,
+    ],
+  };
 }
 
 export function hudState(o) {
-  return {
-    hasCamera: !!o.hasCamera,
-    photos: o.photos,
-    photosNeeded: o.photosNeeded,
-  };
+  return { hasCamera: !!o.cameraThing.taken, photos: photosOf(o), photosNeeded: o.photosNeeded };
 }

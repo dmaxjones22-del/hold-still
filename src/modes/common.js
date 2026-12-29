@@ -1,6 +1,6 @@
-// Shared helpers for mission modes: hold-to-use, inventory, and small prop builders.
+// Shared pieces of the mission modes: hold-to-use, carrying mission items, winning, and small prop builders.
 import * as THREE from 'three';
-export { between, clock, walkDistances, spreadSpots, exitApproach } from './placement.js';
+import { ITEMS } from '../inventory.js';
 
 export const mat = (options) => new THREE.MeshStandardMaterial({ roughness: 0.7, ...options });
 
@@ -12,93 +12,125 @@ export function mesh(geometry, material, x = 0, y = 0, z = 0) {
   return m;
 }
 
-/** Hold-[E] progress tracker. `keys` may be null on clients that only follow snapshots. */
+const NOISE_EVERY = 0.55;
+
+/** Hold-[E] progress. Only the host (or a solo game) ticks it; clients copy `progress` from the snapshot. */
 export class HoldAction {
-  constructor(seconds, { noise = 0, noiseOnNoise = true } = {}) {
+  constructor(seconds, noise) {
     this.seconds = seconds;
     this.noise = noise;
-    this.noiseOnNoise = noiseOnNoise;
-    this.progress = 0;
-    this.active = false;
-    this.noiseAcc = 0;
+    this.reset();
   }
 
   reset() {
     this.progress = 0;
-    this.active = false;
-    this.noiseAcc = 0;
+    this.noiseIn = 0;
   }
 
-  /**
-   * Advance while the actor holds interact on `target`. Returns true when complete.
-   * `holding` is whether KeyE / interact is down.
-   */
-  tick(dt, { holding, onTarget, at, game } = {}) {
-    if (!holding || !onTarget) {
+  /** `holder` is where the person holding [E] stands, or null if nobody is. Returns true once it is done. */
+  tick(dt, holder, game) {
+    if (!holder) {
       this.reset();
       return false;
     }
-    this.active = true;
     this.progress = Math.min(1, this.progress + dt / this.seconds);
-    if (this.noise > 0 && at && game) {
-      this.noiseAcc += dt;
-      if (this.noiseAcc >= 0.55) {
-        this.noiseAcc = 0;
-        game.makeNoise(at.x, at.z, this.noise);
-      }
+    this.noiseIn -= dt;
+    if (this.noiseIn <= 0) {
+      this.noiseIn = NOISE_EVERY;
+      game.makeNoise(holder.x, holder.z, this.noise);
     }
     return this.progress >= 1;
   }
 
-  get left() {
-    return Math.max(0, (1 - this.progress) * this.seconds);
-  }
+  get active() { return this.progress > 0; }
+  get left() { return (1 - this.progress) * this.seconds; }
 }
 
-/** How many living survivors are still in the round (solo = 1 if playing). */
-export function livingCount(game) {
-  if (game.coop?.active) return game.coop.livingSurvivors?.().length ?? 0;
-  return game.mode === 'playing' ? 1 : 0;
+/** The pockets of whoever pressed [E]: the local player, or a teammate as the host knows them. */
+export function inventoryFor(game, actor) {
+  const remote = actor === game.player ? null : game.coop?.remotes.get(actor.id);
+  if (!remote) return game.player.inventory;
+  const slots = remote.inventory;
+  return {
+    slots,
+    add(kind) {
+      const free = slots.indexOf(null);
+      if (free >= 0) slots[free] = kind;
+      return free >= 0;
+    },
+    count: (kind) => slots.filter((slot) => slot === kind).length,
+  };
 }
 
-/** True when KeyE (or remapped interact stored as KeyE in the input set) is held. */
-export function isHoldingInteract(keys) {
-  return !!keys && (keys.has('KeyE') || keys.has('interact'));
-}
-
-/** Remove one matching kind from inventory; returns whether it was removed. */
-export function takeFromInventory(inventory, kind) {
-  const slots = inventory.slots ?? inventory;
+/** Removes one of a kind. Returns whether there was one. */
+export function takeFromInventory({ slots }, kind) {
   const i = slots.indexOf(kind);
-  if (i < 0) return false;
-  slots[i] = null;
+  if (i >= 0) slots[i] = null;
+  return i >= 0;
+}
+
+/** Everyone's pockets, for things that concern the whole team. */
+export function teamInventories(game) {
+  const remotes = game.coop?.active ? [...game.coop.remotes.values()] : [];
+  return [game.player.inventory.slots, ...remotes.map((remote) => remote.inventory)];
+}
+
+export function setTaken(thing, taken) {
+  thing.taken = taken;
+  if (thing.object) thing.object.visible = !taken;
+  if (thing.light) thing.light.intensity = taken ? 0 : 1.2;
+}
+
+/** Client: takes the host's word for which things are gone. */
+export function applyTaken(things, taken) {
+  things.forEach((thing, i) => { if (!!thing.taken !== !!taken[i]) setTaken(thing, !!taken[i]); });
+}
+
+/** Puts a mission item in the actor's pocket. Returns false, and says why, if there is no room. */
+export function pickUp(o, thing, actor, text) {
+  const { game } = o;
+  if (!inventoryFor(game, actor).add(thing.kind)) {
+    o.tell(actor, 'Inventory full. Use an item to free a slot.', 2.5, true);
+    return false;
+  }
+  setTaken(thing, true);
+  if (actor === game.player) game.audio.pickUp();
+  game.makeNoise(actor.x, actor.z, 6);
+  game.announce(text, 4);
   return true;
 }
 
-/** Count of a kind currently carried. */
-export function inventoryCount(inventory, kind) {
-  const slots = inventory.slots ?? inventory;
-  return slots.filter((slot) => slot === kind).length;
+/** Host: a mission item that left with its carrier goes back where it was, so the mission can still be finished. */
+export function returnLost(o, things, consumed) {
+  const taken = things.filter((thing) => thing.taken);
+  if (taken.length === consumed) return;
+  const { kind } = things[0];
+  const carried = teamInventories(o.game).flat().filter((slot) => slot === kind).length;
+  for (let lost = taken.length - consumed - carried; lost > 0; lost--) {
+    setTaken(taken.pop(), false);
+    o.game.announce(`${ITEMS[kind].label}: back where it was found.`, 4);
+  }
 }
 
-/**
- * Inventory for whoever pressed [E]: the local player, or a co-op remote's slot array
- * wrapped with the same add/count surface modes expect.
- */
-export function inventoryFor(game, actor) {
-  const local = game.player;
-  if (!actor || actor === local || actor.id === game.coop?.playerId) return local.inventory;
-  const remote = game.coop?.remotes.get(actor.id);
-  if (!remote) return local.inventory;
-  return {
-    slots: remote.inventory,
-    get current() { return remote.inventory[remote.selected ?? 0]; },
-    add(kind) {
-      const free = remote.inventory.indexOf(null);
-      if (free < 0) return false;
-      remote.inventory[free] = kind;
-      return true;
-    },
-    count(kind) { return remote.inventory.filter((slot) => slot === kind).length; },
+/** Host: ends the round as a win for everyone still standing, without the exit door. */
+export function everyoneOut({ game }) {
+  const { coop } = game;
+  if (!coop?.active) {
+    game.escape();
+    return;
+  }
+  const remotes = [...coop.remotes.values()].filter((remote) => remote.living);
+  if (!coop.out) coop.markEscaped(coop.playerId);
+  for (const remote of remotes) coop.markEscaped(remote.id);
+}
+
+/** Which way a prop in this cell should face, as [dx, dz]: towards the side with the most open floor. */
+export function openSide(level, cell) {
+  const reach = ([dr, dc]) => {
+    let steps = 0;
+    while (steps < 4 && !level.blocksMovement(level.at(cell.row + dr * (steps + 1), cell.col + dc * (steps + 1)))) steps++;
+    return steps;
   };
+  const [dr, dc] = [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((best, side) => (reach(side) > reach(best) ? side : best));
+  return [dc, dr];
 }

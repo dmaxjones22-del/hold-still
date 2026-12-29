@@ -1,49 +1,41 @@
-// Lockdown — solve 2 breaker switch-order puzzles, hold-E the blast door, escape.
+// Lockdown: set the switches on two breaker panels in the right order, force the blast door, and get out.
 import * as THREE from 'three';
+import { CELL } from '../level.js';
 import { resolveModeAnchors } from '../modeAnchors.js';
-import { HoldAction, isHoldingInteract, mat, mesh } from './common.js';
-import {
-  LOCKDOWN_BLAST_HOLD, LOCKDOWN_BLAST_NOISE, LOCKDOWN_BREAKERS, LOCKDOWN_SWITCHES,
-  lockdownPowerRestored, lockdownToggleSwitch,
-} from './logic.js';
+import { HoldAction, mat, mesh, openSide } from './common.js';
+import { exitApproach } from './placement.js';
+import { LOCKDOWN_BLAST_HOLD, LOCKDOWN_BLAST_NOISE, LOCKDOWN_BREAKERS, LOCKDOWN_SWITCHES, lockdownToggleSwitch } from './logic.js';
 
-export const meta = {
-  id: 'lockdown',
-  name: 'Lockdown',
-  blurb: 'Restore power at two breaker panels, force the blast door open, and get out.',
-};
+const SWITCH_GAP = 0.45;
+const DOOR_LIFT = 2.7;
+const ALARM_EVERY = 0.7;
 
 function buildBreaker() {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(0.7, 1.1, 0.2), mat({ color: 0x3a3a3a, metalness: 0.4 }), 0, 0.7, 0));
-  const lamps = [];
-  for (let i = 0; i < LOCKDOWN_SWITCHES; i++) {
-    const sw = mesh(
-      new THREE.BoxGeometry(0.12, 0.28, 0.08),
-      mat({ color: 0x222222, emissive: 0x331100, emissiveIntensity: 0.4 }),
-      -0.2 + i * 0.2, 0.75, 0.12,
-    );
-    g.add(sw);
-    lamps.push(sw);
-  }
-  g.userData.lamps = lamps;
-  return g;
+  const group = new THREE.Group();
+  group.add(mesh(new THREE.BoxGeometry(1.5, 1.3, 0.2), mat({ color: 0x3a3a3a, metalness: 0.4 }), 0, 0.95, -0.3));
+  group.userData.switches = Array.from({ length: LOCKDOWN_SWITCHES }, (_, i) => {
+    const x = (i - (LOCKDOWN_SWITCHES - 1) / 2) * SWITCH_GAP;
+    const lever = mesh(new THREE.BoxGeometry(0.14, 0.34, 0.12), mat({ color: 0x222222, emissive: 0x331100 }), x, 1.1, -0.16);
+    // One, two or three dots under each switch, so they can be told apart.
+    for (let dot = 0; dot <= i; dot++) {
+      group.add(mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0xd9d2c0 }), x + (dot - i / 2) * 0.08, 0.78, -0.19));
+    }
+    group.add(lever);
+    return lever;
+  });
+  return group;
 }
 
 function buildBlastDoor() {
-  const g = new THREE.Group();
-  g.add(
-    mesh(new THREE.BoxGeometry(2.4, 2.6, 0.25), mat({ color: 0x2a2e34, metalness: 0.55 }), 0, 1.3, 0),
-    mesh(new THREE.BoxGeometry(0.3, 0.5, 0.15), mat({ color: 0x111111, metalness: 0.6 }), 0.7, 1.2, 0.15),
+  const group = new THREE.Group();
+  const lamp = mesh(new THREE.SphereGeometry(0.08, 8, 6), mat({ color: 0x330000, emissive: 0xff2200, emissiveIntensity: 2 }), 0, 2.3, -0.16);
+  group.add(
+    mesh(new THREE.BoxGeometry(CELL, 2.6, 0.2), mat({ color: 0x2a2e34, metalness: 0.55 }), 0, 1.3, 0),
+    mesh(new THREE.BoxGeometry(0.4, 0.5, 0.12), mat({ color: 0xc08a1a, metalness: 0.4 }), 0.6, 1.2, -0.14),
+    lamp,
   );
-  const lamp = mesh(
-    new THREE.SphereGeometry(0.08, 8, 6),
-    new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2200, emissiveIntensity: 2 }),
-    0, 2.4, 0.2,
-  );
-  g.add(lamp);
-  g.userData.lamp = lamp;
-  return g;
+  group.userData.lamp = lamp;
+  return group;
 }
 
 function shuffledOrder(n) {
@@ -56,250 +48,149 @@ function shuffledOrder(n) {
 }
 
 export function setup(o) {
-  const { level, world } = o.game;
-  const avoid = world.items.filter((i) => i.kind !== 'fuse');
-  const anchors = resolveModeAnchors(level, 'lockdown', { avoid });
+  const { level } = o.game;
+  const anchors = resolveModeAnchors(level, 'lockdown', { avoid: o.itemSpots() });
   o.breakersNeeded = LOCKDOWN_BREAKERS;
-  o.blastHold = new HoldAction(LOCKDOWN_BLAST_HOLD, { noise: LOCKDOWN_BLAST_NOISE });
   o.doorOpen = false;
+  o.blastHold = new HoldAction(LOCKDOWN_BLAST_HOLD, LOCKDOWN_BLAST_NOISE);
+  o.alarmIn = 0;
 
-  o.breakerThings = (anchors.breakers ?? []).map((cell, index) => {
-    const object = o.placeProp(buildBreaker(), cell);
-    const light = o.glow(cell, 0xffaa44, 0.7);
-    const order = shuffledOrder(LOCKDOWN_SWITCHES);
-    const puzzle = { order, progress: 0, solved: false };
-    const breaker = o.addThing({
-      kind: 'breaker', index, x: cell.x, z: cell.z, object, light, cell, puzzle, reach: 2.2,
-    });
-    // One interactable per physical switch, slightly offset so aiming picks them apart.
-    breaker.switches = order.map((_, switchIndex) => o.addThing({
-      kind: 'breakerSwitch',
-      breakerIndex: index,
-      switchIndex,
-      x: cell.x + (switchIndex - 1) * 0.22,
-      z: cell.z + 0.35,
-      reach: 2.0,
-      parent: breaker,
-    }));
-    // Reveal the order once when they first approach — shown in prompt via revealed flag.
-    breaker.revealed = false;
-    return breaker;
+  o.breakers = anchors.breakers.map((cell, index) => {
+    const [dx, dz] = openSide(level, cell);
+    const panel = o.placeProp(buildBreaker(), cell);
+    panel.rotation.y = Math.atan2(dx, dz);
+    for (let i = 0; i < LOCKDOWN_SWITCHES; i++) {
+      const side = (i - (LOCKDOWN_SWITCHES - 1) / 2) * SWITCH_GAP;
+      o.addThing({
+        kind: 'breakerSwitch', index: index * LOCKDOWN_SWITCHES + i, breaker: index, number: i,
+        x: cell.x - dx * 0.16 + dz * side, z: cell.z - dz * 0.16 - dx * side, reach: 2.2,
+      });
+    }
+    return { panel, light: o.glow(cell, 0xffaa44, 1.2), order: shuffledOrder(LOCKDOWN_SWITCHES), progress: 0, solved: false, revealed: false };
   });
 
-  const doorCell = anchors.blastDoor;
-  o.blastDoor = o.placeProp(buildBlastDoor(), doorCell);
-  o.blastThing = o.addThing({
-    kind: 'blastDoor', x: doorCell.x, z: doorCell.z, cell: doorCell, reach: 2.8,
-  });
-  o.blastLight = o.glow(doorCell, 0xff4422, 1.0);
-
-  o.game.hud.say('Power is dead. Restore both breakers, then force the blast door.', 8);
+  // By default it stands right in front of the exit; a declared spot gets it in the middle of that cell.
+  const cell = anchors.blastDoor;
+  const [exit] = level.find('X');
+  const atExit = cell === exitApproach(level);
+  const [dx, dz] = atExit ? [Math.sign(exit.col - cell.col), Math.sign(exit.row - cell.row)] : openSide(level, cell).map((n) => -n);
+  const shift = atExit ? CELL * 0.4 : 0;
+  const place = { x: cell.x + dx * shift, z: cell.z + dz * shift };
+  o.blastDoor = o.placeProp(buildBlastDoor(), place);
+  o.blastDoor.rotation.y = Math.atan2(dx, dz);
+  o.blastThing = o.addThing({ kind: 'blastDoor', ...place, reach: 2.8, holdable: true });
+  o.glow(cell, 0xff4422, 1.0);
+  o.game.hud.say('The power is out. Set both breaker panels, then force the blast door at the exit.', 8);
 }
+
+const solvedCount = (o) => o.breakers.filter((breaker) => breaker.solved).length;
+const powered = (o) => solvedCount(o) >= o.breakersNeeded;
+const orderText = ({ order }) => order.map((n) => n + 1).join(' – ');
 
 export function update(o, dt, keys) {
-  const target = o.game.target;
-  const holding = isHoldingInteract(keys);
-  const power = lockdownPowerRestored({
-    solved: solvedCount(o), needed: o.breakersNeeded,
-  });
+  if (!powered(o) || o.doorOpen) return;
+  if (!o.blastHold.tick(dt, o.holderOf(o.blastThing, keys), o.game)) return;
+  o.doorOpen = true;
+  o.blastThing.taken = true;
+  o.unlockExit();
+  o.game.monster.anger = Math.max(o.game.monster.anger, 0.85);
+  o.game.announce('The blast door is open, and everything heard it. GO.', 5);
+}
 
-  if (!power || o.doorOpen) {
-    o.blastHold.reset();
-    return;
+export function tick(o, dt) {
+  for (const { panel, light, progress, solved, order } of o.breakers) {
+    panel.userData.switches.forEach((lever, i) => {
+      const on = solved || order.indexOf(i) < progress;
+      lever.rotation.x = on ? -0.5 : 0.5;
+      lever.material.emissive.setHex(solved ? 0x22ff66 : on ? 0xffaa22 : 0x331100);
+    });
+    light.color.setHex(solved ? 0x22ff66 : 0xffaa44);
   }
-  const onDoor = target?.kind === 'blastDoor';
-  if (o.blastHold.tick(dt, { holding, onTarget: onDoor, at: o.game.player, game: o.game })) {
-    o.doorOpen = true;
-    o.unlockExit();
-    o.game.monster.anger = Math.max(o.game.monster.anger ?? 0, 0.85);
-    o.game.announce('Blast door open. Alarms. GO.', 5);
-    if (o.blastDoor?.userData.lamp) {
-      o.blastDoor.userData.lamp.material.emissive.setHex(0x22ff66);
-    }
-  }
-}
+  o.blastDoor.userData.lamp.material.emissive.setHex(o.doorOpen ? 0x22ff66 : powered(o) ? 0xffaa22 : 0xff2200);
+  const { position } = o.blastDoor;
+  if (o.doorOpen) position.y = Math.min(DOOR_LIFT, position.y + dt * 1.8);
+  else position.y = o.blastHold.progress * 0.35;
 
-function solvedCount(o) {
-  return o.breakerThings.filter((b) => b.puzzle.solved).length;
-}
-
-function paintBreaker(breaker) {
-  const lamps = breaker.object?.userData.lamps ?? [];
-  lamps.forEach((lamp, i) => {
-    const on = i < breaker.puzzle.progress || breaker.puzzle.solved;
-    lamp.material.emissiveIntensity = on ? 3 : 0.4;
-    lamp.material.emissive.setHex(breaker.puzzle.solved ? 0x22ff66 : on ? 0xffaa22 : 0x331100);
-  });
-  if (breaker.light) breaker.light.intensity = breaker.puzzle.solved ? 1.6 : 0.7;
-}
-
-function orderHint(puzzle) {
-  return puzzle.order.map((n) => n + 1).join('-');
+  o.alarmIn -= dt;
+  if (o.doorOpen || !o.blastHold.active || o.alarmIn > 0) return;
+  o.alarmIn = ALARM_EVERY;
+  o.game.audio.tone({ at: o.blastThing, type: 'square', from: 620, to: 430, duration: 0.5, gain: 0.7, attack: 0.02, echo: 0.8 });
 }
 
 export function prompt(o, target) {
   switch (target.kind) {
-    case 'breaker':
     case 'breakerSwitch': {
-      const breaker = target.kind === 'breaker' ? target : o.breakerThings[target.breakerIndex];
-      if (!breaker) return '';
-      if (breaker.puzzle.solved) return 'Breaker restored';
+      const breaker = o.breakers[target.breaker];
       if (!breaker.revealed) return '[E] Read the switch order';
-      if (target.kind === 'breakerSwitch') {
-        return `[E] Flip switch ${target.switchIndex + 1} · need ${orderHint(breaker.puzzle)}`;
-      }
-      return `Order ${orderHint(breaker.puzzle)} — flip the switches`;
+      return `[E] Switch ${target.number + 1} (${breaker.progress}/${LOCKDOWN_SWITCHES} set)`;
     }
-    case 'blastDoor': {
-      if (o.doorOpen) return 'Blast door open';
-      if (!lockdownPowerRestored({ solved: solvedCount(o), needed: o.breakersNeeded })) {
-        return `Sealed — restore breakers ${solvedCount(o)}/${o.breakersNeeded}`;
-      }
-      if (o.blastHold.active) return `Forcing door… ${Math.ceil(o.blastHold.left)}s`;
-      return 'Hold [E] Force the blast door (alarms)';
-    }
-    case 'lockedExit':
-      if (o.exitUnlocked) return undefined;
-      return o.doorOpen ? '' : 'The exit is behind the blast door.';
+    case 'blastDoor':
+      if (!powered(o)) return `No power: breaker panels ${solvedCount(o)}/${o.breakersNeeded}`;
+      return o.blastHold.active ? `Forcing the door… ${Math.ceil(o.blastHold.left)}s` : 'Hold [E] Force the blast door (alarms)';
     default: return undefined;
   }
 }
 
 export function interact(o, target, actor) {
   const { game } = o;
-  switch (target.kind) {
-    case 'breaker': {
-      if (target.puzzle.solved) return true;
-      if (!target.revealed) {
-        target.revealed = true;
-        game.announce(`Breaker order: ${orderHint(target.puzzle)}`, 5);
-        return true;
-      }
-      return true;
-    }
-    case 'breakerSwitch': {
-      const breaker = o.breakerThings[target.breakerIndex];
-      if (!breaker || breaker.puzzle.solved) return true;
-      if (!breaker.revealed) {
-        breaker.revealed = true;
-        game.announce(`Breaker order: ${orderHint(breaker.puzzle)}`, 5);
-        return true;
-      }
-      const before = breaker.puzzle.progress;
-      breaker.puzzle = lockdownToggleSwitch(breaker.puzzle, target.switchIndex);
-      paintBreaker(breaker);
-      game.makeNoise(actor.x, actor.z, 14);
-      if (breaker.puzzle.solved) {
-        // Mark switch things taken so prompts quiet down.
-        for (const sw of breaker.switches ?? []) sw.taken = true;
-        breaker.taken = true;
-        game.audio.powerUp?.(breaker);
-        game.announce(`Breaker ${solvedCount(o)}/${o.breakersNeeded} restored.`, 4);
-        if (lockdownPowerRestored({ solved: solvedCount(o), needed: o.breakersNeeded })) {
-          game.announce('Power is back. Force the blast door — it will scream.', 5);
-        }
-      } else if (breaker.puzzle.progress > before) {
-        game.audio.pickUp();
-        game.hud.say(`Switch ok · ${breaker.puzzle.progress}/${LOCKDOWN_SWITCHES}`, 1.5);
-      } else {
-        game.audio.denied();
-        game.hud.say('Wrong switch. Sequence reset.', 2);
-      }
-      return true;
-    }
-    case 'blastDoor':
-      if (o.doorOpen) return true;
-      if (!lockdownPowerRestored({ solved: solvedCount(o), needed: o.breakersNeeded })) {
-        game.audio.denied();
-        return true;
-      }
-      // Co-op remotes tap to force the door; local players hold [E] in update().
-      if (actor !== game.player && o.blastHold) {
-        o.blastHold.progress = Math.min(1, o.blastHold.progress + 0.22);
-        game.makeNoise(actor.x, actor.z, LOCKDOWN_BLAST_NOISE * 0.7);
-        if (o.blastHold.progress >= 1) {
-          o.doorOpen = true;
-          o.unlockExit();
-          game.monster.anger = Math.max(game.monster.anger ?? 0, 0.85);
-          game.announce('Blast door open. Alarms. GO.', 5);
-          if (o.blastDoor?.userData.lamp) o.blastDoor.userData.lamp.material.emissive.setHex(0x22ff66);
-        }
-      }
-      return true;
-    case 'lockedExit':
-      if (o.exitUnlocked) return true;
-      game.audio.denied();
-      return true;
-    default:
-      return false;
+  if (target.kind === 'blastDoor') {
+    if (!powered(o)) o.tell(actor, 'It has no power. Set both breaker panels.', 2.5, true);
+    return true;
   }
+  if (target.kind !== 'breakerSwitch') return false;
+  const breaker = o.breakers[target.breaker];
+  if (breaker.solved) return true;
+  if (!breaker.revealed) {
+    breaker.revealed = true;
+    game.announce(`The panel reads: ${orderText(breaker)}`, 6);
+    return true;
+  }
+  Object.assign(breaker, lockdownToggleSwitch(breaker, target.number));
+  game.makeNoise(actor.x, actor.z, 14);
+  if (breaker.solved) {
+    for (const thing of o.things) if (thing.breaker === target.breaker) thing.taken = true;
+    game.audio.powerUp(target);
+    game.announce(powered(o) ? 'Power is back. Force the blast door. It will scream.' : `Breaker panel ${solvedCount(o)}/${o.breakersNeeded} set.`, 5);
+  } else if (breaker.progress > 0) game.audio.installFuse(target);
+  else o.tell(actor, `Wrong switch. It reads: ${orderText(breaker)}`, 4, true);
+  return true;
 }
 
-export function ending(escaped) {
-  if (!escaped) return null;
-  return ['You got out', 'The blast door is still screaming behind you.'];
-}
+export const ending = () => ['You got out', 'The blast door is still screaming behind you.'];
 
 export function snapshot(o) {
   return {
     taken: o.things.map((thing) => !!thing.taken),
     exitUnlocked: o.exitUnlocked,
     doorOpen: o.doorOpen,
-    breakers: o.breakerThings.map((b) => ({
-      progress: b.puzzle.progress,
-      solved: b.puzzle.solved,
-      order: b.puzzle.order,
-      revealed: !!b.revealed,
-    })),
-    blastProgress: o.blastHold?.progress ?? 0,
+    breakers: o.breakers.map(({ order, progress, solved, revealed }) => ({ order, progress, solved, revealed })),
+    blastProgress: o.blastHold.progress,
   };
 }
 
 export function applySnapshot(o, state) {
-  if (!state) return;
   o.exitUnlocked = state.exitUnlocked;
-  o.doorOpen = !!state.doorOpen;
-  if (o.blastHold) o.blastHold.progress = state.blastProgress ?? 0;
-  o.breakerThings.forEach((b, i) => {
-    const remote = state.breakers?.[i];
-    if (!remote) return;
-    b.puzzle.progress = remote.progress;
-    b.puzzle.solved = remote.solved;
-    if (Array.isArray(remote.order)) b.puzzle.order = remote.order;
-    b.revealed = !!remote.revealed;
-    paintBreaker(b);
-    if (b.puzzle.solved) for (const sw of b.switches ?? []) sw.taken = true;
-  });
-  if (o.doorOpen && o.blastDoor?.userData.lamp) {
-    o.blastDoor.userData.lamp.material.emissive.setHex(0x22ff66);
-  }
+  o.doorOpen = state.doorOpen;
+  o.blastHold.progress = state.blastProgress;
+  o.breakers.forEach((breaker, i) => Object.assign(breaker, state.breakers[i]));
+  o.things.forEach((thing, i) => { thing.taken = !!state.taken[i]; });
 }
 
 export function hud(o) {
-  const solved = solvedCount(o);
-  const title = 'Lockdown';
-  const lines = [
-    `<span class="line ${solved >= o.breakersNeeded ? 'done' : ''}">${solved >= o.breakersNeeded ? '✓' : '•'} Breakers ${solved}/${o.breakersNeeded}</span>`,
-    `<span class="line ${o.doorOpen ? 'done' : o.blastHold?.active ? 'warn' : ''}">${o.doorOpen ? '✓ Blast door open' : 'Force the blast door'}</span>`,
-    `<span class="line ${o.exitUnlocked ? 'done' : ''}">${o.exitUnlocked ? '✓ Exit open. Get out.' : 'Escape'}</span>`,
-  ];
-  return { title, lines };
-}
-
-export function carrying(o) {
-  const solved = solvedCount(o);
-  return [
-    solved >= 1 ? 'fitted' : '',
-    solved >= 2 ? 'fitted' : '',
-    o.doorOpen ? 'fitted' : o.blastHold?.active ? 'carried' : '',
-  ].map((s) => `<i class="${s}"></i>`).join('');
+  return {
+    title: 'Lockdown',
+    lines: [
+      `<span class="line ${powered(o) ? 'done' : ''}">Breaker panels ${solvedCount(o)}/${o.breakersNeeded}</span>`,
+      `<span class="line ${o.doorOpen ? 'done' : ''}">${o.doorOpen ? 'Exit open. Get out.' : 'Force the blast door'}</span>`,
+    ],
+  };
 }
 
 export function hudState(o) {
   return {
     breakersSolved: solvedCount(o),
     breakersNeeded: o.breakersNeeded,
-    doorOpen: !!o.doorOpen,
-    blastProgress: o.blastHold?.progress ?? 0,
+    doorOpen: o.doorOpen,
+    blastProgress: o.blastHold.progress,
   };
 }

@@ -25,7 +25,7 @@
 //   }
 
 import { CELL } from './level.js';
-import { between, exitApproach, spreadSpots } from './modes/placement.js';
+import { between, besideExit, cellsAround, exitApproach, splitsFloor, spreadSpots, walkDistances } from './modes/placement.js';
 
 // Re-export helpers map authors / modes already expect from this module.
 export { walkDistances, exitApproach, spreadSpots } from './modes/placement.js';
@@ -69,8 +69,16 @@ function declaredList(raw) {
   return Array.isArray(raw) ? raw : [raw];
 }
 
+/** Anchors for the original building, which has no entry in maps.js. */
+export const ORIGINAL_ANCHORS = {};
+
 function mapAnchors(level, modeId) {
-  return level.map?.anchors?.[modeId] ?? {};
+  return (level.map ? level.map.anchors : ORIGINAL_ANCHORS)?.[modeId] ?? {};
+}
+
+/** Whether the map says anything about where this mode's things go. */
+export function hasAnchors(level, modeId) {
+  return Object.keys(mapAnchors(level, modeId)).length > 0;
 }
 
 /**
@@ -93,37 +101,37 @@ export function anchorSpots(level, modeId, key, count, { avoid = [], minFromStar
   return [...unique, ...more].slice(0, count);
 }
 
-/** One named spot, with a fallback cell if the map didn't declare it. */
-export function anchorSpot(level, modeId, key, fallback, { avoid = [], minFromStart = 4 } = {}) {
-  const [spot] = anchorSpots(level, modeId, key, 1, { avoid, minFromStart });
-  return spot ?? fallback ?? exitApproach(level);
+const SAFE_RADIUS = 3.2;
+
+/**
+ * Picks the safe room when the map doesn't: as close to the start as possible, and never somewhere the monster has to
+ * pass through, or shutting it out would trap it in one half of the building.
+ */
+function automaticSafeRoom(level) {
+  const near = [...walkDistances(level, startCell(level))].filter(([cell, steps]) => steps <= 10 && cell.char !== 'M').map(([cell]) => cell);
+  for (const radius of [SAFE_RADIUS, 2.2, 1]) {
+    const cell = near.find((centre) => !splitsFloor(level, cellsAround(level, centre, radius)));
+    if (cell) return { cell, radius };
+  }
+  return { cell: startCell(level), radius: 1 };
 }
 
 /**
- * Safe-room definition for Supply Run. Returns `{ cell, radius, contains(x,z) }`.
- * Declared as a cell, `{ cell, radius }`, or omitted (near start, radius ~3.2).
+ * Safe room for Supply Run, as `{ cell, radius, cells, contains(x, z) }`. Declared as a cell or `{ cell, radius }`.
+ * It covers the floor within `radius` metres that joins up with `cell`.
  */
-export function resolveSafeRoom(level, modeId = 'supply') {
-  const raw = mapAnchors(level, modeId).safeRoom;
-  const start = startCell(level);
-  let cell = start;
-  let radius = 3.2;
-  if (raw) {
-    if (typeof raw.radius === 'number') radius = raw.radius;
-    cell = resolveCell(level, raw) ?? start;
-  }
-  return {
-    cell,
-    radius,
-    contains(x, z) {
-      return Math.hypot(x - cell.x, z - cell.z) <= radius;
-    },
-  };
+export function resolveSafeRoom(level) {
+  const raw = mapAnchors(level, 'supply').safeRoom;
+  const declared = resolveCell(level, raw);
+  const { cell, radius } = declared ? { cell: declared, radius: raw.radius ?? SAFE_RADIUS } : automaticSafeRoom(level);
+  const cells = cellsAround(level, cell, radius);
+  return { cell, radius, cells, contains: (x, z) => cells.has(level.cellAt(x, z)) };
 }
 
 /**
  * What each mode asks the map for. Useful for docs, tests and map-author tooling.
- * `count` is how many spots; every key is optional on the map (fallbacks fill in).
+ * `count` is how many spots. Every key is optional on the map: missing ones come from `fallback(level)` if there is
+ * one, and are otherwise spread around the building.
  */
 export const MODE_ANCHOR_NEEDS = {
   fuses: [],
@@ -140,7 +148,7 @@ export const MODE_ANCHOR_NEEDS = {
   getaway: [
     { key: 'fuel', count: 2 },
     { key: 'keys', count: 1 },
-    { key: 'vehicle', count: 1 },
+    { key: 'vehicle', count: 1, fallback: besideExit },
   ],
   evidence: [
     { key: 'camera', count: 1 },
@@ -148,7 +156,7 @@ export const MODE_ANCHOR_NEEDS = {
   ],
   beacons: [
     { key: 'beacons', count: 3 },
-    { key: 'extract', count: 1 },
+    { key: 'extract', count: 1, fallback: exitApproach },
   ],
   supply: [
     { key: 'safeRoom', count: 1 },
@@ -156,7 +164,7 @@ export const MODE_ANCHOR_NEEDS = {
   ],
   lockdown: [
     { key: 'breakers', count: 2 },
-    { key: 'blastDoor', count: 1 },
+    { key: 'blastDoor', count: 1, fallback: exitApproach },
   ],
 };
 
@@ -167,8 +175,13 @@ export function resolveModeAnchors(level, modeId, { avoid = [] } = {}) {
   const used = [...avoid];
   for (const need of needs) {
     if (need.key === 'safeRoom') {
-      out.safeRoom = resolveSafeRoom(level, modeId);
-      used.push(out.safeRoom.cell);
+      out.safeRoom = resolveSafeRoom(level);
+      used.push(...out.safeRoom.cells);
+      continue;
+    }
+    if (need.fallback && !mapAnchors(level, modeId)[need.key]) {
+      out[need.key] = need.fallback(level);
+      used.push(out[need.key]);
       continue;
     }
     const spots = anchorSpots(level, modeId, need.key, need.count, { avoid: used });

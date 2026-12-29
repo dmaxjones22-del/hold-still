@@ -62,7 +62,7 @@ export function missionView(s) {
     const fuelNeeded = s.fuelNeeded || 2;
     lines = [
       line('Fuel the vehicle · ' + (s.fuelLoaded || 0) + '/' + fuelNeeded, (s.fuelLoaded || 0) >= fuelNeeded),
-      line('Find the car keys', !!s.keysLoaded),
+      line(s.keysFound ? 'Put the keys in the car' : 'Find the car keys', !!s.keysLoaded),
       line(s.vehicleStarted ? 'Engine running' : 'Start the vehicle', !!s.vehicleStarted, !!s.startProgress && !s.vehicleStarted),
       line(s.exitUnlocked ? 'Get to the exit' : 'Escape', !!s.exitUnlocked),
     ];
@@ -89,21 +89,19 @@ export function missionView(s) {
     lines = [
       line('Light signal fires · ' + lit + '/' + needed, lit >= needed),
     ];
-    if (s.waitStarted && !s.exitUnlocked) {
-      lines.push(line('Rescue in ' + clock(s.waitLeft) + ' — or reach extract', false, true));
-    } else {
-      lines.push(line(s.exitUnlocked ? 'Get to the exit' : 'Hold out for rescue', !!s.exitUnlocked));
-    }
+    lines.push(s.waitStarted ? line('Rescue in ' + clock(s.waitLeft), !!s.rescueArrived, !s.rescueArrived) : line('Hold out for rescue'));
+    lines.push(line('Or reach extraction by the exit'));
     label = 'Beacons'; detail = lit + '/' + needed + ' lit';
     pips = Array.from({ length: needed }, (_, i) => i < lit ? 'fitted' : '');
   } else if (s.mission === 'supply') {
     const needed = s.medicineNeeded || 4;
     const delivered = Number(s.delivered) || 0;
     lines = [
-      line('Safe room — it cannot enter', !!s.inSafeRoom),
       line('Deliver medicine · ' + delivered + '/' + needed, delivered >= needed),
       line(s.exitUnlocked ? 'Get to the exit' : 'Unlock the exit', !!s.exitUnlocked),
     ];
+    if (s.checkpoint) lines.push(line('Checkpoint saved', true));
+    if (s.inSafeRoom) lines.push(line('Safe room. It can’t come in.', true));
     label = 'Supply Run'; detail = delivered + '/' + needed + ' delivered';
     pips = Array.from({ length: needed }, (_, i) => i < delivered ? 'fitted' : '');
   } else if (s.mission === 'lockdown') {

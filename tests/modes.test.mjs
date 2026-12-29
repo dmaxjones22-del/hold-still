@@ -1,194 +1,372 @@
-// Unit tests for the six new missions: win / lose conditions, progress helpers,
-// switch puzzles, and the mode-anchor fallback API (no browser required).
+// Run with: node --test tests/modes.test.mjs
+// Plays the six newer missions through the real Objectives and Game rules, without a browser: how each one is won and
+// lost, on every map, plus where maps can put things. Co-op over the network is in coop-rules.mjs.
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
 import { describe, it } from 'node:test';
-import {
-  MODE_ANCHOR_NEEDS, resolveCell, resolveModeAnchors, resolveSafeRoom,
-} from '../src/modeAnchors.js';
-import {
-  BEACONS_NEEDED, BEACONS_RESCUE_WAIT, DAWN_SECONDS_DEFAULT, EVIDENCE_NEEDED,
-  GETAWAY_FUEL_NEEDED, LOCKDOWN_BREAKERS, LOCKDOWN_SWITCHES, SUPPLY_NEEDED,
-  beaconsReady, beaconsWon, clampDawnDuration, dawnAnger, dawnLost, dawnProgress, dawnWon,
-  evidenceCanUnlock, evidenceWon, getawayCanStart, getawayWon,
-  lockdownBreakerSolved, lockdownCanOpenDoor, lockdownPowerRestored, lockdownToggleSwitch,
-  lockdownWon, supplyDelivered, supplyInSafeRoom, supplyIsCheckpoint, supplyWon,
-} from '../src/modes/logic.js';
-import { MISSIONS } from '../src/modes/registry.js';
-import { Level } from '../src/level.js';
-import { MAPS } from '../src/maps.js';
 
-describe('mission registry', () => {
-  it('lists ten missions including the six new ones', () => {
-    assert.equal(MISSIONS.length, 10);
-    for (const id of ['dawn', 'getaway', 'evidence', 'beacons', 'supply', 'lockdown']) {
-      assert.ok(MISSIONS.some((m) => m.id === id), id);
-    }
-  });
+const three = new URL('../vendor/three.module.js', import.meta.url).href;
+register('data:text/javascript,' + encodeURIComponent(
+  `export const resolve = (name, context, next) => name === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(name, context);`,
+));
 
-  it('declares anchor needs for every mission id', () => {
-    for (const { id } of MISSIONS) {
-      assert.ok(Object.hasOwn(MODE_ANCHOR_NEEDS, id), id);
-    }
-  });
+/** Textures get painted when the game's modules load. Nobody looks at them here. */
+const canvas2d = new Proxy({}, {
+  get: (_, name) => (name === 'getImageData' || name === 'createImageData'
+    ? (...args) => { const [w, h] = args.slice(-2); return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }
+    : () => ({ addColorStop() {}, width: 1 })),
+  set: () => true,
 });
+const element = () => ({ style: {}, dataset: {}, append() {}, getContext: () => canvas2d });
+globalThis.document = { head: element(), getElementById: () => null, querySelector: () => null, createElement: element };
+const stored = {};
+globalThis.sessionStorage = { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } };
 
-describe('dawn', () => {
-  it('clamps duration into the 6–8 minute window', () => {
-    assert.equal(clampDawnDuration(60), 6 * 60);
-    assert.equal(clampDawnDuration(9999), 8 * 60);
-    assert.equal(clampDawnDuration(DAWN_SECONDS_DEFAULT), DAWN_SECONDS_DEFAULT);
+const THREE = await import('three');
+const { Level } = await import('../src/level.js');
+const { MAPS } = await import('../src/maps.js');
+const { Game } = await import('../src/game.js');
+const { Objectives } = await import('../src/objectives.js');
+const { Inventory } = await import('../src/inventory.js');
+const { Monster } = await import('../src/monster.js');
+const { Hollow } = await import('../src/monsters/hollow.js');
+const { StillOne } = await import('../src/monsters/stillOne.js');
+const { Crawler } = await import('../src/monsters/crawler.js');
+const { MISSIONS, rememberMission } = await import('../src/modes/registry.js');
+const { MODE_ANCHOR_NEEDS, ORIGINAL_ANCHORS, resolveModeAnchors, resolveSafeRoom } = await import('../src/modeAnchors.js');
+const { besideExit, exitApproach, splitsFloor, walkDistances } = await import('../src/modes/placement.js');
+const logic = await import('../src/modes/logic.js');
+
+const ALL_MAPS = { original: null, ...MAPS };
+const KINDS = { listener: Monster, hollow: Hollow, still: StillOne, crawler: Crawler };
+const DT = 1 / 30;
+const HOLD = new Set(['KeyE']);
+const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** A run of one mission, with the real rules and stand-ins for what needs a screen or speakers. */
+function play(mission, { map = null, kind = 'listener' } = {}) {
+  const level = new Level(map);
+  const [start] = level.find('S');
+  const [exit] = level.find('X');
+  const audio = new Proxy({}, { get: () => () => {} });
+  const camera = new THREE.PerspectiveCamera(74, 16 / 9);
+  const player = {
+    x: start.x, z: start.z, yaw: 0, eye: 1.65, camera, fidget: 0, burst: 0, flashlightOn: true, locker: null, isStill: true,
+    inventory: new Inventory(), leaveLocker() { this.locker = null; }, forward: () => new THREE.Vector3(0, 0, -1),
+  };
+  const game = Object.assign(Object.create(Game.prototype), {
+    level, player, camera, audio, mode: 'playing', coop: null, scene: new THREE.Scene(), hud: { say() {} }, loudness: 0, target: null,
+    look: { tint: new THREE.Color(), tintAmount: 0, fade: 0 },
+    world: { items: [], exit: { x: exit.x, z: exit.z }, restorePower() { level.exitOpen = true; } },
   });
+  const model = { root: new THREE.Group(), update() {}, alignFace() {} };
+  game.monster = new KINDS[kind]({ level, model, audio, onCatch: (reason) => game.caught(reason) });
+  game.monster.kind = kind;
+  const heard = [];
+  const hear = game.monster.hear.bind(game.monster);
+  game.monster.hear = (x, z, radius) => { heard.push({ x, z, radius }); hear(x, z, radius); };
+  rememberMission(mission);
+  const o = game.objectives = new Objectives(game);
+  o.reset();
 
-  it('wins when the clock hits zero with someone alive', () => {
-    assert.equal(dawnWon({ elapsed: DAWN_SECONDS_DEFAULT, duration: DAWN_SECONDS_DEFAULT, living: 1 }), true);
-    assert.equal(dawnWon({ elapsed: DAWN_SECONDS_DEFAULT, duration: DAWN_SECONDS_DEFAULT, living: 0 }), false);
-    assert.equal(dawnWon({ elapsed: 10, duration: DAWN_SECONDS_DEFAULT, living: 2 }), false);
-  });
+  const run = (seconds, keys = null) => { for (let t = 0; t < seconds && game.mode === 'playing'; t += DT) o.update(DT, keys); };
+  const goTo = (thing) => { Object.assign(player, { x: thing.x, z: thing.z }); game.target = thing; };
+  const press = (thing) => { goTo(thing); return o.interact(thing); };
+  const hold = (thing, seconds) => { goTo(thing); run(seconds, HOLD); };
+  const has = (item) => player.inventory.count(item);
+  return { game, level, o, player, monster: game.monster, heard, run, goTo, press, hold, has };
+}
 
-  it('loses only if everyone is gone before sunrise', () => {
-    assert.equal(dawnLost({ elapsed: 30, duration: DAWN_SECONDS_DEFAULT, living: 0 }), true);
-    assert.equal(dawnLost({ elapsed: DAWN_SECONDS_DEFAULT, duration: DAWN_SECONDS_DEFAULT, living: 0 }), false);
-    assert.equal(dawnLost({ elapsed: 30, duration: DAWN_SECONDS_DEFAULT, living: 1 }), false);
-  });
+/** What a player in the game would find to press [E] on. */
+const offered = (o, kind) => o.interactables().some((thing) => thing.kind === kind);
+const lockedExit = (o) => o.interactables().find((thing) => thing.kind === 'lockedExit');
 
-  it('ramps anger toward 1 as dawn approaches', () => {
-    assert.equal(dawnProgress(0, 100), 0);
-    assert.equal(dawnProgress(100, 100), 1);
-    assert.ok(dawnAnger(0.5) > 0.3);
-    assert.ok(dawnAnger(1) >= 0.99);
-  });
-});
+/** Getting caught, and what is left of the run. */
+function losesTo(run) {
+  run.game.caught('chase');
+  assert.equal(run.game.mode, 'caught');
+}
 
-describe('getaway', () => {
-  it('requires all fuel and the keys before the engine can start', () => {
-    assert.equal(getawayCanStart({ fuelLoaded: 1, keysLoaded: true, fuelNeeded: GETAWAY_FUEL_NEEDED }), false);
-    assert.equal(getawayCanStart({ fuelLoaded: 2, keysLoaded: false }), false);
-    assert.equal(getawayCanStart({ fuelLoaded: 2, keysLoaded: true }), true);
-  });
+for (const [id, map] of Object.entries(ALL_MAPS)) {
+  describe(`winning on ${id}`, () => {
+    it('dawn: by lasting until sunrise', () => {
+      const { game, o, run } = play('dawn', { map });
+      run(o.dawnDuration - 5);
+      assert.equal(game.mode, 'playing');
+      assert.equal(o.canEscape(), false);
+      run(6);
+      assert.equal(game.mode, 'escaped');
+      assert.equal(o.ending(true)[0], 'Sunrise');
+    });
 
-  it('wins only after the vehicle started and the team escaped', () => {
-    assert.equal(getawayWon({ started: true, escaped: true }), true);
-    assert.equal(getawayWon({ started: true, escaped: false }), false);
-    assert.equal(getawayWon({ started: false, escaped: true }), false);
-  });
-});
+    it('getaway: by fuelling and starting the car', () => {
+      const { o, press, hold, has, heard } = play('getaway', { map });
+      press(o.fuelThings[0]);
+      press(o.keysThing);
+      press(o.vehicleThing);
+      press(o.vehicleThing);
+      hold(o.vehicleThing, 10);
+      assert.equal(o.canEscape(), false, 'one can short');
+      press(o.fuelThings[1]);
+      press(o.vehicleThing);
+      assert.equal(has('fuel') + has('carkeys'), 0);
+      heard.length = 0;
+      hold(o.vehicleThing, logic.GETAWAY_START_HOLD - 0.5);
+      assert.equal(o.canEscape(), false);
+      assert.ok(heard.some((noise) => noise.radius === logic.GETAWAY_START_NOISE), 'the engine is loud');
+      o.update(DT, null);
+      assert.equal(o.startHold.progress, 0, 'letting go starts again');
+      hold(o.vehicleThing, logic.GETAWAY_START_HOLD + 0.2);
+      assert.equal(o.canEscape(), true);
+    });
 
-describe('evidence', () => {
-  it('unlocks after enough photos with a camera', () => {
-    assert.equal(evidenceCanUnlock({ photos: EVIDENCE_NEEDED - 1, hasCamera: true }), false);
-    assert.equal(evidenceCanUnlock({ photos: EVIDENCE_NEEDED, hasCamera: false }), false);
-    assert.equal(evidenceCanUnlock({ photos: EVIDENCE_NEEDED, hasCamera: true }), true);
-  });
-
-  it('wins when the exit is unlocked and escaped', () => {
-    assert.equal(evidenceWon({ exitUnlocked: true, escaped: true }), true);
-    assert.equal(evidenceWon({ exitUnlocked: false, escaped: true }), false);
-  });
-});
-
-describe('beacons', () => {
-  it('starts the rescue wait only after all fires are lit', () => {
-    assert.equal(beaconsReady({ lit: BEACONS_NEEDED - 1 }), false);
-    assert.equal(beaconsReady({ lit: BEACONS_NEEDED }), true);
-  });
-
-  it('wins via wait expiry, extract, or escape after lighting', () => {
-    assert.equal(beaconsWon({ lit: BEACONS_NEEDED, waitLeft: 0, atExtract: false, escaped: false }), true);
-    assert.equal(beaconsWon({ lit: BEACONS_NEEDED, waitLeft: BEACONS_RESCUE_WAIT, atExtract: true, escaped: false }), true);
-    assert.equal(beaconsWon({ lit: BEACONS_NEEDED, waitLeft: 10, atExtract: false, escaped: true }), true);
-    assert.equal(beaconsWon({ lit: 1, waitLeft: 0, atExtract: true, escaped: true }), false);
-  });
-});
-
-describe('supply', () => {
-  it('tracks deliveries and checkpoints', () => {
-    assert.equal(supplyDelivered(2), 2);
-    assert.equal(supplyDelivered(99), SUPPLY_NEEDED);
-    assert.equal(supplyIsCheckpoint(1), true);
-    assert.equal(supplyIsCheckpoint(0), false);
-  });
-
-  it('wins after all medicine is in and the exit is used', () => {
-    assert.equal(supplyWon({ delivered: SUPPLY_NEEDED, escaped: true }), true);
-    assert.equal(supplyWon({ delivered: SUPPLY_NEEDED - 1, escaped: true }), false);
-    assert.equal(supplyWon({ delivered: SUPPLY_NEEDED, escaped: false }), false);
-  });
-
-  it('detects the safe room radius', () => {
-    const room = { cell: { x: 0, z: 0 }, radius: 3 };
-    assert.equal(supplyInSafeRoom(room, 1, 1), true);
-    assert.equal(supplyInSafeRoom(room, 10, 0), false);
-  });
-});
-
-describe('lockdown', () => {
-  it('solves a breaker only in the correct switch order', () => {
-    let state = { order: [2, 0, 1], progress: 0, solved: false };
-    state = lockdownToggleSwitch(state, 0);
-    assert.equal(state.progress, 0);
-    state = lockdownToggleSwitch(state, 2);
-    assert.equal(state.progress, 1);
-    state = lockdownToggleSwitch(state, 0);
-    assert.equal(state.progress, 2);
-    state = lockdownToggleSwitch(state, 1);
-    assert.equal(state.solved, true);
-    assert.equal(lockdownBreakerSolved(state.progress, LOCKDOWN_SWITCHES), true);
-  });
-
-  it('requires both breakers before the blast door, then escape to win', () => {
-    assert.equal(lockdownPowerRestored({ solved: LOCKDOWN_BREAKERS - 1 }), false);
-    assert.equal(lockdownPowerRestored({ solved: LOCKDOWN_BREAKERS }), true);
-    assert.equal(lockdownCanOpenDoor({ powerRestored: true }), true);
-    assert.equal(lockdownWon({ doorOpen: true, escaped: true }), true);
-    assert.equal(lockdownWon({ doorOpen: true, escaped: false }), false);
-  });
-});
-
-describe('mode anchors', () => {
-  const ALL_MAPS = { original: null, ...MAPS };
-  for (const [id, map] of Object.entries(ALL_MAPS)) {
-    it(`resolves every mode on ${id} without declared anchors`, () => {
-      const level = new Level(map);
-      for (const mission of MISSIONS) {
-        if (mission.id === 'fuses' || mission.id === 'dawn') {
-          const anchors = resolveModeAnchors(level, mission.id);
-          assert.deepEqual(Object.keys(anchors), []);
-          continue;
-        }
-        const anchors = resolveModeAnchors(level, mission.id);
-        for (const need of MODE_ANCHOR_NEEDS[mission.id]) {
-          assert.ok(anchors[need.key], `${mission.id}.${need.key}`);
-          if (need.key === 'safeRoom') {
-            assert.ok(anchors.safeRoom.contains(anchors.safeRoom.cell.x, anchors.safeRoom.cell.z));
-          } else if (need.count === 1) {
-            assert.ok(Number.isFinite(anchors[need.key].x));
-          } else {
-            assert.ok(anchors[need.key].length >= need.count, `${mission.id}.${need.key} count`);
-          }
-        }
+    it('evidence: by photographing everything', () => {
+      const { o, player, press, run, heard } = play('evidence', { map });
+      press(o.cameraThing);
+      assert.equal(player.inventory.current, 'camera');
+      for (const anomaly of o.anomalies) {
+        press(lockedExit(o));
+        assert.equal(o.canEscape(), false);
+        Object.assign(player, { x: anomaly.x, z: anomaly.z });
+        heard.length = 0;
+        assert.equal(o.handleUse(), true);
+        assert.ok(heard.some((noise) => noise.radius === logic.EVIDENCE_FLASH_NOISE), 'the flash is loud');
+        run(1.1);
       }
+      assert.equal(o.hudState().photos, logic.EVIDENCE_NEEDED);
+      press(lockedExit(o));
+      assert.equal(o.canEscape(), true);
+    });
+
+    it('beacons: by waiting for the helicopter, or by reaching extraction', () => {
+      for (const way of ['wait', 'extract']) {
+        const { game, o, goTo, hold, run } = play('beacons', { map });
+        goTo(o.extractThing);
+        run(1);
+        assert.equal(game.mode, 'playing', 'extraction does nothing before the fires');
+        for (const beacon of o.beaconThings) {
+          assert.equal(o.waitStarted, false);
+          hold(beacon, logic.BEACONS_HOLD + 0.2);
+          assert.equal(beacon.taken, true);
+        }
+        if (way === 'extract') goTo(o.extractThing);
+        else {
+          run(logic.BEACONS_RESCUE_WAIT - 2);
+          assert.equal(game.mode, 'playing');
+        }
+        run(way === 'extract' ? 0.1 : 3);
+        assert.equal(game.mode, 'escaped', way);
+        assert.equal(o.ending(true)[0], way === 'extract' ? 'You reached extraction' : 'The helicopter came');
+      }
+    });
+
+    it('supply: by delivering four, one at a time', () => {
+      const { o, press, has } = play('supply', { map });
+      press(o.medicineThings[0]);
+      press(o.medicineThings[1]);
+      assert.equal(has('medicine'), 1);
+      assert.ok(!o.medicineThings[1].taken);
+      press(o.dropThing);
+      for (const medicine of o.medicineThings.slice(1)) {
+        press(lockedExit(o));
+        assert.equal(o.canEscape(), false);
+        press(medicine);
+        press(o.dropThing);
+      }
+      press(lockedExit(o));
+      assert.equal(o.canEscape(), true);
+    });
+
+    it('lockdown: by setting both panels and forcing the door', () => {
+      const { o, press, hold } = play('lockdown', { map });
+      const switches = (panel) => o.things.filter((thing) => thing.breaker === panel);
+      hold(o.blastThing, logic.LOCKDOWN_BLAST_HOLD + 1);
+      assert.equal(o.doorOpen, false, 'no power yet');
+      o.breakers.forEach((breaker, panel) => {
+        press(switches(panel)[0]);
+        assert.equal(breaker.progress, 0, 'the first press only reads the order');
+        press(switches(panel)[breaker.order[0]]);
+        press(switches(panel)[breaker.order[2]]);
+        assert.equal(breaker.progress, 0, 'a wrong switch starts again');
+        for (const number of breaker.order) press(switches(panel)[number]);
+        assert.equal(breaker.solved, true);
+      });
+      hold(o.blastThing, logic.LOCKDOWN_BLAST_HOLD - 0.5);
+      assert.equal(o.canEscape(), false);
+      hold(o.blastThing, 1);
+      assert.equal(o.canEscape(), true);
+    });
+  });
+}
+
+describe('losing', () => {
+  for (const mission of ['dawn', 'getaway', 'evidence', 'beacons', 'lockdown']) {
+    it(`${mission}: by getting caught`, () => losesTo(play(mission)));
+  }
+
+  it('dawn: by getting caught a moment before sunrise', () => {
+    const run = play('dawn');
+    run.run(run.o.dawnDuration - 0.5);
+    losesTo(run);
+    run.run(5);
+    assert.equal(run.o.dawnWon, false);
+  });
+
+  it('supply: by getting caught with no checkpoint', () => {
+    const run = play('supply');
+    run.goTo(run.o.medicineThings[0]);
+    losesTo(run);
+  });
+
+  it('supply: a delivery gives one second chance, and what was carried goes back', () => {
+    const run = play('supply');
+    const { game, o, player, press, has } = run;
+    press(o.medicineThings[0]);
+    press(o.dropThing);
+    press(o.medicineThings[1]);
+    game.caught('chase');
+    assert.equal(game.mode, 'playing');
+    assert.ok(o.protects(player), 'back in the safe room');
+    assert.equal(o.delivered, 1);
+    run.run(0.1);
+    assert.equal(has('medicine'), 0);
+    assert.ok(!o.medicineThings[1].taken);
+    run.goTo(o.medicineThings[1]);
+    losesTo(run);
+  });
+});
+
+describe('rules worth keeping', () => {
+  it('dawn: gets angrier, and draws the monster more often', () => {
+    const { o, monster, heard, run } = play('dawn');
+    assert.ok(o.dawnDuration >= logic.DAWN_SECONDS_MIN && o.dawnDuration <= logic.DAWN_SECONDS_MAX);
+    run(o.dawnDuration / 2);
+    const early = [heard.length, monster.anger];
+    run(o.dawnDuration / 2 - 5);
+    assert.ok(monster.anger > early[1] && monster.anger > 0.9);
+    assert.ok(heard.length - early[0] > early[0]);
+  });
+
+  it('evidence: the flash freezes something that must be watched, but not through a wall', () => {
+    const { o, level, monster, player, press, run } = play('evidence', { kind: 'still' });
+    press(o.cameraThing);
+    const near = level.floor.find((cell) => between(cell, player) > 2 && between(cell, player) < 8 && level.canSee(player.x, player.z, cell.x, cell.z));
+    Object.assign(monster, { x: near.x, z: near.z, pinned: 0 });
+    o.handleUse();
+    assert.ok(monster.pinned > 0);
+    const hidden = level.floor.find((cell) => between(cell, player) < 11 && !level.canSee(player.x, player.z, cell.x, cell.z));
+    Object.assign(monster, { x: hidden.x, z: hidden.z, pinned: 0 });
+    run(1.1);
+    o.handleUse();
+    assert.equal(monster.pinned, 0);
+  });
+
+  it('evidence: something behind you is not in the picture', () => {
+    const { o, level, player, press } = play('evidence');
+    press(o.cameraThing);
+    const [anomaly] = o.anomalies;
+    const spot = level.floor.find((cell) => between(cell, anomaly) > 1.5 && between(cell, anomaly) < 5 && level.canSee(cell.x, cell.z, anomaly.x, anomaly.z));
+    Object.assign(player, { x: spot.x, z: spot.z, yaw: Math.atan2(anomaly.x - spot.x, anomaly.z - spot.z) });
+    o.handleUse();
+    assert.ok(!anomaly.taken);
+    player.yaw += Math.PI;
+    o.time += 2;
+    o.handleUse();
+    assert.ok(anomaly.taken);
+  });
+
+  it('mission items never run out: one that disappears with its carrier comes back', () => {
+    const { o, player, press, run } = play('getaway');
+    press(o.keysThing);
+    run(0.1);
+    assert.ok(o.keysThing.taken);
+    player.inventory.reset();
+    run(0.1);
+    assert.ok(!o.keysThing.taken);
+    assert.ok(offered(o, 'carkeys'));
+  });
+});
+
+describe('the safe room keeps every monster out', () => {
+  for (const [id, map] of Object.entries(ALL_MAPS)) {
+    for (const kind of Object.keys(KINDS)) {
+      it(`${id}, ${kind}`, () => {
+        const { game, level, o, monster, player } = play('supply', { map, kind });
+        Object.assign(player, { x: o.safeRoom.cell.x, z: o.safeRoom.cell.z, isStill: false, fidget: 500 });
+        const visited = new Set();
+        for (let t = 0; t < 240; t += DT) {
+          if (Math.floor(t) % 6 === 0 && Math.floor(t) !== Math.floor(t - DT)) game.makeNoise(player.x, player.z, 35);
+          game.camera.position.set(player.x, 1.65, player.z);
+          o.beforeMonster();
+          monster.update(DT, player);
+          o.afterMonster();
+          assert.equal(level.sealed, null);
+          assert.equal(game.mode, 'playing', 'nobody is caught inside');
+          if (!monster.throughWalls) assert.ok(!o.protects(monster), `inside at ${t.toFixed(1)} s`);
+          visited.add(level.cellAt(monster.x, monster.z));
+        }
+        assert.ok(visited.size > 8, 'it still gets about');
+      });
+    }
+  }
+});
+
+describe('anchors', () => {
+  it('every mission says what it needs', () => {
+    assert.deepEqual(Object.keys(MODE_ANCHOR_NEEDS).sort(), MISSIONS.map(({ id }) => id).sort());
+    assert.equal(MISSIONS.length, 10);
+  });
+
+  for (const [id, map] of Object.entries(ALL_MAPS)) {
+    it(`${id}: everything can be reached, and nothing shares a spot`, () => {
+      const level = new Level(map);
+      const reachable = walkDistances(level, level.find('S')[0]);
+      for (const { id: mission } of MISSIONS) {
+        const anchors = resolveModeAnchors(level, mission);
+        const spots = [];
+        for (const { key, count } of MODE_ANCHOR_NEEDS[mission]) {
+          const cells = key === 'safeRoom' ? [anchors.safeRoom.cell] : [anchors[key]].flat();
+          assert.equal(cells.length, count, `${mission}.${key}`);
+          spots.push(...cells);
+        }
+        for (const cell of spots) assert.ok(reachable.has(cell), `${mission} at ${cell.row},${cell.col}`);
+        assert.equal(new Set(spots).size, spots.length, mission);
+      }
+      assert.ok(walkDistances(level, exitApproach(level)).get(besideExit(level)) <= 5, 'the car is by the exit');
+      assert.equal(splitsFloor(level, resolveSafeRoom(level).cells), false, 'the safe room cuts nothing off');
     });
   }
 
-  it('honours a declared [row, col] over the automatic fallback', () => {
-    const map = {
-      ...MAPS.flooded,
+  it('a map can place anything, by cell or by position, and leave out the rest', () => {
+    const plain = new Level(MAPS.school);
+    const [a, b, c, d, e] = plain.floor.filter((cell) => cell.char === '.').filter((_, i) => i % 9 === 0);
+    const level = new Level({
+      ...MAPS.school,
       anchors: {
-        getaway: { vehicle: [23, 10], keys: [1, 1], fuel: [[1, 5], [2, 8]] },
+        getaway: { vehicle: [a.row, a.col], fuel: [{ row: b.row, col: b.col }] },
+        supply: { safeRoom: { cell: { x: c.x, z: c.z }, radius: 1 } },
+        rescue: { survivor: [d.row, d.col] },
+        lockdown: { blastDoor: [e.row, e.col] },
       },
-    };
-    const level = new Level(map);
-    const vehicle = resolveCell(level, [23, 10]);
-    const anchors = resolveModeAnchors(level, 'getaway');
-    assert.equal(anchors.vehicle.row, vehicle.row);
-    assert.equal(anchors.vehicle.col, vehicle.col);
+    });
+    const at = (cell) => [cell.row, cell.col];
+    const getaway = resolveModeAnchors(level, 'getaway');
+    assert.deepEqual([at(getaway.vehicle), at(getaway.fuel[0])], [at(a), at(b)]);
+    assert.ok(getaway.fuel[1] && getaway.keys, 'the rest is filled in');
+    assert.deepEqual(at(resolveSafeRoom(level).cell), at(c));
+    const { o } = play('rescue', { map: level.map });
+    assert.deepEqual([o.survivor.x, o.survivor.z], [d.x, d.z], 'the older missions use them too');
+    assert.deepEqual([play('lockdown', { map: level.map }).o.blastThing].map(({ x, z }) => [x, z]), [[e.x, e.z]]);
   });
 
-  it('builds a safe room near start when undeclared', () => {
-    const level = new Level(MAPS.school);
-    const room = resolveSafeRoom(level, 'supply');
-    const [start] = level.find('S');
-    assert.equal(room.cell, start);
-    assert.ok(room.radius >= 2);
+  it('the original building can have them too', () => {
+    const level = new Level(null);
+    const cell = level.floor.find((spot) => spot.char === '.');
+    ORIGINAL_ANCHORS.getaway = { keys: [cell.row, cell.col] };
+    try {
+      assert.equal(resolveModeAnchors(level, 'getaway').keys, cell);
+    } finally {
+      delete ORIGINAL_ANCHORS.getaway;
+    }
   });
 });
