@@ -119,23 +119,24 @@ function surfaces(style) {
   if (style === 'forest') {
     return {
       wall: texture(128, 192, (ctx, w, h) => {
-        fill(ctx, '#1a2818', w, h);
+        fill(ctx, '#243428', w, h);
         for (let i = 0; i < 28; i++) {
           const x = rand(0, w), v = rand(-18, 18);
-          ctx.fillStyle = 'rgb(' + (42 + v) + ',' + (58 + v) + ',' + (36 + v) + ')';
+          ctx.fillStyle = 'rgb(' + (52 + v) + ',' + (68 + v) + ',' + (44 + v) + ')';
           ctx.fillRect(x, 0, rand(8, 18), h);
-          ctx.fillStyle = 'rgba(12,22,14,.55)';
+          ctx.fillStyle = 'rgba(12,22,14,.45)';
           ctx.fillRect(x + 2, 0, 3, h);
         }
-        stains(ctx, 'rgba(8,18,10,.7)', 14);
+        stains(ctx, 'rgba(8,18,10,.55)', 14);
       }),
+      // Slightly lighter needles/dirt so moonlight and sky fill can read the ground.
       floor: texture(128, 128, (ctx, w, h) => {
-        fill(ctx, '#2a2418', w, h);
+        fill(ctx, '#3a3424', w, h);
         for (let i = 0; i < 40; i++) {
-          ctx.fillStyle = rand() < .5 ? 'rgba(55,48,28,.5)' : 'rgba(20,28,16,.45)';
+          ctx.fillStyle = rand() < .5 ? 'rgba(75,65,40,.55)' : 'rgba(35,45,28,.4)';
           ctx.fillRect(rand(0, w), rand(0, h), rand(2, 8), rand(2, 6));
         }
-        stains(ctx, 'rgba(10,16,8,.6)', 12);
+        stains(ctx, 'rgba(10,16,8,.45)', 12);
       }),
       ceiling: texture(128, 128, (ctx, w, h) => {
         fill(ctx, '#0c140f', w, h);
