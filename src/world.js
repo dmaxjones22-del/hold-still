@@ -378,7 +378,8 @@ export class World {
 
   updateLamps(dt, time, monster) {
     const alarm = 0.55 + 0.45 * Math.sin(time * 4.5);
-    this.ambient.intensity = (this.blackout ? 0.06 : this.powered ? 0.25 + alarm * 0.9 : 0.3) + this.eyeAdjustment * 0.75;
+    const skyFill = this.level.outdoor ? (this.outdoorSkyFill ?? 0) : 0;
+    this.ambient.intensity = (this.blackout ? 0.06 : this.powered ? 0.25 + alarm * 0.9 : 0.3) + this.eyeAdjustment * 0.75 + skyFill;
     for (const lamp of this.lamps) {
       const haunted = Math.hypot(monster.x - lamp.x, monster.z - lamp.z) < HAUNT_RANGE;
       // One extra redraw as it leaves, or its shadow would stay behind.

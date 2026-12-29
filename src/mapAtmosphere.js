@@ -67,6 +67,92 @@ function skyDome(scene, top, bottom) {
   return mesh;
 }
 
+/**
+ * One textured sky sphere + soft moon/hemi lights. Cheap: single canvas draw call, no shadows.
+ * `tint` shifts the night toward cool forest blue or warmer farm dusk-edge.
+ * Returns the fill amount so World.ambient can stay faintly readable without a flashlight.
+ */
+function starryNightSky(world, scene, tint = 'cool') {
+  const cool = tint === 'cool';
+  const zenith = cool ? '#050b18' : '#0a0814';
+  const horizon = cool ? '#152838' : '#1a1420';
+  const fogHex = cool ? 0x152838 : 0x1a1420;
+  const hemiSky = cool ? 0x6a88a8 : 0x7a6a88;
+  const hemiGround = cool ? 0x142018 : 0x1a1810;
+  const moonCol = cool ? 0xc8dcf0 : 0xe0d0b8;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, zenith);
+  g.addColorStop(0.55, cool ? '#0c1828' : '#12101c');
+  g.addColorStop(1, horizon);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Soft milky band — a few wide translucent strokes, not a particle system.
+  ctx.globalAlpha = 0.12;
+  ctx.fillStyle = cool ? '#8899bb' : '#aa99aa';
+  for (let i = 0; i < 5; i++) {
+    const y = 28 + i * 8 + (i % 2) * 3;
+    ctx.beginPath();
+    ctx.ellipse(128 + i * 6, y, 90 + i * 8, 6 + (i % 3), -0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Star field (deterministic-ish via local random on this canvas only).
+  for (let i = 0; i < 220; i++) {
+    const x = (i * 97 + 13) % 256;
+    const y = (i * 53 + 7) % 90; // keep stars off the ground strip
+    const bright = 0.35 + ((i * 17) % 10) / 14;
+    const size = i % 17 === 0 ? 1.6 : i % 5 === 0 ? 1.1 : 0.7;
+    ctx.fillStyle = `rgba(220,230,255,${bright})`;
+    ctx.fillRect(x, y, size, size);
+  }
+
+  // Faint moon disc in the upper sky.
+  const mx = cool ? 190 : 60;
+  const my = 28;
+  const moonGrad = ctx.createRadialGradient(mx, my, 1, mx, my, 14);
+  moonGrad.addColorStop(0, 'rgba(240,245,255,0.95)');
+  moonGrad.addColorStop(0.45, 'rgba(200,215,235,0.55)');
+  moonGrad.addColorStop(1, 'rgba(180,200,230,0)');
+  ctx.fillStyle = moonGrad;
+  ctx.beginPath();
+  ctx.arc(mx, my, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearFilter;
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(90, 16, 12),
+    new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, depthWrite: false }),
+  );
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+
+  scene.fog.color.setHex(fogHex);
+  scene.fog.density = cool ? 0.024 : 0.028;
+  scene.background.setHex(fogHex);
+
+  // Subtle sky-tied fill — enough to read ground shapes, still scary.
+  const hemi = new THREE.HemisphereLight(hemiSky, hemiGround, cool ? 0.38 : 0.34);
+  world.group.add(hemi);
+  const moon = new THREE.DirectionalLight(moonCol, cool ? 0.32 : 0.28);
+  moon.position.set(cool ? 22 : -18, 40, cool ? -14 : 10);
+  moon.castShadow = false;
+  world.group.add(moon);
+
+  // World.ambient picks this up so darkness is never pure black outdoors.
+  world.outdoorSkyFill = cool ? 0.12 : 0.1;
+  return { mesh, hemi, moon };
+}
+
 function openCeiling(world) {
   for (const { mesh, kind } of world.shell) {
     if (kind === 'ceiling') mesh.visible = false;
@@ -113,21 +199,7 @@ export function applyAtmosphere(world, scene, style) {
 
 function decorateForest(world, scene, root, add) {
   const { level } = world;
-  skyDome(scene, '#081828', '#2a4860');
-  scene.fog.color.setHex(0x243848);
-  scene.fog.density = 0.022;
-  scene.background.setHex(0x243848);
-
-  const hemi = new THREE.HemisphereLight(0x9ab8d8, 0x1a2818, 0.95);
-  world.group.add(hemi);
-  const moon = new THREE.DirectionalLight(0xc8e0ff, 0.85);
-  moon.position.set(22, 48, -18);
-  moon.castShadow = false;
-  world.group.add(moon);
-  // Soft fill so ground detail reads instead of pure silhouette.
-  const fill = new THREE.DirectionalLight(0x6080a0, 0.28);
-  fill.position.set(-12, 18, 20);
-  world.group.add(fill);
+  starryNightSky(world, scene, 'cool');
 
   const barkTex = texture(64, 128, (ctx, w, h) => {
     ctx.fillStyle = '#4a3824';
@@ -549,14 +621,7 @@ function decorateHospital(world, scene, root, add) {
 function decorateFarm(world, scene, root, add) {
   const { level } = world;
   openCeiling(world);
-  skyDome(scene, '#1a1020', '#e09048');
-  scene.fog.color.setHex(0x3a2018);
-  scene.fog.density = 0.032;
-  scene.background.setHex(0x3a2018);
-  world.group.add(new THREE.HemisphereLight(0xffc090, 0x4a3020, 0.75));
-  const sun = new THREE.DirectionalLight(0xffaa55, 0.65);
-  sun.position.set(-20, 25, 10);
-  world.group.add(sun);
+  starryNightSky(world, scene, 'warm');
 
   const wood = mat(0x6a4a28);
   const dark = mat(0x3a2818);
