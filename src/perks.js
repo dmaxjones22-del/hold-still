@@ -58,9 +58,12 @@ export const PERKS = {
     id: 'secondWind',
     name: 'Second Wind',
     upside: 'Survive one down/catch',
-    downside: 'Start with low flashlight battery',
+    downside: '24% battery; flash burst locked until you use a Battery',
   },
 };
+
+export const SECOND_WIND_START_BATTERY = 0.24;
+export const BURST_SEAL_HINT = 'Not enough charge to flash: find a battery';
 
 const emptyMods = () => ({
   footstepNoiseMul: 1,
@@ -122,7 +125,7 @@ export function buildPerkModifiers(ids) {
         break;
       case 'secondWind':
         mods.secondWind = true;
-        mods.startBattery = Math.min(mods.startBattery, 0.32);
+        mods.startBattery = Math.min(mods.startBattery, SECOND_WIND_START_BATTERY);
         break;
       default:
         break;
@@ -167,6 +170,7 @@ export function applyPerksToGame(game, perkIds) {
   const { player } = game;
   player.perkMods = mods;
   player.secondWindLeft = mods.secondWind ? 1 : 0;
+  player.burstSealed = !!mods.secondWind;
   player.battery = Math.min(player.battery, mods.startBattery);
   const slots = mods.inventorySlots;
   if (player.inventory.slots.length !== slots) {

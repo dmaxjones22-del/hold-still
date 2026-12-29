@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  PERKS, buildPerkModifiers, validateCoopPicks, teamPerksFromPlayers, trySecondWind,
+  PERKS, SECOND_WIND_START_BATTERY, buildPerkModifiers, applyPerksToGame,
+  validateCoopPicks, teamPerksFromPlayers, trySecondWind,
 } from '../src/perks.js';
 import {
   SLIDE_SECONDS, SLIDE_COOLDOWN, SLIDE_STAMINA_COST, SLIDE_NOISE, canStartSlide, startSlide,
@@ -57,13 +58,31 @@ describe('perks', () => {
     assert.ok(f.reviveSpeedMul >= 1.99);
   });
 
-  it('second wind battery and catch prevention', () => {
+  it('second wind battery, burst seal, and catch prevention', () => {
     const m = buildPerkModifiers(['secondWind']);
     assert.equal(m.secondWind, true);
-    assert.ok(m.startBattery <= 0.33);
-    const game = { player: { secondWindLeft: 1, fidget: 9, velocity: { x: 1, z: 0 }, stamina: 0, exhausted: true }, hud: { say() {} } };
+    assert.equal(m.startBattery, SECOND_WIND_START_BATTERY);
+    const player = {
+      secondWindLeft: 0, burstSealed: false, battery: 1, flashlightOn: true, locker: null,
+      inventory: { slots: [null, null, null], selected: 0 },
+      perkMods: null, fidget: 9, velocity: { x: 1, z: 0 }, stamina: 0, exhausted: true,
+      chargeBattery(amount) {
+        if (amount > 0) this.burstSealed = false;
+        this.battery = Math.min(1, this.battery + amount);
+      },
+    };
+    const game = { player, perkMods: null, teamPerks: [], hud: { say() {} } };
+    applyPerksToGame(game, ['secondWind']);
+    assert.equal(player.battery, SECOND_WIND_START_BATTERY);
+    assert.equal(player.burstSealed, true);
+    assert.ok(player.flashlightOn);
+    assert.equal(player.burstSealed, true);
+    player.chargeBattery(0.5);
+    assert.equal(player.burstSealed, false);
+    assert.ok(player.battery > 0.25);
+    player.secondWindLeft = 1;
     assert.equal(trySecondWind(game), true);
-    assert.equal(game.player.secondWindLeft, 0);
+    assert.equal(player.secondWindLeft, 0);
     assert.equal(trySecondWind(game), false);
   });
 

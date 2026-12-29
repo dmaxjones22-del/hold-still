@@ -105,7 +105,7 @@ export const PERKS = [
   { id: 'quickHands', name: 'Quick Hands', upside: 'Hold-[E] ~40% faster', downside: 'Louder interactions' },
   { id: 'fieldMedic', name: 'Field Medic', upside: 'Revives 2× faster', downside: '−1 inventory slot' },
   { id: 'keenEars', name: 'Keen Ears', upside: 'Hear monsters +50%', downside: 'They hear you +15%' },
-  { id: 'secondWind', name: 'Second Wind', upside: 'One free down/catch', downside: 'Low start battery' },
+  { id: 'secondWind', name: 'Second Wind', upside: 'One free down/catch', downside: '24% battery; flash burst needs a Battery first' },
 ];
 
 export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';

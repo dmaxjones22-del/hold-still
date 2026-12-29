@@ -120,6 +120,7 @@ export class RemotePlayer {
     this.travel = 0; // metres they may still move, which refills with time
     this.sliding = false;
     this.secondWindLeft = 0;
+    this.burstSealed = false;
     this.burstReadyAt = 0;
     this.noiseReadyAt = 0;
     this.moveTo(x, z);
@@ -214,6 +215,11 @@ export class RemotePlayer {
     this._tx = spot.x;
     this._tz = spot.z;
     return distance * share;
+  }
+
+  chargeBattery(amount) {
+    if (amount > 0) this.burstSealed = false;
+    this.battery = Math.min(1, (this.battery ?? 0) + amount);
   }
 
   aimCamera() {

@@ -109,6 +109,7 @@ export class Player {
     this.pickupLag = 0;
     this.perkMods = null;
     this.secondWindLeft = 0;
+    this.burstSealed = false;
   }
 
   /** Number of bottles carried, kept for anything that still reads the old counter. */
@@ -250,7 +251,7 @@ export class Player {
 
   /** Overloads the bulb in one flare. Returns false if it can't. */
   fireBurst() {
-    if (this.locker || this.burstCooldown > 0 || this.battery < BURST_COST) return false;
+    if (this.burstSealed || this.locker || this.burstCooldown > 0 || this.battery < BURST_COST) return false;
     this.battery -= BURST_COST;
     this.burst = 1;
     this.burstCooldown = BURST_COOLDOWN;
@@ -268,6 +269,7 @@ export class Player {
   }
 
   chargeBattery(amount) {
+    if (amount > 0) this.burstSealed = false;
     this.battery = Math.min(1, this.battery + amount);
   }
 

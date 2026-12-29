@@ -15,7 +15,7 @@ import { tryHitThreats } from './monsters/hits.js';
 import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfRevive } from './salts.js';
 import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
-import { applyPerksToGame, trySecondWind } from './perks.js';
+import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
 import { SLIDE_NOISE } from './slide.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -740,6 +740,11 @@ export class Game {
   /** Overloads the flashlight. The flare is only for show; the squeal is what hurts something that lives by sound. */
   fireBurst() {
     const { player, look } = this;
+    if (player.burstSealed) {
+      this.audio.denied();
+      this.hud.say(BURST_SEAL_HINT, 3);
+      return;
+    }
     if (!player.fireBurst()) {
       this.audio.denied();
       return;

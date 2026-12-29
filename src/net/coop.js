@@ -10,7 +10,7 @@ import { playCry } from '../monsters/sounds.js';
 import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
-import { trySecondWind } from '../perks.js';
+import { BURST_SEAL_HINT, SECOND_WIND_START_BATTERY, trySecondWind } from '../perks.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 
@@ -171,12 +171,19 @@ export class CoopSession {
   onRunStart() {
     this._resetRound();
     const wind = this.game.perkMods?.secondWind ? 1 : 0;
+    const sealBurst = !!this.game.perkMods?.secondWind;
     this.game.player.secondWindLeft = wind;
+    this.game.player.burstSealed = sealBurst;
+    if (sealBurst) this.game.player.battery = Math.min(this.game.player.battery, SECOND_WIND_START_BATTERY);
     this.roster.forEach(({ id }, i) => {
       const { spot, yaw } = this.game.spawnFor(i);
       const remote = this.remotes.get(id);
       remote?.reset(spot, yaw);
-      if (remote) remote.secondWindLeft = wind;
+      if (remote) {
+        remote.secondWindLeft = wind;
+        remote.burstSealed = sealBurst;
+        if (sealBurst) remote.battery = SECOND_WIND_START_BATTERY;
+      }
     });
   }
 
@@ -517,6 +524,10 @@ export class CoopSession {
     if (action === 'interact') this._hostInteract(remote, data);
     else if (action === 'use') this._hostUse(remote, data);
     else if (action === 'burst') {
+      if (remote.burstSealed) {
+        this.tell(remote.id, BURST_SEAL_HINT, 3, true);
+        return;
+      }
       if (remote.hidden || now < remote.burstReadyAt) return;
       remote.burstReadyAt = now + BURST_INTERVAL_MS;
       this.game.squeal(remote.at, remote);
