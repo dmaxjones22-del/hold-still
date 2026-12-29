@@ -7,6 +7,7 @@
 // rather than walking into them, and only ever catches someone who moves.
 
 import { cry } from './monsters/sounds.js';
+import { slideImmune } from './slide.js';
 
 const RADIUS = 0.35;
 const SPEED = { patrol: 1.7, creep: 0.9, search: 2.2, hunt: 4.6 };
@@ -202,6 +203,10 @@ export class Monster {
     const closeFor = (this._closeBy.get(player) || 0) + dt;
     this._closeBy.set(player, closeFor);
     if (closeFor < GRACE_SECONDS) player.fidget = 0;
+    if (slideImmune(player)) {
+      player.fidget = 0;
+      return false;
+    }
     const ranIntoIt = !player.locker && !player.isStill && this.distanceTo(player) < CATCH_DISTANCE;
     if (!ranIntoIt && (player.fidget || 0) <= FIDGET_LIMIT) return false;
     // Co-op remotes: notify via id when present.

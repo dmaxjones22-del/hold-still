@@ -287,3 +287,19 @@ test('server instances share the limit on wrong codes', { skip: !process.env.TES
   later.send({ type: 'join', code: 'ZZZZ' });
   assert.equal((await later.next('error')).message, 'Room not found');
 });
+
+test('lobby perk picks are unique and appear in teamPerks', async (t) => {
+  const server = await startServer(t);
+  const host = await Client.open(server);
+  const guest = await Client.open(server);
+  const code = await host.host();
+  await guest.join(code);
+  host.send({ type: 'pickPerk', perkId: 'lightFeet' });
+  const lobbyA = await host.next('lobby');
+  assert.deepEqual(lobbyA.settings.teamPerks, ['lightFeet']);
+  guest.send({ type: 'pickPerk', perkId: 'lightFeet' });
+  await guest.next('lobby');
+  guest.send({ type: 'pickPerk', perkId: 'keenEars' });
+  const lobbyB = await guest.next('lobby');
+  assert.deepEqual(lobbyB.settings.teamPerks.sort(), ['keenEars', 'lightFeet'].sort());
+});

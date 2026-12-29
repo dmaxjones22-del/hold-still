@@ -291,6 +291,7 @@ function playSolo() {
   if (game.coop?.active) return;
   game.coop = null; // the room has gone, so play on alone
   useSelection(ui.selection);
+  game.soloPerks = ui.selection.soloPerks ?? [];
   play();
 }
 
@@ -309,6 +310,7 @@ ui.setHandlers({
     connect(() => coop.joinGame({ name, code }));
   },
   'lobby-settings': (settings) => coop.setSettings(settings),
+  'pick-perk': ({ perkId }) => coop.pickPerk(perkId),
   'start-coop': () => coop.start(),
   'leave-lobby': toMainMenu,
   pause,
