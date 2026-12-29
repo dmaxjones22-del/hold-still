@@ -2,24 +2,22 @@
 import * as THREE from 'three';
 import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
-import { Hud } from './hud.js';
 import { Input } from './input.js';
 import { PostProcess } from './post.js';
-import { mountMapPicker } from './mapPicker.js';
-import { installMonsterPicker, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
-import { installObjectivePicker, chosenMission } from './objectives.js';
+import { ROSTER, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
+import { Sounds } from './monsters/sounds.js';
+import { MISSIONS, chosenMission } from './objectives.js';
 import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
 import { CoopSession } from './net/coop.js';
-import { mountLobbyUi } from './net/lobby.js';
-import { parseRoomFromUrl, saveSession, takeSession } from './net/protocol.js';
+import { parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/protocol.js';
+import { SurvivorSounds } from './survivor.js';
+import { LegacyHudBridge, applyGameSettings, installCaptions, installInput, resultData } from '/ui/adapter.js';
 
-const $ = (selector) => document.querySelector(selector);
-const canvas = $('#view');
-
-const DEATHS = {
-  chase: ['It caught you', 'It runs at every sound you make. Stop moving and it can’t find you.'],
-  moved: ['You moved', 'When it is this close, let go of the keys and the mouse.'],
-};
+const canvas = document.querySelector('#view');
+const ui = window.holdStillUI;
+const HERE = selectedMap?.id ?? DEFAULT_MAP; // the world is built once, so another map needs a reload
+const PENDING_KEY = 'holdStill.ui.pending';
+const CONNECT_MS = 10_000;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
@@ -27,28 +25,48 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const post = new PostProcess(renderer);
 const audio = new AudioEngine();
-const hud = new Hud();
+const hud = new LegacyHudBridge(ui);
 const game = new Game({ audio, hud, onEnd: showEnd });
-mountMapPicker();
-installMonsterPicker(game);
-installObjectivePicker();
+hud.game = game;
+hud.map = HERE;
+game.monster.kind = 'listener';
+setMonster(game, chosenMonsterId());
+game.monsterId = () => game.monster.kind;
+
+const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
+Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
+ui.setSelection({ map: HERE, monster: chosenMonsterId(), mission: chosenMission() });
+
+// Chase music for monsters whose HUD "coming for you" flag is deliberately off.
+const updateAudio = audio.update.bind(audio);
+audio.update = (dt, info) => updateAudio(dt, { ...info, chased: info.chased || Boolean(info.monster.chasing) });
+installCaptions(ui, game, { monsterSounds: Sounds, survivorSounds: SurvivorSounds });
+
 const input = new Input({
   onAction: (action) => game.act(action),
   onLook: (dx, dy) => game.player.look(dx, dy),
 });
+installInput(ui, input, {
+  onAction: (action) => game.act(action),
+  onLook: (...movement) => game.player.look(...movement),
+  requestPointerLock: capturePointer,
+});
 
-let screen = 'title';
+const applySettings = () => applyGameSettings(ui.settings.values, { game, renderer, post, audio });
+applySettings();
+ui.on('settings', applySettings);
 
-/** Shows one full-screen panel, or none while playing. */
-function show(next) {
-  screen = next;
-  for (const panel of document.querySelectorAll('.screen')) {
-    panel.classList.toggle('hidden', panel.id !== `screen-${next}`);
-  }
-  input.setEnabled(next === null);
-  hud.setVisible(next === null);
-  if (next !== null && document.pointerLockElement) document.exitPointerLock();
+/** Solo stands still behind the pause menu and whatever opens from it. Co-op never does. */
+function isPaused() {
+  if (game.coop?.active) return false;
+  return ui.screen === 'pause' || (['settings', 'howto'].includes(ui.screen) && ui.returnTo === 'pause');
 }
+
+function syncInput() {
+  input.setEnabled(ui.screen === 'hud' && !ui.hud.chatOpen);
+  if (!['hud', 'none'].includes(ui.screen) && document.pointerLockElement) document.exitPointerLock();
+}
+ui.on('screen', syncInput);
 
 async function capturePointer() {
   try {
@@ -60,72 +78,43 @@ async function capturePointer() {
 
 function play() {
   audio.init();
+  applySettings();
+  ui.hud.reset();
   game.start();
-  show(null);
+  ui.show('hud');
   capturePointer();
 }
 
 function pause() {
-  if (screen !== null || game.mode !== 'playing') return;
-  if (game.coop?.active) return; // co-op stays live; Esc still releases pointer but does not pause the world
-  audio.suspend();
-  show('paused');
+  if (ui.screen !== 'hud' || game.mode !== 'playing') return;
+  if (!game.coop?.active) audio.suspend();
+  ui.show('pause');
 }
 
 function resume() {
   audio.resume();
-  show(null);
+  ui.show('hud');
   capturePointer();
 }
 
-function showEnd({ escaped, reason, seconds, ending, coop: isCoop, title, note }) {
-  const time = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-  let endTitle = title;
-  let endNote = note;
-  if (!endTitle) {
-    const pair = ending ?? (escaped ? ['You got out', `It took you ${time}. It is still down there.`] : (game.monster.deaths?.[reason] ?? DEATHS[reason]));
-    endTitle = pair[0];
-    endNote = pair[1];
-  }
-  $('#end-title').textContent = endTitle;
-  $('#end-note').textContent = endNote;
-  $('#screen-end').classList.toggle('escaped', escaped);
-  show('end');
-  if (game.coop?.active && game.coop.isHost) {
-    // Stay in room so host can return to lobby.
-  }
+function showEnd(result) {
+  hud.update(0, { prompt: '', holdStill: false, fidget: 0 }); // the last thing that happened belongs on the end screen
+  ui.showResults(resultData(ui, game, hud.run, result));
 }
 
-$('#again').onclick = () => {
-  if (game.coop?.active) {
-    if (game.coop.isHost) game.coop.net.returnLobby();
-    show('lobby');
-    return;
-  }
-  game.coop = null; // the room has gone, so play on alone
-  play();
-};
-$('#resume').onclick = resume;
-
 let hadPointerLock = false;
-let canCapture = false; // known once the browser has granted pointer lock at least once
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   // Esc releases the pointer without a keydown event, so losing the lock is the pause request.
-  if (!locked && hadPointerLock) pause();
+  if (!locked && hadPointerLock) {
+    if (ui.hud.chatOpen) ui.hud.closeChat();
+    else pause();
+  }
   hadPointerLock = locked;
-  canCapture ||= locked;
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !game.coop?.active) pause();
+  if (document.hidden && !game.coop?.active && ui.settings.values.pauseOnBlur) pause();
 });
-canvas.addEventListener('mousedown', (e) => {
-  if (screen !== null || document.pointerLockElement) return;
-  // A click that only gets the pointer back shouldn't also set off the flashlight.
-  if (canCapture) e.stopPropagation();
-  capturePointer();
-});
-
 function resize() {
   post.resize(window.innerWidth, window.innerHeight);
   game.camera.aspect = window.innerWidth / window.innerHeight;
@@ -136,12 +125,38 @@ resize();
 
 // ---------------------------------------------------------------- co-op
 
-function currentSettings() {
-  return {
-    map: selectedMap?.id ?? DEFAULT_MAP,
-    monster: chosenMonsterId(),
-    mission: chosenMission(),
-  };
+/** Plays this monster and mission, and remembers them. Objectives.reset() reads the mission back from here. */
+function useSelection({ monster, mission }) {
+  try { localStorage.setItem('holdStill.monster', monster); } catch { /* storage can be blocked */ }
+  try { sessionStorage.setItem('holdStill.objective', mission); } catch { /* the address below still has it */ }
+  const url = new URL(location.href);
+  url.searchParams.set('monster', monster);
+  url.searchParams.set('mode', mission);
+  history.replaceState(null, '', url);
+  setMonster(game, monster);
+  wireMonsterCatch();
+}
+ui.on('selection', useSelection);
+
+/** Loads the picked map if it isn't this one, to carry on with `action` there. */
+function loadPickedMap(selection, action) {
+  if (selection.map === HERE) return false;
+  try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ action, name: selection.name })); } catch { /* the menu opens instead */ }
+  const url = settingsUrl(selection);
+  url.searchParams.delete('host');
+  ui.setLoading({ progress: 0.05, label: `Loading ${ui.map(selection).name}…`, selection });
+  location.assign(url.href);
+  return true;
+}
+
+function takePending() {
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(PENDING_KEY));
+    sessionStorage.removeItem(PENDING_KEY);
+    return pending;
+  } catch {
+    return null;
+  }
 }
 
 function settingsUrl({ map, monster, mission, room }) {
@@ -159,11 +174,11 @@ let switchingMap = false;
 
 /** Reloads onto the host's map if this page has a different one, keeping the player's place in the room. */
 function ensureMap(settings, room) {
-  const here = selectedMap?.id ?? DEFAULT_MAP;
-  if (settings.map === here || !MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
+  if (settings.map === HERE || !MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
   if (switchingMap) return true;
   switchingMap = true;
   saveSession({ ...coop.net.session, code: room, name: coop.localName });
+  ui.setLoading({ progress: 0.05, label: `Loading ${ui.map(settings).name}…`, selection: settings });
   location.assign(settingsUrl({ ...settings, room }).href);
   return true;
 }
@@ -185,35 +200,121 @@ function wireMonsterCatch() {
   monster.onCry = (kind, strength) => game.coop?.passOnCry(kind, strength);
 }
 
-mountLobbyUi({
-  coop,
-  getSoloSettings: currentSettings,
-  showScreen: show,
-  startSolo: () => {
-    game.coop = null;
-    play();
+let connectTimer = null;
+let gaveUp = false;
+function connecting() {
+  gaveUp = false;
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => {
+    cancelConnecting();
+    connectFailed('Could not connect to the co-op server.');
+  }, CONNECT_MS);
+}
+function connected() {
+  clearTimeout(connectTimer);
+  connectTimer = null;
+}
+/** Gives up on a room that hasn't answered, so a late answer can't pull the player into it. */
+function cancelConnecting() {
+  if (connectTimer === null) return;
+  connected();
+  gaveUp = true;
+  coop.leave();
+}
+function connectFailed(message) {
+  if (ui.screen === 'loading') ui.show('coop'); // was on the way back into a room after a map change
+  ui.toast(message, 'danger');
+}
+ui.on('screen', ({ screen }) => { if (screen === 'menu') cancelConnecting(); });
+
+function toMainMenu() {
+  if (coop.active) coop.leave();
+  game.coop = null;
+  ui.clearChat();
+  ui.hud.reset();
+  const url = new URL(location.href);
+  url.searchParams.delete('room');
+  url.searchParams.delete('host');
+  history.replaceState(null, '', url);
+  game.showTitle();
+  ui.show('menu');
+}
+
+function playSolo() {
+  if (game.coop?.active) return;
+  game.coop = null; // the room has gone, so play on alone
+  useSelection(ui.selection);
+  play();
+}
+
+function hostRoom({ name, map, monster, mission }) {
+  ui.clearChat();
+  connecting();
+  coop.hostGame({ name, map, monster, mission });
+}
+
+ui.setHandlers({
+  solo: (selection) => { if (!loadPickedMap(selection, 'solo')) playSolo(); },
+  host: (selection) => { if (!loadPickedMap(selection, 'host')) hostRoom(selection); },
+  join({ name, code }) {
+    ui.clearChat();
+    connecting();
+    coop.joinGame({ name, code });
   },
-  startCoopGame: (msg) => {
-    if (ensureMap(msg.settings, coop.code)) return;
-    // Align monster / mission with host settings without a reload when possible.
-    try { localStorage.setItem('holdStill.monster', msg.settings.monster); } catch {}
-    try { sessionStorage.setItem('holdStill.objective', msg.settings.mission); } catch {}
-    const url = settingsUrl({ ...msg.settings, room: coop.code });
-    if (url.href !== location.href && msg.settings.map === (selectedMap?.id ?? DEFAULT_MAP)) {
-      history.replaceState(null, '', url.href);
-    }
-    setMonster(game, msg.settings.monster);
-    wireMonsterCatch();
-    game.coop = coop;
-    play();
+  'lobby-settings': (settings) => coop.setSettings(settings),
+  'start-coop': () => coop.start(),
+  'leave-lobby': toMainMenu,
+  pause,
+  resume,
+  restart: playSolo,
+  retry: playSolo,
+  abandon: toMainMenu,
+  'main-menu': toMainMenu,
+  'change-run'() {
+    toMainMenu();
+    ui.show('setup', { mode: 'solo' });
   },
+  'return-lobby'() {
+    if (coop.isHost) coop.net.returnLobby();
+    ui.show('lobby');
+  },
+  chat: ({ text }) => coop.chat(text),
+  'chat-open': syncInput,
+  'chat-close': syncInput,
+  exit: () => location.assign('/'),
 });
 
-// Joiners on the wrong baked map reload once, then re-enter the lobby.
-const prevLobby = coop.onLobby;
 coop.onLobby = (msg) => {
+  if (gaveUp) return;
+  connected();
+  // Joiners on the wrong baked map reload once, then re-enter the lobby.
   if (!coop.isHost && msg.settings?.map && ensureMap(msg.settings, msg.code)) return;
-  prevLobby?.(msg);
+  const lobby = {
+    code: msg.code, invite: roomLink(msg.code), hostId: msg.hostId, playerId: coop.playerId, players: msg.players, settings: msg.settings,
+  };
+  // The roster also changes when someone drops out of a round, which shouldn't pull the others out of it.
+  const reading = ['settings', 'howto'].includes(ui.screen) && ui.returnTo === 'lobby';
+  if (ui.screen === 'lobby' || (msg.phase === 'lobby' && !reading)) ui.setLobby(lobby);
+  else Object.assign(ui.lobby, lobby);
+};
+coop.onChat = (msg) => ui.addChat(msg);
+coop.onNotice = (message) => ui.toast(message);
+coop.onError = (message) => {
+  connected();
+  connectFailed(message);
+};
+coop.onClosed = toMainMenu;
+coop.onStarted = (msg) => {
+  connected();
+  if (ensureMap(msg.settings, coop.code)) return;
+  const { map, monster, mission } = msg.settings;
+  ui.setSelection({ map, monster, mission });
+  useSelection(msg.settings);
+  const url = new URL(location.href);
+  url.searchParams.set('room', coop.code);
+  history.replaceState(null, '', url);
+  game.coop = coop;
+  play();
 };
 
 // Closing the tab gives up the place in the room at once, instead of after the server's grace period.
@@ -221,20 +322,47 @@ window.addEventListener('pagehide', () => {
   if (coop.active && !switchingMap) coop.leave();
 });
 
-const saved = takeSession(parseRoomFromUrl());
-if (saved) coop.resume(saved);
-
 wireMonsterCatch();
+
+const invitedTo = parseRoomFromUrl();
+const saved = takeSession(invitedTo);
+const pending = takePending();
+if (saved) {
+  ui.setLoading({ progress: 0.95, label: 'Going back into the room…' });
+  connecting();
+  coop.resume(saved);
+} else if (invitedTo) {
+  ui.joinCode = invitedTo;
+  ui.show('coop');
+} else if (pending) {
+  ui.show('setup', { mode: pending.action });
+  if (pending.action === 'host') {
+    ui.setPending(true);
+    hostRoom({ ...ui.selection, name: pending.name });
+  } else ui.toast(`${ui.map().name} is ready. Go in.`); // sound and the mouse need a click on this page
+} else if (new URLSearchParams(location.search).has('host')) ui.show('host');
+else ui.show('menu');
 
 let last = performance.now();
 function step(now) {
   const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
   last = now;
   // Two frames can share a timestamp, and speeds are worked out by dividing by dt.
-  if (screen !== 'paused' && dt > 0) game.update(dt, input.keys);
+  if (isPaused() || dt === 0) return;
+  game.update(dt, input.keys);
+  if (game.mode === 'caught' && ui.screen === 'hud') ui.show('none');
 }
+
+let frames = 0;
+let countedFrom = last;
 renderer.setAnimationLoop((now) => {
   step(now);
+  frames++;
+  if (now - countedFrom >= 1000) {
+    hud.fps = frames * 1000 / (now - countedFrom);
+    frames = 0;
+    countedFrom = now;
+  }
   post.render(game.scene, game.camera, game.time, game.look);
 });
 
@@ -256,5 +384,5 @@ document.addEventListener('visibilitychange', keepRoundRunning);
 keepRoundRunning();
 
 if (new URLSearchParams(location.search).has('debug')) {
-  window.holdStill = { game, input, post, audio, renderer, coop };
+  window.holdStill = { game, input, post, audio, renderer, coop, ui };
 }
