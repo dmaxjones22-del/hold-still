@@ -104,7 +104,9 @@ export class AudioEngine {
 
   /** How much of a sound at this spot reaches the listener. Before the first frame nobody is listening from anywhere yet. */
   reach({ x, z }) {
-    return this.ear ? AudioEngine.audibility(Math.hypot(this.ear.x - x, this.ear.z - z)) : 1;
+    const base = this.ear ? AudioEngine.audibility(Math.hypot(this.ear.x - x, this.ear.z - z)) : 1;
+    const mul = this.monsterHearMul ?? 1;
+    return Math.min(1, base * mul);
   }
 
   panner({ x, z }) {

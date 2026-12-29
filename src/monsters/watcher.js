@@ -1,6 +1,7 @@
 // The Watcher — half-blind and sound-hunting: patrol → alert → hunt → listen → search → peek; stunned when deafened.
 // Poor eyes in a narrow cone; hold still in the dark and it may walk past. Co-op party focus, cry sync, stun/deafen.
 import { cry } from './sounds.js';
+import { slideImmune } from '../slide.js';
 import { watcherSeesPlayer } from './watcherSight.js';
 
 const RADIUS = 0.35;
@@ -181,6 +182,10 @@ export class Watcher {
     const closeFor = (this._closeBy.get(player) || 0) + dt;
     this._closeBy.set(player, closeFor);
     if (closeFor < GRACE_SECONDS) player.fidget = 0;
+    if (slideImmune(player)) {
+      player.fidget = 0;
+      return false;
+    }
     const ranIntoIt = !player.locker && !player.isStill && this.distanceTo(player) < CATCH_DISTANCE;
     if (!ranIntoIt && (player.fidget || 0) <= FIDGET_LIMIT) return false;
     if (player.id != null && this.onCatchRemote) {

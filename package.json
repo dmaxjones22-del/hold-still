@@ -10,7 +10,7 @@
     "start:coop": "node server/coop.mjs",
     "dev": "node server/index.mjs",
     "build": "node scripts/build.mjs && node scripts/migrate.mjs",
-    "test": "node --test tests/modes.test.mjs && node tests/check-maps.mjs && node tests/check-models.mjs && node tests/check-monsters.mjs",
+    "test": "node --test tests/modes.test.mjs tests/perks-slide.test.mjs && node tests/check-maps.mjs && node tests/check-models.mjs && node tests/check-monsters.mjs",
     "test:server": "node --test tests/server.test.mjs",
     "test:coop": "node tests/coop-sync.mjs",
     "test:coop-rules": "node tests/coop-rules.mjs",

@@ -413,7 +413,7 @@ export class GameHud {
     const useKeys = set.values.bindings.throw.filter(Boolean).map((c) => '<kbd>' + esc(keyLabel(c)) + '</kbd>').join(' ');
     this.put('inventory',
       (s.adrenaline > 0 ? '<div class="adrenaline">' + ico('adrenaline') + ' Adrenaline <b>' + (Math.ceil(s.adrenaline * 10) / 10).toFixed(1) + 's</b></div>' : '') +
-      '<div class="inventory" aria-label="Inventory">' + Array.from({length:3}, (_,i) => {
+      '<div class="inventory" aria-label="Inventory">' + Array.from({length:slots.length || 3}, (_,i) => {
         const item = known(slots[i]);
         return '<div class="slot ' + (i === selected ? 'selected' : '') + ' ' + (item ? '' : 'empty') + '" data-item="' + (item ? slots[i] : '') + '" aria-label="Slot ' + (i+1) + ': ' + (item ? item.label : 'Empty') + '">' +
           '<span class="slot-key">' + esc(set.label('slot' + i)) + '</span>' + (item ? ico(slots[i]) : '<span class="empty-mark">—</span>') +
@@ -431,7 +431,9 @@ export class GameHud {
 
     this.put('hint', v.showHints ?
       '<span>' + ['forward','left','backward','right'].map(k).join('') + ' Move</span><span>' + k('crouch') + ' Creep</span><span>' + k('sprint') +
-      ' Run</span>' + (s.coop && v.showChat ? '<span>' + k('chat') + ' Ping</span>' : '') + '<span><kbd>Esc</kbd> Menu</span>' : '');
+      ' Run</span><span>' + k('sprint') + '+' + k('crouch') + ' Slide</span>' +
+      (s.teamPerks?.length ? '<span class="perk-hud" title="Team perks">' + s.teamPerks.map((id) => '<i class="perk-dot" data-perk="' + id + '"></i>').join('') + '</span>' : '') +
+      (s.coop && v.showChat ? '<span>' + k('chat') + ' Ping</span>' : '') + '<span><kbd>Esc</kbd> Menu</span>' : '');
 
     const hidden = s.holdStill || (this.messageKind === 'dialogue' && !v.subtitles);
     const msg = !hidden && this.messageText ? esc(this.messageText).replace(/\[E\]/g, set.kbd('interact')) : '';

@@ -1,4 +1,4 @@
-import { MAPS, MONSTERS, MISSIONS, ITEMS, ico, esc, clamp, clock, find, LOGO_MARK } from './catalog.js';
+import { MAPS, MONSTERS, MISSIONS, ITEMS, PERKS, ico, esc, clamp, clock, find, LOGO_MARK } from './catalog.js';
 import { Settings, TABS, renderSettings, keyLabel, BINDINGS } from './settings.js';
 import { GameHud, missionView } from './hud.js';
 import fonts from './fonts.js';
@@ -24,7 +24,7 @@ export class HoldStillUI {
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
-    this.selection = { map:'original', monster:'watcher', mission:'fuses', ...(options.selection ?? {}) };
+    this.selection = { map:'original', monster:'watcher', mission:'fuses', soloPerks:[], ...(options.selection ?? {}) };
     this.setupMode = 'solo';
     this.joinCode = options.room ?? '';
     this.lobby = { code:'----', invite:'', hostId:null, playerId:null, players:[], settings:{...this.selection} };
@@ -384,6 +384,22 @@ export class HoldStillUI {
     } catch { return { best:null, isNew:false }; }
   }
 
+  perkCards({ max = 1, active = [], taken = new Set(), disabled = false }) {
+    const picks = new Set(active);
+    return '<section class="setup-perks panel"><h3 class="section-title"><span>04</span> Survivor perks</h3><p class="map-description">' +
+      (max === 2 ? 'Choose <b>two</b> perks for this run. Downsides apply together.' : 'Pick <b>one</b> perk for the team. No duplicate picks — every choice applies to all survivors.') +
+      '</p><div class="choice-list perk-grid">' + PERKS.map((p) => {
+        const on = picks.has(p.id);
+        const blocked = !on && (taken.has(p.id) || (picks.size >= max && max === 1));
+        const off = disabled || (blocked && max === 1);
+        return '<button type="button" class="choice-card perk-card ' + (on ? 'chosen' : '') + '" data-perk="' + p.id + '" ' +
+          (off ? 'disabled' : '') + ' aria-pressed="' + on + '"><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' + esc(p.name) +
+          '</b><small>+ ' + esc(p.upside) + ' · − ' + esc(p.downside) + '</small></span></button>';
+      }).join('') + '</div>' +
+      (active.length ? '<p class="muted perk-active">Active: ' + active.map((id) => esc(PERKS.find((p) => p.id === id)?.name ?? id)).join(', ') + '</p>' : '') +
+      '</section>';
+  }
+
   renderSetup() {
     const hosting = this.setupMode === 'host';
     const s = this.selection;
@@ -403,7 +419,8 @@ export class HoldStillUI {
       '<section class="setup-monsters"><h3 class="section-title"><span>02</span> What’s down there</h3><div class="choice-list">' +
       this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div><p class="map-description">' + esc(this.monster().description ?? this.monster().blurb ?? '') + '</p></section>' +
       '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
-      this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section></div>' +
+      this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section>' +
+      (hosting ? '' : this.perkCards({ max:2, active:s.soloPerks ?? [] })) + '</div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
       esc(this.map().name) + ' <span>/</span> ' + esc(this.monster().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
       '<p class="form-error" data-error role="alert">' + esc(this.errorText) + '</p></div>' +
@@ -466,9 +483,16 @@ export class HoldStillUI {
       '<label class="field"><span>Mission</span>' + select('mission',this.catalog.missions,!isHost) + '</label></div>' +
       '<div class="lobby-descriptions"><p><b>' + esc(this.monster(s).name) + '.</b> ' + esc(this.monster(s).description ?? this.monster(s).blurb ?? '') + '</p>' +
       '<p><b>' + esc(this.mission(s).name) + '.</b> ' + esc(this.mission(s).description ?? this.mission(s).blurb ?? '') + '</p></div></section>' +
+      this.perkCards({
+        max:1,
+        active:[l.players.find((p) => p.id === l.playerId)?.perkId].filter(Boolean),
+        taken:new Set(l.players.map((p) => p.perkId).filter(Boolean)),
+        disabled:false,
+      }) +
       '<section class="panel lobby-rules"><h3>Co-op rules</h3><ul>' +
       '<li>Pickups and mission objectives are shared.</li>' +
-      '<li>Each survivor has their own flashlight, breath and three inventory slots.</li>' +
+      '<li>Team perks stack — each player picks one unique perk for everyone.</li>' +
+      '<li>Each survivor has their own flashlight, breath and inventory slots.</li>' +
       '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for 3.2 seconds to revive them.</li>' +
       '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
       '</div></div></div>' +
@@ -525,6 +549,7 @@ export class HoldStillUI {
       [['forward','left','backward','right'].map(k).join(''), 'Move'],
       [k('sprint'),'Run — loud, and uses breath'],
       [k('crouch'),'Creep — slow and quiet'],
+      [k('sprint') + ' + ' + k('crouch'),'Slide while sprinting — loud, uses stamina'],
       [k('holdBreath'),'Hold breath — against The Tally'],
       [k('interact'),'Pick up, hide in a locker, or hold to revive'],
       [k('flashlight'),'Toggle flashlight'],
@@ -659,6 +684,19 @@ export class HoldStillUI {
       el.setAttribute('aria-checked',String(this.settings.values[el.dataset.setting]));
       const text = el.querySelector('.switch-text');
       if (text) text.textContent = this.settings.values[el.dataset.setting] ? 'On' : 'Off';
+      return;
+    }
+    if (el.dataset.perk) {
+      const id = el.dataset.perk;
+      if (this.screen === 'lobby') {
+        if (!el.disabled) this.emit('pick-perk', { perkId: id });
+        return;
+      }
+      let picks = [...(this.selection.soloPerks ?? [])];
+      if (picks.includes(id)) picks = picks.filter((p) => p !== id);
+      else if (picks.length < 2) picks.push(id);
+      this.selection.soloPerks = picks;
+      this.render();
       return;
     }
     if (el.dataset.pick) {
