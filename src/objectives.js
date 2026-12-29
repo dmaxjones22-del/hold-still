@@ -391,6 +391,7 @@ export class Objectives {
     this.carryingRadio = false;
     this.radioPlaced = false;
     this.nextCry = RADIO_CRY_EVERY;
+    this.wails = 0;
     this.heldRadio = buildRadio();
     this.heldRadio.scale.setScalar(0.42);
     this.heldRadio.position.set(-0.26, -0.34, -0.62);
@@ -446,6 +447,7 @@ export class Objectives {
       carryingRadio: this.carryingRadio,
       carrierId: this.carryingRadio ? this.carrier?.id ?? this.game.coop.playerId : null,
       radioPlaced: this.radioPlaced,
+      wails: this.wails,
       survivor: survivor && {
         x: survivor.x, z: survivor.z, yaw: this.survivorModel.group.rotation.y,
         following: survivor.following, moving: survivor.moving, speed: survivor.speed,
@@ -472,11 +474,21 @@ export class Objectives {
       this.radioPlaced = state.radioPlaced;
       this.radio.visible = !this.radioThing.taken || this.radioPlaced;
       this.radioLight.intensity = this.radioThing.taken ? 0 : 1.2;
+      if (state.wails > this.wails) this.wailFor(state.carrierId, playerId);
+      this.wails = state.wails;
     } else if (this.mission === 'rescue') {
       Object.assign(this.survivor, state.survivor);
       this.survivorModel.group.position.set(state.survivor.x, 0, state.survivor.z);
       this.survivorModel.group.rotation.y = state.survivor.yaw;
     }
+  }
+
+  /** Client: the radio wails, in its cradle or in someone's hands. */
+  wailFor(carrierId, playerId) {
+    const { game } = this;
+    const carrier = carrierId === playerId ? game.player : game.coop.remotes.get(carrierId)?.at;
+    const at = this.radioPlaced ? this.cradleThing : carrier;
+    if (at) game.audio.growl({ x: at.x, z: at.z });
   }
 
   /** Client: keeps the mission's props moving between snapshots. */
@@ -512,6 +524,7 @@ export class Objectives {
     // Placed in the cradle, it keeps wailing there, which pulls the monster away from the exit.
     game.makeNoise(at.x, at.z, this.radioPlaced ? RADIO_CRY_RANGE * 1.3 : RADIO_CRY_RANGE);
     game.audio.growl?.({ x: at.x, z: at.z });
+    this.wails++;
     if (this.carryingRadio) game.announce('The radio wails. It heard that.', 1.6);
   }
 
