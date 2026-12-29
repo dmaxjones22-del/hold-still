@@ -148,12 +148,12 @@ export class ActiveItems {
     this.active = [];
   }
 
-  throwNoisemaker() {
+  throwNoisemaker(origin = this.game.camera.position, direction = this.game.player.forward()) {
     const { game } = this;
     const mesh = buildNoisemaker();
-    mesh.position.copy(game.camera.position);
+    mesh.position.copy(origin);
     mesh.position.y -= 0.2;
-    const velocity = game.player.forward().multiplyScalar(11);
+    const velocity = direction.clone().multiplyScalar(11);
     velocity.y += 2;
     game.scene.add(mesh);
     this.active.push({ mesh, velocity, landed: false, elapsed: 0, rings: 0 });

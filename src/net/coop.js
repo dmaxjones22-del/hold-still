@@ -1,9 +1,38 @@
 // Co-op session glue: host-authoritative sync, downed/revive, remote players, shared win/lose.
+//
+// The host's browser runs the world. Other players send where they are (`pose`) and what they want to do (`action`).
+// The host checks each request, applies it, and everyone else takes the result from the next snapshot (`state`).
+import { isInventoryItem } from '../inventory.js';
+import { GRACE_SECONDS } from '../monster.js';
 import { NetClient } from './client.js';
-import { POSE_HZ, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
-import { RemotePlayer, makeAvatarProxy } from './remotePlayer.js';
+import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
+import { RemotePlayer } from './remotePlayer.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const round = (value) => Math.round(value * 1000) / 1000;
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+const REACH = 2.1;
+/** Extra reach for a remote player, whose position on the host is a moment old. */
+const REACH_SLACK = 1;
+/** The loudest noise a player makes with their own feet: a running step. Everything louder has its own action. */
+const LOUDEST_STEP = 35;
+const NOISE_INTERVAL_MS = 100;
+const BURST_INTERVAL_MS = 1000;
+/** A revive stops if the helper hasn't been heard from for this long. */
+const HOLD_TIMEOUT_MS = 600;
+/** How long a client trusts its own guess about its inventory before falling back to the host's. */
+const ACTION_TIMEOUT_MS = 1500;
+/** A client this far (metres) from where the host has it, for this long, is moved back. */
+const DRIFT_METRES = 2.5;
+const DRIFT_MS = 1200;
+const HOST_QUIET_MS = 2500;
+
+const ENDED = {
+  host_left: ['The host left', 'The session is over.'],
+  connection_lost: ['Connection lost', 'Could not get back into the room.'],
+  missed_end: ['The round is over', 'It ended while you were reconnecting.'],
+};
 
 export class CoopSession {
   constructor({ game, onLobby, onStarted, onEnded, onChat, onError }) {
@@ -13,81 +42,90 @@ export class CoopSession {
     this.onEnded = onEnded;
     this.onChat = onChat;
     this.onError = onError;
+    this.onNotice = null;
+    this.onClosed = null; // the room is gone and no round was running
     this.net = new NetClient();
     this.active = false;
     this.isHost = false;
     this.playerId = null;
     this.players = [];
+    this.roster = [];
     this.settings = null;
     this.remotes = new Map();
-    this.latestState = null;
-    this.poseAcc = 0;
-    this.stateAcc = 0;
-    this.reviveTarget = null;
-    this.reviveProgress = 0;
-    this.spectateIndex = 0;
+    this.localName = 'Survivor';
+    this._resetRound();
+    this._bindNet();
+  }
+
+  /** Downed or escaped: out of the round for now, and watching the others. */
+  get out() { return this.downed || this.escaped; }
+
+  _resetRound() {
     this.downed = false;
     this.escaped = false;
-    this.localName = 'Survivor';
-    this._bindNet();
+    this.resolved = false;
+    this.latestState = null;
+    this.stateAt = performance.now();
+    this.poseAcc = 0;
+    this.stateAcc = 0;
+    this.spectateIndex = 0;
+    this.events = []; // host: messages to go out with the next snapshot
+    this.revives = new Map(); // host: helper id -> { targetId, startedAt }
+    this.reviveTickAt = performance.now();
+    this.reviveCandidate = null;
+    this.reviveTarget = null;
+    this.reviveProgress = 0;
+    this.actionSeq = 0; // client: number of the last request sent
+    this.actionAt = 0;
+    this.driftSince = null;
+    this.monsterTarget = null;
+    this.closeFor = 0;
   }
 
   _bindNet() {
     const { net } = this;
-    net.on('welcome', (msg) => { this.playerId = msg.playerId; });
-    net.on('hello', (msg) => { this.playerId = msg.playerId; });
-    net.on('lobby', (msg) => {
-      this.active = true;
-      this.isHost = msg.hostId === this.playerId;
-      this.players = msg.players;
-      this.settings = msg.settings;
-      this.code = msg.code;
-      this.invite = roomLink(msg.code);
-      this.onLobby?.(msg);
+    net.on('welcome', () => { this.playerId = net.playerId; });
+    net.on('hello', () => { this.playerId = net.playerId; });
+    net.on('lobby', (msg) => this._enterLobby(msg));
+    net.on('started', (msg) => this._startRound(msg));
+    net.on('resumed', (msg) => {
+      this.playerId = msg.playerId;
+      const playing = this.game.mode === 'playing' && this.game.coop === this;
+      this._enterLobby(msg.lobby);
+      if (msg.started && !playing) this._startRound(msg.started);
+      else if (playing && !msg.started && !this.isHost) this._endHere('missed_end');
     });
-    net.on('started', (msg) => {
-      this.isHost = msg.hostId === this.playerId;
-      this.settings = msg.settings;
-      this.roster = msg.players;
-      this.seed = msg.seed ?? null;
-      this.downed = false;
-      this.escaped = false;
-      this.latestState = null;
-      this._ensureRemotes(msg.players);
-      this.onStarted?.(msg);
-    });
+    net.on('reconnecting', () => this.onNotice?.('Connection lost. Reconnecting…'));
     net.on('pose', (msg) => {
-      if (!this.isHost) return;
-      const remote = this.remotes.get(msg.from);
-      if (remote) remote.applyPose(msg.pose);
+      if (!this.isHost || this.game.mode !== 'playing') return;
+      this.remotes.get(msg.from)?.acceptPose(msg.pose, this.game.level, performance.now());
     });
     net.on('action', (msg) => {
       if (!this.isHost) return;
       this._hostHandleAction(msg.from, msg.action, msg.data);
     });
     net.on('state', (msg) => {
-      if (this.isHost) return;
+      if (this.isHost || this.game.mode !== 'playing') return;
       this.latestState = msg.state;
-      this._applyRemotePoses(msg.state);
+      this.stateAt = performance.now();
+      this.applySnapshot(msg.state);
     });
     net.on('gameOver', (msg) => {
+      // The host already showed the end when it decided the outcome.
+      if (this.isHost || this.game.mode === 'over') return;
       this.game.setMode('over');
-      // Host already fired onEnded locally when it decided the outcome.
-      if (!this.isHost) this.onEnded?.(msg.result);
+      this.onEnded?.({ ...msg.result, coop: true });
     });
-    net.on('ended', (msg) => {
-      this.active = false;
-      this._clearRemotes();
-      this.onError?.(msg.reason === 'host_left' ? 'Host left. Session ended.' : 'Session ended.');
-      this.onEnded?.({ escaped: false, reason: msg.reason, coop: true });
-    });
+    net.on('ended', (msg) => this._closeRoom(msg.reason));
     net.on('playerLeft', (msg) => {
       const remote = this.remotes.get(msg.id);
       if (remote) {
         remote.dispose(this.game.scene);
         this.remotes.delete(msg.id);
       }
+      this.roster = this.roster.filter((p) => p.id !== msg.id);
       this.onChat?.({ from: 0, name: 'System', text: `${msg.name} disconnected.` });
+      this._checkOutcome('chase');
     });
     net.on('chat', (msg) => this.onChat?.(msg));
     net.on('error', (msg) => this.onError?.(msg.message || 'Network error'));
@@ -95,6 +133,52 @@ export class CoopSession {
       this.active = false;
       this._clearRemotes();
     });
+  }
+
+  _enterLobby(msg) {
+    this.active = true;
+    this.isHost = msg.hostId === this.playerId;
+    this.players = msg.players;
+    this.settings = msg.settings;
+    this.code = msg.code;
+    this.invite = roomLink(msg.code);
+    this.onLobby?.(msg);
+  }
+
+  _startRound(msg) {
+    this.isHost = msg.hostId === this.playerId;
+    this.settings = msg.settings;
+    this.roster = msg.players;
+    this.seed = msg.seed ?? null;
+    this._resetRound();
+    this._ensureRemotes(msg.players);
+    this.onStarted?.(msg);
+  }
+
+  /** Called by Game once a run has been set up. */
+  onRunStart() {
+    this._resetRound();
+    this.roster.forEach(({ id }, i) => {
+      const { spot, yaw } = this.game.spawnFor(i);
+      this.remotes.get(id)?.reset(spot, yaw);
+    });
+  }
+
+  _closeRoom(reason) {
+    const playing = this.game.mode === 'playing' && this.game.coop === this;
+    this.active = false;
+    this._clearRemotes();
+    if (playing) this._endHere(reason);
+    else {
+      this.onError?.(ENDED[reason]?.[0] ?? 'Session ended.');
+      this.onClosed?.();
+    }
+  }
+
+  _endHere(reason) {
+    const [title, note] = ENDED[reason] ?? ['Session ended', ''];
+    this.game.setMode('over');
+    this.onEnded?.({ escaped: false, reason, seconds: this.game.seconds, coop: true, title, note });
   }
 
   connect() {
@@ -115,6 +199,12 @@ export class CoopSession {
     this.net.join({ code, name });
   }
 
+  /** Picks up a place in a room that this player held before the page reloaded. */
+  resume({ code, token, name }) {
+    this.localName = name;
+    this.net.resume({ code, token });
+  }
+
   setSettings(settings) {
     if (this.isHost) this.net.setSettings(settings);
   }
@@ -133,14 +223,19 @@ export class CoopSession {
     this.net.chat(text);
   }
 
+  // ---------------------------------------------------------------- players
+
+  /** One RemotePlayer for everyone else in the roster, and none for people who have gone. */
   _ensureRemotes(roster) {
+    for (const [id, remote] of this.remotes) {
+      if (roster.some((p) => p.id === id)) continue;
+      remote.dispose(this.game.scene);
+      this.remotes.delete(id);
+    }
     for (const info of roster) {
       if (info.id === this.playerId) continue;
-      if (this.remotes.has(info.id)) {
-        this.remotes.get(info.id).setName(info.name);
-        continue;
-      }
-      this.remotes.set(info.id, new RemotePlayer(this.game.scene, info));
+      if (this.remotes.has(info.id)) this.remotes.get(info.id).setName(info.name);
+      else this.remotes.set(info.id, new RemotePlayer(this.game.scene, info));
     }
   }
 
@@ -149,600 +244,592 @@ export class CoopSession {
     this.remotes.clear();
   }
 
-  _applyRemotePoses(state) {
-    if (!state?.players) return;
-    for (const pose of state.players) {
-      if (pose.id === this.playerId) {
-        if (pose.downed && !this.downed) this._enterDownedLocal();
-        if (!pose.downed && this.downed) {
-          this.downed = false;
-          this.game.hud.say('You are back up.', 3);
-        }
-        this.downed = !!pose.downed;
-        this.escaped = !!pose.escaped;
-        if (Array.isArray(pose.inventory) && this.game.player.inventory) {
-          this.game.player.inventory.slots = pose.inventory.slice(0, 3);
-          while (this.game.player.inventory.slots.length < 3) this.game.player.inventory.slots.push(null);
-        }
-        if (typeof pose.fuses === 'number') this.game.player.fuses = pose.fuses;
-        if (typeof pose.battery === 'number') this.game.player.battery = pose.battery;
-        continue;
-      }
-      let remote = this.remotes.get(pose.id);
-      if (!remote) {
-        remote = new RemotePlayer(this.game.scene, { id: pose.id, name: pose.name });
-        this.remotes.set(pose.id, remote);
-      }
-      remote.applyPose(pose);
-    }
-  }
-
   livingSurvivors() {
-    const list = [];
-    const local = this.game.player;
-    if (!this.downed && !this.escaped) {
-      list.push({
-        id: this.playerId,
-        x: local.x,
-        z: local.z,
-        yaw: local.yaw,
-        pitch: local.pitch,
-        eye: local.eye,
-        flashlightOn: local.flashlightOn,
-        burst: local.burst,
-        isStill: local.isStill,
-        fidget: local.fidget,
-        locker: local.locker,
-        camera: local.camera,
-        stamina: local.stamina,
-        battery: local.battery,
-        name: this.localName,
-        downed: false,
-        escaped: false,
-        living: true,
-      });
-    }
-    for (const remote of this.remotes.values()) {
-      if (remote.living) list.push(makeAvatarProxy(remote));
-    }
-    return list;
+    const remotes = [...this.remotes.values()].filter((remote) => remote.living);
+    return this.out ? remotes : [this.game.player, ...remotes];
   }
 
   allMemberStates() {
-    const states = [];
-    const local = this.game.player;
-    states.push({
-      id: this.playerId,
-      name: this.localName,
-      x: local.x,
-      z: local.z,
-      yaw: local.yaw,
-      pitch: local.pitch,
-      eye: local.eye,
-      flashlightOn: local.flashlightOn,
-      burst: local.burst,
-      isStill: local.isStill,
-      fidget: local.fidget,
-      locker: !!local.locker,
-      stamina: local.stamina,
-      battery: local.battery,
-      fuses: local.fuses,
-      inventory: local.inventory?.slots?.slice?.() ?? [],
-      downed: this.downed,
-      escaped: this.escaped,
+    const { player, level } = this.game;
+    const describe = (who, extra) => ({
+      yaw: round(who.yaw),
+      pitch: round(who.pitch),
+      eye: round(who.eye),
+      flashlightOn: who.flashlightOn,
+      burst: round(who.burst),
+      isStill: who.isStill,
+      locker: level.lockers.indexOf(who.locker),
+      fuses: who.fuses,
+      ...extra,
     });
-    for (const remote of this.remotes.values()) {
-      states.push({
+    const reviving = (id) => {
+      const hold = this.revives.get(id);
+      return hold ? { id: hold.targetId, p: round((performance.now() - hold.startedAt) / 1000 / REVIVE_SECONDS) } : null;
+    };
+    return [
+      describe(player, {
+        id: this.playerId,
+        name: this.localName,
+        x: round(player.x),
+        z: round(player.z),
+        inventory: player.inventory.slots,
+        downed: this.downed,
+        escaped: this.escaped,
+        reviving: reviving(this.playerId),
+      }),
+      ...[...this.remotes.values()].map((remote) => describe(remote, {
         id: remote.id,
         name: remote.name,
-        x: remote.x,
-        z: remote.z,
-        yaw: remote.yaw,
-        pitch: remote.pitch,
-        eye: remote.eye,
-        flashlightOn: remote.flashlightOn,
-        burst: remote.burst || 0,
-        isStill: remote.isStill,
-        fidget: remote.fidget,
-        locker: remote.hidden,
-        stamina: remote.stamina,
-        battery: remote.battery,
-        fuses: remote.fuses,
+        x: round(remote.at.x),
+        z: round(remote.at.z),
         inventory: remote.inventory,
         downed: remote.downed,
         escaped: remote.escaped,
-      });
-    }
-    return states;
+        ack: remote.ack,
+        reviving: reviving(remote.id),
+      })),
+    ];
   }
 
-  /** Host: build a compact world snapshot. */
+  // ---------------------------------------------------------------- snapshots
+
+  /** Host: build a compact world snapshot. It has to stay well under the server's 16 KB message limit. */
   buildSnapshot() {
     const { game } = this;
-    const items = game.world.items.map((item, i) => ({ i, taken: !!item.taken, kind: item.kind }));
-    const lockers = game.level.lockers.map((locker, i) => ({
-      i,
-      open: !!locker.open,
-      occupant: this._lockerOccupant(locker),
-    }));
-    const monster = {
-      x: game.monster.x,
-      z: game.monster.z,
-      heading: game.monster.heading,
-      state: game.monster.state,
-      anger: game.monster.anger,
-      watched: !!game.monster.watched,
-      pinned: game.monster.pinned || 0,
-      vent: game.monster.model?.vent || 0,
-    };
-    let objectives = null;
-    if (game.objectives?.active) {
-      const o = game.objectives;
-      objectives = {
-        mission: o.mission,
-        hasCard: o.hasCard,
-        notesFound: o.notesFound,
-        carryingRadio: o.carryingRadio,
-        radioPlaced: o.radioPlaced,
-        exitUnlocked: o.exitUnlocked,
-        survivor: o.survivor ? {
-          x: o.survivor.x,
-          z: o.survivor.z,
-          following: o.survivor.following,
-          moving: o.survivor.moving,
-        } : null,
-        failed: o.failed,
-      };
-    }
-    return {
-      t: performance.now(),
-      seconds: game.seconds,
-      mode: game.mode,
+    const { monster } = game;
+    const snapshot = {
+      seconds: round(game.seconds),
       installed: game.installed,
       powered: !!game.world.powered,
       players: this.allMemberStates(),
-      monster,
-      items,
-      lockers,
-      objectives,
-      loudness: game.loudness,
+      monster: {
+        x: round(monster.x),
+        z: round(monster.z),
+        heading: round(monster.heading),
+        state: monster.state,
+        speed: round(monster.speed),
+        anger: round(monster.anger ?? 0),
+        watched: monster.watched,
+        pinned: monster.pinned,
+        alive: monster.alive,
+        faceHeight: monster.faceHeight,
+        goal: monster.goal ? { x: round(monster.goal.x), z: round(monster.goal.z) } : null,
+        inspecting: game.level.lockers.indexOf(monster.inspecting),
+      },
+      taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
+      objectives: game.objectives.snapshot(),
+      events: this.events,
     };
+    this.events = [];
+    return snapshot;
   }
 
-  _lockerOccupant(locker) {
-    if (this.game.player.locker === locker) return this.playerId;
-    for (const remote of this.remotes.values()) {
-      if (remote.hidden && between(remote, locker.front || locker) < 0.8) return remote.id;
-    }
-    return null;
-  }
-
+  /** Client: takes the world as the host has it. */
   applySnapshot(state) {
-    if (!state || this.isHost) return;
     const { game } = this;
-    const m = state.monster;
-    if (m) {
-      game.monster.x = m.x;
-      game.monster.z = m.z;
-      game.monster.heading = m.heading;
-      game.monster.state = m.state;
-      game.monster.anger = m.anger ?? 0;
-      if ('watched' in m) game.monster.watched = m.watched;
-      if ('pinned' in m) game.monster.pinned = m.pinned;
-      game.monster.animate?.(0);
-    }
-    if (Array.isArray(state.items)) {
-      for (const entry of state.items) {
-        const item = game.world.items[entry.i];
-        if (!item) continue;
-        if (entry.taken !== item.taken) game.world.setTaken(item, entry.taken);
-      }
-    }
-    if (typeof state.installed === 'number' && state.installed !== game.installed) {
+    game.seconds = state.seconds;
+    this._applyMonster(state.monster);
+    const taken = new Set(state.taken);
+    game.world.items.forEach((item, i) => {
+      if (taken.has(i) !== item.taken) game.world.setTaken(item, taken.has(i));
+    });
+    if (state.installed !== game.installed) {
       game.installed = state.installed;
       game.world.setInstalledFuses(state.installed);
-      if (state.powered && !game.world.powered) game.world.restorePower();
+      game.audio.installFuse(game.world.generator);
     }
-    if (state.objectives && game.objectives?.active) {
-      const o = game.objectives;
-      const s = state.objectives;
-      o.hasCard = s.hasCard;
-      o.notesFound = s.notesFound;
-      o.carryingRadio = s.carryingRadio;
-      o.radioPlaced = s.radioPlaced;
-      o.exitUnlocked = s.exitUnlocked;
-      o.failed = s.failed;
-      if (s.survivor && o.survivor) {
-        o.survivor.x = s.survivor.x;
-        o.survivor.z = s.survivor.z;
-        o.survivor.following = s.survivor.following;
-        o.survivor.moving = s.survivor.moving;
-        o.survivorModel?.group.position.set(s.survivor.x, 0, s.survivor.z);
-      }
-      if (s.exitUnlocked && !game.world.powered && game.level) {
-        // Mission exits unlock without the fuse generator.
-        try { o.unlockExit?.(); } catch { /* already unlocked */ }
-      }
+    if (state.powered && !game.world.powered) {
+      game.world.restorePower();
+      game.audio.powerUp(game.objectives.active ? game.world.exit : game.world.generator);
     }
-    if (state.mode === 'over' || state.mode === 'escaped' || state.mode === 'caught') {
-      // Host drives endings via gameOver; ignore mid-animation modes on clients.
+    game.objectives.applySnapshot(state.objectives, this.playerId);
+
+    for (const member of state.players) {
+      if (member.id === this.playerId) this._applySelf(member);
+      else this.remotes.get(member.id)?.applyState(member, game.level.lockers);
+    }
+    for (const event of state.events) {
+      if (event.to && event.to !== this.playerId) continue;
+      if (event.denied) game.audio.denied();
+      game.hud.say(event.text, event.seconds);
     }
   }
 
-  _enterDownedLocal() {
-    const { player } = this.game;
-    if (player.locker) {
-      player.locker.open = true;
-      player.leaveLocker();
+  _applyMonster(state) {
+    const { monster, level } = this.game;
+    for (const key of ['state', 'speed', 'anger', 'watched', 'pinned', 'alive', 'faceHeight', 'goal']) {
+      if (key in state) monster[key] = state[key];
     }
-    player.velocity = { x: 0, z: 0 };
-    this.game.audio.caught();
-    this.game.hud.say('You are down. A teammate can revive you — hold [E].', 5);
+    monster.inspecting = level.lockers[state.inspecting] ?? null;
+    if ('watched' in state) monster.model.frozen = state.watched ? 1 : 0;
+    this.monsterTarget = state;
+    if (between(monster, state) > 4) Object.assign(monster, { x: state.x, z: state.z, heading: state.heading });
   }
+
+  _applySelf(state) {
+    const { game } = this;
+    const { player, level, audio } = game;
+    if (state.downed && !this.downed) this._enterDownedLocal();
+    if (!state.downed && this.downed) this._standUp();
+    this.downed = state.downed;
+    if (state.escaped && !this.escaped) this._enterEscapedLocal();
+    this.escaped = state.escaped;
+    this.reviveProgress = state.reviving?.p ?? 0;
+
+    // Until the host has dealt with the last request, its idea of what we carry is older than ours.
+    const settled = state.ack >= this.actionSeq || performance.now() - this.actionAt > ACTION_TIMEOUT_MS;
+    if (settled) {
+      if (state.fuses > player.fuses) {
+        audio.pickUpFuse();
+        game.hintFuse();
+      }
+      player.fuses = state.fuses;
+      this._applyInventory(state.inventory);
+      const locker = level.lockers[state.locker] ?? null;
+      if (!this.out && locker !== player.locker) {
+        const door = locker ?? player.locker;
+        door.open = true;
+        audio.lockerDoor(door);
+        if (locker) player.hideIn(locker);
+        else player.leaveLocker();
+      }
+    }
+    this._correctDrift(state);
+  }
+
+  _applyInventory(slots) {
+    const { game } = this;
+    const { inventory } = game.player;
+    slots.forEach((kind, i) => {
+      if (kind === inventory.slots[i]) return;
+      const empty = inventory.current === null;
+      inventory.slots[i] = kind;
+      if (!isInventoryItem(kind)) return;
+      if (empty) inventory.select(i);
+      game.audio.pickUp();
+      game.hintItem(kind);
+    });
+  }
+
+  /** The host refuses impossible movement. If that leaves us somewhere else, go to where the host has us. */
+  _correctDrift(state) {
+    const { player } = this.game;
+    const now = performance.now();
+    if (this.out || player.locker || between(player, state) < DRIFT_METRES) this.driftSince = null;
+    else if (this.driftSince === null) this.driftSince = now;
+    else if (now - this.driftSince > DRIFT_MS) {
+      player.x = state.x;
+      player.z = state.z;
+      this.driftSince = null;
+    }
+  }
+
+  // ---------------------------------------------------------------- requests from this client
+
+  _request(action, data) {
+    this.actionSeq++;
+    this.actionAt = performance.now();
+    this.net.action(action, { ...data, seq: this.actionSeq });
+  }
+
+  /** Client: asks the host to do what [E] would do here. Returns true if the host will handle it. */
+  interceptInteract(target) {
+    if (!this.active || this.isHost || this.out) return false;
+    if (!target || target.kind === 'exit') return false;
+    const { world, level } = this.game;
+    const item = world.items.indexOf(target);
+    if (item >= 0) this._request('interact', { what: 'item', index: item });
+    else if (target.kind === 'locker') this._request('interact', { what: 'locker', index: level.lockers.indexOf(target.locker) });
+    else this._request('interact', { what: target.kind, index: target.index ?? 0 });
+    return true;
+  }
+
+  /** Client: the selected item was just used here, so the host has to take it away and make its noise. */
+  reportUse(slot, kind) {
+    if (this.active && !this.isHost) this._request('use', { slot, kind });
+  }
+
+  reportNoise(radius) {
+    if (this.active && !this.isHost) this.net.action('noise', { radius });
+  }
+
+  /** Returns true if the host will work out what the flashlight burst does. */
+  reportBurst() {
+    if (!this.active || this.isHost) return false;
+    this.net.action('burst');
+    return true;
+  }
+
+  // ---------------------------------------------------------------- host: requests from clients
 
   _hostHandleAction(fromId, action, data) {
-    if (action === 'revive') {
-      const helper = this.remotes.get(fromId);
-      const targetId = data?.targetId;
-      if (!helper || helper.downed || !targetId) return;
-      // Host self can be revived too.
-      if (targetId === this.playerId && this.downed) {
-        helper._reviveAcc = (helper._reviveAcc || 0) + 0.25;
-        if (helper._reviveAcc >= REVIVE_SECONDS) {
-          this.downed = false;
-          helper._reviveAcc = 0;
-          this.game.hud.say('You are back up.', 3);
-          this.game.makeNoise(this.game.player.x, this.game.player.z, 8);
-        }
-        return;
-      }
-      const target = this.remotes.get(targetId);
-      if (!target?.downed) return;
-      if (between(helper, target) > 2.4) return;
-      helper._reviveAcc = (helper._reviveAcc || 0) + 0.25;
-      if (helper._reviveAcc >= REVIVE_SECONDS) {
-        target.downed = false;
-        target.living = true;
-        helper._reviveAcc = 0;
-        this.game.hud.say(`${target.name} is back up.`, 3);
-        this.game.makeNoise(target.x, target.z, 8);
-      }
-      return;
-    }
-    if (action === 'downed') {
-      this.downRemote(fromId, data?.reason || 'chase');
-      return;
-    }
-    if (action === 'interact') {
-      // Non-host interact requests: host applies if that avatar is near a target.
-      const remote = this.remotes.get(fromId);
-      if (!remote || remote.downed) return;
-      this._hostInteractFor(remote);
-      return;
-    }
-    if (action === 'noise' && data) {
-      this.game.makeNoise(data.x, data.z, data.radius);
+    const remote = this.remotes.get(fromId);
+    if (!remote || this.game.mode !== 'playing') return;
+    if (Number.isInteger(data.seq)) remote.ack = Math.max(remote.ack, data.seq);
+    if (!remote.living) return;
+    const now = performance.now();
+    if (action === 'interact') this._hostInteract(remote, data);
+    else if (action === 'use') this._hostUse(remote, data);
+    else if (action === 'burst') {
+      if (remote.hidden || now < remote.burstReadyAt) return;
+      remote.burstReadyAt = now + BURST_INTERVAL_MS;
+      this.game.squeal(remote.at, remote);
+    } else if (action === 'noise') {
+      if (!(data.radius > 0) || now < remote.noiseReadyAt) return;
+      remote.noiseReadyAt = now + NOISE_INTERVAL_MS;
+      // Always from where they stand. Glass and noisemakers are thrown by the host, in _hostUse.
+      this.game.makeNoise(remote.at.x, remote.at.z, Math.min(data.radius, LOUDEST_STEP));
     }
   }
 
-  _hostInteractFor(remote) {
-    // Map remote pose onto a temporary player context for interactables near them.
-    const { game } = this;
-    const saved = { x: game.player.x, z: game.player.z, yaw: game.player.yaw };
-    game.player.x = remote.x;
-    game.player.z = remote.z;
-    game.player.yaw = remote.yaw;
-    const target = game.findTarget();
-    // Only allow shared-world interactions from remotes (not their personal inventory).
-    if (target && ['fuse', 'battery', 'bottle', 'noisemaker', 'adrenaline', 'generator', 'locker', 'keycard', 'note', 'radio', 'cradle', 'survivor', 'rescueExit', 'lockedExit'].includes(target.kind)) {
-      // Inventory items go to the remote's virtual inventory tracked in pose; fuses/mission items are shared.
-      if (['battery', 'bottle', 'noisemaker', 'adrenaline'].includes(target.kind)) {
-        const inv = Array.isArray(remote.inventory) ? remote.inventory.slice() : [null, null, null];
-        while (inv.length < 3) inv.push(null);
-        const free = inv.indexOf(null);
-        if (free < 0) {
-          game.player.x = saved.x;
-          game.player.z = saved.z;
-          game.player.yaw = saved.yaw;
-          return;
-        }
-        inv[free] = target.kind;
-        remote.inventory = inv;
-        game.world.setTaken(target, true);
-        game.makeNoise(remote.x, remote.z, 6);
-        game.audio.pickUp();
-      } else if (target.kind === 'fuse') {
-        game.world.setTaken(target, true);
-        remote.fuses = (remote.fuses || 0) + 1;
-        game.makeNoise(remote.x, remote.z, 6);
-        game.audio.pickUpFuse();
-      } else if (target.kind === 'generator' && (remote.fuses || 0) > 0) {
-        game.installed += remote.fuses;
-        remote.fuses = 0;
-        game.world.setInstalledFuses(game.installed);
-        game.monster.anger = game.installed / 3;
-        if (game.installed >= 3) {
-          game.world.restorePower();
-          game.monster.lure = game.world.generator;
-          game.hud.say('The door is open, and it heard that. GO.', 5);
-          game.makeNoise(remote.x, remote.z, 70);
-        } else {
-          game.makeNoise(remote.x, remote.z, 25);
-        }
-        game.audio.installFuse(game.world.generator);
-      } else if (target.kind === 'locker' && !this._lockerOccupant(target.locker)) {
-        remote.applyPose({ ...remote, locker: true, x: target.locker.front.x, z: target.locker.front.z });
-        target.locker.open = true;
-        game.makeNoise(remote.x, remote.z, 10);
-      } else {
-        game.objectives?.interact(target);
-      }
+  _findTarget({ what, index }) {
+    const { world, level, objectives } = this.game;
+    if (!Number.isInteger(index)) return null;
+    if (what === 'item') return world.items[index] ?? null;
+    if (what === 'locker') {
+      const locker = level.lockers[index];
+      return locker ? { kind: 'locker', locker, x: locker.x, z: locker.z } : null;
     }
-    game.player.x = saved.x;
-    game.player.z = saved.z;
-    game.player.yaw = saved.yaw;
+    if (what === 'generator') return { kind: 'generator', x: world.generator.x, z: world.generator.z, reach: 2.5 };
+    return objectives.interactables().find((thing) => thing.kind === what && (thing.index ?? 0) === index) ?? null;
   }
+
+  _hostInteract(remote, data) {
+    const { game } = this;
+    if (remote.hidden) {
+      if (data.what === 'leave') this._hostLeaveLocker(remote);
+      return;
+    }
+    const target = this._findTarget(data);
+    if (!target || target.taken || game.objectives.hidesFuseThings(target.kind)) return;
+    const { at } = remote;
+    if (between(at, target) > (target.reach ?? REACH) + REACH_SLACK) return;
+    if (target.kind !== 'generator' && !game.level.canSee(at.x, at.z, target.x, target.z)) return;
+
+    if (isInventoryItem(target.kind)) {
+      const free = remote.inventory.indexOf(null);
+      if (free < 0) {
+        this.tell(remote.id, 'Inventory full. Use an item to free a slot.', 2.5, true);
+        return;
+      }
+      remote.inventory[free] = target.kind;
+      game.take(target, at);
+    } else if (target.kind === 'fuse') {
+      remote.fuses++;
+      game.take(target, at);
+    } else if (target.kind === 'generator') game.fitFuses(remote, at);
+    else if (target.kind === 'locker') this._hostHide(remote, target.locker);
+    else game.objectives.interact(target, { x: at.x, z: at.z, id: remote.id });
+  }
+
+  _hostHide(remote, locker) {
+    const { game } = this;
+    if (this.lockerTaken(locker)) {
+      this.tell(remote.id, 'Someone is already in there.', 2, true);
+      return;
+    }
+    remote.setLocker(game.level.lockers, game.level.lockers.indexOf(locker));
+    remote.moveTo(locker.front.x, locker.front.z);
+    game.lockerNoise(locker);
+  }
+
+  _hostLeaveLocker(remote) {
+    const { game } = this;
+    const { locker } = remote;
+    if (game.monster.isInEarshot(remote)) {
+      this.downRemote(remote.id, 'moved');
+      return;
+    }
+    remote.setLocker(game.level.lockers, -1);
+    game.lockerNoise(locker);
+  }
+
+  _hostUse(remote, { slot, kind }) {
+    if (!isInventoryItem(kind) || remote.inventory[slot] !== kind) return;
+    if (remote.hidden && kind !== 'battery') return;
+    remote.inventory[slot] = null;
+    if (kind === 'bottle' || kind === 'noisemaker') this.game.throwFor(remote, kind);
+  }
+
+  lockerTaken(locker) {
+    if (!this.out && this.game.player.locker === locker) return true;
+    return [...this.remotes.values()].some((remote) => remote.locker === locker);
+  }
+
+  /** Host: shows a line to one player. */
+  tell(to, text, seconds, denied = false) {
+    this.events.push({ to, text, seconds, denied });
+  }
+
+  /** Host: shows a line to everyone else. */
+  tellAll(text, seconds) {
+    if (this.active && this.isHost) this.events.push({ text, seconds });
+  }
+
+  _sayToAll(text, seconds) {
+    this.game.hud.say(text, seconds);
+    this.tellAll(text, seconds);
+  }
+
+  // ---------------------------------------------------------------- downed, revived, escaped
 
   /** Called from Game when the local player would be caught. */
   onLocalCaught(reason) {
     if (!this.active) return false;
-    if (this.downed) return true;
-    this.downed = true;
-    this._enterDownedLocal();
-    if (this.isHost) this._checkTeamWipe(reason);
-    else this.net.action('downed', { reason });
-    return true; // suppress solo death cinematic
-  }
-
-  _checkTeamWipe(reason) {
-    const living = this.allMemberStates().filter((p) => !p.downed && !p.escaped);
-    if (living.length === 0) {
-      const result = {
-        escaped: false,
-        reason: reason || 'chase',
-        seconds: this.game.seconds,
-        coop: true,
-        title: 'No one made it',
-        note: 'Everyone was caught. It is still down there.',
-      };
-      this.game.setMode('over');
-      this.net.gameOver(result);
-      this.onEnded?.(result);
+    if (!this.isHost || this.out) return true;
+    if (reason === 'survivor') {
+      const [title, note] = this.game.objectives.ending(false, reason);
+      this._finish({ escaped: false, reason, title, note });
+      return true;
     }
+    this._enterDownedLocal();
+    this.downed = true;
+    this.tellAll(`${this.localName} is down.`, 3);
+    this._checkOutcome(reason);
+    return true; // suppress solo death cinematic
   }
 
   /** Host marks a remote as downed when the monster catches them. */
   downRemote(id, reason) {
     const remote = this.remotes.get(id);
-    if (!remote || remote.downed) return;
+    if (!remote || !remote.living) return;
+    if (remote.locker) {
+      this.game.lockerNoise(remote.locker);
+      remote.setLocker(this.game.level.lockers, -1);
+    }
     remote.downed = true;
-    remote.living = false;
-    this.game.hud.say(`${remote.name} is down.`, 3);
-    this._checkTeamWipe(reason);
+    remote.flashlightOn = false;
+    this._sayToAll(`${remote.name} is down.`, 3);
+    this._checkOutcome(reason);
+  }
+
+  _enterDownedLocal() {
+    const { player, audio, hud } = this.game;
+    if (player.locker) {
+      player.locker.open = true;
+      player.leaveLocker();
+    }
+    player.velocity = { x: 0, z: 0 };
+    audio.caught();
+    hud.say('You are down. A teammate can revive you — hold [E].', 5);
+  }
+
+  _standUp() {
+    const { player, hud } = this.game;
+    player.fidget = 0;
+    player.crouching = false;
+    hud.say('You are back up.', 3);
+  }
+
+  _enterEscapedLocal() {
+    this.game.audio.escaped();
+    this.game.hud.say('You reached the exit. Waiting for the rest of the team…', 5);
   }
 
   markEscaped(id = this.playerId) {
-    if (id === this.playerId) this.escaped = true;
-    else {
+    if (!this.isHost) return; // the host sees us at the exit and says so in its next snapshot
+    if (id === this.playerId) {
+      if (!this.escaped) this._enterEscapedLocal();
+      this.escaped = true;
+      this.tellAll(`${this.localName} got out.`, 3);
+    } else {
       const remote = this.remotes.get(id);
-      if (remote) {
-        remote.escaped = true;
-        remote.living = false;
-      }
+      if (!remote) return;
+      remote.escaped = true;
+      this._sayToAll(`${remote.name} got out.`, 3);
     }
-    if (!this.isHost) return;
-    const members = this.allMemberStates();
-    const living = members.filter((p) => !p.downed && !p.escaped);
-    const anyoneEscaped = members.some((p) => p.escaped);
-    if (living.length === 0 && anyoneEscaped) {
-      const time = `${Math.floor(this.game.seconds / 60)}:${String(Math.floor(this.game.seconds % 60)).padStart(2, '0')}`;
-      const result = {
-        escaped: true,
-        seconds: this.game.seconds,
-        coop: true,
-        title: 'You got out',
-        note: `The team escaped in ${time}.`,
-      };
-      this.game.setMode('over');
-      this.net.gameOver(result);
-      this.onEnded?.(result);
+    this._checkOutcome();
+  }
+
+  /** Host: ends the round once nobody is left standing inside. One person out is a win for the team. */
+  _checkOutcome(reason) {
+    if (!this.isHost || !this.active || this.game.mode !== 'playing') return;
+    const members = [{ downed: this.downed, escaped: this.escaped }, ...this.remotes.values()];
+    if (members.some((p) => !p.downed && !p.escaped)) return;
+    if (members.some((p) => p.escaped)) {
+      this._finish({ escaped: true, title: 'You got out', note: `The team escaped in ${clock(this.game.seconds)}.` });
+    } else {
+      this._finish({ escaped: false, reason: reason || 'chase', title: 'No one made it', note: 'Everyone was caught. It is still down there.' });
     }
   }
 
-  tryRevive(dt, keys) {
-    if (!this.active || this.downed || this.escaped) {
-      this.reviveProgress = 0;
-      this.reviveTarget = null;
-      return null;
-    }
-    const holding = keys.has('KeyE');
+  _checkTeamWipe(reason) {
+    this._checkOutcome(reason);
+  }
+
+  _finish(outcome) {
+    if (this.resolved) return;
+    this.resolved = true;
+    const result = { ...outcome, seconds: this.game.seconds, coop: true };
+    this.game.setMode('over');
+    this.net.gameOver(result);
+    this.onEnded?.(result);
+  }
+
+  /** Works out who [E] would revive. The host does the timing, for its own player too. */
+  _updateReviveHold(keys) {
+    this.reviveCandidate = null;
+    this.reviveTarget = null;
+    if (this.out || this.game.player.locker) return null;
     let nearest = null;
-    let best = 2.2;
     for (const remote of this.remotes.values()) {
-      if (!remote.downed || remote.escaped) continue;
-      const d = between(this.game.player, remote);
-      if (d < best) {
-        best = d;
-        nearest = remote;
-      }
+      if (!remote.downed) continue;
+      const distance = between(this.game.player, remote.at);
+      if (distance <= REVIVE_RANGE && (!nearest || distance < between(this.game.player, nearest.at))) nearest = remote;
     }
-    // Host also sees local-as-remote? Local downs are on remotes for others; host tracks remote downs.
-    // Clients request revive via pose.revivingId; host applies.
-    if (!nearest || !holding) {
-      this.reviveProgress = 0;
-      this.reviveTarget = null;
-      return nearest ? `[E] Revive ${nearest.name}` : null;
-    }
+    this.reviveCandidate = nearest;
+    if (!nearest) return null;
+    if (!keys.has('KeyE')) return `[E] Revive ${nearest.name}`;
     this.reviveTarget = nearest;
-    this.reviveProgress += dt;
-    if (this.isHost && this.reviveProgress >= REVIVE_SECONDS) {
-      nearest.downed = false;
-      nearest.living = true;
-      this.reviveProgress = 0;
-      this.game.hud.say(`${nearest.name} is back up.`, 3);
-      this.game.makeNoise(nearest.x, nearest.z, 8);
-    }
-    if (!this.isHost) {
-      this.net.action('revive', { targetId: nearest.id, progress: this.reviveProgress });
-    }
-    const pct = Math.min(1, this.reviveProgress / REVIVE_SECONDS);
-    return `Reviving ${nearest.name}… ${Math.ceil((1 - pct) * REVIVE_SECONDS)}s`;
+    const left = Math.max(0, 1 - this.reviveProgress) * REVIVE_SECONDS;
+    return `Reviving ${nearest.name}… ${Math.ceil(left)}s`;
   }
 
-  /** Host processes incoming revive actions from clients. */
-  hostTickRevives(posesFromClients) {
-    // pose.revivingId handled via action messages accumulated — simplified: check remotes near downed.
-    if (!this.isHost) return;
-    for (const remote of this.remotes.values()) {
-      if (remote.downed) continue;
-      for (const other of this.remotes.values()) {
-        if (!other.downed || other.id === remote.id) continue;
-        if (between(remote, other) < 2.2 && remote._reviving === other.id) {
-          remote._reviveAcc = (remote._reviveAcc || 0) + 1 / SNAPSHOT_HZ;
-          if (remote._reviveAcc >= REVIVE_SECONDS) {
-            other.downed = false;
-            other.living = true;
-            remote._reviveAcc = 0;
-            this.game.hud.say(`${other.name} is back up.`, 3);
-          }
-        }
+  /** Host: a revive takes REVIVE_SECONDS of holding on, on the clock, without the helper walking off. */
+  _tickRevives(now) {
+    // A pause in the host's own frames is not time anyone spent holding.
+    const pause = now - this.reviveTickAt;
+    this.reviveTickAt = now;
+    if (pause > HOLD_TIMEOUT_MS) for (const hold of this.revives.values()) hold.startedAt += pause;
+
+    const { player } = this.game;
+    const helpers = [
+      { id: this.playerId, at: player, able: !this.out && !player.locker, targetId: this.reviveTarget?.id ?? null },
+      ...[...this.remotes.values()].map((remote) => ({
+        id: remote.id,
+        at: remote.at,
+        able: remote.living && !remote.hidden && now - remote.poseAt < HOLD_TIMEOUT_MS,
+        targetId: remote.revivingId,
+      })),
+    ];
+    for (const id of this.revives.keys()) if (!helpers.some((helper) => helper.id === id)) this.revives.delete(id);
+    for (const { id, at, able, targetId } of helpers) {
+      const place = able ? this._downedPlace(targetId) : null;
+      if (!place || between(at, place) > REVIVE_RANGE) {
+        this.revives.delete(id);
+        continue;
       }
+      let hold = this.revives.get(id);
+      if (hold?.targetId !== targetId) {
+        hold = { targetId, startedAt: now };
+        this.revives.set(id, hold);
+      }
+      if ((now - hold.startedAt) / 1000 >= REVIVE_SECONDS) this._revive(targetId);
     }
-    void posesFromClients;
+    const own = this.revives.get(this.playerId);
+    this.reviveProgress = own ? (now - own.startedAt) / 1000 / REVIVE_SECONDS : 0;
   }
 
+  /** Where a downed player lies, or null if that player isn't down. */
+  _downedPlace(id) {
+    if (id === this.playerId) return this.downed ? this.game.player : null;
+    const remote = this.remotes.get(id);
+    return remote?.downed ? remote.at : null;
+  }
+
+  _revive(id) {
+    for (const [helper, hold] of this.revives) if (hold.targetId === id) this.revives.delete(helper);
+    const place = this._downedPlace(id);
+    if (id === this.playerId) {
+      this.downed = false;
+      this._standUp();
+      this.tellAll(`${this.localName} is back up.`, 3);
+    } else {
+      const remote = this.remotes.get(id);
+      remote.downed = false;
+      this._sayToAll(`${remote.name} is back up.`, 3);
+    }
+    this.game.makeNoise(place.x, place.z, 8);
+  }
+
+  // ---------------------------------------------------------------- per frame
+
+  /** Runs every frame of a round, also for someone who is down or out: the host's world must not stop with them. */
   update(dt, keys) {
     if (!this.active || this.game.mode !== 'playing') return;
-
+    const now = performance.now();
     for (const remote of this.remotes.values()) remote.update(dt);
-
-    if (this.downed) {
-      this._updateSpectate(keys);
-      return;
-    }
-
-    const revivePrompt = this.tryRevive(dt, keys);
-    if (revivePrompt) this.game._coopPrompt = revivePrompt;
-    else this.game._coopPrompt = null;
-
-    this.poseAcc += dt;
-    if (this.poseAcc >= 1 / POSE_HZ) {
-      this.poseAcc = 0;
-      const p = this.game.player;
-      this.net.pose({
-        x: p.x,
-        z: p.z,
-        yaw: p.yaw,
-        pitch: p.pitch,
-        eye: p.eye,
-        flashlightOn: p.flashlightOn,
-        burst: p.burst,
-        isStill: p.isStill,
-        fidget: p.fidget,
-        locker: !!p.locker,
-        stamina: p.stamina,
-        battery: p.battery,
-        fuses: p.fuses,
-        inventory: p.inventory?.slots?.slice?.() ?? [],
-        downed: this.downed,
-        escaped: this.escaped,
-        revivingId: this.reviveTarget?.id || null,
-        name: this.localName,
-      });
-    }
+    this.game._coopPrompt = this._updateReviveHold(keys);
 
     if (this.isHost) {
-      this._hostCatchRemotes();
-      // Apply client revive holds from their pose.revivingId.
-      for (const remote of this.remotes.values()) {
-        const targetId = remote._poseReviving;
-        if (!targetId) {
-          remote._reviveAcc = 0;
-          continue;
-        }
-        if (targetId === this.playerId && this.downed && between(remote, this.game.player) < 2.4) {
-          remote._reviveAcc = (remote._reviveAcc || 0) + dt;
-          if (remote._reviveAcc >= REVIVE_SECONDS) {
-            this.downed = false;
-            remote._reviveAcc = 0;
-            this.game.hud.say('You are back up.', 3);
-          }
-        } else {
-          const target = this.remotes.get(targetId);
-          if (target?.downed && between(remote, target) < 2.4) {
-            remote._reviveAcc = (remote._reviveAcc || 0) + dt;
-            if (remote._reviveAcc >= REVIVE_SECONDS) {
-              target.downed = false;
-              target.living = true;
-              remote._reviveAcc = 0;
-              this.game.hud.say(`${target.name} is back up.`, 3);
-            }
-          }
-        }
-      }
+      this._tickRevives(now);
+      this._hostCheckExit();
+      if (this.game.mode !== 'playing') return;
       this.stateAcc += dt;
       if (this.stateAcc >= 1 / SNAPSHOT_HZ) {
         this.stateAcc = 0;
-        try {
-          this.net.state(this.buildSnapshot());
-        } catch (err) {
-          console.warn('coop snapshot failed', err);
-        }
+        this.net.state(this.buildSnapshot());
       }
-    } else if (this.latestState) {
-      this.applySnapshot(this.latestState);
+    } else {
+      this.poseAcc += dt;
+      if (this.poseAcc >= 1 / POSE_HZ) {
+        this.poseAcc = 0;
+        this._sendPose();
+      }
+      this._followMonster(dt);
+      this.game.objectives.follow(dt);
+      if (now - this.stateAt > HOST_QUIET_MS) this.game.hud.say('Waiting for the host…', 0.5);
     }
+    if (this.out) this._updateSpectate(keys);
   }
 
-  _hostCatchRemotes() {
-    const { monster } = this.game;
+  _sendPose() {
+    const { player } = this.game;
+    this.net.pose({
+      x: round(player.x),
+      z: round(player.z),
+      yaw: round(player.yaw),
+      pitch: round(player.pitch),
+      eye: round(player.eye),
+      flashlightOn: player.flashlightOn,
+      burst: round(player.burst),
+      isStill: player.isStill,
+      fidget: Math.round(player.fidget),
+      stamina: round(player.stamina),
+      battery: round(player.battery),
+      revivingId: this.reviveTarget?.id ?? null,
+    });
+  }
+
+  /** Client: glides the monster between snapshots, and gives the same moment of grace up close as the host does. */
+  _followMonster(dt) {
+    const { monster, player } = this.game;
+    const target = this.monsterTarget;
+    if (!target) return;
+    const blend = 1 - Math.exp(-14 * dt);
+    monster.x += (target.x - monster.x) * blend;
+    monster.z += (target.z - monster.z) * blend;
+    const turn = target.heading - monster.heading;
+    monster.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
+    if ('lastPlayerDistance' in monster) monster.lastPlayerDistance = monster.distanceTo(player);
+    this.closeFor = monster.isInEarshot(player) ? this.closeFor + dt : 0;
+    if (this.closeFor < GRACE_SECONDS) player.fidget = 0;
+  }
+
+  _hostCheckExit() {
+    const { level, objectives } = this.game;
     for (const remote of this.remotes.values()) {
-      if (!remote.living) continue;
-      const proxy = makeAvatarProxy(remote);
-      // Reuse catch rules roughly: close + moving, or Still One grab, etc.
-      if (typeof monster.catches === 'function') {
-        const prevCatch = monster.onCatch;
-        let caught = false;
-        monster.onCatch = () => { caught = true; };
-        const result = monster.catches(0, proxy);
-        monster.onCatch = prevCatch;
-        if (result || caught) this.downRemote(remote.id, 'chase');
-      } else if (monster.distanceTo(proxy) < 1.25 && !proxy.isStill && monster.state === 'chase') {
-        this.downRemote(remote.id, 'chase');
-      }
+      if (!remote.living || level.cellAt(remote.at.x, remote.at.z)?.char !== 'X') continue;
+      if (objectives.canEscape(remote.at)) this.markEscaped(remote.id);
     }
   }
 
   _updateSpectate(keys) {
     const living = [...this.remotes.values()].filter((r) => r.living);
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) {
-      if (!this._specTap) {
-        this.spectateIndex = (this.spectateIndex - 1 + Math.max(living.length, 1)) % Math.max(living.length, 1);
-        this._specTap = true;
-      }
-    } else if (keys.has('KeyD') || keys.has('ArrowRight')) {
-      if (!this._specTap) {
-        this.spectateIndex = (this.spectateIndex + 1) % Math.max(living.length, 1);
-        this._specTap = true;
-      }
-    } else this._specTap = false;
+    const count = Math.max(living.length, 1);
+    const step = (keys.has('KeyD') || keys.has('ArrowRight')) - (keys.has('KeyA') || keys.has('ArrowLeft'));
+    if (step && !this._specTap) this.spectateIndex = (this.spectateIndex + step + count) % count;
+    this._specTap = step !== 0;
 
-    const target = living[this.spectateIndex % Math.max(living.length, 1)];
+    const target = living[this.spectateIndex % count];
     const { camera, player } = this.game;
     if (target) {
       camera.position.set(target.x, target.eye || 1.65, target.z);
       camera.rotation.set(0, target.yaw, 0);
-      this.game.hud.say(`Spectating ${target.name}  ·  A/D cycle  ·  wait for revive`, 0.3);
     } else {
-      // Face the monster while waiting.
       camera.position.set(player.x, 0.6, player.z);
     }
-  }
-
-  interceptInteract() {
-    if (!this.active || this.isHost || this.downed) return false;
-    this.net.action('interact', {});
-    return true; // client defers shared interact to host
+    this.spectating = target?.name ?? null;
   }
 }
 

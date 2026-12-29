@@ -22,6 +22,18 @@ export class Hud {
     this.set('message', text, () => { $('#message').textContent = text; });
   }
 
+  /** Draws "[E] Take fuse" with the E as a key. Built from text, because a prompt can hold another player's name. */
+  showPrompt(text) {
+    const [, key, rest] = text.match(/^\[(\w)\](.*)$/) ?? [];
+    if (!key) {
+      $('#prompt').textContent = text;
+      return;
+    }
+    const cap = document.createElement('kbd');
+    cap.textContent = key;
+    $('#prompt').replaceChildren(cap, rest);
+  }
+
   set(key, value, apply) {
     if (this.shown[key] === value) return;
     this.shown[key] = value;
@@ -44,7 +56,7 @@ export class Hud {
       $('#fuses').innerHTML = pips.map((state) => `<i class="${state}"></i>`).join('');
     });
     this.set('bottles', bottles, (value) => { $('#bottles').textContent = value; });
-    this.set('prompt', prompt, (text) => { $('#prompt').innerHTML = text.replace(/\[(\w)\]/, '<kbd>$1</kbd>'); });
+    this.set('prompt', prompt, (text) => this.showPrompt(text));
 
     this.set('holdStill', holdStill, (on) => $('#hold-still').classList.toggle('show', on));
     if (holdStill) $('#hold-still').style.setProperty('--fidget', Math.min(1, fidget).toFixed(2));

@@ -17,7 +17,7 @@ export class Input {
     this.wheelDelta = 0;
 
     window.addEventListener('keydown', (e) => {
-      if (!this.enabled || !GAME_KEYS.has(e.code)) return;
+      if (!this.enabled || !GAME_KEYS.has(e.code) || e.target.matches?.('input, select, textarea')) return;
       e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
