@@ -1,0 +1,50 @@
+// Procedural cues for the new monsters, built from the same WebAudio blocks as audio.js (burst, tone, panner).
+// Nothing plays until the audio engine has been started by a click, exactly like the rest of the game.
+
+const rand = (min, max) => min + Math.random() * (max - min);
+
+const at = (monster) => ({ x: monster.x, z: monster.z });
+
+export const Sounds = {
+  // ---- The Still One: stone grinding on concrete, only while it moves.
+  stoneScrape(audio, monster, weight = 0.6) {
+    audio.burst({ at: at(monster), duration: 0.55, freq: 320, sweepTo: 140, type: 'bandpass', q: 2.5, gain: 3.2 * weight, attack: 0.08, echo: 0.7 });
+    audio.burst({ at: at(monster), duration: 0.18, freq: 120, gain: 4 * weight, echo: 0.5 });
+  },
+  /** A sharp crack of stone as it stops dead the moment you look at it. */
+  stoneLock(audio, monster) {
+    audio.burst({ at: at(monster), duration: 0.12, freq: 1800, type: 'bandpass', q: 1.5, gain: 3.5, echo: 0.6 });
+    audio.tone({ at: at(monster), type: 'triangle', from: 180, to: 70, duration: 0.3, gain: 0.5, echo: 0.5 });
+  },
+
+  // ---- The Hollow: wet sniffing and a clicking throat.
+  sniff(audio, monster) {
+    for (let i = 0; i < 3; i++) {
+      audio.burst({ at: at(monster), duration: 0.16, freq: 900, sweepTo: 1800, type: 'bandpass', q: 3, gain: 1.6, attack: 0.06, delay: i * 0.19, echo: 0.3 });
+    }
+  },
+  hollowCall(audio, monster, pitch = 1) {
+    for (let i = 0; i < 5; i++) {
+      audio.tone({ at: at(monster), type: 'square', from: 1400 * pitch * rand(0.9, 1.1), to: 700 * pitch, duration: 0.05, gain: 0.35, delay: i * 0.07, echo: 0.6 });
+    }
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 70 * pitch, to: 45 * pitch, duration: 0.9, gain: 0.6, attack: 0.1, echo: 0.7 });
+  },
+  hollowStep(audio, monster, weight) {
+    audio.burst({ at: at(monster), duration: 0.12, freq: 500, type: 'bandpass', q: 1.2, gain: 3.2 * weight, echo: 0.5 });
+    audio.burst({ at: at(monster), duration: 0.08, freq: 2400, type: 'highpass', gain: 1.2 * weight, delay: 0.04, echo: 0.4 });
+  },
+
+  // ---- The Crawler: skittering claws and rattling sheet metal in the vents.
+  ventRattle(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.7, freq: 420, sweepTo: 260, type: 'bandpass', q: 4, gain: 2.6 * weight, attack: 0.1, echo: 0.9 });
+    for (let i = 0; i < 4; i++) audio.burst({ at: at(monster), duration: 0.05, freq: 1500, type: 'bandpass', q: 3, gain: 1.8 * weight, delay: rand(0, 0.6), echo: 0.6 });
+  },
+  skitter(audio, monster, weight = 0.6) {
+    for (let i = 0; i < 3; i++) audio.burst({ at: at(monster), duration: 0.04, freq: 2600, type: 'bandpass', q: 2, gain: 1.6 * weight, delay: i * 0.05, echo: 0.3 });
+  },
+  grateBurst(audio, monster) {
+    audio.burst({ at: at(monster), duration: 0.35, freq: 700, sweepTo: 200, gain: 5, echo: 1 });
+    audio.tone({ at: at(monster), type: 'square', from: 220, to: 90, duration: 0.5, gain: 0.4, echo: 0.9 });
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 900, to: 300, duration: 0.8, gain: 0.35, attack: 0.05, echo: 0.8 });
+  },
+};

@@ -1,0 +1,110 @@
+// Shared bits for the new monsters: a body that walks the grid like the original, and the "is the player looking at it" test.
+import * as THREE from 'three';
+
+const RADIUS = 0.35;
+export const rand = (min, max) => min + Math.random() * (max - min);
+export const pick = (list) => list[Math.floor(Math.random() * list.length)];
+export const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+/**
+ * True when the monster's body is on screen and nothing is in the way. Uses the camera's real field of view, so
+ * "looking at it" means it is actually in the picture, give or take its own width.
+ */
+export function isWatched(camera, level, monster, { slack = 0.12, range = Infinity } = {}) {
+  const dx = monster.x - camera.position.x;
+  const dz = monster.z - camera.position.z;
+  const flat = Math.hypot(dx, dz);
+  if (flat > range) return false;
+  if (flat < 0.6) return true; // right on top of you, it fills the view
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const toIt = new THREE.Vector3(dx, (monster.centreHeight ?? 1.2) - camera.position.y, dz).normalize();
+  const halfFov = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+  const limit = Math.cos(Math.min(Math.PI / 2, halfFov + slack + Math.atan2(0.35, flat)));
+  if (forward.dot(toIt) < limit) return false;
+  return level.canSee(camera.position.x, camera.position.z, monster.x, monster.z);
+}
+
+/** Position, heading and grid walking shared by the new monsters. Subclasses add the brain. */
+export class Walker {
+  constructor({ level, model, audio, onCatch }) {
+    Object.assign(this, { level, model, audio, onCatch });
+    this.anger = 0;
+    this.lure = null;
+  }
+
+  placeAtStart() {
+    const [start] = this.level.find('M');
+    this.x = start.x;
+    this.z = start.z;
+    this.heading = 0;
+    this.speed = 0;
+    this.stride = 0;
+    this.path = [];
+    this.repathIn = 0;
+  }
+
+  enter(state) {
+    this.state = state;
+    this.stateTime = 0;
+    this.path = [];
+    this.repathIn = 0;
+  }
+
+  distanceTo(place) {
+    return between(this, place);
+  }
+
+  turnTowards({ x, z }, maxTurn) {
+    if (this.distanceTo({ x, z }) < 0.1) return;
+    const turn = wrapAngle(Math.atan2(x - this.x, z - this.z) - this.heading);
+    this.heading += Math.min(Math.max(turn, -maxTurn), maxTurn);
+  }
+
+  /** Walks towards a point along the grid. Returns true on arrival. `through` lets it ignore walls (vents). */
+  walkTo(target, speed, dt, arrive = 0.3) {
+    if (this.distanceTo(target) < arrive) return true;
+    const next = this.throughWalls ? target : this.nextWaypoint(target, dt);
+    const distance = this.distanceTo(next) || 1;
+    const pace = speed * (1 + this.anger * 0.12);
+    const step = Math.min(pace * dt, distance);
+    this.turnTowards(next, dt * 8);
+    this.x += ((next.x - this.x) / distance) * step;
+    this.z += ((next.z - this.z) / distance) * step;
+    if (!this.throughWalls) this.level.collide(this, 0.25);
+    this.speed = pace;
+    this.stride += step;
+    if (this.stride > (speed > 3.5 ? 1.4 : 0.95)) {
+      this.stride = 0;
+      this.stepSound?.(speed > 3.5 ? 1 : 0.6);
+    }
+    return false;
+  }
+
+  nextWaypoint(target, dt) {
+    const canWalkTo = (place) => this.level.canWalk(this.x, this.z, place.x, place.z, RADIUS);
+    if (canWalkTo(target)) {
+      this.path = [];
+      return target;
+    }
+    this.repathIn -= dt;
+    if (this.repathIn <= 0 || this.path.length === 0) {
+      this.path = this.level.findPath(this.x, this.z, target.x, target.z);
+      this.repathIn = 0.4;
+    }
+    if (this.path[0] && this.distanceTo(this.path[0]) < 0.2) this.path.shift();
+    while (this.path.length > 1 && canWalkTo(this.path[1])) this.path.shift();
+    return this.path[0] ?? target;
+  }
+
+  /** Somewhere to wander: near the lure if there is one, otherwise away from the player early on. */
+  wanderSpot(player, farAway = false) {
+    const { floor } = this.level;
+    if (this.lure && !farAway) return pick(floor.filter((cell) => between(cell, this.lure) < 9));
+    if (farAway) {
+      const distant = floor.filter((cell) => between(cell, player) > 20);
+      return pick(distant.length ? distant : floor);
+    }
+    return pick(floor);
+  }
+}

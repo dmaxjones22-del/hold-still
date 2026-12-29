@@ -1,0 +1,107 @@
+// Renders the scene small, then blows it up through one shader: tone mapping, dither, grain, lens split and vignette.
+import * as THREE from 'three';
+
+// Picks a whole-number pixel size so the low-res image scales up without uneven rows.
+const TARGET_LINES = 300;
+
+const fragmentShader = /* glsl */ `
+  uniform sampler2D uScene;
+  uniform vec2 uResolution;
+  uniform float uPixelSize;
+  uniform float uTime;
+  uniform float uFear;
+  uniform float uFade;
+  uniform vec3 uTint;
+  uniform float uTintAmount;
+
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+  }
+
+  // 4x4 ordered dither, built from two nested 2x2 patterns.
+  float bayer2(vec2 p) { p = floor(p); return fract(p.x / 2.0 + p.y * p.y * 0.75); }
+  float bayer4(vec2 p) { return bayer2(p * 0.5) * 0.25 + bayer2(p); }
+
+  void main() {
+    vec2 pixel = floor(gl_FragCoord.xy / uPixelSize);
+    vec2 uv = (pixel + 0.5) / uResolution;
+    vec2 fromCentre = uv - 0.5;
+    float edge = dot(fromCentre, fromCentre);
+
+    vec2 split = fromCentre * edge * (0.02 + uFear * 0.07);
+    vec3 colour = vec3(
+      texture2D(uScene, uv + split).r,
+      texture2D(uScene, uv).g,
+      texture2D(uScene, uv - split).b
+    );
+
+    colour = 1.0 - exp(-colour * 1.15);
+    colour = pow(colour, vec3(1.0 / 2.2));
+
+    // Cold, slightly drained shadows.
+    float luma = dot(colour, vec3(0.299, 0.587, 0.114));
+    colour = mix(vec3(luma) * vec3(0.92, 1.0, 1.0), colour, 0.55 + luma * 0.45);
+
+    colour *= 1.0 - edge * (1.05 + uFear * 1.1);
+    colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.045 + uFear * 0.05);
+    colour = floor(colour * 32.0 + bayer4(pixel)) / 32.0;
+
+    colour = mix(colour, uTint, uTintAmount);
+    gl_FragColor = vec4(colour * (1.0 - uFade), 1.0);
+  }
+`;
+
+export class PostProcess {
+  constructor(renderer) {
+    this.renderer = renderer;
+    // Half floats keep the near-black range from banding before tone mapping.
+    this.target = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      magFilter: THREE.NearestFilter,
+      minFilter: THREE.NearestFilter,
+    });
+    this.uniforms = {
+      uScene: { value: this.target.texture },
+      uResolution: { value: new THREE.Vector2(1, 1) },
+      uPixelSize: { value: 1 },
+      uTime: { value: 0 },
+      uFear: { value: 0 },
+      uFade: { value: 0 },
+      uTint: { value: new THREE.Color(1, 1, 1) },
+      uTintAmount: { value: 0 },
+    };
+    this.quad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        uniforms: this.uniforms,
+        vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    this.quad.frustumCulled = false;
+    this.camera = new THREE.Camera();
+  }
+
+  resize(width, height) {
+    const pixelSize = Math.max(1, Math.round(height / TARGET_LINES));
+    this.renderer.setSize(width, height, false);
+    this.target.setSize(Math.ceil(width / pixelSize), Math.ceil(height / pixelSize));
+    this.uniforms.uPixelSize.value = pixelSize;
+    this.uniforms.uResolution.value.set(this.target.width, this.target.height);
+  }
+
+  /** `look` is { fear, fade, tint, tintAmount }; fear, fade and tintAmount run 0..1. */
+  render(scene, camera, time, look) {
+    this.uniforms.uTime.value = time;
+    this.uniforms.uFear.value = look.fear;
+    this.uniforms.uFade.value = look.fade;
+    this.uniforms.uTint.value.copy(look.tint);
+    this.uniforms.uTintAmount.value = look.tintAmount;
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.render(scene, camera);
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.quad, this.camera);
+  }
+}

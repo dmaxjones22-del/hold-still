@@ -1,0 +1,434 @@
+// Rules of the game: ties the world, player and monster together, and decides when a run ends.
+import * as THREE from 'three';
+import { Level } from './level.js';
+import { FIDGET_LIMIT, Monster } from './monster.js';
+import { MonsterModel } from './monsterModel.js';
+import { Player } from './player.js';
+import { ActiveItems, useSelectedItem } from './items.js';
+import { ITEMS, isInventoryItem } from './inventory.js';
+import { FUSES_NEEDED, World } from './world.js';
+import { Objectives } from './objectives.js';
+
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
+
+const DARKNESS = 0x020303;
+const REACH = 2.1;
+/** The flashlight's squeal deafens the monster if it is this close, and calls it over if it isn't. */
+const SQUEAL_RANGE = 9;
+// How far each sound carries, in metres. Footsteps are in player.js.
+const NOISE = { click: 4, pickUp: 6, locker: 10, fuse: 25, squeal: 45, glass: 45, generator: 70 };
+/** Enough to fill the noise meter: a running footstep. */
+const LOUD = 35;
+
+// Title screen: it stands down this corridor, and is closer each time the lights cut out.
+const TITLE_VIEW = { x: 18.4, y: 1.5, z: 27 };
+const TITLE_STOPS = [34, 31, 28.2, 25.6, 23.4, 21.4];
+const TITLE_BEAT = 3.4;
+
+export class Game {
+  /** `onEnd` receives { escaped, reason, seconds }. */
+  constructor({ audio, hud, onEnd }) {
+    Object.assign(this, { audio, hud, onEnd });
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(DARKNESS);
+    this.scene.fog = new THREE.FogExp2(DARKNESS, 0.055);
+    this.camera = new THREE.PerspectiveCamera(74, 1, 0.05, 90);
+
+    this.level = new Level();
+    this.world = new World(this.scene, this.level, (at) => {
+      this.audio.shatter(at);
+      this.makeNoise(at.x, at.z, NOISE.glass);
+    });
+    this.player = new Player({
+      scene: this.scene,
+      camera: this.camera,
+      level: this.level,
+      audio,
+      onNoise: (x, z, radius) => this.makeNoise(x, z, radius),
+    });
+    this.monster = new Monster({ level: this.level, model: new MonsterModel(), audio, onCatch: (reason) => this.caught(reason) });
+    this.scene.add(this.monster.model.root);
+
+    this.interactables = [
+      ...this.world.items,
+      ...this.level.lockers.map((locker) => ({ kind: 'locker', locker, x: locker.x + locker.dirX * 0.1, z: locker.z + locker.dirZ * 0.1 })),
+      { kind: 'generator', x: this.world.generator.x, z: this.world.generator.z, reach: 2.5 },
+      { kind: 'exit', x: this.world.exit.x, z: this.world.exit.z - 0.1 },
+    ];
+    this.activeItems = new ActiveItems(this);
+    this.look = { fear: 0, fade: 0, tint: new THREE.Color(1, 1, 1), tintAmount: 0 };
+    this.shownHints = new Set();
+    this.time = 0;
+    this.objectives = new Objectives(this);
+    this.showTitle();
+  }
+
+  // ---------------------------------------------------------------- flow
+
+  setMode(mode) {
+    this.mode = mode;
+    this.modeTime = 0;
+  }
+
+  showTitle() {
+    this.monster.reset();
+    this.setMode('title');
+  }
+
+  start() {
+    this.world.reset();
+    this.activeItems.reset();
+    this.monster.reset();
+    const [spot] = this.level.find('S');
+    this.player.reset(spot, this.level.map?.startYaw ?? Math.PI);
+    for (const locker of this.level.lockers) locker.open = false;
+    this.installed = 0;
+    this.seconds = 0;
+    this.loudness = 0; // 0..1, for the noise meter
+    this.target = null;
+    Object.assign(this.look, { fear: 0, fade: 1, tintAmount: 0 });
+    this.setMode('playing');
+    this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
+    this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
+  }
+
+  update(dt, keys) {
+    this.time += dt;
+    this.modeTime += dt;
+    if (this.mode === 'title') this.updateTitle(dt);
+    else if (this.mode === 'playing') this.updatePlaying(dt, keys);
+    else if (this.mode === 'caught') this.updateCaught(dt);
+    else if (this.mode === 'escaped') this.updateEscaped(dt, keys);
+    this.world.eyeAdjustment = this.mode === 'playing' ? this.player.tuck : 0;
+    this.world.update(dt, this.time, this.monster);
+  }
+
+  updateTitle(dt) {
+    const { monster, camera } = this;
+    if (this.level.map) {
+      this.updateMapTitle(dt);
+      return;
+    }
+    const beat = Math.floor(this.modeTime / TITLE_BEAT);
+    this.world.blackout = this.modeTime % TITLE_BEAT < 0.4;
+    monster.x = TITLE_STOPS[beat % TITLE_STOPS.length];
+    monster.z = TITLE_VIEW.z;
+    monster.heading = -Math.PI / 2;
+    monster.animate(dt);
+    camera.position.set(TITLE_VIEW.x, TITLE_VIEW.y + Math.sin(this.time * 0.8) * 0.015, TITLE_VIEW.z + Math.sin(this.time * 0.5) * 0.03);
+    // Turned slightly away from the corridor, which leaves room for the title text.
+    camera.rotation.set(0, -Math.PI / 2 + 0.24 + Math.sin(this.time * 0.35) * 0.012, 0);
+    this.look.fear = damp(this.look.fear, (beat % TITLE_STOPS.length) / 8, 4, dt);
+  }
+
+  updateMapTitle(dt) {
+    const { monster, camera } = this;
+    const { row, col } = this.level.map.title;
+    const beat = Math.floor(this.modeTime / TITLE_BEAT);
+    const view = { x: (col + 0.5) * 2, y: 1.5, z: (row + 0.5) * 2 };
+    this.world.blackout = this.modeTime % TITLE_BEAT < 0.4;
+    monster.x = view.x + TITLE_STOPS[beat % TITLE_STOPS.length] - TITLE_VIEW.x;
+    monster.z = view.z;
+    monster.heading = -Math.PI / 2;
+    monster.animate(dt);
+    camera.position.set(view.x, view.y + Math.sin(this.time * 0.8) * 0.015, view.z + Math.sin(this.time * 0.5) * 0.03);
+    camera.rotation.set(0, -Math.PI / 2 + 0.24 + Math.sin(this.time * 0.35) * 0.012, 0);
+    this.look.fear = damp(this.look.fear, (beat % TITLE_STOPS.length) / 8, 4, dt);
+  }
+
+  updatePlaying(dt, keys) {
+    const { player, monster, look } = this;
+    this.seconds += dt;
+    this.world.blackout = false;
+    player.update(dt, keys);
+    monster.update(dt, player);
+    if (this.mode !== 'playing') return; // caught during that step
+    this.activeItems.update(dt);
+
+    const distance = monster.distanceTo(player);
+    const chased = monster.isComingFor(player);
+    const inEarshot = monster.isInEarshot(player);
+    let fear = clamp(1 - (distance - 2) / 13, 0, 1) * 0.6;
+    if (chased) fear = Math.max(fear, 0.8);
+    if (inEarshot) fear = 1;
+    look.fear = damp(look.fear, fear, 2.5, dt);
+    look.fade = damp(look.fade, 0, 1.6, dt);
+    look.tintAmount = damp(look.tintAmount, 0, 5, dt);
+    player.interference = clamp(1 - distance / 7, 0, 1);
+    player.subjectDistance = this.isInFront(monster) ? distance : Infinity;
+    this.loudness = Math.max(0, this.loudness - dt * 1.4);
+    this.objectives.update(dt);
+
+    if (chased) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
+    for (const locker of this.level.lockers) if (locker.open && player.tuck === (player.locker ? 1 : 0)) locker.open = false;
+
+    this.target = this.findTarget();
+    this.hud.update(dt, {
+      battery: player.battery,
+      stamina: player.stamina,
+      noise: this.loudness,
+      installed: this.installed,
+      carried: player.fuses,
+      bottles: player.bottles,
+      player,
+      prompt: inEarshot ? '' : this.promptFor(this.target),
+      holdStill: inEarshot || (chased && distance < 9),
+      fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
+    });
+    this.audio.update(dt, {
+      camera: this.camera,
+      forward: player.forward(),
+      monster,
+      fear: look.fear,
+      chased,
+      siren: this.world.powered ? this.world.generator : null,
+    });
+    if (this.objectives.active) this.objectives.drawCarrying();
+    if (this.level.cellAt(player.x, player.z).char === 'X' && this.objectives.canEscape()) this.escape();
+  }
+
+  // ---------------------------------------------------------------- interaction
+
+  /** The thing closest to where the player is facing, within reach. */
+  findTarget() {
+    const { player, level } = this;
+    if (player.locker) return { kind: 'leave' };
+    let best = null;
+    let bestScore = 0.45;
+    for (const thing of this.allInteractables()) {
+      if (this.objectives.hidesFuseThings(thing.kind)) continue;
+      const dx = thing.x - player.x;
+      const dz = thing.z - player.z;
+      const distance = Math.hypot(dx, dz);
+      if (thing.taken || distance > (thing.reach ?? REACH)) continue;
+      // Ignores pitch, so things on the floor don't need aiming at.
+      const facing = distance < 0.5 ? 1 : (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / distance;
+      const score = facing - distance * 0.12;
+      if (score < bestScore) continue;
+      if (thing.kind !== 'generator' && !level.canSee(player.x, player.z, thing.x, thing.z)) continue;
+      best = thing;
+      bestScore = score;
+    }
+    return best;
+  }
+
+  allInteractables() {
+    return [...this.interactables, ...this.objectives.interactables()];
+  }
+
+  promptFor(target) {
+    const custom = this.objectives.promptFor(target);
+    if (custom !== undefined) return custom;
+    const { player } = this;
+    const missing = FUSES_NEEDED - this.installed;
+    switch (target?.kind) {
+      case 'battery':
+      case 'bottle':
+      case 'noisemaker':
+      case 'adrenaline': return player.inventory.prompt(target.kind);
+      case 'fuse': return '[E] Take fuse';
+      case 'locker': return '[E] Hide';
+      case 'leave': return '[E] Get out';
+      case 'generator':
+        if (missing === 0) return '';
+        return player.fuses > 0 ? `[E] Fit ${player.fuses === 1 ? 'fuse' : `${player.fuses} fuses`}` : `Needs ${missing} more ${missing === 1 ? 'fuse' : 'fuses'}`;
+      case 'exit': return this.world.powered ? '' : 'The door has no power';
+      default: return '';
+    }
+  }
+
+  act(action) {
+    if (this.mode !== 'playing') return;
+    const { player } = this;
+    if (player.inventory.handleAction(action)) return;
+    if (action === 'interact') this.interact();
+    else if (action === 'crouch') player.toggleCrouch();
+    else if (action === 'flashlight') this.toggleFlashlight();
+    else if (action === 'burst') this.fireBurst();
+    else if (action === 'throw' || action === 'use') useSelectedItem(this);
+  }
+
+  toggleFlashlight() {
+    const { player } = this;
+    if (!player.toggleFlashlight()) {
+      this.audio.denied();
+      return;
+    }
+    this.audio.click();
+    this.makeNoise(player.x, player.z, NOISE.click);
+  }
+
+  interact() {
+    const { player, world, audio, target } = this;
+    if (this.objectives.interact(target)) return;
+    switch (target?.kind) {
+      case 'battery':
+      case 'bottle':
+      case 'noisemaker':
+      case 'adrenaline':
+        if (!isInventoryItem(target.kind) || !player.inventory.add(target.kind)) {
+          audio.denied();
+          this.hud.say('Inventory full. Use an item to free a slot.', 2.5);
+          return;
+        }
+        this.take(target);
+        audio.pickUp();
+        this.hint(target.kind, ITEMS[target.kind].hint);
+        break;
+      case 'fuse':
+        this.take(target);
+        player.fuses++;
+        audio.pickUpFuse();
+        this.hint('fuse', this.level.map?.generatorHint ?? 'The generator is in the middle of the building.');
+        break;
+      case 'locker': this.hide(target.locker); break;
+      case 'leave': this.leaveLocker(); break;
+      case 'generator': this.fitFuses(); break;
+      case 'exit': if (!world.powered) audio.denied(); break;
+    }
+  }
+
+  take(item) {
+    this.world.setTaken(item, true);
+    this.makeNoise(this.player.x, this.player.z, NOISE.pickUp);
+  }
+
+  hide(locker) {
+    const { player } = this;
+    player.hideIn(locker);
+    locker.open = true;
+    this.audio.lockerDoor(locker);
+    this.makeNoise(player.x, player.z, NOISE.locker);
+  }
+
+  leaveLocker() {
+    const { player } = this;
+    if (this.monster.isInEarshot(player)) {
+      this.caught('moved');
+      return;
+    }
+    player.locker.open = true;
+    this.audio.lockerDoor(player.locker);
+    player.leaveLocker();
+    this.makeNoise(player.x, player.z, NOISE.locker);
+  }
+
+  fitFuses() {
+    const { player, world, monster, audio } = this;
+    if (player.fuses === 0) return;
+    this.installed += player.fuses;
+    player.fuses = 0;
+    world.setInstalledFuses(this.installed);
+    monster.anger = this.installed / FUSES_NEEDED;
+    audio.installFuse(world.generator);
+    const powered = this.installed === FUSES_NEEDED;
+    if (powered) {
+      world.restorePower();
+      audio.powerUp(world.generator);
+      // The generator roars from now on, so that is where it goes whenever it hears nothing better.
+      monster.lure = world.generator;
+      this.hud.say('The door is open, and it heard that. GO.', 5);
+    }
+    this.makeNoise(player.x, player.z, powered ? NOISE.generator : NOISE.fuse);
+  }
+
+  /** Overloads the flashlight. The flare is only for show; the squeal is what hurts something that lives by sound. */
+  fireBurst() {
+    const { player, monster, look } = this;
+    if (!player.fireBurst()) {
+      this.audio.denied();
+      return;
+    }
+    this.audio.squeal();
+    look.tint.setRGB(1, 0.98, 0.92);
+    look.tintAmount = 0.75;
+
+    if (monster.distanceTo(player) < SQUEAL_RANGE) monster.stun();
+    else this.makeNoise(player.x, player.z, NOISE.squeal);
+  }
+
+  /** True if it is roughly centred in view with nothing in the way. */
+  isInFront({ x, z }) {
+    const { player } = this;
+    const forward = player.forward();
+    const distance = Math.hypot(x - player.x, z - player.z) || 1;
+    const facing = ((x - player.x) * forward.x + (z - player.z) * forward.z) / distance;
+    return facing > 0.72 && this.level.canSee(player.x, player.z, x, z);
+  }
+
+  throwBottle() {
+    return useSelectedItem(this);
+  }
+
+  makeNoise(x, z, radius) {
+    if (this.mode !== 'playing') return;
+    // The meter only shows noise coming from the player, not glass breaking down the hall.
+    if (Math.hypot(x - this.player.x, z - this.player.z) < 1) this.loudness = Math.max(this.loudness, Math.min(1, radius / LOUD));
+    this.monster.hear(x, z, radius);
+  }
+
+  /** Shows a tip the first time it becomes relevant. */
+  hint(key, text) {
+    if (this.shownHints.has(key)) return;
+    this.shownHints.add(key);
+    this.hud.say(text, 5);
+  }
+
+  // ---------------------------------------------------------------- endings
+
+  caught(reason) {
+    this.reason = reason;
+    this.lungeFrom = clamp(this.monster.distanceTo(this.player) - 0.6, 1.1, 2.4);
+    if (this.player.locker) this.player.locker.open = true;
+    this.audio.caught();
+    this.setMode('caught');
+  }
+
+  /** It turns you around to face it, lunges, and everything goes dark. */
+  updateCaught(dt) {
+    const { camera, player, monster, look } = this;
+    const t = this.modeTime;
+    const away = new THREE.Vector3(monster.x - camera.position.x, 0, monster.z - camera.position.z).normalize();
+    const turn = 1 - Math.exp(-16 * dt);
+    const facing = Math.atan2(-away.x, -away.z);
+    player.yaw += Math.atan2(Math.sin(facing - player.yaw), Math.cos(facing - player.yaw)) * turn;
+    player.pitch = lerp(player.pitch, 0, turn);
+
+    const shake = 0.05 * (1 - smoothstep(t, 0.9, 1.5));
+    const jitter = () => (Math.random() - 0.5) * shake;
+    camera.rotation.set(player.pitch + jitter(), player.yaw + jitter(), jitter() * 2);
+
+    const { model } = monster;
+    model.root.rotation.y = Math.atan2(-away.x, -away.z);
+    model.update(dt, { jaw: 1, reach: 1 });
+    const gap = lerp(this.lungeFrom, 0.42, smoothstep(t, 0.05, 0.28)) + jitter();
+    model.putFaceAt(camera.position.clone().addScaledVector(away, gap).setY(camera.position.y - 0.02));
+
+    player.lightFromBelow(Math.random() < 0.2 ? 1.2 : 7);
+
+    look.fear = 1;
+    look.tint.setRGB(0.35, 0, 0);
+    look.tintAmount = 0.22 * (1 - smoothstep(t, 0, 0.5));
+    look.fade = smoothstep(t, 1.05, 1.4);
+    if (t > 1.8) this.finish({ escaped: false });
+  }
+
+  escape() {
+    this.audio.escaped();
+    this.look.tint.setRGB(0.93, 0.96, 1);
+    this.setMode('escaped');
+  }
+
+  updateEscaped(dt, keys) {
+    this.player.update(dt, keys);
+    this.look.fear = damp(this.look.fear, 0, 3, dt);
+    this.look.tintAmount = smoothstep(this.modeTime, 0, 1.8);
+    if (this.modeTime > 2.4) this.finish({ escaped: true });
+  }
+
+  finish({ escaped }) {
+    this.setMode('over');
+    this.onEnd({ escaped, reason: this.reason, seconds: this.seconds, ending: this.objectives.ending(escaped, this.reason) });
+  }
+}

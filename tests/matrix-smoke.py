@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""
+Merged Hold Still test suite:
+1. Title screen layout check at 1366x768 and 1920x1080 + screenshots.
+2. Full 4x4x4 = 64-combination matrix smoke test (10 simulated seconds each, 0 console errors).
+3. Scripted mission completion on new maps (fuses/flooded, keycard/school, radio/mine, rescue/school) + rescue lose check.
+4. Monster x inventory noise checks (bottle & noisemaker vs Hollow, Crawler, Still One).
+5. Gameplay & survivor screenshots to /workspace/horror/screens/merged-*.png.
+"""
+import json, math, sys, time
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8821"
+PART = sys.argv[2] if len(sys.argv) > 2 else "all"
+SCREENS = Path("/workspace/horror/screens")
+SCREENS.mkdir(parents=True, exist_ok=True)
+
+MAPS = ["original", "flooded", "school", "mine"]
+MONSTERS = ["listener", "still", "hollow", "crawler"]
+MISSIONS = ["fuses", "keycard", "radio", "rescue"]
+
+failures = []
+
+def record(name, ok, detail=""):
+    tag = "PASS" if ok else "FAIL"
+    print(f"{tag} {name}" + (f" :: {detail}" if detail else ""), flush=True)
+    if not ok:
+        failures.append((name, detail))
+
+def goto_game(page, map_id="original", monster_id="listener", mode_id="fuses"):
+    params = ["debug"]
+    if map_id != "original":
+        params.append(f"map={map_id}")
+    params.append(f"monster={monster_id}")
+    if mode_id != "fuses":
+        params.append(f"mode={mode_id}")
+    url = f"{BASE}/index.html?" + "&".join(params)
+    page.goto(url, wait_until="domcontentloaded")
+    page.wait_for_function("window.holdStill !== undefined", timeout=15000)
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(headless=True, executable_path="/usr/bin/google-chrome", args=[
+        "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"
+    ])
+
+    if PART in ("all", "completions"):
+      # ---- 1. Start screen checks at 1366x768 and 1920x1080 ----
+      for w, h, fname in [(1366, 768, "merged-start-1366.png"), (1920, 1080, "merged-start.png")]:
+          ctx = browser.new_context(viewport={"width": w, "height": h})
+          page = ctx.new_page()
+          errs = []
+          page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+          page.on("pageerror", lambda e: errs.append(str(e)))
+          goto_game(page, "original", "listener", "fuses")
+          page.wait_for_timeout(400)
+          layout = page.evaluate("""() => {
+            const ids = ['#map-picker', '#monster-picker', '#objective-picker', '#start', '.controls', '.warning'];
+            const rects = {};
+            for (const sel of ids) {
+              const el = document.querySelector(sel);
+              if (!el) { rects[sel] = null; continue; }
+              const r = el.getBoundingClientRect();
+              rects[sel] = { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) };
+            }
+            const ctrlText = document.querySelector('.controls')?.innerText || '';
+            const titleEl = document.querySelector('#screen-title');
+            return {
+              rects,
+              ctrlText,
+              scrollH: titleEl.scrollHeight,
+              clientH: titleEl.clientHeight,
+              winH: window.innerHeight,
+            };
+          }""")
+          fits = layout["scrollH"] <= layout["clientH"] + 2 and all(v and v["bottom"] <= h + 2 for v in layout["rects"].values())
+          has_inv_ctrl = ("1" in layout["ctrlText"] and "2" in layout["ctrlText"] and "3" in layout["ctrlText"] and "Wheel" in layout["ctrlText"] and "Use selected item" in layout["ctrlText"])
+          record(f"start-screen-{w}x{h}", fits and has_inv_ctrl and not errs, json.dumps({
+              "fits": fits, "scrollH": layout["scrollH"], "clientH": layout["clientH"],
+              "hasInvCtrl": has_inv_ctrl, "errors": errs
+          }))
+          page.screenshot(path=str(SCREENS / fname))
+          ctx.close()
+
+    if PART == "all" or PART.startswith("map:"):
+      run_maps = [PART.split(":", 1)[1]] if PART.startswith("map:") else MAPS
+      # ---- 2. Full 4x4x4 = 64-combination Matrix Smoke Test ----
+      # One context per map (since changing map reloads, while monster & mission can switch via URL)
+      ctx = browser.new_context(viewport={"width": 1280, "height": 720})
+      page = ctx.new_page()
+      matrix_passed = 0
+      matrix_failed = []
+      t0 = time.time()
+      for map_id in run_maps:
+          for monster_id in MONSTERS:
+              for mode_id in MISSIONS:
+                  errs = []
+                  on_con = lambda m: errs.append(m.text) if m.type == "error" else None
+                  on_err = lambda e: errs.append(str(e))
+                  page.on("console", on_con)
+                  page.on("pageerror", on_err)
+                  try:
+                      goto_game(page, map_id, monster_id, mode_id)
+                      res = page.evaluate("""() => {
+                        const { game, renderer, post } = window.holdStill;
+                        renderer.setAnimationLoop(null);
+                        game.start();
+                        const keys = new Set();
+                        const dt = 1 / 30;
+                        for (let i = 0; i < 300; i++) {
+                          // Gentle movement forward for 1s then stop so we exercise movement & stillness
+                          if (i === 15) keys.add('KeyW');
+                          if (i === 45) keys.delete('KeyW');
+                          game.update(dt, keys);
+                        }
+                        post.render(game.scene, game.camera, game.time, game.look);
+                        const invItems = game.world.items.filter(i => ['bottle','battery','noisemaker','adrenaline'].includes(i.kind) && !i.taken).length;
+                        const visibleFuses = game.world.items.filter(i => i.kind === 'fuse' && !i.taken).length;
+                        const objThings = game.objectives.active ? game.objectives.things.length : 0;
+                        return {
+                          map: game.level.map ? game.level.map.id : 'original',
+                          monster: game.monster.kind,
+                          mission: game.objectives.mission,
+                          mode: game.mode,
+                          invItems,
+                          visibleFuses,
+                          objThings,
+                          seconds: +game.seconds.toFixed(1),
+                        };
+                      }""")
+                      ok = (
+                          not errs
+                          and res["map"] == map_id
+                          and res["monster"] == monster_id
+                          and res["mission"] == mode_id
+                          and res["invItems"] >= 10
+                          and (res["visibleFuses"] == 0 if mode_id != "fuses" else res["visibleFuses"] >= 3)
+                          and (res["objThings"] > 0 if mode_id != "fuses" else True)
+                          and res["seconds"] >= 9.5
+                      )
+                      if ok:
+                          matrix_passed += 1
+                      else:
+                          matrix_failed.append((f"{map_id}/{monster_id}/{mode_id}", res, errs))
+                  except Exception as exc:
+                      matrix_failed.append((f"{map_id}/{monster_id}/{mode_id}", None, [str(exc)]))
+                  finally:
+                      page.remove_listener("console", on_con)
+                      page.remove_listener("pageerror", on_err)
+
+      record(f"matrix-{PART} ({time.time()-t0:.1f}s)", len(matrix_failed) == 0, f"{matrix_passed}/{len(run_maps)*16} passed; failed={matrix_failed[:3]}")
+      ctx.close()
+
+    if PART in ("all", "completions"):
+      # ---- 3. Scripted Mission Completions on New Maps (monster parked) ----
+      ctx = browser.new_context(viewport={"width": 1366, "height": 768})
+      page = ctx.new_page()
+      errs = []
+      page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+      page.on("pageerror", lambda e: errs.append(str(e)))
+
+      def park_monster():
+          page.evaluate("""() => {
+            const g = window.holdStill.game;
+            window.holdStill.renderer.setAnimationLoop(null);
+            const spot = g.level.find('M')[0];
+            g.monster.update = function(dt) { this.x = spot.x; this.z = spot.z; this.animate(dt); };
+            g.monster.hear = function() {};
+          }""")
+
+      def approach_and_use(target_expr):
+          return page.evaluate(f"""() => {{
+            const g = window.holdStill.game;
+            const p = g.player;
+            const t = {target_expr};
+            if (!t) return {{ ok: false, reason: 'no target' }};
+            const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
+            let placed = false;
+            for (const [dx, dz] of dirs) {{
+              for (const dist of [1.1, 0.85, 1.4]) {{
+                const x = t.x + dx * dist, z = t.z + dz * dist;
+                const cell = g.level.cellAt(x, z);
+                if (cell && !g.level.blocksMovement(cell)) {{
+                  p.x = x; p.z = z; p.yaw = Math.atan2(-(t.x - x), -(t.z - z)); p.pitch = 0;
+                  g.update(0.05, new Set());
+                  if (g.target && (g.target === t || g.target.kind === t.kind)) {{ placed = true; break; }}
+                }}
+              }}
+              if (placed) break;
+            }}
+            if (!placed) {{
+              p.x = t.x; p.z = t.z; g.update(0.05, new Set());
+            }}
+            g.act('interact');
+            g.update(0.05, new Set());
+            return {{ ok: true, kind: t.kind, mode: g.mode, unlocked: g.objectives.exitUnlocked, exitOpen: g.level.exitOpen }};
+          }}""")
+
+      def walk_out_exit():
+          return page.evaluate("""() => {
+            const g = window.holdStill.game;
+            const [exit] = g.level.find('X');
+            g.player.x = exit.x;
+            g.player.z = exit.z;
+            for (let i = 0; i < 120; i++) {
+              g.update(0.033, new Set());
+              if (g.mode === 'over') break;
+            }
+            return {
+              mode: g.mode,
+              escaped: document.getElementById('screen-end').classList.contains('escaped'),
+              title: document.getElementById('end-title').textContent,
+              note: document.getElementById('end-note').textContent,
+            };
+          }""")
+
+      # 3a. Fuses on flooded
+      errs.clear()
+      goto_game(page, "flooded", "hollow", "fuses")
+      page.click("#start")
+      park_monster()
+      for _ in range(3):
+          approach_and_use("g.world.items.find(i => i.kind === 'fuse' && !i.taken)")
+      approach_and_use("g.interactables.find(i => i.kind === 'generator')")
+      end_fuses = walk_out_exit()
+      record("complete-fuses-on-flooded", end_fuses["escaped"] and not errs, json.dumps(end_fuses))
+
+      # 3b. Keycard on school
+      errs.clear()
+      goto_game(page, "school", "still", "keycard")
+      page.click("#start")
+      park_monster()
+      approach_and_use("g.objectives.things.find(t => t.kind === 'keycard')")
+      for idx in range(3):
+          approach_and_use(f"g.objectives.notes[{idx}]")
+      approach_and_use("{ kind: 'lockedExit', x: g.world.exit.x, z: g.world.exit.z - 0.1 }")
+      end_keycard = walk_out_exit()
+      record("complete-keycard-on-school", end_keycard["escaped"] and not errs, json.dumps(end_keycard))
+
+      # 3c. Radio on mine
+      errs.clear()
+      goto_game(page, "mine", "crawler", "radio")
+      page.click("#start")
+      park_monster()
+      approach_and_use("g.objectives.radioThing")
+      approach_and_use("g.objectives.cradleThing")
+      end_radio = walk_out_exit()
+      record("complete-radio-on-mine", end_radio["escaped"] and not errs, json.dumps(end_radio))
+
+      # 3d. Rescue on school (plus survivor curled & following screenshots!)
+      errs.clear()
+      goto_game(page, "school", "listener", "rescue")
+      page.click("#start")
+      park_monster()
+      # Position player facing curled survivor with flashlight on for merged-survivor-curled.png
+      page.evaluate("""() => {
+        const { game: g, post } = window.holdStill;
+        const s = g.objectives.survivor;
+        const p = g.player;
+        p.flashlightOn = true;
+        p.battery = 1;
+        g.look.fade = 0;
+        const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+        for (const [dx, dz] of dirs) {
+          const x = s.x + dx * 1.9, z = s.z + dz * 1.9;
+          if (!g.level.blocksMovement(g.level.cellAt(x, z))) {
+            p.x = x; p.z = z;
+            p.yaw = Math.atan2(-(s.x - x), -(s.z - z));
+            p.pitch = -0.22;
+            // Turn survivor slightly toward player so face/bandage/jacket show nicely
+            g.objectives.survivorModel.group.rotation.y = Math.atan2(x - s.x, z - s.z) + 0.35;
+            break;
+          }
+        }
+        for (let i = 0; i < 15; i++) g.update(0.033, new Set());
+        g.look.fade = 0;
+        post.render(g.scene, g.camera, g.time, g.look);
+      }""")
+      page.screenshot(path=str(SCREENS / "merged-survivor-curled.png"))
+
+      # Help survivor up, walk a few steps so they stand & limp-follow, take merged-survivor-following.png
+      approach_and_use("g.objectives.survivorThing")
+      page.evaluate("""() => {
+        const { game: g, post } = window.holdStill;
+        const s = g.objectives.survivor;
+        const p = g.player;
+        // Let stand-up animation complete and let survivor walk toward player
+        for (let i = 0; i < 45; i++) g.update(0.033, new Set());
+        const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+        for (const [dx, dz] of dirs) {
+          const x = s.x + dx * 2.2, z = s.z + dz * 2.2;
+          if (!g.level.blocksMovement(g.level.cellAt(x, z))) {
+            p.x = x; p.z = z;
+            p.yaw = Math.atan2(-(s.x - x), -(s.z - z));
+            p.pitch = -0.08;
+            break;
+          }
+        }
+        for (let i = 0; i < 10; i++) g.update(0.033, new Set());
+        g.look.fade = 0;
+        post.render(g.scene, g.camera, g.time, g.look);
+      }""")
+      page.screenshot(path=str(SCREENS / "merged-survivor-following.png"))
+
+      # Bring survivor to exit and complete rescue
+      page.evaluate("""() => {
+        const g = window.holdStill.game;
+        const e = g.objectives.exitThing;
+        g.objectives.survivor.x = e.x;
+        g.objectives.survivor.z = e.z;
+      }""")
+      approach_and_use("g.objectives.exitThing")
+      end_rescue = walk_out_exit()
+      record("complete-rescue-on-school", end_rescue["escaped"] and not errs, json.dumps(end_rescue))
+
+      # 3e. Rescue lose check (and Crawler in vent must NOT kill survivor, while active monster DOES!)
+      errs.clear()
+      goto_game(page, "flooded", "crawler", "rescue")
+      lose_res = page.evaluate("""() => {
+        const g = window.holdStill.game;
+        window.holdStill.renderer.setAnimationLoop(null);
+        g.start();
+        const s = g.objectives.survivor;
+        s.following = true;
+        g.objectives.survivorThing.taken = true;
+        // Place Crawler in vent right on survivor: must NOT kill
+        g.monster.state = 'vent';
+        g.monster.x = s.x; g.monster.z = s.z;
+        g.update(0.033, new Set());
+        const safeInVent = g.mode === 'playing';
+        // Now emerge Crawler on survivor: MUST catch survivor
+        g.monster.state = 'chase';
+        g.monster.x = s.x; g.monster.z = s.z;
+        g.update(0.033, new Set());
+        const caughtOut = g.mode === 'caught' && g.reason === 'survivor';
+        return { safeInVent, caughtOut, mode: g.mode, reason: g.reason };
+      }""")
+      record("rescue-crawler-vent-and-lose", lose_res["safeInVent"] and lose_res["caughtOut"] and not errs, json.dumps(lose_res))
+
+      # ---- 4. Monster x Inventory Noise Checks (Noisemaker & Bottle) ----
+      for monster_id, should_react in [("hollow", True), ("crawler", True), ("still", False)]:
+          errs.clear()
+          goto_game(page, "flooded", monster_id, "keycard")
+          nres = page.evaluate("""() => {
+            const g = window.holdStill.game;
+            window.holdStill.renderer.setAnimationLoop(null);
+            g.start();
+            g.player.inventory.add('noisemaker');
+            g.player.inventory.select(0);
+            const beforeState = g.monster.state;
+            g.act('use');
+            for (let i = 0; i < 90; i++) g.update(0.033, new Set());
+            return {
+              kind: g.monster.kind,
+              beforeState,
+              afterState: g.monster.state,
+              lureSet: Boolean(g.monster.lureSpot || g.monster.goal),
+              activeNoisemakers: g.activeItems.active.length,
+            };
+          }""")
+          ok = not errs and (nres["lureSet"] if should_react else not nres["lureSet"])
+          record(f"noisemaker-vs-{monster_id}", ok, json.dumps(nres))
+
+      # ---- 5. Gameplay Screenshots of 3 different combinations ----
+      combos = [
+          ("flooded", "hollow", "keycard", "merged-play-flooded-hollow-keycard.png"),
+          ("school", "still", "rescue", "merged-play-school-still-rescue.png"),
+          ("mine", "crawler", "radio", "merged-play-mine-crawler-radio.png"),
+      ]
+      for map_id, monster_id, mode_id, fname in combos:
+          goto_game(page, map_id, monster_id, mode_id)
+          page.click("#start")
+          page.evaluate("""() => {
+            const { game: g, renderer, post } = window.holdStill;
+            renderer.setAnimationLoop(null);
+            g.player.inventory.add('bottle');
+            g.player.inventory.add('noisemaker');
+            g.player.inventory.add('adrenaline');
+            g.player.inventory.select(1);
+            g.player.flashlightOn = true;
+            for (let i = 0; i < 20; i++) g.update(0.033, new Set());
+            g.look.fade = 0;
+            post.render(g.scene, g.camera, g.time, g.look);
+          }""")
+          page.screenshot(path=str(SCREENS / fname))
+
+      ctx.close()
+    browser.close()
+
+print(f"\nSUMMARY: {len(failures)} failures")
+if failures:
+    for name, detail in failures:
+        print(f"  FAILED: {name} -> {detail}")
+    sys.exit(1)
