@@ -430,6 +430,7 @@ export class CoopSession {
       if (key in state) monster[key] = state[key];
     }
     if ('infectedN' in state) monster._infectedN = state.infectedN;
+    if (state.net) monster.applyNet?.(state.net);
     if ('visible' in state) {
       monster.visible = state.visible !== false;
       if (monster.model?.root) monster.model.root.visible = state.visible !== false;
@@ -663,6 +664,7 @@ export class CoopSession {
       return locker ? { kind: 'locker', locker, x: locker.x, z: locker.z } : null;
     }
     if (what === 'generator') return { kind: 'generator', x: world.generator.x, z: world.generator.z, reach: 2.5 };
+    if (what === 'illusion') return this.game.allInteractables().find((thing) => thing.kind === what && thing.index === index) ?? null;
     return objectives.interactables().find((thing) => thing.kind === what && (thing.index ?? 0) === index) ?? null;
   }
 
@@ -694,6 +696,7 @@ export class CoopSession {
       game.take(target, at);
     } else if (target.kind === 'generator') game.fitFuses(remote, at);
     else if (target.kind === 'locker') this._hostHide(remote, target.locker);
+    else if (target.kind === 'illusion') target.threat.grabFake(target.index, remote);
     else if (target.kind === 'tenantKeys' && target.threat?.takeKeys()) game.hud.say('Keys. Find the marked door.', 3);
     else if (target.kind === 'tenantDoor' && target.threat?.useKeysOnPrison()) game.hud.say('Locked in. The latches open.', 3.5);
     else game.objectives.interact(target, { x: at.x, z: at.z, id: remote.id });
@@ -724,6 +727,7 @@ export class CoopSession {
   _hostUse(remote, { slot, kind }) {
     if (!isInventoryItem(kind) || remote.inventory[slot] !== kind) return;
     if (remote.hidden && kind !== 'battery') return;
+    this.game.noteItemUse(remote.at);
     if (kind === 'camera') this.game.objectives.handleUse({ ...remote.at, yaw: remote.aim, id: remote.id });
     if (isMissionItem(kind)) return; // never used up from the pocket
     if (isNewItem(kind)) {

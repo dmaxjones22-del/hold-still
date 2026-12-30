@@ -25,6 +25,12 @@ export const MONSTERS = [
   { id: 'lullaby', name: 'The Lullaby', description: 'A music box keeps it calm. Wind the main box, or set down a spare for about 18 seconds.' },
   { id: 'taxidermist', name: 'The Taxidermist', description: 'Posed figures; one moves only in the flicker. A work lamp steadies the lights so it cannot move.' },
   { id: 'grinner', name: 'The Grinner', description: 'Only in the corner of your eye. Smelling salts stop your blinks; a hand mirror catches it and pushes it back.' },
+  { id: 'wraith', name: 'The Wraith', description: 'Deaf, blind, and walls don’t stop it. It feels souls nearby, draws itself up, then flies. Pour salt, step aside late, or light a soul candle.' },
+  { id: 'mourner', name: 'The Mourner', description: 'It follows the scent along the way you walked. Double back, cross water, or use an air freshener or smoke bomb.' },
+  { id: 'cold', name: 'The Cold One', description: 'Slow, and it never stops coming. Faster in rooms it has frozen. Flares, candles and a hand warmer hold it off.' },
+  { id: 'inquisitor', name: 'The Inquisitor', description: 'Blind. It feels metal move and runs to where you will be. Hold still, change direction, and don’t carry much iron.' },
+  { id: 'sleeper', name: 'The Sleeper', description: 'Asleep until noise, light and items wake it. Then nothing outruns it. A music box settles it.' },
+  { id: 'rot', name: 'The Rot', description: 'It doesn’t chase; it spreads, and drags under whoever stands in it. Salt holds a patch back and a flare burns it off for a while.' },
 ];
 
 export const MISSIONS = [

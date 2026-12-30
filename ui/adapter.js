@@ -125,7 +125,7 @@ export function resultData(ui, game, run, result, { progression = null } = {}) {
   const { seconds, escaped } = result;
   const pair = result.ending ?? (escaped
     ? ['You got out', 'It took you ' + clock(seconds) + '. It is still down there.']
-    : (game.monster.deaths?.[result.reason] ?? DEATHS[result.reason] ?? DEATHS.chase));
+    : ((game.killer ?? game.monster).deaths?.[result.reason] ?? DEATHS[result.reason] ?? DEATHS.chase));
   const data = {
     ...ui.hud.state, ...run, ...result,
     title:result.title || pair[0],
@@ -327,6 +327,10 @@ const MONSTER_CAPTIONS = {
   mimicWhisper:'A warped voice', rotDrip:'Wet dripping', rotCreak:'Something creaking wet',
   tallyInhale:'Breathing nearby', tallyGasp:'A sharp gasp', hostessHum:'A low hum',
   mothFlutter:'Wings fluttering', echoGlitch:'A glitching echo', collectorClick:'Dry clicking',
+  wraithRise:'Air drawing in', wraithFly:'A rushing wail', wraithRecoil:'A hiss', mournerSniff:'Deep sniffing', mournerSob:'Sobbing',
+  iceCreak:'Ice creaking', chainSettle:'Chains settling', chainPull:'Chains pulled tight', interrogate:'A low voice asking questions',
+  sleeperWake:'A long waking breath', rotSizzle:'Wet sizzling', callerVoice:'A voice calling, calling', callerUnhinge:'A jaw cracking open',
+  glassStep:'Something sliding off glass', glassCrack:'Glass cracking', fakeScream:'A shriek', illusionReach:'Air humming',
 };
 const SURVIVOR_CAPTIONS = { whimper:'Someone whimpering', hushedPlea:'The survivor whispers', raggedBreath:'Ragged breathing' };
 

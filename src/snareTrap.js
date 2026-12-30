@@ -14,7 +14,7 @@ export function snareHoldFor(threat) {
 
 /** Crawler on walls/ceilings never trips floor snares. */
 export function canTripSnare(threat) {
-  if (!threat || threat.banished) return false;
+  if (!threat || threat.banished || threat.snareImmune) return false;
   if (threat.kind === 'crawler' && threat.surface !== 'floor') return false;
   return true;
 }

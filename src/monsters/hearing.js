@@ -29,6 +29,16 @@ export const HEARING = {
   hostess: { mul: 0.4, note: 'Resets the building; hears close work.' },
   puppeteer: { mul: 0.3, note: 'Invisible handler; short hearing at the puppet.' },
   swarm: { mul: 0.2, note: 'Makes noise more than it listens.' },
+  // Senses other than hearing.
+  wraith: { mul: 0, note: 'Deaf. Feels souls, not sound.' },
+  mourner: { mul: 0.3, note: 'Hunts by scent; wanders over to close noise.' },
+  cold: { mul: 0.3, note: 'Always knows where you are; barely listens.' },
+  inquisitor: { mul: 0.35, note: 'Feels iron move; short hearing.' },
+  sleeper: { mul: 1, note: 'Every noise in range wakes it a little.' },
+  rot: { mul: 0.5, note: 'Grows towards noise.' },
+  caller: { mul: 0.35, note: 'Waits in its lair; short hearing.' },
+  reflection: { mul: 0.15, note: 'Behind glass; hears almost nothing.' },
+  illusioner: { mul: 0.3, note: 'Watches more than it listens.' },
   // Specials.
   hunger: { mul: 0.15, note: 'Growth; barely reacts to sound.' },
   hush: { mul: 0, silence: true, silenceRange: 10, note: 'Deaf. Steals sound within ~10 m.' },

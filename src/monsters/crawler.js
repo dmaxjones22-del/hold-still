@@ -244,7 +244,8 @@ export class Crawler extends Walker {
   }
 
   chooseGrate(near) {
-    const spots = this.level.floor.filter((cell) => between(cell, near) > 4 && between(cell, near) < 9);
+    const spots = this.level.floor.filter((cell) => between(cell, near) > 4 && between(cell, near) < 9
+      && !this.game?.worldEffects?.ventSealedAt(cell));
     for (let i = 0; i < 12 && spots.length; i++) {
       const spot = pick(spots);
       if (this.level.findPath(spot.x, spot.z, near.x, near.z).length <= 8) return spot;

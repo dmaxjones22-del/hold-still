@@ -559,7 +559,7 @@ export class ActiveItems {
     // Sound grenade counters the Hollow; also overloads the Hush up close.
     let hit = false;
     for (const threat of game.threats?.() ?? [monster]) {
-      if (!threat || threat.distanceTo(at) > SOUND_GRENADE_RANGE) continue;
+      if (!threat || threat.bodiless || threat.distanceTo(at) > SOUND_GRENADE_RANGE) continue;
       if (threat.hitStun) {
         threat.hitStun(SOUND_GRENADE_SECONDS);
         hit = true;
