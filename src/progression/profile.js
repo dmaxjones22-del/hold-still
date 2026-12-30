@@ -70,11 +70,16 @@ function cleanIdList(src, allowed, max = 64) {
 export function migrateProfile(raw) {
   const base = defaultProfile();
   if (!raw || typeof raw !== 'object') return base;
+  const incomingVersion = Number(raw.version) || 0;
   const p = { ...base, ...raw };
   p.version = PROFILE_VERSION;
   p.xp = Math.max(0, Number(p.xp) || 0);
   p.marks = Math.max(0, Number(p.marks) || 0);
-  const perks = new Set([...FREE_PERKS, ...cleanIdList(p.unlockedPerks, PERK_ID_SET)]);
+  let perkIds = Array.isArray(p.unlockedPerks) ? [...p.unlockedPerks] : [];
+  if (incomingVersion < 4) {
+    perkIds = perkIds.map((id) => (id === 'steadyHands' ? 'sureSwing' : id));
+  }
+  const perks = new Set([...FREE_PERKS, ...cleanIdList(perkIds, PERK_ID_SET)]);
   p.unlockedPerks = [...perks];
   p.unlockedCharms = cleanIdList(p.unlockedCharms, CHARM_ID_SET);
   p.equippedCharms = cleanIdList(p.equippedCharms, CHARM_ID_SET, 2)

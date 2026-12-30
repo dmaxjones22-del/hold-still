@@ -17,7 +17,7 @@ export function unlockAllEnabled() {
   return false;
 }
 
-export const PROFILE_VERSION = 3;
+export const PROFILE_VERSION = 4;
 export const PROFILE_STORAGE_KEY = 'holdStill.progression.profile.v1';
 export const MAX_LEVEL = 30;
 export const CHARM_SLOT_LEVEL = 15;
@@ -54,7 +54,8 @@ export const PERK_UNLOCKS = {
   fieldMedic: { marks: 175, level: 8 },
   scentless: { marks: 165, level: 9 },
   secondWind: { marks: 200, level: 10 },
-  steadyHands: { marks: 190, level: 12 },
+  steadyHands: { marks: 180, level: 11 },
+  sureSwing: { marks: 190, level: 12 },
   coldBlooded: { marks: 210, level: 14 },
   faintSoul: { marks: 230, level: 16 },
   lucky: { marks: 250, level: 18 },

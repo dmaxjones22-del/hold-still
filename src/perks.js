@@ -19,6 +19,7 @@ export const PERK_IDS = [
   'faintSoul',
   'coldBlooded',
   'scentless',
+  'sureSwing',
   'steadyHands',
   'lucky',
   'ironGut',
@@ -103,11 +104,17 @@ export const PERKS = {
     upside: 'Walking trail fades fast',
     downside: 'Sprinting leaves a stronger trail',
   },
+  sureSwing: {
+    id: 'sureSwing',
+    name: 'Sure Swing',
+    upside: 'Wider Crowbar timing window',
+    downside: 'Shorter stun',
+  },
   steadyHands: {
     id: 'steadyHands',
     name: 'Steady Hands',
-    upside: 'Wider Crowbar timing window',
-    downside: 'Shorter stun',
+    upside: 'Hold-[E] interactions are much quieter',
+    downside: 'Those interactions take longer',
   },
   lucky: {
     id: 'lucky',
@@ -151,6 +158,7 @@ const emptyMods = () => ({
   secondWind: false,
   startBattery: 1,
   lootQualityMul: 1,
+  lootCountMul: 1,
   containerSpawnMul: 1,
   stimDurationMul: 1,
   stimCrashMul: 1,
@@ -228,9 +236,13 @@ export function buildPerkModifiers(ids) {
         mods.sprintTrailMul *= 1.65;
         mods.sense.scent *= 0.85;
         break;
-      case 'steadyHands':
+      case 'sureSwing':
         mods.crowbarWindowMul *= 1.4;
         mods.crowbarStunMul *= 0.7;
+        break;
+      case 'steadyHands':
+        mods.interactSpeedMul *= 0.62;
+        mods.interactNoiseMul *= 0.45;
         break;
       case 'lucky':
         mods.lootQualityMul *= 1.28;

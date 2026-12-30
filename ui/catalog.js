@@ -121,7 +121,8 @@ export const PERKS = [
   { id: 'faintSoul', name: 'Faint Soul', upside: 'Spirits sense your soul from ~30% closer', downside: 'Soul Candles burn out quicker for you' },
   { id: 'coldBlooded', name: 'Cold Blooded', upside: 'Cold slows you less', downside: 'Heat like the Hand Warmer helps you less' },
   { id: 'scentless', name: 'Scentless', upside: 'Walking trail fades fast', downside: 'Sprinting leaves a stronger trail' },
-  { id: 'steadyHands', name: 'Steady Hands', upside: 'Wider Crowbar timing window', downside: 'Shorter stun' },
+  { id: 'sureSwing', name: 'Sure Swing', upside: 'Wider Crowbar timing window', downside: 'Shorter stun' },
+  { id: 'steadyHands', name: 'Steady Hands', upside: 'Hold-[E] interactions are much quieter', downside: 'Those interactions take longer' },
   { id: 'lucky', name: 'Lucky', upside: 'Better container loot', downside: 'Fewer containers' },
   { id: 'ironGut', name: 'Iron Gut', upside: 'Adrenaline and Smelling Salts last longer', downside: 'Harder crash after' },
 ];

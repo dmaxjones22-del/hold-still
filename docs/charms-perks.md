@@ -1,6 +1,6 @@
 # Charms, perks, and sense categories
 
-## Perks (16)
+## Perks (17)
 
 Each perk has an upside and a **directly opposing** downside. In co-op, one unique perk per player is **merged for the whole team** (`game.perkMods`).
 
@@ -8,7 +8,9 @@ Keep: Light Feet, Keen Ears, Night Eyes, Quick Hands.
 
 Changed downsides: Deep Lungs, Strong Arm, Field Medic, Second Wind.
 
-New: Pack Rat, Featherweight, Faint Soul, Cold Blooded, Scentless, Steady Hands, Lucky, Iron Gut.
+New: Pack Rat, Featherweight, Faint Soul, Cold Blooded, Scentless, Sure Swing, Steady Hands, Lucky, Iron Gut.
+
+Sure Swing is the Crowbar timing perk (was briefly named Steady Hands). Steady Hands is now the opposite of Quick Hands: quieter hold-[E] (including searching containers), but slower. Old profiles that unlocked `steadyHands` as the Crowbar perk migrate to `sureSwing` (profile version 4).
 
 Unlocks (Marks + level) live in `src/progression/config.js` (`PERK_UNLOCKS`). Dev unlock: URL `?unlockAll` or `?unlock=all`, or `globalThis.HOLD_STILL_UNLOCK_ALL = true`. Production `UNLOCK_ALL` is `false`.
 
@@ -45,7 +47,9 @@ Categories: `sight` | `hearing` | `scent` | `soul` | `cold` | `physical` | `dece
 
 New item ids (`salt`, `crowbar`, `soulcandle`, `handwarmer`, `airfreshener`, `walkietalkie`, `sheet`, `ducttape`, `smokebomb`, `bandage`) are referenced by **string**. If the item is missing from `inventory.ITEMS`, shop still sells it but the match skips the effect.
 
-Crowbar window: `perkMods.crowbarWindowMul` (Steady Hands). Stun uses `crowbarStunMul` only when `kind === 'crowbar'`.
+Crowbar window: `perkMods.crowbarWindowMul` (Sure Swing). Stun uses `crowbarStunMul` only when `kind === 'crowbar'`.
+
+Container loot: Lucky raises `lootQualityMul` and lowers `containerSpawnMul`. Rabbit's Foot raises `charmMods.lootQualityMul`. Combined in `lootModifiers()` / `src/loot/table.js`. Charm world pickups use `getCharmSpawnSpots(level, containers)` from `src/loot/hidden.js` via `setCharmSpotProvider` (hardest containers + hidey-holes, never open floor).
 
 ## Charm spawn interface (containers PR)
 
@@ -63,10 +67,4 @@ const id = pickCharmForSpot({ difficulty: placed.difficulty, risk, rng });
 spawnCharmPickup(game, { ...placed, charmId: id });
 ```
 
-The containers PR should:
-
-1. Implement `getCharmSpawnSpots(level)` (spots with `difficulty`) plus charm-eligible container slots.
-2. Call `setCharmSpotProvider(getCharmSpawnSpots)` or assign `globalThis.getCharmSpawnSpots`.
-3. Keep `spawnCharm(spot)` returning a world position (stub already in `charmSpots.js`).
-
-Until that PR lands, `getCharmSpawnSpots` in `charmSpots.js` is a **hidden-placement fallback** (beds `H`, crates `C`, cabinets `F`, wall corners, monster start). Testing: `?forceCharm=rabbitsFoot`.
+`src/loot/hidden.js` implements `getCharmSpawnSpots(level, containers)` (difficulty + charm-eligible slots). `Game.start` calls `setCharmSpotProvider` so `listCharmSpots` uses that instead of the `charmSpots.js` fallback. `spawnCharm(spot)` still returns a world pose. Testing: `?forceCharm=rabbitsFoot`.

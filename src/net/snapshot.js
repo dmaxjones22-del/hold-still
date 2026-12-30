@@ -209,6 +209,13 @@ export function readSnapshot(raw) {
     players: list(state.players, MAX_PLAYERS).map((player) => readPlayer(object(player))),
     monster: readMonster(object(state.monster)),
     taken: list(state.taken, 500).filter(Number.isInteger),
+    containers: list(state.containers, 80).filter(isObject).map((row) => ({
+      i: whole(row.i, 0, 80),
+      open: row.open === true,
+      searched: row.searched === true,
+      loot: list(row.loot, 3).map((kind) => (typeof kind === 'string' && kind.length <= 24 ? kind : null)),
+      taken: list(row.taken, 3).map((t) => t === true),
+    })),
     activeItems: list(state.activeItems, 40)
       .filter((item) => isObject(item) && Number.isInteger(item.id)
         && (DEPLOYABLE.includes(item.kind) || THROWABLE.includes(item.kind)))

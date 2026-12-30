@@ -1,6 +1,6 @@
 // Extra consumables: placement from the current map, models, and what using each item does.
 // Map legend: O bottle, B battery, N music box, A adrenaline.
-// If a map has no N or A markers, those items are spread over its reachable empty floor cells.
+// Marked items sit on tables/workbenches. Everything else is rolled into searchable containers (src/loot).
 import * as THREE from 'three';
 import { ITEM_NAMES, SET_SNARE_SCALE, buildPickup } from './itemModels.js';
 import { CELL, SIDES } from './level.js';
@@ -61,7 +61,14 @@ function nearestSurvivor(game, at, range) {
   return best;
 }
 
+/** Marked map cells only — no random floor fills. Specials are stocked into containers. */
 export function extraItemSpawns(level, existing = []) {
+  const spawns = [];
+  for (const kind of Object.keys(ITEMS)) {
+    const marker = ITEMS[kind].marker;
+    if (!marker) continue;
+    for (const cell of level.find(marker)) spawns.push({ kind, cell, onFurniture: true });
+  }
   const starts = level.find('S');
   const start = starts[0];
   const walked = new Map([[start, 0]]);
@@ -74,62 +81,32 @@ export function extraItemSpawns(level, existing = []) {
       queue.push(next);
     }
   }
-
-  const spawns = [];
-  const kinds = Object.keys(ITEMS).filter((kind) => ITEMS[kind].fallback);
-  for (const kind of kinds) {
-    for (const cell of level.find(ITEMS[kind].marker)) spawns.push({ kind, cell });
-  }
-
   const exits = level.find('X');
-  // Whole cells rather than exact positions, which are scattered at random and would differ between co-op players.
-  const fixed = [...existing.map((item) => level.cellAt(item.x, item.z)), ...exits, ...level.find('SPMH'), ...level.lockers.map((locker) => locker.front)];
+  const fixed = [
+    ...existing.map((item) => level.cellAt(item.x, item.z)),
+    ...exits, ...level.find('SPMH'),
+    ...level.lockers.map((locker) => locker.front),
+  ];
   const candidates = level.floor.filter((cell) => cell.char === '.' && walked.has(cell)
     && walked.get(cell) >= 2
+    && SIDES.some(([dr, dc]) => level.at(cell.row + dr, cell.col + dc)?.char === '#')
     && !fixed.some((spot) => distance(spot, cell) < CELL * 1.5));
-
-  const missing = kinds.filter((kind) => level.find(ITEMS[kind].marker).length === 0);
-  const order = [];
-  const rounds = Math.max(0, ...missing.map((kind) => ITEMS[kind].fallback));
-  for (let i = 0; i < rounds; i++) {
-    for (const kind of missing) if (i < ITEMS[kind].fallback) order.push(kind);
-  }
-  for (let i = 0; i < SPECIAL_SPOTS; i++) order.push('special');
-
-  for (const kind of order) {
+  for (let i = 0; i < SPECIAL_SPOTS; i++) {
     if (!candidates.length) break;
-    const same = spawns.filter((spawn) => spawn.kind === kind);
-    let best = 0;
-    let bestScore = -Infinity;
-    candidates.forEach((cell, i) => {
-      let score;
-      if (same.length === 0) {
-        // The first of each new kind is reasonably near the start, so the player can discover it.
-        const wanted = kind === kinds[0] ? 5 : 8;
-        score = -Math.abs(walked.get(cell) - wanted) * CELL;
-        for (const spawn of spawns) {
-          if (distance(spawn.cell, cell) < CELL * 3) score -= 20;
-        }
-      } else {
-        score = Math.min(distance(cell, start), ...spawns.map((spawn) => distance(cell, spawn.cell)));
-        // Prefer spots near a wall, which look a little more natural.
-        if (SIDES.some(([dr, dc]) => level.at(cell.row + dr, cell.col + dc)?.char === '#')) score += 1;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        best = i;
-      }
-    });
-    const [cell] = candidates.splice(best, 1);
-    spawns.push({ kind, cell });
+    const [cell] = candidates.splice(Math.min(i * 3, candidates.length - 1), 1);
+    spawns.push({ kind: 'special', cell, inContainer: true });
   }
   return spawns;
 }
 
 /** Every item in itemModels.js, including the ones with no pickup marker or use yet. */
-const BUILDERS = Object.fromEntries(Object.keys(ITEM_NAMES).map((kind) => [kind, () => buildPickup(kind)]));
+export const BUILDERS = Object.fromEntries(Object.keys(ITEM_NAMES).map((kind) => [kind, () => buildPickup(kind)]));
 /** These light up once they are in play. */
 const LIT_IN_PLAY = ['flare', 'worklamp'];
+
+export function itemMesh(kind) {
+  return BUILDERS[kind]?.() ?? null;
+}
 
 /** Items that stay in play after they are used. The rest take effect at once. */
 export const DEPLOYABLE = ['soundgrenade', 'musicbox', 'flare', 'snare', 'worklamp'];
@@ -139,22 +116,16 @@ export const THROWABLE = [
   'battery', 'adrenaline', 'salts', 'mirror',
 ];
 
-/** Called at the end of World.buildItems. */
+/** Called at the end of World.buildItems. Marked loot sits on a table or bench — never on bare floor. */
 export function addExtraItems(world, add) {
-  let spot = 0;
-  for (const { kind, cell } of extraItemSpawns(world.level, world.items)) {
-    if (kind !== 'special') {
-      add(kind, BUILDERS[kind](), cell.x, 0.12, cell.z);
-      continue;
-    }
-    // The monster can still be changed on the title screen, so every special that could go here is built up front.
-    const kinds = [...new Set(Object.values(SPECIALS).flatMap((list) => (list.length ? [list[spot % list.length]] : [])))];
-    for (const special of kinds) {
-      if (!BUILDERS[special]) continue;
-      add(special, BUILDERS[special](), cell.x, 0.12, cell.z);
-      world.items.at(-1).specialSpot = spot;
-    }
-    spot++;
+  for (const { kind, cell, onFurniture, inContainer } of extraItemSpawns(world.level, world.items)) {
+    if (kind === 'special' || inContainer || !onFurniture) continue;
+    const mesh = itemMesh(kind);
+    if (!mesh) continue;
+    const y = kind === 'worklamp' ? 0.88 : 0.82;
+    add(kind, mesh, cell.x, y, cell.z);
+    const item = world.items.at(-1);
+    item.onFurniture = true;
   }
 }
 
@@ -167,7 +138,16 @@ export function stockSpecials(world, monsterKind) {
       world.setTaken(item, true);
       continue;
     }
-    world.setTaken(item, item.kind !== list[item.specialSpot % list.length]);
+    const wanted = list[item.specialSpot % list.length];
+    if (item.kind !== wanted && item.containerIndex !== undefined && item.object?.removeFromParent && itemMesh(wanted)) {
+      item.object.removeFromParent();
+      item.kind = wanted;
+      item.object = itemMesh(wanted);
+      world.place(item.object, item.x, item.y, item.z, 0, world.group);
+    }
+    const inBox = item.containerIndex !== undefined;
+    world.setTaken(item, item.kind !== wanted || inBox);
+    item.pendingSearch = inBox && item.kind === wanted;
   }
 }
 

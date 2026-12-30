@@ -111,7 +111,18 @@ export function spawnCharmPickups(game, { seed = null } = {}) {
       rng,
       forceId: i === 0 ? forced : null,
     });
-    spawnCharmPickup(game, { ...placed, charmId, kind: placed.kind ?? spot.kind });
+    const pickup = spawnCharmPickup(game, {
+      ...placed,
+      charmId,
+      kind: placed.kind ?? spot.kind,
+      containerIndex: spot.container?.index ?? placed.container?.index,
+    });
+    const inBox = (placed.kind ?? spot.kind) === 'container' || spot.container || placed.container;
+    if (pickup && inBox) {
+      pickup.pendingSearch = true;
+      pickup.containerIndex = spot.container?.index ?? placed.container?.index;
+      if (pickup.mesh) pickup.mesh.visible = false;
+    }
   }
   return game.charmPickups ?? [];
 }

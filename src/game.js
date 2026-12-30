@@ -24,8 +24,11 @@ import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfR
 import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
+import { revealContainer, stockContainers } from './loot/stock.js';
+import { getCharmSpawnSpots } from './loot/hidden.js';
 import { applyCharmsToPlayer, pickupCharm, tryLastBreath, charmLabel } from './charms.js';
 import { disposeCharmPickups, spawnCharmPickups, tickCharmGlint } from './charmWorld.js';
+import { setCharmSpotProvider } from './charmSpots.js';
 import { getSenseMul } from './senses.js';
 import { createRunStats, noteStrayRemoved } from './progression/runStats.js';
 import { SLIDE_NOISE } from './slide.js';
@@ -101,6 +104,7 @@ export class Game {
 
     this.interactables = [
       ...this.world.items,
+      ...(this.world.containers ?? []),
       ...this.level.lockers.map((locker) => ({ kind: 'locker', locker, x: locker.x + locker.dirX * 0.1, z: locker.z + locker.dirZ * 0.1 })),
       { kind: 'generator', x: this.world.generator.x, z: this.world.generator.z, reach: 2.5 },
       { kind: 'exit', x: this.world.exit.x, z: this.world.exit.z - 0.1 },
@@ -204,7 +208,6 @@ export class Game {
     const seed = this.coop?.seed ?? null;
     this.runStats = createRunStats();
     this.world.reset(seed);
-    stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
     clearSaltsClouds(this);
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
@@ -225,6 +228,9 @@ export class Game {
     applyCharmsToPlayer(this.player, equippedCharms);
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
+    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
+    stockSpecials(this.world, this.monster.kind);
+    setCharmSpotProvider((level) => getCharmSpawnSpots(level, this.world.containers ?? []));
     disposeCharmPickups(this);
     spawnCharmPickups(this, { seed });
     this.world.nightAmbientBoost = this.perkMods?.nightAmbientBoost ?? 0;
@@ -618,9 +624,13 @@ export class Game {
       }
     }
     for (const charm of this.charmPickups ?? []) {
-      if (!charm.taken) extras.push(charm);
+      if (!charm.taken && !charm.pendingSearch) extras.push(charm);
     }
-    return [...this.interactables, ...this.objectives.interactables(), ...extras];
+    return [
+      ...this.interactables.filter((thing) => !thing.disabled),
+      ...this.objectives.interactables(),
+      ...extras,
+    ];
   }
 
   promptFor(target) {
@@ -646,7 +656,23 @@ export class Game {
       case 'snare':
       case 'salts':
       case 'mirror':
-      case 'worklamp': return player.inventory.prompt(target.kind);
+      case 'worklamp':
+      case 'salt':
+      case 'crowbar':
+      case 'soulcandle':
+      case 'handwarmer':
+      case 'airfreshener':
+      case 'walkietalkie':
+      case 'sheet':
+      case 'ducttape':
+      case 'smokebomb':
+      case 'bandage':
+        return player.inventory.prompt(target.kind);
+      case 'container':
+        if (target.disabled) return '';
+        if (target.searched) return target.slots?.some((s) => s.kind && !s.taken) ? '' : 'Already searched';
+        if (target.hold?.active) return `Searching… ${Math.ceil(target.hold.left)}s`;
+        return `Hold [E] Search ${target.label ?? 'container'}`;
       case 'charm': return `[E] Take ${charmLabel(target.charmId)}`;
       case 'fuse': return '[E] Take fuse';
       case 'locker':
@@ -685,7 +711,20 @@ export class Game {
       if (thing.kind === 'collectorNest') thing.threat?.smashNest?.(step, actor);
       else if (thing.kind === 'puppetPerch') thing.threat?.cutAtPerch?.(step, actor);
       else if (thing.kind === 'locker' && thing.locker?.locked && tenant) tenant.forceLock(thing.locker, step);
+      else if (thing.kind === 'container' && !thing.searched && !thing.disabled) {
+        if (thing.hold.tick(step, actor, this)) this._finishSearch(thing);
+      }
     }
+  }
+
+  _finishSearch(box) {
+    revealContainer(this.world, box, this);
+    const got = box.slots.filter((s) => s.kind && !s.taken);
+    const names = got.map((s) => ITEMS[s.kind]?.label ?? s.kind).join(', ');
+    const charm = (this.charmPickups ?? []).find((c) => !c.pendingSearch && c.containerIndex === box.index && !c.taken);
+    const label = charm ? [names, charmLabel(charm.charmId)].filter(Boolean).join(', ') : names;
+    this.hud.say(got.length || charm ? `Inside: ${label}` : 'Empty.', 2.8);
+    this.audio.burst({ at: { x: box.x, y: 1, z: box.z }, duration: 0.18, freq: 420, type: 'bandpass', gain: 0.7, echo: 0.4 });
   }
 
   act(action) {
@@ -697,6 +736,7 @@ export class Game {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive
       if (coop?.interceptInteract(this.target)) return;
       if (this.target?.kind === 'collectorNest' || this.target?.kind === 'puppetPerch') return;
+      if (this.target?.kind === 'container' && !this.target.searched) return;
       this.interact();
     } else if (action === 'crouch') {
       const keys = this._keys ?? new Set();
@@ -769,6 +809,16 @@ export class Game {
       case 'salts':
       case 'mirror':
       case 'worklamp':
+      case 'salt':
+      case 'crowbar':
+      case 'soulcandle':
+      case 'handwarmer':
+      case 'airfreshener':
+      case 'walkietalkie':
+      case 'sheet':
+      case 'ducttape':
+      case 'smokebomb':
+      case 'bandage':
         if ((player.pickupLag ?? 0) > 0) {
           audio.denied();
           return;

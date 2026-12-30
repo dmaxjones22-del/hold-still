@@ -10,7 +10,7 @@ import {
 import { getSenseMul } from '../src/senses.js';
 import { getCharmSpawnSpots, spawnCharm, setCharmSpotProvider, listCharmSpots } from '../src/charmSpots.js';
 import { computePayout } from '../src/progression/payouts.js';
-import { ProfileStore, mergeProfiles } from '../src/progression/profile.js';
+import { ProfileStore, mergeProfiles, migrateProfile } from '../src/progression/profile.js';
 import { UNLOCK_ALL, SHOP_ITEMS, PERK_UNLOCKS, CHARM_SLOT_LEVEL } from '../src/progression/config.js';
 import { evaluateChallenges } from '../src/progression/challenges.js';
 import { applyRunRewards } from '../src/progression/apply.js';
@@ -18,8 +18,8 @@ import { canUnlockPerk } from '../src/progression/purchases.js';
 import { Level } from '../src/level.js';
 
 describe('perks', () => {
-  it('defines 16 perks each with opposing up/down', () => {
-    assert.equal(Object.keys(PERKS).length, 16);
+  it('defines 17 perks each with opposing up/down', () => {
+    assert.equal(Object.keys(PERKS).length, 17);
     for (const perk of Object.values(PERKS)) {
       assert.ok(perk.upside && perk.downside);
     }
@@ -86,6 +86,18 @@ describe('perks', () => {
   it('coop unique picks still required', () => {
     assert.equal(validateCoopPicks([{ perkId: 'packRat' }, { perkId: 'packRat' }]).ok, false);
     assert.equal(validateCoopPicks([{ perkId: 'packRat' }, { perkId: 'lucky' }]).ok, true);
+  });
+
+  it('sure swing is the crowbar window perk; steady hands quiets hold-E', () => {
+    const swing = buildPerkModifiers(['sureSwing']);
+    assert.ok(swing.crowbarWindowMul > 1.3);
+    assert.ok(swing.crowbarStunMul < 0.75);
+    const quiet = buildPerkModifiers(['steadyHands']);
+    assert.ok(quiet.interactNoiseMul < 0.5);
+    assert.ok(quiet.interactSpeedMul < 0.7);
+    const quick = buildPerkModifiers(['quickHands']);
+    assert.ok(quiet.interactNoiseMul < quick.interactNoiseMul);
+    assert.ok(quiet.interactSpeedMul < quick.interactSpeedMul);
   });
 });
 
@@ -191,6 +203,17 @@ describe('profile merge and payouts', () => {
     const low = canUnlockPerk({ ...store.get(), level: 1, marks: 999 }, 'fieldMedic');
     assert.equal(low.ok, false);
     assert.equal(low.reason, 'level');
+  });
+
+  it('migrates old Steady Hands crowbar perk to Sure Swing', () => {
+    const store = new ProfileStore();
+    store.useMemory();
+    const p = migrateProfile({
+      version: 3, xp: 0, marks: 0, unlockedPerks: ['lightFeet', 'steadyHands'],
+    });
+    assert.ok(p.unlockedPerks.includes('sureSwing'));
+    assert.equal(p.unlockedPerks.includes('steadyHands'), false);
+    assert.equal(p.version, 4);
   });
 
   it('merge unions charms and challenges', () => {

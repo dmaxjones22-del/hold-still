@@ -32,7 +32,7 @@ const cleanCode = (value) => text(value, 16).toUpperCase().replace(/[^A-Z0-9]/g,
 const cleanSetting = (value, fallback) => (typeof value === 'string' && /^[a-z0-9_-]{1,24}$/i.test(value) ? value : fallback);
 const PERK_IDS = new Set([
   'lightFeet', 'deepLungs', 'strongArm', 'nightEyes', 'quickHands', 'fieldMedic', 'keenEars', 'secondWind',
-  'packRat', 'featherweight', 'faintSoul', 'coldBlooded', 'scentless', 'steadyHands', 'lucky', 'ironGut',
+  'packRat', 'featherweight', 'faintSoul', 'coldBlooded', 'scentless', 'sureSwing', 'steadyHands', 'lucky', 'ironGut',
 ]);
 const CHARM_IDS = new Set([
   'rabbitsFoot', 'owlFeather', 'driedLavender', 'crackedLens', 'emberStone',

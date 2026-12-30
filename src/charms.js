@@ -210,7 +210,7 @@ export function rollCharmId({ depth = 0.4, risk = 0.3, rng = Math.random } = {})
 }
 
 /** Register a pickup (mesh optional — charmWorld.js attaches the placeholder). */
-export function spawnCharmPickup(game, { x, y = 0.12, z, charmId, kind = 'hidden', mesh = null } = {}) {
+export function spawnCharmPickup(game, { x, y = 0.12, z, charmId, kind = 'hidden', mesh = null, containerIndex } = {}) {
   const id = cleanCharmId(charmId);
   if (!game || !id || !Number.isFinite(x + z)) return null;
   const pickup = {
@@ -221,6 +221,8 @@ export function spawnCharmPickup(game, { x, y = 0.12, z, charmId, kind = 'hidden
     x, y, z,
     mesh,
     taken: false,
+    pendingSearch: false,
+    containerIndex: Number.isInteger(containerIndex) ? containerIndex : undefined,
     phase: Math.random() * 6,
     reach: 1.6,
   };

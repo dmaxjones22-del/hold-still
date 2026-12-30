@@ -6,6 +6,7 @@ import { decorateMap } from './mapDecor.js';
 import { buildZonedShell } from './mapShell.js';
 import * as props from './props.js';
 import { addExtraItems } from './items.js';
+import { animateContainers, placeContainers, placeLootFurniture, stockContainers } from './loot/stock.js';
 import { ceilingTexture, floorTexture, scrawlTexture, smearTexture, wallTexture } from './textures.js';
 
 const wallH = (level) => level.wallHeight ?? WALL_HEIGHT;
@@ -68,6 +69,8 @@ export class World {
     this.ambient = new THREE.AmbientLight(0x8ea4bd, 0);
     this.group.add(this.ambient);
     this.items = [];
+    this.containers = [];
+    this.charmSpots = [];
     this.flying = [];
     this.shards = [];
 
@@ -83,6 +86,7 @@ export class World {
       ...this.exit.leaves,
       ...this.generator.sockets.map((socket) => socket.fuse),
       ...this.cabinets.map((cabinet) => cabinet.object),
+      ...(this.containers ?? []).map((c) => c.lid).filter(Boolean),
     ]);
     if (level.map) decorateMap(this, scene);
     this.reset();
@@ -243,13 +247,14 @@ export class World {
   buildItems() {
     const add = (kind, object, x, y, z, yaw) => {
       const ground = this.level.heightAt(x, z);
+      const lift = y > 0.4 ? y : 0;
       this.items.push({ kind, x, y: ground + y, z, object, taken: false });
-      this.place(object, x, ground, z, yaw, this.group);
+      this.place(object, x, ground + lift, z, yaw, this.group);
     };
-    for (const { x, z } of this.level.find('B')) add('battery', props.buildBattery(), x + rand(-0.4, 0.4), 0.05, z + rand(-0.4, 0.4), rand(0, 6));
-    for (const { x, z } of this.level.find('O')) add('bottle', props.buildBottle(), x + rand(-0.4, 0.4), 0.15, z + rand(-0.4, 0.4));
 
     addExtraItems(this, add);
+    placeLootFurniture(this);
+    placeContainers(this);
 
     this.cabinets = this.level.find('F').map((cell) => {
       const [dr, dc] = SIDES.find(([r, c]) => this.level.at(cell.row + r, cell.col + c).char === '#');
@@ -311,6 +316,7 @@ export class World {
     this.stocked = shuffled.slice(0, FUSES_NEEDED);
     this.stocked.forEach((item, i) => this.fuseLights[i].position.set(item.x, item.y, item.z));
 
+    stockContainers(this, seed);
     this.setInstalledFuses(0);
     for (const lamp of this.lamps) lamp.light.color.setHex(this.level.map?.theme.lamp ?? LAMP_COLOUR);
     this.ambient.color.setHex(this.level.map?.theme.ambient ?? 0x8ea4bd);
@@ -322,7 +328,7 @@ export class World {
 
   setTaken(item, taken) {
     item.taken = taken;
-    item.object.visible = !taken;
+    if (item.object) item.object.visible = !taken;
   }
 
   setInstalledFuses(count) {
@@ -366,6 +372,7 @@ export class World {
     this.updateLamps(dt, time, monster, tellFx);
     this.updateBottles(dt);
     this.updateShards(dt);
+    animateContainers(this, dt);
 
     this.stocked.forEach((item, i) => {
       this.fuseLights[i].intensity = item.taken ? 0 : 0.9 + Math.sin(time * 3 + i) * 0.25;

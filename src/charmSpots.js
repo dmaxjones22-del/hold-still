@@ -134,7 +134,7 @@ export function spawnCharm(spot) {
     difficulty: spot.difficulty ?? 0.4,
     kind: spot.kind ?? 'hidden',
     hidden: true,
-    container: !!spot.container,
+    container: spot.container ?? null,
   };
 }
 

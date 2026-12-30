@@ -21,6 +21,7 @@ import { GoreKillEffects } from '../models/goreProps.js';
 import { resolveCoopVictimClip } from '../models/coopGoreKills.js';
 import { pickKillClip } from '../models/killClips.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
+import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const round = (value) => Math.round(value * 1000) / 1000;
@@ -374,6 +375,7 @@ export class CoopSession {
         .filter((m) => m && !m.banished)
         .map((m) => writeThreatBody(m, level)),
       taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
+      containers: containerSnapshot(game.world),
       activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
       cries: this.cries,
@@ -410,6 +412,7 @@ export class CoopSession {
     game.world.items.forEach((item, i) => {
       if (taken.has(i) !== item.taken) game.world.setTaken(item, taken.has(i));
     });
+    applyContainerSnapshot(game.world, state.containers);
     game.activeItems.mirror(state.activeItems);
     if (state.installed !== game.installed) {
       game.installed = state.installed;
@@ -610,6 +613,7 @@ export class CoopSession {
     const { world, level } = this.game;
     const item = world.items.indexOf(target);
     if (item >= 0) this._request('interact', { what: 'item', index: item });
+    else if (target.kind === 'container') return false;
     else if (target.kind === 'locker') this._request('interact', { what: 'locker', index: level.lockers.indexOf(target.locker) });
     else this._request('interact', { what: target.kind, index: target.index ?? 0 });
     return true;
