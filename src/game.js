@@ -1161,15 +1161,19 @@ export class Game {
     if (t > 1.8) this.finish({ escaped: false });
   }
 
-  /** Stands the body in front of the camera, looking up or down into its face. */
+  /** Stands the body so its face, wherever the attack has swung it, ends up in front of the camera. */
   bringFaceToFace(model, away, arrived) {
     const { camera, player, level } = this;
-    const gap = lerp(this.lungeFrom, 0.95, arrived);
-    const x = camera.position.x + away.x * gap;
-    const z = camera.position.z + away.z * gap;
+    const gap = lerp(this.lungeFrom, 0.8, arrived);
+    const { position } = model.root;
     const lifted = model.root.parent === this.monsterLift ? this.monsterLift.position.y : 0;
-    model.root.position.set(x, level.heightAt(player.x, player.z) - lifted, z);
-    camera.rotation.x += Math.atan2(model.facePosition().y - camera.position.y, gap) * arrived;
+    position.set(camera.position.x + away.x * gap, level.heightAt(player.x, player.z) - lifted, camera.position.z + away.z * gap);
+    const face = model.facePosition();
+    const height = clamp(face.y - camera.position.y, -0.4, 0.3);
+    position.x += (camera.position.x + away.x * gap - face.x) * arrived;
+    position.y += (camera.position.y + height - face.y) * arrived;
+    position.z += (camera.position.z + away.z * gap - face.z) * arrived;
+    camera.rotation.x += Math.atan2(height, gap) * arrived;
   }
 
   /** Taken by something with no body: down through the floor. */
