@@ -15,6 +15,8 @@ export class NetClient {
     this.retries = 0;
     this.handlers = new Map();
     this.queue = [];
+    this.pingTimer = null;
+    this.pingId = 0;
   }
 
   on(type, fn) {
@@ -61,6 +63,10 @@ export class NetClient {
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
+      if (this.pingTimer) {
+        clearInterval(this.pingTimer);
+        this.pingTimer = null;
+      }
       this.connected = false;
       this.emit('close', {});
       if (this.session) this.#retry();
@@ -106,7 +112,17 @@ export class NetClient {
     this.connected = true;
     this.retries = 0;
     for (const msg of this.queue.splice(0)) ws.send(msg);
+    this.#startHeartbeat(ws);
     this.emit('open', {});
+  }
+
+  #startHeartbeat(ws) {
+    clearInterval(this.pingTimer);
+    this.pingTimer = setInterval(() => {
+      if (ws.readyState !== 1) return;
+      ws.send(JSON.stringify({ type: 'ping', id: ++this.pingId }));
+    }, 20_000);
+    if (this.pingTimer.unref) this.pingTimer.unref();
   }
 
   #retry() {

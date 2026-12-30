@@ -39,7 +39,7 @@ export class Faceless extends Walker {
   hitByBottle(at) {
     if (this.banished || !at) return false;
     if (this.distanceTo(at) > 1.6) return false;
-    if (this.state === 'stunned') return false;
+    if (this.state === 'stunned' && this.lastHitKind !== 'bottle') return false;
     this.banishProgress = 1;
     this.game?.banishWildcard?.('faceless');
     return true;
