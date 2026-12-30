@@ -296,15 +296,15 @@ test('lobby perk picks are unique and appear in teamPerks', async (t) => {
   await guest.join(code);
   if (host.inbox.some((m) => m.type === 'lobby')) await host.next('lobby');
   host.send({ type: 'pickPerk', perkId: 'lightFeet' });
-  const lobbyA = await host.next('lobby');
+  const lobbyA = await host.next('lobby', (m) => m.settings.teamPerks?.includes('lightFeet'));
   assert.deepEqual(lobbyA.settings.teamPerks, ['lightFeet']);
-  await guest.next('lobby');
+  await guest.next('lobby', (m) => m.settings.teamPerks?.includes('lightFeet'));
   guest.send({ type: 'pickPerk', perkId: 'keenEars' });
-  const lobbyB = await guest.next('lobby');
+  const lobbyB = await guest.next('lobby', (m) => [...(m.settings.teamPerks ?? [])].sort().join() === 'keenEars,lightFeet');
   assert.deepEqual([...lobbyB.settings.teamPerks].sort(), ['keenEars', 'lightFeet']);
-  await host.next('lobby');
+  await host.next('lobby', (m) => [...(m.settings.teamPerks ?? [])].sort().join() === 'keenEars,lightFeet');
   host.send({ type: 'pickPerk', perkId: null });
-  const lobbyC = await host.next('lobby');
+  const lobbyC = await host.next('lobby', (m) => m.players.find((p) => p.id === host.id)?.perkId == null);
   assert.equal(lobbyC.players.find((p) => p.id === host.id).perkId, null);
 });
 

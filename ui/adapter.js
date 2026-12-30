@@ -82,6 +82,9 @@ export function readGameState(game, run) {
     Object.assign(state, o.hudState());
   }
 
+  const reviveMul = game.perkMods?.reviveSpeedMul ?? 1;
+  state.reviveSeconds = coop?.active ? coop.reviveSeconds() : 3.2 / reviveMul;
+
   if (coop) {
     state.team = coop.allMemberStates().map((m) => ({
       id:m.id, name:m.name || 'Survivor', self:m.id === coop.playerId, status:memberStatus(m),

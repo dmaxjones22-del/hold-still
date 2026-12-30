@@ -41,8 +41,12 @@ export class Hollow extends Monster {
     if (this.state !== 'hunt') this.enter('alert');
   }
 
-  deafen(seconds) {
+  hitStun(seconds) {
     super.stun(seconds);
+  }
+
+  deafen(seconds) {
+    this.hitStun(seconds);
   }
 
   /** Drawn to a music box, deaf to everything else while it plays. */

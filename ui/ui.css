@@ -345,7 +345,11 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 .prompt-box kbd { margin-right:6px; }
 .revive-bar { height:4px; margin-top:8px; min-width:200px; background:rgba(217,210,192,.2); }
 .revive-bar i { display:block; height:100%; background:var(--success); }
-.hud-center-state { position:absolute; top:32%; left:50%; transform:translateX(-50%); width:min(560px,80%); text-align:center; }
+.hud-center-state { position:absolute; top:32%; left:50%; transform:translateX(-50%); width:min(560px,80%); text-align:center; z-index:4; }
+.hud-layer.is-downed .hud-bottom-center { visibility:hidden; pointer-events:none; }
+.hud-layer.is-downed .hud-notifications { display:none; }
+.hud-layer.is-downed .hud-message { display:none; }
+.hud-layer.is-downed .hud-center-state { top:40%; }
 .down-banner { padding:26px; background:linear-gradient(90deg,transparent,rgba(5,5,4,.75),transparent); display:grid; gap:14px; }
 .down-banner .eyebrow { color:var(--danger); }
 .down-banner h2 { font-size:76px; }
@@ -726,6 +730,25 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 
 /* The media queries above cannot see the UI scale, which leaves less room than the window has. */
 .screen-view { container:screen / size; }
+@container screen (max-height:640px) and (min-width:761px) {
+ .page-lobby>.content.lobby-shell { inset:58px 0 42px; padding-top:8px; }
+ .page-lobby .lobby-map-image { height:72px; }
+ .page-lobby .lobby-descriptions,.page-lobby .lobby-rules { display:none; }
+ .page-lobby .lobby-left { gap:8px; }
+ .page-lobby .lobby-left>.lobby-chat { flex:1 1 92px; min-height:92px; }
+ .page-lobby .lobby-chat-log { flex:1 1 auto; min-height:44px; font-size:13px; }
+ .page-lobby .invite-panel { padding:10px 14px; gap:14px; }
+ .page-lobby .room-code span { height:40px; width:38px; font-size:30px; }
+ .page-lobby .setup-perks .map-description { margin-bottom:6px; line-height:1.35; max-height:2.7em; overflow:hidden; }
+ .page-lobby .setup-perks .perk-grid { gap:6px; }
+ .page-lobby .setup-perks .perk-card { padding:8px 10px; min-height:0; }
+ .page-lobby .lobby-right { gap:8px; }
+ .page-lobby .lobby-fields { gap:8px; }
+ .page-lobby .lobby-actions { padding:10px 16px; }
+ .hud-layer.is-downed .hud-center-state { top:36%; }
+ .hud-layer.is-downed .hud-team { max-height:28vh; overflow:auto; }
+}
+
 @container screen (max-height:645px) and (min-width:761px) {
  :is(.page-menu,.page-pause) .topbar { height:58px; }
  :is(.page-menu,.page-pause) .bottombar { min-height:42px; }

@@ -39,7 +39,7 @@ const {
   catchInSnare, SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, tickSnarePin,
 } = await import('../src/snareTrap.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
-const { tryHitMonster } = await import('../src/monsters/hits.js');
+const { tryHitMonster, STUN_DEFAULT, STUN_LOUD } = await import('../src/monsters/hits.js');
 const {
   rollWildcards, compatibleWildcards, WILDCARD_POOL, INCOMPATIBLE, AFFINITY, homeChance,
 } = await import('../src/monsters/wildcard.js');
@@ -282,6 +282,47 @@ check('sound grenade deafens the watcher', () => {
   drop(items, 'soundgrenade', spot);
   step(0.5);
   assert.equal(monster.state, 'stunned');
+});
+
+function assertItemStunned(monster, kind, seconds) {
+  if (kind === 'still') {
+    assert.ok((monster.pinned ?? 0) >= seconds - 0.1, 'still pinned');
+    return;
+  }
+  assert.equal(monster.state, 'stunned', `${kind} should be stunned`);
+  assert.ok((monster.stunFor ?? 0) >= seconds - 0.1, `${kind} stunFor`);
+}
+
+check('hollow: flashlight squeal still alerts instead of stunning', () => {
+  const { monster, player } = setup('hollow');
+  monster.enter('patrol');
+  monster.lastPlayer = player;
+  monster.stun();
+  assert.equal(monster.state, 'alert');
+});
+
+check('item stun: a thrown bottle stuns every main monster', () => {
+  const at = (m) => ({ x: m.x, z: m.z, y: 0 });
+  for (const kind of Object.keys(KINDS)) {
+    const { monster, game } = setup(kind);
+    if (kind === 'crawler') monster.surface = 'floor';
+    monster.enter?.(kind === 'still' ? 'stalking' : 'patrol');
+    assert.ok(tryHitMonster(monster, 'bottle', at(monster), { game }));
+    assertItemStunned(monster, kind, STUN_DEFAULT);
+  }
+});
+
+check('item stun: a sound grenade stuns every main monster in range', () => {
+  const at = (m) => ({ x: m.x, z: m.z, y: 0 });
+  for (const kind of Object.keys(KINDS)) {
+    const { monster, items } = setup(kind);
+    if (kind === 'crawler') monster.surface = 'floor';
+    monster.enter?.(kind === 'still' ? 'stalking' : 'patrol');
+    const item = items.add({ kind: 'soundgrenade', x: monster.x, z: monster.z });
+    item.landed = true;
+    items.detonate(item);
+    assertItemStunned(monster, kind, STUN_LOUD);
+  }
 });
 
 check('music box holds the hollow', () => {

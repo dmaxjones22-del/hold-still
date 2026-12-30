@@ -36,14 +36,14 @@ export function catchInSnare(threat, at, seconds = snareHoldFor(threat)) {
   threat.snarePin = { x: threat.x, z: threat.z };
   threat.snareHold = Math.max(threat.snareHold ?? 0, seconds);
 
-  if (threat.kind === 'hollow' && typeof threat.deafen === 'function') {
-    threat.deafen(seconds);
-  } else if (threat.kind === 'still' && typeof threat.stun === 'function') {
-    threat.stun(seconds);
+  if (typeof threat.hitStun === 'function') {
+    threat.hitStun(seconds);
   } else if (threat.kind === 'hunger') {
     threat.sated = Math.max(threat.sated ?? 0, seconds);
     threat.enter?.('dormant');
     cry(threat, 'hungerPulse', 0.5);
+  } else if (typeof threat.deafen === 'function') {
+    threat.deafen(seconds);
   } else if (typeof threat.stun === 'function') {
     threat.stun(seconds);
   } else {
