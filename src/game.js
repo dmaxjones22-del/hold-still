@@ -9,7 +9,9 @@ import { ITEMS, isInventoryItem } from './inventory.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
 import { setWildcards, clearWildcards, applyRunModelsLoaded } from './monsters/index.js';
-import { ensureRunModels } from './models/glbCache.js';
+import {
+  ensureRunModels, isKeyLoaded, keysForRun, loadKeys, ModelLoadError,
+} from './models/glbCache.js';
 import { monsterHasKillClips, pickKillClip } from './models/killClips.js';
 import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
