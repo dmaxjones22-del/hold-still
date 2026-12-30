@@ -18,6 +18,7 @@ import { ensureGoreAssetsLoaded, goreSettingOn, preloadGoreAssets } from './mode
 import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
+import { updateTells, clearTells } from './monsters/tells.js';
 import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfRevive } from './salts.js';
 import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
@@ -237,12 +238,13 @@ export class Game {
     this.setMode('playing');
   }
 
-  /** Host/solo: maybe spawn quiet second threats. Guests apply from the host snapshot. */
+  /** Host/solo: maybe spawn quiet second threats (Strays). Guests apply from the host snapshot. */
   rollWildcard(seed) {
     if (this.coop?.active && !this.coop.isHost) return;
     const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-    const urlOverride = params?.get('wildcard') ?? null;
-    const urlMaxRaw = params?.get('wildcards');
+    // ?stray= / ?strays= are aliases for ?wildcard= / ?wildcards= (internal ids unchanged).
+    const urlOverride = params?.get('wildcard') ?? params?.get('stray') ?? null;
+    const urlMaxRaw = params?.get('wildcards') ?? params?.get('strays');
     const urlChanceRaw = params?.get('wildcardChance');
     const coopSettings = this.coop?.active ? this.coop.settings : null;
     const max = coopSettings?.wildcardMax ?? this.wildcardMax ?? 1;
@@ -345,7 +347,8 @@ export class Game {
     else if (this.mode === 'escaped') this.updateEscaped(dt, keys);
     this.liftMonster(dt);
     this.world.eyeAdjustment = this.mode === 'playing' ? this.player.tuck : 0;
-    this.world.update(dt, this.time, this.monster);
+    this.world.update(dt, this.time, this.monster, this.tellFx);
+    if (this.mode !== 'playing' && (this.tellFx || this._tellDust)) clearTells(this);
   }
 
   liftMonster(dt) {
@@ -481,6 +484,7 @@ export class Game {
         holdStill: false,
         fidget: 0,
       });
+      if (this.tellFx || this._tellDust) clearTells(this);
       return;
     }
 
@@ -529,9 +533,9 @@ export class Game {
       forward: player.forward(),
       monster,
       fear: look.fear,
-      chased,
       siren: this.world.powered ? this.world.generator : null,
     });
+    updateTells(this, dt);
     if (this.objectives.active) this.objectives.drawCarrying();
     if (this.level.cellAt(player.x, player.z).char === 'X' && this.objectives.canEscape()) this.escape();
   }

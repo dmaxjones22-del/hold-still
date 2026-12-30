@@ -1013,4 +1013,41 @@ check('faceless: shatter banishes even after pass-by bottle stun', () => {
   assert.ok(monster.banished);
 });
 
+check('player-facing stray group label is centralised', async () => {
+  const {
+    WILDCARD_GROUP_LABEL, WILDCARD_GROUP_SINGULAR, wildcardGroupLower,
+  } = await import('../src/monsters/labels.js');
+  assert.equal(WILDCARD_GROUP_LABEL, 'Strays');
+  assert.equal(WILDCARD_GROUP_SINGULAR, 'Stray');
+  assert.equal(wildcardGroupLower(), 'strays');
+  const tabs = (await import('../ui/settings.js')).TABS;
+  const gameplay = tabs.find((t) => t.id === 'gameplay');
+  const group = gameplay.groups.find((g) => g.title === 'Strays');
+  assert.ok(group, 'settings should title the group Strays');
+  assert.ok(group.items.some((item) => /strays/i.test(item.label)), group.items.map((i) => i.label));
+});
+
+check('every main and stray has a distinct proximity tell', async () => {
+  const { TELL_KINDS, tellBlurb, tellStrength } = await import('../src/monsters/tells.js');
+  const mains = ROSTER.map((e) => e.id);
+  const strays = [...WILDCARD_POOL];
+  for (const id of [...mains, ...strays]) {
+    assert.ok(TELL_KINDS.includes(id), `missing tell for ${id}`);
+    assert.ok(tellBlurb(id)?.length > 10, `missing tell blurb for ${id}`);
+  }
+  assert.equal(tellStrength(100), 0);
+  assert.equal(tellStrength(2), 1);
+  assert.ok(tellStrength(10) > 0 && tellStrength(10) < 1);
+});
+
+check('chase music system is gone from the audio engine', async () => {
+  assert.equal(typeof AudioEngine.prototype.buildChaseStrings, 'undefined');
+  const fs = await import('node:fs');
+  const audioSrc = fs.readFileSync(new URL('../src/audio.js', import.meta.url), 'utf8');
+  assert.ok(!audioSrc.includes('buildChaseStrings'));
+  assert.ok(!/ease\(this\.strings\.gain,\s*chased/.test(audioSrc));
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(!mainSrc.includes('chased: info.chased'));
+});
+
 console.log('All monster checks passed.');

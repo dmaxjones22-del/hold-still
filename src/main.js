@@ -84,9 +84,6 @@ const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
 Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
 ui.setSelection({ map: HERE, monster: chosenMonsterId(), mission: chosenMission() });
 
-// Chase music for monsters whose HUD "coming for you" flag is deliberately off.
-const updateAudio = audio.update.bind(audio);
-audio.update = (dt, info) => updateAudio(dt, { ...info, chased: info.chased || Boolean(info.monster.chasing) });
 installCaptions(ui, game, { monsterSounds: Sounds, survivorSounds: SurvivorSounds });
 
 const input = new Input({

@@ -138,6 +138,7 @@ export function resultData(ui, game, run, result, { progression = null } = {}) {
     .filter(Boolean);
   if (wildNames.length) {
     data.wildcard = wildNames.join(', ');
+    data.strays = data.wildcard;
     data.note = (data.note ? data.note + ' ' : '') + `Also in the dark: ${wildNames.join(', ')}.`;
   }
   const banished = game.banishLabel?.() ?? [];

@@ -1,4 +1,5 @@
 import { esc, ico } from './catalog.js';
+import { WILDCARD_GROUP_LABEL, WILDCARD_GROUP_SINGULAR, wildcardGroupLower } from '../src/monsters/labels.js';
 
 export const STORAGE_KEY = 'holdStill.ui.settings.v1';
 
@@ -49,7 +50,7 @@ export const TABS = [
   { id: 'audio', label: 'Audio', icon: 'audio', groups: [
     { title: 'Volume', items: [
       range('master', 'Master volume', 100, 0, 100, 1, '%', 'Controls every sound in the game.'),
-      range('music', 'Music volume', 80, 0, 100, 1, '%', 'Chase strings and other musical tension.'),
+      range('music', 'Music volume', 80, 0, 100, 1, '%', 'Musical stings and residual tension layers (no chase music).'),
       range('sfx', 'Sound effects', 100, 0, 100, 1, '%', 'Footsteps, monsters, items and alarms.'),
       range('ambience', 'Ambience', 80, 0, 100, 1, '%', 'Drones, ventilation and distant sounds.'),
       range('uiVolume', 'Interface sounds', 35, 0, 100, 1, '%', 'Clicks and changes inside menus.'),
@@ -78,8 +79,8 @@ export const TABS = [
       toggle('showChat', 'Team messages', true),
       toggle('pauseOnBlur', 'Pause when tab is hidden', true, 'Solo only. Co-op keeps running.'),
     ]},
-    { title: 'Wildcard monsters', items: [
-      range('wildcardMax', 'Max wildcards per round', 1, 0, 3, 1, '', '0 turns them off. Each slot may spawn a quieter second threat. In co-op the host’s values apply.'),
+    { title: `${WILDCARD_GROUP_LABEL}`, items: [
+      range('wildcardMax', `Max ${wildcardGroupLower()} per round`, 1, 0, 3, 1, '', `0 turns them off. Each slot may spawn a quieter ${WILDCARD_GROUP_SINGULAR.toLowerCase()}. In co-op the host’s values apply.`),
       range('wildcardChance', 'Spawn chance', 35, 0, 100, 1, '%', 'Rolled once per remaining slot after home affinities. 100% with 3 slots is allowed for testing.'),
       { id: 'resetMimicMemory', type: 'action', label: 'Forget what The Mimic learned', description: 'Clears The Mimic’s saved habits from this browser.' },
       { id: 'resetProgression', type: 'action', label: 'Reset profile & progression', description: 'Clears XP, Marks, unlocks, stash and lifetime stats from this browser.' },

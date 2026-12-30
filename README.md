@@ -4,6 +4,8 @@ A first-person browser horror game. Something down here is blind, and it is list
 
 The marketing site is at `/`. The game is at `/play/`. Invite links may be `/play/?room=CODE` or the older `/?room=CODE` (which redirects to `/play/`).
 
+Secondary threats are called **Strays** in the UI (settings, lobby, landing copy). Internal ids and URL params still use `wildcard` / `wildcards` / `wildcardChance` for compatibility; `?stray=` / `?strays=` are accepted as aliases.
+
 The client is static HTML + ES modules. Online co-op uses a small Node server that also serves the game locally.
 
 ## Solo (local)
