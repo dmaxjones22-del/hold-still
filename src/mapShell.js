@@ -78,9 +78,10 @@ export function buildZonedShell(world) {
     else {
       geometry = new THREE.PlaneGeometry(CELL, kind === 'wall' ? height : CELL);
       if (kind === 'wall') {
-        // Textures cover 3 m from the floor up, so tall walls repeat them and short ones show the foot.
+        // Textures cover 3 m from the floor up unless the surface says otherwise, so tall walls repeat them and short ones show the foot.
+        const cover = surface(name).userData.wallMetres ?? 3;
         const uv = geometry.getAttribute('uv');
-        for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * height + lift) / 3);
+        for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * height + lift) / cover);
       }
     }
     const mesh = new THREE.InstancedMesh(geometry, surface(name), matrices.length);

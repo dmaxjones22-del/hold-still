@@ -8,7 +8,7 @@ import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
 const { showSource, sourceUrl } = window.HOLD_STILL_SITE ?? {};
 const ui = createUI({
   initialScreen: 'loading',
-  selection: { map: selectedMap?.id ?? DEFAULT_MAP },
+  selection: { map: selectedMap.id },
   maps: MAP_CHOICES,
   items: ITEMS,
   sourceUrl: showSource ? sourceUrl : null,

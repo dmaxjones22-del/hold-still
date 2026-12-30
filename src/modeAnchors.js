@@ -69,11 +69,11 @@ function declaredList(raw) {
   return Array.isArray(raw) ? raw : [raw];
 }
 
-/** Anchors for the original building, which has no entry in maps.js. */
+/** Legacy tests that still pass `map = null` to Level (static grid in level.js). */
 export const ORIGINAL_ANCHORS = {};
 
 function mapAnchors(level, modeId) {
-  return (level.map ? level.map.anchors : ORIGINAL_ANCHORS)?.[modeId] ?? {};
+  return (level.map?.anchors ?? ORIGINAL_ANCHORS)?.[modeId] ?? {};
 }
 
 /** Whether the map says anything about where this mode's things go. */

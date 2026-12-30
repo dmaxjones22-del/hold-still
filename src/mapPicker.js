@@ -2,7 +2,7 @@
 import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
 
 export function mountMapPicker() {
-  const current = selectedMap?.id ?? DEFAULT_MAP;
+  const current = selectedMap.id;
   const style = document.createElement('style');
   style.textContent = [
     '#map-picker{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:min(600px,86vw)}',

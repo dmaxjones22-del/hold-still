@@ -1,6 +1,6 @@
 // Red Hollow Mine: dug, not built. Chambers of no particular shape joined by wandering tunnels, one of which carries the
 // rails. The big chamber has the open shaft in the middle of it.
-import { Plan, settle, STEP } from './plan.js';
+import { Plan, pickTitle, settle, STEP } from './plan.js';
 
 const ROWS = 35, COLS = 37;
 
@@ -60,7 +60,7 @@ export function generateMine(seed) {
     description: 'Caves and tunnels dug round an open shaft. A cart still rolls on the old rails. If a canary drops off its perch, get out.',
     generatorHint: 'The generator is in the digging face, a small chamber lit by one lamp.',
     theme: { style: 'mine', wallHeight: 3.2, lamp: 16751961, ambient: 10849155, fog: 853508, fogDensity: 0.055 },
-    title: { row: 29, col: 19 },
+    title: pickTitle(p, { row: 29, col: 19 }),
     base: { top: 3, floor: 'mineFloor', wall: 'mineRock', ceiling: 'mineRoof' },
     skins: Object.fromEntries(['stope', 'camp', 'cavern', 'store', 'shaft', 'crystal', 'lake', 'entry', 'powder'].map((t) => [t, [t === 'lake' ? 'mineLake' : 'mineFloor', 'mineRock', 'mineRoof']])),
     smears: ['entry', 'shaft', 'camp'], missions: ['cavern', 'crystal', 'lake', 'powder', 'store', 'camp', 'stope', 'shaft'],

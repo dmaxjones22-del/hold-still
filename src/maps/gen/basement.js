@@ -1,6 +1,6 @@
 // Hospital Basement: no corridors inside. Rooms are cut out of two blocks and open straight into each other, around a
 // two-storey boiler hall, with a narrow steam tunnel running all the way round the outside.
-import { Plan, settle } from './plan.js';
+import { Plan, pickTitle, settle } from './plan.js';
 
 const ROWS = 27, COLS = 39;
 
@@ -64,7 +64,7 @@ export function generateBasement(seed) {
     description: 'Under the old hospital: rooms that open into rooms, a roaring boiler hall and a steam tunnel all the way round. Watch the pressure gauges.',
     generatorHint: 'The generator is between the two boilers, in the tall hall at the centre.',
     theme: { style: 'basement', wallHeight: 3, lamp: 0xd3e4c4, ambient: 0x8ea4bd, fog: 0x0a0c0b, fogDensity: 0.052 },
-    title: { row: 20, col: 19 },
+    title: pickTitle(p, { row: 25, col: 12 }),
     base: { top: 3, floor: 'cellarFloor', wall: 'cellarWall', ceiling: 'wardCeiling' },
     skins: {
       tunnel: ['cellarFloor', 'wardConcreteWall', 'mineRoof'], boiler: ['pumpGrate', 'furnaceWall', 'roofDeck'], store: ['cellarFloor', 'cellarWall'], entry: ['cellarCheck', 'cellarTile'],

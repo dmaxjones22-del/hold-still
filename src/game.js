@@ -381,7 +381,7 @@ export class Game {
 
   updateTitle(dt) {
     const { monster, camera } = this;
-    if (this.level.map) {
+    if (this.level.map?.title) {
       this.updateMapTitle(dt);
       return;
     }

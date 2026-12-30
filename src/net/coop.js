@@ -248,11 +248,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, monster, mission, wildcardMax, wildcardChance }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, monster, mission, wildcardMax, wildcardChance });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance });
   }
 
   joinGame({ code, name }) {
@@ -1215,6 +1215,7 @@ export class CoopSession {
       const spot = this.game.objectives.recover();
       if (spot) {
         this._wakeEveryone(spot);
+        this.net.state(this.buildSnapshot());
         return;
       }
       if (this.possess?.phase === 'kill' && !this.livingSurvivors().length) {

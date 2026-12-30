@@ -44,7 +44,7 @@ if (!globalThis.createImageBitmap) {
 }
 await loadKeys(SURVIVOR_VARIANTS);
 
-const ALL_MAPS = { original: null, ...MAPS };
+const ALL_MAPS = { original: MAPS.original, ...MAPS };
 const KINDS = { listener: Monster, hollow: Hollow, still: StillOne, crawler: Crawler };
 const DT = 1 / 30;
 const HOLD = new Set(['KeyE']);

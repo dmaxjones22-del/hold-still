@@ -7,7 +7,7 @@ import { PostProcess } from './post.js';
 import { ROSTER, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
 import { Sounds } from './monsters/sounds.js';
 import { MISSIONS, chosenMission } from './objectives.js';
-import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
+import { DEFAULT_MAP, MAP_CHOICES, DEFAULT_SEEDS, layoutSeed, selectedMap } from './maps.js';
 import { CoopSession } from './net/coop.js';
 import { clearSession, parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/protocol.js';
 import { serverOverride, wakeServer, wsUrl } from './net/server.js';
@@ -53,7 +53,8 @@ function offerMergeThenSignIn(session) {
     onCancel: () => { void finishSignIn(session, false); },
   });
 }
-const HERE = selectedMap?.id ?? DEFAULT_MAP; // the world is built once, so another map needs a reload
+const HERE = selectedMap.id; // the world is built once, so another map needs a reload
+const HERE_SEED = layoutSeed(HERE);
 const PENDING_KEY = 'holdStill.ui.pending';
 const CONNECT_MS = 10_000;
 const SLOW_MS = 3000;
@@ -250,9 +251,11 @@ function takePending() {
   }
 }
 
-function settingsUrl({ map, monster, mission, room }) {
+function settingsUrl({ map, monster, mission, room, mapSeed }) {
   const url = new URL('/play/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
+  const seed = mapSeed ?? (map ? DEFAULT_SEEDS[map] : DEFAULT_SEEDS[DEFAULT_MAP]);
+  if (seed && seed !== DEFAULT_SEEDS[map ?? DEFAULT_MAP]) url.searchParams.set('seed', String(seed));
   if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
   if (room) url.searchParams.set('room', room);
@@ -267,12 +270,14 @@ let switchingMap = false;
 
 /** Reloads onto the host's map if this page has a different one, keeping the player's place in the room. */
 function ensureMap(settings, room) {
-  if (settings.map === HERE || !MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
+  const wantSeed = settings.mapSeed ?? DEFAULT_SEEDS[settings.map ?? DEFAULT_MAP];
+  if (settings.map === HERE && wantSeed === HERE_SEED) return false;
+  if (!MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
   if (switchingMap) return true;
   switchingMap = true;
   saveSession({ ...coop.net.session, code: room, name: coop.localName }, { mapSwitch: true });
   ui.setLoading({ progress: 0.05, label: `Loading ${ui.map(settings).name}…`, selection: settings });
-  location.assign(settingsUrl({ ...settings, room }).href);
+  location.assign(settingsUrl({ ...settings, room, mapSeed: wantSeed }).href);
   return true;
 }
 
@@ -386,7 +391,7 @@ function hostRoom({ name, map, monster, mission }) {
   ui.clearChat();
   const wildcardMax = ui.settings.values.wildcardMax ?? 1;
   const wildcardChance = ui.settings.values.wildcardChance ?? 35;
-  connect(() => coop.hostGame({ name, map, monster, mission, wildcardMax, wildcardChance }));
+  connect(() => coop.hostGame({ name, map, mapSeed: HERE_SEED, monster, mission, wildcardMax, wildcardChance }));
 }
 
 ui.setHandlers({

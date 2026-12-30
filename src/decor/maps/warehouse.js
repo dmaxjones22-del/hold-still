@@ -14,10 +14,15 @@ export function dressWarehouse(D, scene) {
 
   // Racking, five shelves and 5.4 m tall, floor and yard alike.
   const racks = D.cells('floor', '%');
+  const rackTop = (c) => (c.sky ? Math.min(5.4, level.wallHeight - 0.35) : 5.4);
   racks.forEach((c) => {
-    D.done.add(c); const k = kit.cell(c.row, c.col, D.along(c));
-    for (const x of [-0.97, 0.97]) for (const z of [-0.5, 0.5]) k.box(0.09, 5.4, 0.09, blueSteel, x, 0, z);
-    for (const y of [0.15, 1.45, 2.75, 4.05]) { for (const z of [-0.5, 0.5]) k.box(1.94, 0.12, 0.06, orange, 0, y, z); k.box(1.9, 0.03, 1, C.wood, 0, y + 0.1, 0); if (R() < 0.8) k.box(R(0.7, 1.7), R(0.5, 1), 0.9, [C.paleWood, wrap, C.wood, C.paper][Math.floor(R(0, 3.9))], R(-0.1, 0.1), y + 0.13, 0); }
+    D.done.add(c); const k = kit.cell(c.row, c.col, D.along(c)); const top = rackTop(c);
+    for (const x of [-0.97, 0.97]) for (const z of [-0.5, 0.5]) k.box(0.09, top, 0.09, blueSteel, x, top / 2, z);
+    for (const y of [0.15, 1.45, 2.75, 4.05].filter((h) => h < top - 0.2)) {
+      for (const z of [-0.5, 0.5]) k.box(1.94, 0.12, 0.06, orange, 0, y, z);
+      k.box(1.9, 0.03, 1, C.wood, 0, y + 0.1, 0);
+      if (R() < 0.8) k.box(R(0.7, 1.7), R(0.5, 1), 0.9, [C.paleWood, wrap, C.wood, C.paper][Math.floor(R(0, 3.9))], R(-0.1, 0.1), y + 0.13, 0);
+    }
   });
   const strips = racks.filter((c) => (c.row + c.col) % 2 === 0), tubes = D.swarm(new THREE.BoxGeometry(1.3, 0.07, 0.16), new THREE.MeshBasicMaterial(), strips.length), on = strips.map(() => 0);
   strips.forEach((c, i) => { const a = D.along(c); tubes.put(i, c.x + (a ? 0.75 : 0), 4.9, c.z + (a ? 0 : 0.75), { ry: a }); });

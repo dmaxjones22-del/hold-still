@@ -292,6 +292,29 @@ export function settle(name, seed, build, needs) {
   throw new Error(`${name}, seed ${seed}: ${why.join(', ')}`);
 }
 
+/** A floor cell with open space to the east for the title-screen camera (see tests/check-maps.mjs). */
+export function pickTitle(plan, fallback) {
+  const CELL = 2;
+  const clearEast = (row, col, metres = 16) => {
+    const x0 = (col + 0.5) * CELL;
+    const z0 = (row + 0.5) * CELL;
+    for (let step = 0; step <= metres; step += 0.5) {
+      const x = x0 + step;
+      const r = Math.floor(z0 / CELL);
+      const c = Math.floor(x / CELL);
+      if (!plan.open(r, c)) return false;
+    }
+    return true;
+  };
+  for (let row = 1; row < plan.rows - 1; row++) {
+    for (let col = 1; col < plan.cols - 9; col++) {
+      if (!plan.open(row, col)) continue;
+      if (clearEast(row, col)) return { row, col };
+    }
+  }
+  return fallback;
+}
+
 /** The number in ?seed=, or the map's own. Everyone in a co-op game has to load the same one. */
 export function chosenSeed(fallback) {
   if (typeof location === 'undefined') return fallback;

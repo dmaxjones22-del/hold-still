@@ -1,6 +1,6 @@
 // Harrow Farm: open yard and a real corn maze, carved fresh for every seed. The house, barn, root cellar, orchard and family
 // plot sit round them.
-import { Plan, settle } from './plan.js';
+import { Plan, pickTitle, settle } from './plan.js';
 
 const ROWS = 41, COLS = 55;
 
@@ -95,7 +95,7 @@ export function generateFarm(seed) {
     description: 'A dusk farmstead round a corn maze that is never cut the same way twice. The corn moves when something is in it, and the scarecrows know where.',
     generatorHint: 'The generator is in the barn, below the hayloft.',
     theme: { style: 'farm', outdoor: true, lamp: 16764023, ambient: 4864040, fog: 0x191520, fogDensity: 0.03, ambience: { drone: 36, draught: 140, gain: 0.05 }, outdoorMuffle: 0.35 },
-    title: { row: 15, col: p.find('S')[1] },
+    title: pickTitle(p, { row: 15, col: p.find('S')[1] }),
     base: { top: undefined, floor: 'grass', wall: 'siding', outer: 'siding', outerTop: 3.4, lamp: 3.4, skirt: 'barnBoards', steps: 'planks' },
     skins: { corn: ['soil'], heart: ['track'], kitchen: ['lino', 'wallpaper', 'planks'], bedroom: ['planks', 'wallpaper', 'planks'], nursery: ['planks', 'wallpaper', 'planks'], parlour: ['planks', 'wallpaper', 'planks'], barn: ['straw', 'barnBoards', 'barnBoards'], loft: ['straw', 'barnBoards', 'barnBoards'], steps: ['earth', 'earth', 'earth'], cellar: ['earth', 'earth', 'planks'], orchard: ['meadow'], graves: ['mud'], well: ['track'] },
     zones: [

@@ -190,6 +190,10 @@ function startle(game, at) {
 }
 
 function inFrame(o, actor) {
+  for (const anomaly of o.anomalies) {
+    if (anomaly.taken) continue;
+    if (Math.hypot(anomaly.x - actor.x, anomaly.z - actor.z) < 0.5) return anomaly;
+  }
   let best = null;
   let bestFacing = EVIDENCE_AIM_DOT;
   for (const anomaly of o.anomalies) {

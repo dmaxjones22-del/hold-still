@@ -1,6 +1,7 @@
 // Run with: node tests/check-maps.mjs
 import assert from 'node:assert/strict';
 import { Level, SIDES } from '../src/level.js';
+import { MODE_ANCHOR_NEEDS, resolveModeAnchors } from '../src/modeAnchors.js';
 import { MAPS } from '../src/maps.js';
 
 const allowed = new Set('#.SMX^v<>CHPFBO*NA+/,=%T-|');
@@ -22,7 +23,7 @@ function bfs(level, start) {
   return distances;
 }
 
-for (const map of [null, ...Object.values(MAPS)]) {
+for (const map of Object.values(MAPS)) {
   const level = new Level(map);
   const name = map?.id ?? 'original';
   for (const cell of level.cells) {
@@ -70,14 +71,15 @@ for (const map of [null, ...Object.values(MAPS)]) {
     const x = (map.title.col + .5) * 2, z = (map.title.row + .5) * 2;
     assert(level.canWalk(x, z, x + 16, z, .35), name + ': title camera view is blocked');
     // Optional mode-anchor spots (dawn/getaway/evidence/beacons/supply/lockdown) must be walkable.
-    if (map.anchors) {
-      const spots = [
-        map.anchors.vehicle, map.anchors.safeRoom, map.anchors.blastDoor,
-        ...(map.anchors.beacons ?? []), ...(map.anchors.breakers ?? []), ...(map.anchors.anomalies ?? []),
-      ].filter(Boolean);
-      for (const spot of spots) {
-        const cell = level.at(spot.row, spot.col);
-        assert(cell && fromPlayer.has(cell), name + ': anchor ' + (spot.id ?? '?') + ' unreachable');
+    for (const modeId of Object.keys(MODE_ANCHOR_NEEDS)) {
+      const anchors = resolveModeAnchors(level, modeId);
+      for (const { key, count } of MODE_ANCHOR_NEEDS[modeId]) {
+        const raw = anchors[key];
+        const list = key === 'safeRoom' ? [raw?.cell ?? raw] : [raw].flat();
+        assert(list.length === count, name + ': ' + modeId + '.' + key + ' count');
+        for (const spot of list) {
+          assert(spot && fromPlayer.has(spot), name + ': ' + modeId + '.' + key + ' unreachable');
+        }
       }
     }
   }
@@ -93,4 +95,4 @@ for (const map of [null, ...Object.values(MAPS)]) {
     cabinets.length + ' fuse cabinets, ' + level.lockers.length + ' lockers, generator and exit reachable.');
 }
 
-assert.equal(new Level().rows, 20, 'default should be the original map');
+assert.equal(new Level().rows, MAPS.original.grid.length, 'default should be the generated original map');
