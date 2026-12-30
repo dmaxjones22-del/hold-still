@@ -3,7 +3,7 @@
 The marketing site and the game are a Render **static site**. Online co-op and accounts use a separate Render **web service**, because static hosts do not pass WebSockets through. Both are defined in `render.yaml` in this repo.
 
 Live co-op server: https://hold-still-coop-inf2.onrender.com  
-Expected static site (after Blueprint sync): https://hold-still-site.onrender.com
+Live static site: https://hold-still-site-inf2.onrender.com (Render assigned the `-inf2` suffix)
 
 ## Blueprint services
 
@@ -25,14 +25,14 @@ Do this once `render.yaml` is on `main`, or after changing it:
 
    | Name | Value | What it does |
    | --- | --- | --- |
-   | `ALLOWED_ORIGINS` | `https://hold-still-site.onrender.com,https://hold-still-58cb.apps.grok.bot` | Sites that may connect, separated by commas |
+   | `ALLOWED_ORIGINS` | `https://hold-still-site-inf2.onrender.com,https://hold-still-58cb.apps.grok.bot` | Sites that may connect, separated by commas |
    | `CLIENT_IP_HEADER` | `cf-connecting-ip` | Where the join limit gets a player's address |
    | `NODE_VERSION` | `22` | Node version |
    | `SESSION_SECRET` | (dashboard secret) | Required for register/login and profile sync |
    | `TRUST_PROXY` | `1` | Trust Render’s forwarded client address |
    | `DATABASE_URL` | from `hold-still-db` | Postgres for accounts and rooms |
 
-   If Render assigns the static site a URL other than `https://hold-still-site.onrender.com` (a suffix is common), update `ALLOWED_ORIGINS` and the Open Graph URLs in `index.html` / `play/index.html` to match, then redeploy.
+   If the static site URL changes again, update `ALLOWED_ORIGINS` and the Open Graph / canonical URLs in `index.html` / `play/index.html`, then sync the Blueprint / redeploy.
 
 4. **Check the co-op server.** Open `https://hold-still-coop-inf2.onrender.com/health`. It should show `"ok":true` (and `store: postgres` when the database is connected).
 5. **Check the site.** Open the static site URL. `/` is the landing page; `/play/` is the game. Invite links shaped like `/?room=CODE` redirect to `/play/?room=CODE`.

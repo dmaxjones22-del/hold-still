@@ -5,7 +5,7 @@ import { openAccountStore } from './accounts.mjs';
 const PORT = Number(process.env.PORT) || 8082;
 /** Sites whose pages may connect. */
 const allowedOrigins = (process.env.ALLOWED_ORIGINS
-  || 'https://hold-still-site.onrender.com,https://hold-still-58cb.apps.grok.bot')
+  || 'https://hold-still-site-inf2.onrender.com,https://hold-still-58cb.apps.grok.bot')
   .split(',').map((origin) => origin.trim().replace(/\/+$/, '')).filter(Boolean);
 
 const accountStore = await openAccountStore();
