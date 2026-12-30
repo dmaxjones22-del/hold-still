@@ -5,3 +5,5 @@ export * from './purchases.js';
 export * from './objectiveSteps.js';
 export * from './runStats.js';
 export * from './apply.js';
+export * from './challenges.js';
+export * from './unlocks.js';

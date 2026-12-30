@@ -135,12 +135,16 @@ export function getCharmSpawnSpots(level, containers = []) {
   return spots;
 }
 
-/**
- * Stub the charms PR wires. If charm code is already on main, it can replace this
- * by setting `globalThis.holdStillCharms.spawn` or exporting spawnCharm from src/charms.js.
- */
-export function spawnCharm(spot, world = null) {
-  const hosted = globalThis.holdStillCharms?.spawn;
-  if (typeof hosted === 'function') return hosted(spot, world);
-  return { kind: 'charm', stub: true, spot, mesh: null };
+/** World pose for a hidden charm spot (used by charmWorld via charmSpots.spawnCharm). */
+export function spawnCharm(spot) {
+  if (!spot) return null;
+  return {
+    x: spot.x,
+    y: spot.y ?? 0.12,
+    z: spot.z,
+    difficulty: spot.difficulty ?? 0.4,
+    kind: spot.kind ?? 'hidden',
+    hidden: true,
+    container: spot.container ?? null,
+  };
 }

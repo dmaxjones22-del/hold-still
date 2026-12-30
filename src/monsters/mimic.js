@@ -4,6 +4,7 @@
 //
 //   patrol -> mimic / stalk -> ambush -> hunt        burst or sound grenade -> stunned (brief)
 import { Walker, between, pick, rand } from './common.js';
+import { getSenseMul } from '../senses.js';
 import { survivorVariantIndex } from '../models/glbCache.js';
 import { cry } from './sounds.js';
 import { counters, loadMemory, observe, playerKey } from './mimicMemory.js';
@@ -288,8 +289,10 @@ export class Mimic extends Walker {
   }
 
   fakeLife() {
-    this.fakeIn -= this._dt ?? 1 / 30;
-    this.callIn -= this._dt ?? 1 / 30;
+    const focus = this.lastPlayer ?? this.game?.player;
+    const tell = getSenseMul(focus, 'deception');
+    this.fakeIn -= (this._dt ?? 1 / 30) / tell;
+    this.callIn -= (this._dt ?? 1 / 30) / tell;
     if (this.fakeIn <= 0) {
       this.fakeIn = rand(2.4, 5.5);
       this.audio.monsterStep?.({ x: this.x + rand(-1.2, 1.2), z: this.z + rand(-1.2, 1.2) }, 0.35);

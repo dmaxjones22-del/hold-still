@@ -1,6 +1,7 @@
 // The Watcher’s poor eyes: short range, narrow forward cone, line of sight only.
 import * as THREE from 'three';
 import { isWatched } from './common.js';
+import { getSenseMul } from '../senses.js';
 
 /** Metres it can make out movement or noise-lit shapes in its forward cone. */
 export const WATCHER_SIGHT_RANGE = 8;
@@ -26,10 +27,11 @@ function sightRange(monster, player, level) {
   const dist = between(monster, player);
   const moving = !player.isStill;
   const lit = flashlightHelps(player, monster, level);
-  if (!moving && !lit && dist > WATCHER_SIGHT_STILL_DARK) return 0;
-  if (lit) return WATCHER_SIGHT_LIT_RANGE;
-  if (moving) return WATCHER_SIGHT_RANGE;
-  return WATCHER_SIGHT_STILL_DARK;
+  const sense = getSenseMul(player, 'sight');
+  if (!moving && !lit && dist > WATCHER_SIGHT_STILL_DARK * sense) return 0;
+  if (lit) return WATCHER_SIGHT_LIT_RANGE * sense;
+  if (moving) return WATCHER_SIGHT_RANGE * sense;
+  return WATCHER_SIGHT_STILL_DARK * sense;
 }
 
 /** True when the Watcher’s cone and line of sight reach the survivor. */

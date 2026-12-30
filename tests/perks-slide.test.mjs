@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  PERKS, SECOND_WIND_START_BATTERY, buildPerkModifiers, applyPerksToGame,
+  PERKS, buildPerkModifiers, applyPerksToGame,
   validateCoopPicks, teamPerksFromPlayers, trySecondWind,
 } from '../src/perks.js';
 import {
@@ -11,8 +11,8 @@ const SPRINT_STEP_NOISE = 35;
 const LUNG_DRAIN = 0.22;
 
 describe('perks', () => {
-  it('defines eight perks with upsides and downsides', () => {
-    assert.equal(Object.keys(PERKS).length, 8);
+  it('defines seventeen perks with upsides and downsides', () => {
+    assert.equal(Object.keys(PERKS).length, 17);
     for (const perk of Object.values(PERKS)) {
       assert.ok(perk.name && perk.upside && perk.downside);
     }
@@ -24,20 +24,19 @@ describe('perks', () => {
     assert.ok(m.sprintSpeedMul < 0.92);
   });
 
-  it('deep lungs slows lung drain and speeds stamina drain', () => {
+  it('deep lungs slows lung drain and recovery', () => {
     const m = buildPerkModifiers(['deepLungs']);
     assert.ok(m.lungDrainMul < 0.7);
-    assert.ok(m.staminaDrainMul > 1.2);
+    assert.ok(m.lungRefillMul < 0.7);
+    assert.ok(m.breathNoiseMul > 1.2);
     const drained = 1 - LUNG_DRAIN * m.lungDrainMul;
     assert.ok(drained > 1 - LUNG_DRAIN);
   });
 
-  it('strong arm boosts throw stun', () => {
+  it('strong arm boosts throw with spread', () => {
     const m = buildPerkModifiers(['strongArm']);
-    assert.ok(m.stunMul >= 1.39);
     assert.ok(m.throwSpeedMul > 1.15);
-    assert.ok(m.pickupDelay > 0.4);
-    assert.ok(2.0 * m.stunMul > 2.7);
+    assert.ok(m.throwSpread > 0.1);
   });
 
   it('night eyes and keen ears modifiers', () => {
@@ -54,34 +53,24 @@ describe('perks', () => {
     assert.ok(q.interactSpeedMul >= 1.39);
     assert.ok(q.interactNoiseMul >= 1.34);
     const f = buildPerkModifiers(['fieldMedic']);
-    assert.equal(f.inventorySlots, 2);
+    assert.equal(f.inventorySlots, 3);
     assert.ok(f.reviveSpeedMul >= 1.99);
+    assert.ok(f.selfHealSpeedMul < 0.6);
   });
 
-  it('second wind battery, burst seal, and catch prevention', () => {
+  it('second wind limp after catch prevention', () => {
     const m = buildPerkModifiers(['secondWind']);
     assert.equal(m.secondWind, true);
-    assert.equal(m.startBattery, SECOND_WIND_START_BATTERY);
     const player = {
       secondWindLeft: 0, burstSealed: false, battery: 1, flashlightOn: true, locker: null,
       inventory: { slots: [null, null, null], selected: 0 },
       perkMods: null, fidget: 9, velocity: { x: 1, z: 0 }, stamina: 0, exhausted: true,
-      chargeBattery(amount) {
-        if (amount > 0) this.burstSealed = false;
-        this.battery = Math.min(1, this.battery + amount);
-      },
     };
     const game = { player, perkMods: null, teamPerks: [], hud: { say() {} } };
     applyPerksToGame(game, ['secondWind']);
-    assert.equal(player.battery, SECOND_WIND_START_BATTERY);
-    assert.equal(player.burstSealed, true);
-    assert.ok(player.flashlightOn);
-    assert.equal(player.burstSealed, true);
-    player.chargeBattery(0.5);
     assert.equal(player.burstSealed, false);
-    assert.ok(player.battery > 0.25);
-    player.secondWindLeft = 1;
     assert.equal(trySecondWind(game), true);
+    assert.equal(player.limp, true);
     assert.equal(player.secondWindLeft, 0);
     assert.equal(trySecondWind(game), false);
   });

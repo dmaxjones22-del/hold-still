@@ -5,7 +5,7 @@ import {
 } from '../src/progression/config.js';
 import { computePayout, xpProgress } from '../src/progression/payouts.js';
 import { ProfileStore } from '../src/progression/profile.js';
-import { UNLOCK_ALL } from '../src/progression/config.js';
+import { UNLOCK_ALL, unlockAllEnabled } from '../src/progression/config.js';
 import {
   canBuyItem, canUnlockPerk, consumeEquippedForRun, loadoutSlotCount, purchaseItem, purchasePerk,
 } from '../src/progression/purchases.js';
@@ -43,7 +43,7 @@ describe('progression math', () => {
 });
 
 describe('purchases', () => {
-  it('refuses overspend and level gates when locks are enabled', { skip: UNLOCK_ALL }, () => {
+  it('refuses overspend and level gates when locks are enabled', { skip: UNLOCK_ALL || unlockAllEnabled() }, () => {
     const store = new ProfileStore();
     store.useMemory();
     store.save({ ...store.get(), marks: 50, xp: 0 });
@@ -54,7 +54,7 @@ describe('purchases', () => {
     assert.equal(broke.ok, false);
   });
 
-  it('allows unlocks without gates when UNLOCK_ALL is on', { skip: !UNLOCK_ALL }, () => {
+  it('allows unlocks without gates when UNLOCK_ALL is on', { skip: !(UNLOCK_ALL || unlockAllEnabled()) }, () => {
     const store = new ProfileStore();
     store.useMemory();
     store.save({ ...store.get(), marks: 0, xp: 0 });
@@ -91,7 +91,7 @@ describe('purchases', () => {
   });
 
   it('grants second loadout slot at level 10', () => {
-    if (UNLOCK_ALL) {
+    if (UNLOCK_ALL || unlockAllEnabled()) {
       assert.equal(loadoutSlotCount(9), 2);
       assert.equal(loadoutSlotCount(10), 2);
     } else {

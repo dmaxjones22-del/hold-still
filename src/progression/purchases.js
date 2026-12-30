@@ -1,14 +1,15 @@
-import { UNLOCK_ALL, PERK_UNLOCKS, SHOP_ITEMS, FREE_PERKS, LOADOUT_SLOTS_AT_LEVEL } from './config.js';
+import { PERK_UNLOCKS, SHOP_ITEMS, FREE_PERKS, unlockAllEnabled } from './config.js';
 import { PERKS as PERK_DEFS } from '../perks.js';
 import { SHOP_ITEM_IDS } from './profile.js';
 import { loadoutSlotsForLevel } from './unlocks.js';
+import { COSMETICS, cosmeticUnlockOk } from '../cosmetics.js';
 
 export function loadoutSlotCount(level) {
   return loadoutSlotsForLevel(level);
 }
 
 export function perkUnlockSpec(id) {
-  if (UNLOCK_ALL) return { marks: 0, level: 1, free: true };
+  if (unlockAllEnabled()) return { marks: 0, level: 1, free: true };
   if (FREE_PERKS.includes(id)) return { marks: 0, level: 1, free: true };
   return PERK_UNLOCKS[id] ?? null;
 }
@@ -18,7 +19,7 @@ export function canUnlockPerk(profile, id) {
   if (profile.unlockedPerks.includes(id)) return { ok: false, reason: 'owned' };
   const spec = perkUnlockSpec(id);
   if (!spec) return { ok: false, reason: 'locked' };
-  if (UNLOCK_ALL) return { ok: true, cost: 0 };
+  if (unlockAllEnabled()) return { ok: true, cost: 0 };
   const level = profile.level ?? 1;
   if (level < spec.level) return { ok: false, reason: 'level', need: spec.level };
   if (profile.marks < spec.marks) return { ok: false, reason: 'marks', need: spec.marks };
@@ -29,7 +30,7 @@ export function purchasePerk(store, id) {
   const profile = store.get();
   const check = canUnlockPerk({ ...profile, level: store.level }, id);
   if (!check.ok) return check;
-  if (!UNLOCK_ALL && check.cost > 0 && !store.spendMarks(check.cost)) return { ok: false, reason: 'marks' };
+  if (!unlockAllEnabled() && check.cost > 0 && !store.spendMarks(check.cost)) return { ok: false, reason: 'marks' };
   store.unlockPerk(id);
   return { ok: true };
 }
@@ -37,7 +38,7 @@ export function purchasePerk(store, id) {
 export function canBuyItem(profile, kind) {
   const spec = SHOP_ITEMS[kind];
   if (!spec || !SHOP_ITEM_IDS.has(kind)) return { ok: false, reason: 'unknown' };
-  if (UNLOCK_ALL) return { ok: true, cost: 0 };
+  if (unlockAllEnabled()) return { ok: true, cost: 0 };
   const level = profile.level ?? 1;
   if (level < spec.level) return { ok: false, reason: 'level', need: spec.level };
   if (profile.marks < spec.marks) return { ok: false, reason: 'marks', need: spec.marks };
@@ -48,7 +49,7 @@ export function purchaseItem(store, kind) {
   const profile = store.get();
   const check = canBuyItem({ ...profile, level: store.level }, kind);
   if (!check.ok) return check;
-  if (!UNLOCK_ALL && !store.spendMarks(check.cost)) return { ok: false, reason: 'marks' };
+  if (!unlockAllEnabled() && !store.spendMarks(check.cost)) return { ok: false, reason: 'marks' };
   store.addStash(kind, 1);
   return { ok: true };
 }
@@ -70,6 +71,21 @@ export function consumeEquippedForRun(store, equipped, level) {
   if (!ids.length) return [];
   if (!store.consumeLoadout(ids)) return [];
   return ids;
+}
+
+export function canUnlockCosmetic(profile, id) {
+  return cosmeticUnlockOk(profile, id, { unlockAll: unlockAllEnabled() });
+}
+
+export function purchaseCosmetic(store, id) {
+  if (!COSMETICS[id]) return { ok: false, reason: 'unknown' };
+  const profile = { ...store.get(), level: store.level };
+  const check = canUnlockCosmetic(profile, id);
+  if (!check.ok) return check;
+  if (check.owned) return { ok: true };
+  if (!unlockAllEnabled() && check.cost > 0 && !store.spendMarks(check.cost)) return { ok: false, reason: 'marks' };
+  store.unlockCosmetic(id);
+  return { ok: true };
 }
 
 export function filterSelectablePerks(unlockedIds, allIds = Object.keys(PERK_DEFS)) {

@@ -10,7 +10,8 @@ import { playCry } from '../monsters/sounds.js';
 import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
-import { BURST_SEAL_HINT, SECOND_WIND_START_BATTERY, trySecondWind } from '../perks.js';
+import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
+import { applyCharmsToPlayer, tryLastBreath } from '../charms.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { RemotePlayer } from './remotePlayer.js';
@@ -184,19 +185,20 @@ export class CoopSession {
     this._resetRound();
     this._ensureRemotes(this.roster);
     const wind = this.game.perkMods?.secondWind ? 1 : 0;
-    const sealBurst = !!this.game.perkMods?.secondWind;
     this.game.player.secondWindLeft = wind;
-    this.game.player.burstSealed = sealBurst;
-    if (sealBurst) this.game.player.battery = Math.min(this.game.player.battery, SECOND_WIND_START_BATTERY);
+    this.game.player.burstSealed = false;
     const loadouts = this.rosterLoadouts ?? {};
-    this.roster.forEach(({ id, loadout: rosterLoadout }, i) => {
+    this.roster.forEach(({ id, loadout: rosterLoadout, charmIds }, i) => {
       const { spot, yaw } = this.game.spawnFor(i);
       const remote = this.remotes.get(id);
       remote?.reset(spot, yaw);
       if (remote) {
         remote.secondWindLeft = wind;
-        remote.burstSealed = sealBurst;
-        if (sealBurst) remote.battery = SECOND_WIND_START_BATTERY;
+        remote.burstSealed = false;
+        remote.perkMods = this.game.perkMods;
+        applyCharmsToPlayer(remote, charmIds ?? []);
+        const info = this.roster.find((p) => p.id === id);
+        remote.applyLook?.({ cosmetics: info?.cosmetics, charmIds: charmIds ?? [] });
         applyRemoteLoadout(remote, loadouts[id] ?? rosterLoadout ?? []);
       }
     });
@@ -254,6 +256,14 @@ export class CoopSession {
 
   pickPerk(perkId) {
     this.net.send('pickPerk', { perkId });
+  }
+
+  pickCharms(charmIds) {
+    this.net.send('pickCharms', { charmIds: Array.isArray(charmIds) ? charmIds.slice(0, 2) : [] });
+  }
+
+  pickCosmetics(cosmetics) {
+    this.net.send('pickCosmetics', { cosmetics: cosmetics && typeof cosmetics === 'object' ? cosmetics : {} });
   }
 
   setLoadout(loadout) {
@@ -771,6 +781,7 @@ export class CoopSession {
     if (!this.active) return false;
     if (!this.isHost || this.out) return true;
     if (trySecondWind(this.game)) return true;
+    if (tryLastBreath(this.game.player, this.game)) return true;
     if (reason === 'survivor') {
       const [title, note] = this.game.objectives.ending(false, reason);
       this._finish({ escaped: false, reason, title, note });
@@ -791,7 +802,13 @@ export class CoopSession {
     if (remote.secondWindLeft > 0) {
       remote.secondWindLeft -= 1;
       remote.fidget = 0;
-      this._sayToAll(`${remote.name} shrugged it off — Second Wind.`, 3.5);
+      remote.limp = true;
+      remote.bloodTrail = true;
+      this._sayToAll(`${remote.name} got up — Second Wind. They limp now.`, 3.5);
+      return;
+    }
+    if (tryLastBreath(remote, this.game)) {
+      this._sayToAll(`${remote.name}: The Last Breath — it missed.`, 3.5);
       return;
     }
     if (remote.locker) {

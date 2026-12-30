@@ -73,12 +73,14 @@ export function placeContainers(world) {
 export function stockContainers(world, seed, perkMods = {}, charms = []) {
   const rand = seed == null ? Math.random : seededRandom((seed >>> 0) ^ 0x9e3779b9);
   const mods = lootModifiers(perkMods, charms);
+  applyContainerSpawnMul(world, mods.containerSpawnMul ?? 1);
   for (const box of world.containers ?? []) {
     box.searched = false;
     box.open = false;
     box.holdable = true;
     box.openness = 0;
     box.hold.reset();
+    if (box.disabled) continue;
     if (box.lid) box.lid.rotation.y = 0;
     const loot = box.specialSpot !== undefined ? [] : rollContainerLoot(box.type, rand, mods);
     box.slots.forEach((item, i) => {
@@ -106,7 +108,29 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
   }
 }
 
-export function revealContainer(world, box) {
+function applyContainerSpawnMul(world, mul) {
+  for (const box of world.containers ?? []) {
+    box.disabled = false;
+    if (box.group) box.group.visible = true;
+    box.holdable = true;
+  }
+  if (!(mul < 0.99)) return;
+  const ranked = [...(world.containers ?? [])]
+    .filter((box) => box.specialSpot === undefined)
+    .sort((a, b) => (a.difficulty ?? 0) - (b.difficulty ?? 0));
+  const keep = Math.max(6, Math.round((world.containers?.length ?? 0) * mul));
+  const drop = Math.max(0, (world.containers?.length ?? 0) - keep);
+  for (let i = 0; i < drop; i++) {
+    const box = ranked[i];
+    if (!box) break;
+    box.disabled = true;
+    box.holdable = false;
+    if (box.group) box.group.visible = false;
+    for (const item of box.slots ?? []) world.setTaken(item, true);
+  }
+}
+
+export function revealContainer(world, box, game = null) {
   box.searched = true;
   box.open = true;
   box.holdable = false;
@@ -114,6 +138,14 @@ export function revealContainer(world, box) {
     if (!item.kind || !item.pendingSearch) continue;
     item.pendingSearch = false;
     world.setTaken(item, false);
+  }
+  for (const charm of game?.charmPickups ?? []) {
+    if (!charm.pendingSearch) continue;
+    const sameBox = charm.containerIndex === box.index
+      || (Math.hypot((charm.x ?? 0) - box.x, (charm.z ?? 0) - box.z) < 0.55);
+    if (!sameBox) continue;
+    charm.pendingSearch = false;
+    if (charm.mesh) charm.mesh.visible = true;
   }
 }
 

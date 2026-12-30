@@ -48,12 +48,14 @@ describe('loot table', () => {
 
   it('lucky and rabbit foot raise loot multipliers', () => {
     const base = lootModifiers({});
-    const lucky = lootModifiers({ lucky: true, lootQualityMul: 1.28, lootCountMul: 1.18 });
-    const foot = lootModifiers({ rabbitsFoot: true }, ['rabbitsFoot']);
+    const lucky = lootModifiers({ lootQualityMul: 1.28, containerSpawnMul: 0.72 });
+    const foot = lootModifiers({}, ['rabbitsFoot']);
+    const both = lootModifiers({ lootQualityMul: 1.28 }, { lootQualityMul: 1.12 });
     assert.equal(base.qualityMul, 1);
     assert.ok(lucky.qualityMul > 1.2);
-    assert.ok(lucky.countMul > 1.1);
+    assert.ok(lucky.containerSpawnMul < 0.8);
     assert.ok(foot.qualityMul > 1.1);
+    assert.ok(both.qualityMul > 1.4);
   });
 });
 
@@ -108,7 +110,8 @@ describe('charm hidden spots', () => {
     const kinds = new Set(spots.map((s) => s.kind));
     assert.ok(kinds.has('deadEnd') || kinds.has('darkCorner') || kinds.has('nearMonster'));
     const stub = spawnCharm(spots[0]);
-    assert.equal(stub.stub, true);
+    assert.equal(stub.hidden, true);
+    assert.ok(Number.isFinite(stub.x + stub.z));
   });
 });
 
