@@ -544,6 +544,26 @@ check('illusioner: plants fakes out of sight, up to its limit, and grabbing one 
   assert.deepEqual(player.inventory.slots.filter(Boolean), []);
 });
 
+check('illusioner: comes for whoever it fooled; stepping back from its reach saves you', () => {
+  for (const steps of [false, true]) {
+    const { monster, player, level, step, caught } = setup('illusioner');
+    const [a, b] = lineOf(level, 5, 7);
+    monster.alive = 60;
+    putAt(monster, a);
+    putAt(player, b);
+    monster.fooled = player;
+    monster.fooledFor = 9;
+    let away = false;
+    step(6, () => {
+      if (!steps || away || monster.state !== 'windup') return;
+      away = true;
+      player.x += Math.sign(b.x - a.x) * 1.2;
+      player.z += Math.sign(b.z - a.z) * 1.2;
+    });
+    assert.deepEqual(caught, steps ? [] : ['fooled']);
+  }
+});
+
 check('illusioner: a mirror held on it, or salt at its feet, finds it out', () => {
   const mirror = setup('illusioner');
   const [a, b] = lineOf(mirror.level, 4, 6);

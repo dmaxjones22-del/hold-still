@@ -22,7 +22,8 @@ const DRIFT_SPEED = 1.5;
 const SHY_RANGE = 7;
 const STALK_SPEED = 3.3;
 const STALK_SECONDS = 9;
-const REACH_RANGE = 2.2;
+/** It starts reaching from inside its grab, so standing there is fatal and a step back is not. */
+const REACH_RANGE = 1.7;
 const WINDUP = 0.7;
 const ALONE_RANGE = 8;
 const GRAB = 1.9;
