@@ -238,7 +238,11 @@ export class Objectives {
 
     // The fuse run's props stay in the building but stop mattering: hide the fuses.
     for (const item of game.world.items) if (item.kind === 'fuse') game.world.setTaken(item, true);
+  }
 
+  /** Mission props that need loaded GLBs — call after ensureRunModels. */
+  setupMissionProps() {
+    if (!this.active) return;
     if (this.mission === 'keycard') this.setupKeycard();
     else if (this.mission === 'radio') this.setupRadio();
     else if (this.mission === 'rescue') this.setupRescue();

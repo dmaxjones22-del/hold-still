@@ -53,8 +53,8 @@ async function openClient(browser, name) {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('requestfailed', (r) => errors.push('reqfail: ' + r.url() + ' ' + r.failure()?.errorText));
-  const resp =   await page.goto(`${BASE}/?debug&map=original&monster=watcher&mode=fuses&force=1`, {
-    waitUntil: 'networkidle',
+  const resp = await page.goto(`${BASE}/?debug&map=original&monster=watcher&mode=fuses&force=1`, {
+    waitUntil: 'domcontentloaded',
     timeout: 45000,
   });
   const status = resp?.status();
@@ -367,9 +367,14 @@ await withServer(async () => {
       }
       coop._checkTeamWipe('chase');
     });
-    await h2.page.waitForTimeout(500);
-    const lossModes = await Promise.all([h2, a2].map(({ page }) =>
-      page.evaluate(() => window.holdStill.game.mode)));
+    const lossDeadline = Date.now() + 8000;
+    let lossModes = ['playing', 'playing'];
+    while (Date.now() < lossDeadline) {
+      lossModes = await Promise.all([h2, a2].map(({ page }) =>
+        page.evaluate(() => window.holdStill.game.mode)));
+      if (lossModes.every((m) => m === 'over')) break;
+      await h2.page.waitForTimeout(200);
+    }
     check('loss-reached', lossModes.every((m) => m === 'over'), JSON.stringify(lossModes));
 
     const liveErrors = [...h2.errors, ...a2.errors].filter((e) => !/pointer/i.test(e));

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
 import { skinTexture } from '../textures.js';
+import { WILDCARD_POOL } from '../monsters/wildcard.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
@@ -271,7 +272,7 @@ export function templateFaceY(key) {
   return box.max.y - box.min.y * 0.08;
 }
 
-export function keysForRun({ monsterId, wildcardIds = [], coop = false }) {
+export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
   const keys = new Set([monsterId]);
   if (monsterId === 'mimic') {
     for (const k of MIMIC_VARIANTS) keys.add(k);
@@ -302,7 +303,7 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false }) {
     if (id === 'swarm') keys.add('swarm-bug');
     if (id === 'tenant') keys.add('tenant-keys');
   }
-  if (coop) for (const k of SURVIVOR_VARIANTS) keys.add(k);
+  if (coop || missionId === 'rescue') for (const k of SURVIVOR_VARIANTS) keys.add(k);
   return [...keys];
 }
 
@@ -360,10 +361,16 @@ export function getModelDebugSnapshot() {
 
 /** Load every GLB this run needs (parallel). Rejects if any asset is still missing after retries. */
 export async function ensureRunModels(game, onProgress) {
+  let wildcardIds = game.wildcardIds ?? [];
+  // Co-op guests do not roll wildcards locally; preload the pool so host snapshots can spawn any threat.
+  if (game.coop?.active && !game.coop.isHost) {
+    wildcardIds = [...new Set([...wildcardIds, ...WILDCARD_POOL])];
+  }
   const keys = keysForRun({
     monsterId: game.monster?.kind ?? 'watcher',
-    wildcardIds: game.wildcardIds ?? [],
+    wildcardIds,
     coop: Boolean(game.coop?.active),
+    missionId: game.objectives?.mission ?? null,
   });
   await loadKeys(keys, onProgress);
 }

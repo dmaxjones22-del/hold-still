@@ -78,6 +78,7 @@ function play(mission, { map = null, kind = 'listener' } = {}) {
   rememberMission(mission);
   const o = game.objectives = new Objectives(game);
   o.reset();
+  o.setupMissionProps();
 
   const run = (seconds, keys = null) => { for (let t = 0; t < seconds && game.mode === 'playing'; t += DT) o.update(DT, keys); };
   const goTo = (thing) => { Object.assign(player, { x: thing.x, z: thing.z }); game.target = thing; };

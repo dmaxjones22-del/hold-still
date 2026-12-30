@@ -10,7 +10,7 @@ import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
 import { setWildcards, clearWildcards, applyRunModelsLoaded } from './monsters/index.js';
 import { ensureRunModels, isKeyLoaded, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
-import { rollWildcards, WILDCARD_POOL } from './monsters/wildcard.js';
+import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
 import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfRevive } from './salts.js';
@@ -186,15 +186,8 @@ export class Game {
     this.rollWildcard(seed); // after mission so home affinities can match
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
-  // Guests do not roll wildcards locally; preload the pool so host snapshots can spawn any threat.
-    if (this.coop?.active && !this.coop.isHost) {
-      await loadKeys(keysForRun({
-        monsterId: this.monster?.kind ?? 'watcher',
-        wildcardIds: WILDCARD_POOL,
-        coop: true,
-      }), (p) => ui?.setLoading?.({ progress: 0.05 + p * 0.07, label: 'Loading figures…' }));
-    }
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
+    this.objectives.setupMissionProps();
     applyRunModelsLoaded(this);
     this.coop?.onRunStart();
     this.setMode('playing');
@@ -242,6 +235,7 @@ export class Game {
       monsterId: this.monster?.kind ?? 'watcher',
       wildcardIds: list,
       coop: Boolean(this.coop?.active),
+      missionId: this.objectives?.mission ?? null,
     });
     const needLoad = keys.some((key) => !isKeyLoaded(key));
     this.wildcardIds = list;
