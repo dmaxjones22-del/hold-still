@@ -224,10 +224,11 @@ check('roster is ten selectable mains', () => {
   ]);
 });
 
-check('inventory is exactly ten carryables including salts', () => {
+check('inventory is exactly twenty carryables', () => {
   const carry = Object.keys(ITEMS).filter((kind) => !isMissionItem(kind)).sort();
   assert.deepEqual(carry, [
     'adrenaline', 'battery', 'bottle', 'flare', 'mirror', 'musicbox', 'salts', 'snare', 'soundgrenade', 'worklamp',
+    'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'walkietalkie', 'sheet', 'ducttape', 'smokebomb', 'bandage',
   ].sort());
   assert.ok(!Object.hasOwn(ITEMS, 'noisemaker'));
   assert.ok(!Object.hasOwn(ITEMS, 'smoke'));
@@ -254,7 +255,8 @@ check('a new run starts calm', () => {
 });
 
 check('specials match the monster', () => {
-  const kinds = ['musicbox', 'soundgrenade', 'flare', 'snare', 'salts', 'mirror', 'worklamp', 'adrenaline', 'battery', 'bottle'];
+  const kinds = ['musicbox', 'soundgrenade', 'flare', 'snare', 'salts', 'mirror', 'worklamp', 'adrenaline', 'battery', 'bottle',
+    'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'smokebomb', 'bandage'];
   const items = [0, 1, 2, 3].flatMap((specialSpot) => kinds.map((kind) => ({ kind, specialSpot, taken: false })));
   const world = { items: [...items, { kind: 'bottle', taken: false }], setTaken(item, taken) { item.taken = taken; } };
   // First special spot is the primary counter for that main.
@@ -262,6 +264,8 @@ check('specials match the monster', () => {
     watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
     mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
     taxidermist: ['worklamp'], grinner: ['salts'],
+    wraith: ['salt'], mourner: ['airfreshener'], cold: ['handwarmer'], inquisitor: ['soundgrenade'],
+    sleeper: ['musicbox'], rot: ['salt', 'flare'],
   };
   for (const [monster, list] of Object.entries(wanted)) {
     stockSpecials(world, monster);

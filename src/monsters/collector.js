@@ -221,6 +221,7 @@ export class Collector extends Walker {
     if (index < 0) return null;
     const kind = slots[index];
     slots[index] = null;
+    if (player.inventory.charges) player.inventory.charges[index] = null;
     return kind;
   }
 

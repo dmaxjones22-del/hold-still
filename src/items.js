@@ -14,6 +14,9 @@ import {
   SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, animateSnareClamp, trySnareThreats,
 } from './snareTrap.js';
 import { applySalts, shatterSalts } from './salts.js';
+import { buildStandIn } from './itemStandIns.js';
+import { isNewItem, useNewItem } from './itemUse.js';
+import { dressPlaced, runPlaced } from './worldEffects.js';
 
 /**
  * Special-spot fill order per main monster. Counters for that monster come first (guaranteed on every map),
@@ -30,6 +33,12 @@ const SPECIALS = {
   lullaby: ['musicbox', 'soundgrenade', 'bottle', 'adrenaline'],
   taxidermist: ['worklamp', 'bottle', 'flare', 'mirror'],
   grinner: ['salts', 'mirror', 'battery', 'flare'],
+  wraith: ['salt', 'soulcandle', 'bottle', 'salts'],
+  mourner: ['airfreshener', 'smokebomb', 'bottle', 'adrenaline'],
+  cold: ['handwarmer', 'soulcandle', 'flare', 'adrenaline'],
+  inquisitor: ['soundgrenade', 'snare', 'bottle', 'bandage'],
+  sleeper: ['musicbox', 'snare', 'smokebomb', 'crowbar'],
+  rot: ['salt', 'flare', 'bandage', 'flare'],
   // Wildcards / tests
   hunger: ['bottle', 'salts'],
   hostess: ['soundgrenade', 'bottle'],
@@ -43,6 +52,16 @@ const SPECIALS = {
   swarm: ['flare', 'worklamp'],
 };
 const SPECIAL_SPOTS = 4;
+/** Spots that hold one of the newer items, drawn afresh each run. */
+const SUPPLY_SPOTS = 3;
+/** How often each turns up on a supply spot, against the others. */
+export const SUPPLY_WEIGHTS = {
+  salt: 10, bandage: 10, ducttape: 9, handwarmer: 7,
+  airfreshener: 6, crowbar: 6, walkietalkie: 5, sheet: 5,
+  soulcandle: 4, smokebomb: 4,
+};
+/** What gets rid of a Stray that needs a particular item is always somewhere in the building. */
+const STRAY_COUNTERS = { caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt' };
 /** A missed or misused grenade is as loud as breaking glass. */
 const GRENADE_NOISE = 45;
 
@@ -95,6 +114,7 @@ export function extraItemSpawns(level, existing = []) {
     for (const kind of missing) if (i < ITEMS[kind].fallback) order.push(kind);
   }
   for (let i = 0; i < SPECIAL_SPOTS; i++) order.push('special');
+  for (let i = 0; i < SUPPLY_SPOTS; i++) order.push('supply');
 
   for (const kind of order) {
     if (!candidates.length) break;
@@ -262,17 +282,29 @@ const BUILDERS = {
 };
 
 /** Items that stay in play after they are used. The rest take effect at once. */
-export const DEPLOYABLE = ['soundgrenade', 'musicbox', 'flare', 'snare', 'worklamp'];
+export const DEPLOYABLE = [
+  'soundgrenade', 'musicbox', 'flare', 'snare', 'worklamp',
+  'salt', 'crowbar', 'soulcandle', 'airfreshener', 'sheet', 'ducttape',
+];
 /** Everything that flies through the air and can score a direct hit. */
 export const THROWABLE = [
   'bottle', 'soundgrenade', 'musicbox', 'flare', 'worklamp',
-  'battery', 'adrenaline', 'salts', 'mirror',
+  'battery', 'adrenaline', 'salts', 'mirror', 'smokebomb',
 ];
 
 /** Called at the end of World.buildItems. */
 export function addExtraItems(world, add) {
   let spot = 0;
+  let supplySpot = 0;
   for (const { kind, cell } of extraItemSpawns(world.level, world.items)) {
+    if (kind === 'supply') {
+      for (const supply of Object.keys(SUPPLY_WEIGHTS)) {
+        add(supply, BUILDERS[supply](), cell.x, 0.12, cell.z);
+        world.items.at(-1).supplySpot = supplySpot;
+      }
+      supplySpot++;
+      continue;
+    }
     if (kind !== 'special') {
       add(kind, BUILDERS[kind](), cell.x, 0.12, cell.z);
       continue;
@@ -298,6 +330,21 @@ export function stockSpecials(world, monsterKind) {
       continue;
     }
     world.setTaken(item, item.kind !== list[item.specialSpot % list.length]);
+  }
+}
+
+/** Fills the supply spots: counters for the Strays about first, then whatever turns up. In co-op guests go by the host's word. */
+export function stockSupplies(world, strays = [], random = Math.random) {
+  const wanted = strays.map((kind) => STRAY_COUNTERS[kind]).filter(Boolean);
+  for (let spot = 0; spot < SUPPLY_SPOTS; spot++) {
+    const items = world.items.filter((item) => item.supplySpot === spot);
+    let kind = wanted.shift();
+    if (!kind) {
+      const left = Object.entries(SUPPLY_WEIGHTS).filter(([id]) => !wanted.includes(id));
+      let roll = random() * left.reduce((sum, [, weight]) => sum + weight, 0);
+      kind = left.find(([, weight]) => (roll -= weight) < 0)?.[0] ?? left[0][0];
+    }
+    for (const item of items) world.setTaken(item, item.kind !== kind);
   }
 }
 
@@ -387,9 +434,9 @@ export class ActiveItems {
 
   /** Host: what guests need to draw the items in play. */
   snapshot() {
-    return this.active.map(({ id, kind, mesh, landed, sprung, snareVictimWildcard }) => ({
+    return this.active.map(({ id, kind, mesh, landed, sprung, snareVictimWildcard, yaw, vent }) => ({
       id, kind, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, landed,
-      sprung: Boolean(sprung), snareVictimWildcard: Boolean(snareVictimWildcard),
+      sprung: Boolean(sprung), snareVictimWildcard: Boolean(snareVictimWildcard), yaw, vent,
     }));
   }
 
@@ -400,6 +447,8 @@ export class ActiveItems {
       const item = this.active.find((other) => other.id === entry.id)
         ?? Object.assign(this.add(entry), { landed: entry.kind === 'snare' });
       item.mesh.position.set(entry.x, entry.y, entry.z);
+      item.yaw = entry.yaw;
+      item.vent = entry.vent;
       if (entry.landed && !item.landed) {
         item.landed = true;
         this.land(item);
@@ -436,6 +485,10 @@ export class ActiveItems {
     } else if (item.kind === 'flare') {
       this.lightUp(item, 0xff4a2a);
       game.audio.burst({ at, duration: 0.5, freq: 3200, type: 'highpass', gain: 1.4, attack: 0.02 });
+    } else if (item.kind === 'soulcandle') this.lightUp(item, 0xffc27a);
+    else if (item.kind === 'smokebomb') {
+      game.audio.burst({ at, duration: 1.6, freq: 2400, sweepTo: 900, type: 'bandpass', q: 0.6, gain: 2, attack: 0.05 });
+      if (!this.isGuest) game.makeNoise(at.x, at.z, 12);
     } else if (item.kind === 'worklamp') {
       this.lightUp(item, 0xffe0a0);
       game.audio.burst({ at, duration: 0.2, freq: 800, type: 'bandpass', gain: 0.8, attack: 0.02 });
@@ -476,6 +529,7 @@ export class ActiveItems {
       }
       item.elapsed = 99;
     }
+    dressPlaced(item);
   }
 
   /** The Hunger eats thrown gear that lands on its growth. */
@@ -615,7 +669,7 @@ export class ActiveItems {
       case 'mirror':
         return item.elapsed > 0.2;
       default:
-        return false;
+        return runPlaced(item, game, light) ?? false;
     }
   }
 
@@ -684,6 +738,7 @@ export function useSelectedItem(game) {
 
   if (!kind) return deny();
   if (player.locker && kind !== 'battery') return deny('Get out of the locker to use that.');
+  if (isNewItem(kind)) return useNewItem(game, deny);
 
   switch (kind) {
     case 'bottle':
@@ -717,5 +772,8 @@ export function useSelectedItem(game) {
   }
   const index = inventory.selected;
   inventory.slots[index] = null;
+  inventory.charges[index] = null;
   return true;
 }
+
+for (const kind of Object.keys(ITEMS)) BUILDERS[kind] ??= () => buildStandIn(kind);

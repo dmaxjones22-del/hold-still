@@ -4,7 +4,9 @@ import { Level } from './level.js';
 import { FIDGET_LIMIT, Monster } from './monster.js';
 import { createPlaceholderBody } from './models/placeholderBody.js';
 import { Player } from './player.js';
-import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
+import { ActiveItems, stockSpecials, stockSupplies, useSelectedItem } from './items.js';
+import { tickSwings } from './itemUse.js';
+import { WorldEffects } from './worldEffects.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
@@ -102,6 +104,7 @@ export class Game {
       { kind: 'exit', x: this.world.exit.x, z: this.world.exit.z - 0.1 },
     ];
     this.activeItems = new ActiveItems(this);
+    this.worldEffects = new WorldEffects(this);
     this.look = { fear: 0, fade: 0, tint: new THREE.Color(1, 1, 1), tintAmount: 0 };
     this.shownHints = new Set();
     this.tutorialHints = true;
@@ -227,6 +230,7 @@ export class Game {
     this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
     this.rollWildcard(seed); // after mission so home affinities can match
+    stockSupplies(this.world, this.wildcardIds ?? []);
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
@@ -409,7 +413,9 @@ export class Game {
     const isAuthority = !coop?.active || coop.isHost;
     if (isAuthority) {
       const survivors = coop?.livingSurvivors?.() ?? [player];
+      tickSwings(this, dt);
       this.objectives.beforeMonster();
+      this.worldEffects.beginThreatStep(survivors);
       for (const threat of this.threats()) {
         if (threat.model) threat.model._animThreat = threat;
         for (const s of survivors) {
@@ -445,8 +451,10 @@ export class Game {
           if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
         }
       }
+      this.worldEffects.endThreatStep();
       this.objectives.afterMonster();
     } else {
+      tickSwings(this, dt);
       for (const threat of this.threats()) {
         if (threat.model) threat.model._animThreat = threat;
         tickSaltsThreat(threat, dt, [player], this);
@@ -464,6 +472,7 @@ export class Game {
 
     // Before the downed check, so a flare or snare keeps working while the host waits for a revive.
     this.activeItems.update(dt);
+    this.worldEffects.update(dt);
     tickSaltsClouds(this, dt);
     coop?.update(dt, keys);
     if (this.mode !== 'playing') return; // the team's round ended during that step
@@ -621,7 +630,17 @@ export class Game {
       case 'snare':
       case 'salts':
       case 'mirror':
-      case 'worklamp': return player.inventory.prompt(target.kind);
+      case 'worklamp':
+      case 'salt':
+      case 'crowbar':
+      case 'soulcandle':
+      case 'handwarmer':
+      case 'airfreshener':
+      case 'walkietalkie':
+      case 'sheet':
+      case 'ducttape':
+      case 'smokebomb':
+      case 'bandage': return player.inventory.prompt(target.kind);
       case 'fuse': return '[E] Take fuse';
       case 'locker':
         if (target.locker?.locked) return '[E] Force the lock';
@@ -739,6 +758,16 @@ export class Game {
       case 'salts':
       case 'mirror':
       case 'worklamp':
+      case 'salt':
+      case 'crowbar':
+      case 'soulcandle':
+      case 'handwarmer':
+      case 'airfreshener':
+      case 'walkietalkie':
+      case 'sheet':
+      case 'ducttape':
+      case 'smokebomb':
+      case 'bandage':
         if ((player.pickupLag ?? 0) > 0) {
           audio.denied();
           return;

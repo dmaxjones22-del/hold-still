@@ -86,6 +86,12 @@ export class RemotePlayer {
     this.lockerIndex = -1;
     this.fuses = 0;
     this.inventory = Array(INVENTORY_SIZE).fill(null);
+    this.charges = Array(INVENTORY_SIZE).fill(null);
+    this.mirrorFor = 0;
+    this.handWarmFor = 0;
+    this.sheetFor = 0;
+    this.swing = null;
+    this.infection = 0;
     this.ack = 0; // last action of theirs the host has dealt with
     this.revivingId = null;
     this.holding = null; // the mission thing they are holding [E] on, as { what, index }

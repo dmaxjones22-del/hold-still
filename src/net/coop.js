@@ -4,6 +4,7 @@
 // The host checks each request, applies it, and everyone else takes the result from the next snapshot (`state`).
 import { isInventoryItem, isMissionItem } from '../inventory.js';
 import { DEPLOYABLE, THROWABLE } from '../items.js';
+import { isNewItem, useNewItemFor } from '../itemUse.js';
 import { GRACE_SECONDS } from '../monster.js';
 import { applyHitEvent } from '../monsters/hits.js';
 import { playCry } from '../monsters/sounds.js';
@@ -326,6 +327,7 @@ export class CoopSession {
         x: round(player.x),
         z: round(player.z),
         inventory: player.inventory.slots,
+        charges: player.inventory.charges,
         downed: this.downed,
         escaped: this.escaped,
         sliding: player.slideFor > 0,
@@ -337,6 +339,7 @@ export class CoopSession {
         x: round(remote.at.x),
         z: round(remote.at.z),
         inventory: remote.inventory,
+        charges: remote.charges,
         downed: remote.downed,
         escaped: remote.escaped,
         sliding: remote.sliding,
@@ -543,7 +546,7 @@ export class CoopSession {
         game.hintFuse();
       }
       player.fuses = state.fuses;
-      this._applyInventory(state.inventory);
+      this._applyInventory(state.inventory, state.charges);
       const locker = level.lockers[state.locker] ?? null;
       if (!this.out && locker !== player.locker) {
         const door = locker ?? player.locker;
@@ -556,9 +559,10 @@ export class CoopSession {
     this._correctDrift(state);
   }
 
-  _applyInventory(slots) {
+  _applyInventory(slots, charges) {
     const { game } = this;
     const { inventory } = game.player;
+    inventory.charges = [...charges];
     slots.forEach((kind, i) => {
       if (kind === inventory.slots[i] || (kind !== null && !isInventoryItem(kind))) return;
       const empty = inventory.current === null;
@@ -683,6 +687,7 @@ export class CoopSession {
         return;
       }
       remote.inventory[free] = target.kind;
+      remote.charges[free] = null;
       game.take(target, at);
     } else if (target.kind === 'fuse') {
       remote.fuses++;
@@ -721,7 +726,12 @@ export class CoopSession {
     if (remote.hidden && kind !== 'battery') return;
     if (kind === 'camera') this.game.objectives.handleUse({ ...remote.at, yaw: remote.aim, id: remote.id });
     if (isMissionItem(kind)) return; // never used up from the pocket
+    if (isNewItem(kind)) {
+      useNewItemFor(this.game, remote, slot, kind);
+      return;
+    }
     remote.inventory[slot] = null;
+    remote.charges[slot] = null;
     if (kind === 'snare') this.game.activeItems.setSnare({ ...remote.at, yaw: remote.yaw });
     else if (kind === 'bottle' || DEPLOYABLE.includes(kind) || THROWABLE.includes(kind)) {
       this.game.throwFor(remote, kind);

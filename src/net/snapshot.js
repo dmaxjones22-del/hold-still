@@ -135,6 +135,7 @@ function readPlayer(raw) {
       const kind = list(raw.inventory, INVENTORY_SIZE)[i];
       return typeof kind === 'string' && isInventoryItem(kind) ? kind : null;
     }),
+    charges: Array.from({ length: INVENTORY_SIZE }, (_, i) => whole(list(raw.charges, INVENTORY_SIZE)[i], 1, 9, null)),
     ack: whole(raw.ack, 0, Number.MAX_SAFE_INTEGER),
     reviving,
   };
@@ -195,6 +196,8 @@ function readActiveItem(raw) {
     landed: raw.landed === true,
     sprung: raw.sprung === true,
     snareVictimWildcard: raw.snareVictimWildcard === true,
+    yaw: Number.isFinite(raw.yaw) ? number(raw.yaw, -10, 10) : undefined,
+    vent: raw.vent === true || undefined,
   };
 }
 

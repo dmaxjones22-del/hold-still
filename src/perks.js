@@ -177,6 +177,7 @@ export function applyPerksToGame(game, perkIds) {
     const cur = player.inventory.slots.slice(0, slots);
     while (cur.length < slots) cur.push(null);
     player.inventory.slots = cur;
+    player.inventory.charges = cur.map(() => null);
     if (player.inventory.selected >= slots) player.inventory.selected = 0;
   }
 }
