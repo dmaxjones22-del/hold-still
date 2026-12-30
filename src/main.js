@@ -9,7 +9,7 @@ import { Sounds } from './monsters/sounds.js';
 import { MISSIONS, chosenMission } from './objectives.js';
 import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
 import { CoopSession } from './net/coop.js';
-import { parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/protocol.js';
+import { clearSession, parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/protocol.js';
 import { serverOverride, wakeServer, wsUrl } from './net/server.js';
 import { SurvivorSounds } from './survivor.js';
 import { LegacyHudBridge, applyGameSettings, installCaptions, installInput, resultData } from '/ui/adapter.js';
@@ -71,7 +71,9 @@ async function ensureMenuMonster(monsterId = chosenMonsterId()) {
   setMonster(game, monsterId, { force: true });
 }
 
-ensureMenuMonster().catch((error) => console.warn('[models] menu preload failed', error));
+const menuModelsReady = ensureMenuMonster().catch((error) => {
+  console.warn('[models] menu preload failed', error);
+});
 
 const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
 Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
@@ -143,6 +145,7 @@ async function play() {
   const loading = ui.screen !== 'loading';
   if (loading) ui.setLoading({ progress: 0.05, label: 'Loading figures…' });
   ui.clearLoadingError();
+  await ensureMenuMonster(ui.selection?.monster ?? chosenMonsterId());
   try {
     await game.start();
     grantRunLoadout();
@@ -263,7 +266,7 @@ function ensureMap(settings, room) {
   if (settings.map === HERE || !MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
   if (switchingMap) return true;
   switchingMap = true;
-  saveSession({ ...coop.net.session, code: room, name: coop.localName });
+  saveSession({ ...coop.net.session, code: room, name: coop.localName }, { mapSwitch: true });
   ui.setLoading({ progress: 0.05, label: `Loading ${ui.map(settings).name}…`, selection: settings });
   location.assign(settingsUrl({ ...settings, room }).href);
   return true;
@@ -332,7 +335,9 @@ function cancelConnecting() {
   if (connectTimer === null) return;
   connected();
   gaveUp = true;
+  if (ui.screen === 'loading') ui.show('coop');
   coop.leave();
+  clearSession();
 }
 function connectFailed(message) {
   if (ui.screen === 'loading') ui.show('coop'); // was on the way back into a room after a map change
@@ -345,8 +350,14 @@ ui.on('screen', ({ screen }) => {
   if (screen === 'coop' || (screen === 'setup' && ui.setupMode === 'host')) wakeServer();
 });
 
+function persistCoopSession() {
+  if (!coop.active || !coop.net.session?.token || switchingMap) return;
+  saveSession({ ...coop.net.session, code: coop.code, name: coop.localName });
+}
+
 function toMainMenu() {
   if (coop.active) coop.leave();
+  clearSession();
   game.coop = null;
   ui.clearChat();
   ui.hud.reset();
@@ -456,24 +467,26 @@ coop.onError = (message) => {
   connectFailed(message);
 };
 coop.onClosed = toMainMenu;
-coop.onStarted = (msg) => {
+coop.onStarted = async (msg) => {
   connected();
   if (ensureMap(msg.settings, coop.code)) return;
   const { map, monster, mission } = msg.settings;
   ui.setSelection({ map, monster, mission });
-  useSelection(msg.settings);
+  await useSelection(msg.settings);
   const url = new URL(location.href);
   url.searchParams.set('room', coop.code);
   history.replaceState(null, '', url);
   game.coop = coop;
   coop.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
-  play();
+  persistCoopSession();
+  await play();
 };
 
-// Closing the tab gives up the place in the room at once, instead of after the server's grace period.
-window.addEventListener('pagehide', () => {
-  if (coop.active && !switchingMap) coop.leave();
-});
+coop.net.on('session', () => { persistCoopSession(); });
+coop.net.on('open', () => { if (ui.screen === 'loading' && parseRoomFromUrl()) connected(); });
+
+// Reloading should use the server's grace period; explicit Leave still sends leave.
+window.addEventListener('pagehide', () => { persistCoopSession(); });
 
 wireMonsterCatch();
 
@@ -485,7 +498,9 @@ if (serverOverride()) ui.toast(`Co-op server: ${new URL(wsUrl()).host}`, 'info',
 if (saved) {
   ui.setLoading({ progress: 0.95, label: 'Going back into the room…' });
   connecting();
-  coop.resume(saved);
+  void menuModelsReady.then(() => {
+    coop.resume({ code: saved.code, token: saved.token, name: saved.name ?? '' });
+  });
 } else if (invitedTo) {
   ui.joinCode = invitedTo;
   ui.show('coop');
@@ -547,6 +562,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     renderer,
     coop,
     ui,
+    menuModelsReady,
     getModelDebugSnapshot,
     /** Debug: monster + victim paired kill at shared transform (for screenshots/tests). */
     async previewCoopPairedKill(kind, killIndex = 0) {

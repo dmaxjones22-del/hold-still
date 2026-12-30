@@ -420,8 +420,11 @@ export class Objectives {
 
   poseSurvivor(pose, dt = 0) {
     const s = this.survivor;
+    const curled = pose === 'curled' || !s.following;
     this.survivorModel.update(dt, {
-      following: pose !== 'curled' && Boolean(s.following),
+      following: Boolean(s.following),
+      curled,
+      downed: curled,
       moving: Boolean(s.moving),
       speed: s.speed ?? 0,
     });

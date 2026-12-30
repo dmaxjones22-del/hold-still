@@ -187,7 +187,7 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
 }
 
 export function resolveAnimatedRescueSurvivorClip(state) {
-  if (!state.following) return { name: 'Crouch' };
+  if (!state.following) return { name: 'Hurt', speed: 0.2 };
   if (state.moving) {
     const spd = state.speed ?? 0;
     if (spd > 3.5) return { name: 'Run', speed: Math.min(1.8, spd / 4) };

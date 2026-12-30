@@ -9,8 +9,10 @@ export const REVIVE_SECONDS = 3.2;
 export const REVIVE_RANGE = 2.4;
 
 const SESSION_KEY = 'holdStill.session';
-/** A saved session is only for the reload that switches maps, so it goes stale quickly. */
-const SESSION_MS = 60_000;
+/** Matches the server's disconnect grace — reload rejoin within this window. */
+export const RECONNECT_MS = 15_000;
+/** Map-switch reload can take longer while assets load. */
+const MAP_SWITCH_MS = 60_000;
 
 export function roomLink(code) {
   const url = new URL('/', location.origin);
@@ -24,17 +26,31 @@ export function parseRoomFromUrl() {
   return new URLSearchParams(location.search).get('room')?.toUpperCase() || null;
 }
 
-/** Remembers a place in a room across the page reload that loads the host's map. */
-export function saveSession(session) {
-  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...session, at: Date.now() })); } catch { /* storage can be blocked */ }
+/** Remembers a place in a room across reload (map switch or disconnect grace rejoin). */
+export function saveSession(session, { mapSwitch = false } = {}) {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+      ...session,
+      at: Date.now(),
+      ttl: mapSwitch ? MAP_SWITCH_MS : RECONNECT_MS,
+    }));
+  } catch { /* storage can be blocked */ }
 }
 
-/** Returns the saved session for this room once, or null. */
+export function clearSession() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+}
+
+/** Returns the saved session once if it matches `code` (or any code when `code` is null) and is still fresh. */
 export function takeSession(code) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY));
+    if (!saved?.code || !saved?.token) return null;
+    const ttl = saved.ttl ?? RECONNECT_MS;
+    const codeOk = !code || saved.code === code;
+    if (!codeOk || Date.now() - saved.at >= ttl) return null;
     sessionStorage.removeItem(SESSION_KEY);
-    return saved?.code === code && Date.now() - saved.at < SESSION_MS ? saved : null;
+    return saved;
   } catch {
     return null;
   }

@@ -380,6 +380,62 @@ const tests = {
     await page.context().close();
   },
 
+  async hudLayout() {
+    const overlap = (page) => page.evaluate(() => {
+      const root = window.holdStill?.ui?.hudView;
+      if (!root || root.hidden) return { overlap: true, missing: true };
+      const keys = ['.hud-objective', '.hud-meters', '.hud-bottom-center', '.hud-hint'];
+      const rects = keys.map((sel) => {
+        const el = root.querySelector(sel);
+        if (!el) return null;
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') return null;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) return null;
+        return r;
+      }).filter(Boolean);
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i];
+          const b = rects[j];
+          if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2) return { overlap: true };
+        }
+      }
+      const vw = window.innerWidth;
+      return { overlap: rects.some((r) => r.right > vw - 1 || r.left < 1) };
+    });
+
+    for (const size of [{ width: 640, height: 480 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport: size });
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      await page.addInitScript(() => {
+        const ready = setInterval(() => {
+          const hs = window.holdStill;
+          if (!hs) return;
+          clearInterval(ready);
+          hs.renderer.setAnimationLoop(null);
+          let last = performance.now();
+          setInterval(() => {
+            const now = performance.now();
+            const dt = Math.min(0.05, (now - last) / 1000);
+            last = now;
+            if (dt > 0) hs.game.update(dt, hs.input.keys);
+          }, 30);
+          window.isReady = true;
+        }, 5);
+      });
+      await page.goto(`${BASE}/?debug&force`);
+      await until(page, () => window.isReady, null, 30000);
+      await press(page, 'solo');
+      await press(page, 'start-solo');
+      await onScreen(page, 'hud');
+      const hit = await overlap(page);
+      check(`hud: panels do not overlap or clip at ${size.width}x${size.height}`, !hit.overlap, hit);
+      await context.close();
+    }
+  },
+
   async solo() {
     const page = await openPage('/?debug');
     await goIn(page, { monster: 'hollow', mission: 'fuses' });
@@ -631,8 +687,10 @@ const tests = {
     await press(host, 'start-coop');
     await onScreen(third, 'hud');
     await host.context().close();
-    check('co-op: the host leaving ends it with only the main menu to go to', await onScreen(third, 'results')
-      && await third.locator('[data-action="return-lobby"]').count() === 0);
+    check(
+      'co-op: the host leaving ends it with only the main menu to go to',
+      await onScreen(third, 'results', 20_000) && (await third.locator('[data-action="return-lobby"]').count()) === 0,
+    );
     await press(third, 'results-menu');
     check('co-op: and the menu works', await screen(third) === 'menu');
     await Promise.all([guest, third].map((page) => page.context().close()));

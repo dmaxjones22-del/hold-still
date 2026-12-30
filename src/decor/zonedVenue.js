@@ -64,8 +64,10 @@ function warehouseProps(world, level, root, add) {
   for (const cell of level.cells) {
     if (cell.char !== '%') continue;
     const y0 = floorY(cell);
-    const top = ceilY(cell, level);
-    const rackH = Math.max(2.5, top - y0 - 0.35);
+    // Open-air zones use sky ceiling height for collision — cap racks to indoor warehouse height.
+    const indoorTop = wallH(level);
+    const top = cell.sky ? Math.min(ceilY(cell, level), y0 + indoorTop) : ceilY(cell, level);
+    const rackH = Math.max(2.5, Math.min(top - y0 - 0.35, indoorTop - 0.35));
     for (const side of [-0.82, 0.82]) {
       uprights.push(matrixAt(cell.x + side, y0 + rackH / 2, cell.z, 0, 1, rackH, 1));
     }

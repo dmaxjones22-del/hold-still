@@ -215,11 +215,12 @@ export class GlbSurvivorModel {
     if (this.mesh) this.body.add(this.mesh);
     this._clipName = null;
     this._current = null;
+    this._variantKey = key;
   }
 
   update(dt, state = {}) {
     this.mixer?.update(dt);
-    const clip = resolveRescueSurvivorClip(state);
+    const clip = resolveRescueSurvivorClip(state, this._variantKey);
     playSurvivorClip(this, clip);
   }
 }
