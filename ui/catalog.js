@@ -13,7 +13,7 @@ export const MAPS = [
   { id: 'lodge', name: 'Kestrel Ski Lodge', description: 'A snowed-in mountain lodge at night: great room and fireplace, guest rooms upstairs, kitchen, boiler room, and an outside deck with drifting snow and a chairlift station. The blizzard muffles sound outdoors.' },
 ];
 
-/** Selectable mains only. Wildcards are never listed here. */
+/** Selectable mains only. Strays (wildcards) are never listed here. */
 export const MONSTERS = [
   { id: 'watcher', name: 'The Watcher', description: 'Blind, and listening. Hold still. A music box lures it; a sound grenade stuns it; bottles pull it away.' },
   { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },

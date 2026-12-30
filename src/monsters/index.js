@@ -370,6 +370,4 @@ export function installMonsterPicker(game) {
   game.monster.kind = 'watcher';
   buildPicker(game, chosenId());
   game.monsterId = () => game.monster.kind;
-  const update = game.audio.update.bind(game.audio);
-  game.audio.update = (dt, info) => update(dt, { ...info, chased: info.chased || Boolean(info.monster.chasing) });
 }

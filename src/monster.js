@@ -170,7 +170,7 @@ export class Monster {
 
   // ---------------------------------------------------------------- hearing
 
-  /** `radius` is how far the sound carries, in metres. Walls don't help. */
+  /** `radius` is how far this kind hears the sound after occlusion (see monsters/hearing.js). */
   hear(x, z, radius) {
     const distance = this.distanceTo({ x, z });
     if (this.state === 'stunned' || distance > radius * (1 + this.anger * 0.25)) return;

@@ -35,11 +35,46 @@ const result = await page.evaluate(async (shotPath) => {
   monster.z = start.z;
   game.caught('chase');
   let killFill = 0;
-  for (let i = 0; i < 10 && game.mode === 'caught'; i++) {
+  let midLuma = 0;
+  let cameraInScene = false;
+  let sampled = false;
+  for (let i = 0; i < 400 && game.mode === 'caught'; i++) {
     game.update(0.033, new Set());
     killFill = Math.max(killFill, game._killFillLight?.intensity ?? 0);
+    const killTime = monster.model?._current?.time ?? 0;
+    if (!sampled && killTime > 0.45 && killTime < 4) {
+      game.look.fade = 0;
+      post.render(game.scene, game.camera, game.time, game.look);
+      const url = renderer.domElement.toDataURL('image/png');
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = url;
+      });
+      const canvas = document.createElement('canvas');
+      const w = img.width;
+      const h = img.height;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const x0 = Math.floor(w * 0.25);
+      const y0 = Math.floor(h * 0.25);
+      const sw = Math.floor(w * 0.5);
+      const sh = Math.floor(h * 0.5);
+      const data = ctx.getImageData(x0, y0, sw, sh).data;
+      let lumaSum = 0;
+      let samples = 0;
+      for (let i = 0; i < data.length; i += 16) {
+        lumaSum += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+        samples += 1;
+      }
+      midLuma = samples ? lumaSum / samples : 0;
+      cameraInScene = game.camera.parent === game.scene;
+      sampled = true;
+    }
   }
-  post.render(game.scene, game.camera, game.time, game.look);
   if (shotPath) {
     // Playwright cannot write from evaluate; return canvas for host save.
     window.__killShot = renderer.domElement.toDataURL('image/png');
@@ -59,6 +94,9 @@ const result = await page.evaluate(async (shotPath) => {
     killClip: monster._killClipName,
     killFill,
     playerLight: game.player.light.intensity,
+    cameraInScene,
+    midLuma,
+    sampled,
   };
 }, SHOT);
 
@@ -80,5 +118,8 @@ assert.ok(
 assert.ok(result.near0 >= 0.04, 'default near');
 assert.ok(result.killFill >= 1.8, `kill camera fill light ${result.killFill}`);
 assert.equal(result.playerLight, 0, 'player spotlight off during FP kill');
+assert.equal(result.sampled, true, 'should sample a mid-kill frame');
+assert.equal(result.cameraInScene, true, 'camera must be in scene for kill fill light');
+assert.ok(result.midLuma >= 18, `kill frame too dark (mid luma ${result.midLuma})`);
 await browser.close();
 console.log('Kill camera check passed.', result);

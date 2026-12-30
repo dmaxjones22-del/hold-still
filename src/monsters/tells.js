@@ -1,0 +1,492 @@
+// Diegetic proximity tells — one distinct cue per main monster and Stray.
+// Each client renders locally from synced threat positions (co-op safe).
+// Tells scale with distance, stay subtle, and deliberately avoid precise beacons:
+// audio is jittered, visual cues are soft edge / environmental, never a ping marker.
+
+import * as THREE from 'three';
+
+const FAR = 20;
+const NEAR = 3.5;
+const rand = (min, max) => min + Math.random() * (max - min);
+
+/** 0 beyond FAR, 1 at NEAR and closer. Soft curve so far cues stay sparse. */
+export function tellStrength(distance) {
+  if (!(distance >= 0) || distance >= FAR) return 0;
+  if (distance <= NEAR) return 1;
+  const t = 1 - (distance - NEAR) / (FAR - NEAR);
+  return t * t;
+}
+
+/** Approximate source: offset from the threat so direction is fuzzy. */
+function fuzzyAt(threat, meters = 2.8) {
+  const a = Math.random() * Math.PI * 2;
+  const r = meters * (0.35 + Math.random() * 0.65);
+  return { x: threat.x + Math.cos(a) * r, z: threat.z + Math.sin(a) * r };
+}
+
+function ensureTimer(state, key, min, max) {
+  if (state[key] == null) state[key] = rand(min, max);
+}
+
+function tickTimer(state, key, dt, min, max) {
+  ensureTimer(state, key, min, max);
+  state[key] -= dt;
+  if (state[key] > 0) return false;
+  state[key] = rand(min, max);
+  return true;
+}
+
+function stateFor(threat) {
+  if (!threat._tell) threat._tell = {};
+  return threat._tell;
+}
+
+/** Screen-space direction of a threat relative to the camera (for edge cues). */
+function viewEdgeDir(player, threat) {
+  const forward = player.forward?.() ?? {
+    x: -Math.sin(player.yaw ?? 0),
+    z: -Math.cos(player.yaw ?? 0),
+  };
+  const right = { x: forward.z, z: -forward.x };
+  const dx = threat.x - player.x;
+  const dz = threat.z - player.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const nx = dx / len;
+  const nz = dz / len;
+  const side = nx * right.x + nz * right.z;
+  const ahead = nx * forward.x + nz * forward.z;
+  // Prefer horizontal rim; when ahead/behind, bias slightly up/down via y unused — keep 2D.
+  return { x: THREE.MathUtils.clamp(side * 1.2, -1, 1), y: THREE.MathUtils.clamp(-ahead * 0.35, -0.6, 0.6) };
+}
+
+function softBurst(audio, at, {
+  duration = 0.12, freq = 800, sweepTo, type = 'bandpass', q = 2, gain = 0.8, echo = 0.35, delay = 0,
+} = {}) {
+  if (!audio?.ctx) return;
+  audio.burst({
+    at, duration, freq, sweepTo: sweepTo ?? freq, type, q,
+    gain: gain * 0.55, attack: 0.04, echo, delay, bus: audio.sfx,
+  });
+}
+
+function softTone(audio, at, {
+  type = 'sine', from = 220, to, duration = 0.4, gain = 0.12, echo = 0.5, delay = 0,
+} = {}) {
+  if (!audio?.ctx) return;
+  audio.tone({
+    at, type, from, to: to ?? from, duration,
+    gain: gain * 0.55, attack: 0.06, echo, delay, bus: audio.sfx,
+  });
+}
+
+// ---------------------------------------------------------------- per-kind tells
+
+const TELLS = {
+  // Main monsters
+  watcher: {
+    blurb: 'Faint wet lens clicks and a soft coat rustle — half-blind eyes adjusting.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.8 - strength * 0.9, 3.6 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 3.2);
+      softBurst(audio, at, { duration: 0.07, freq: 2400, type: 'bandpass', q: 5, gain: 0.7 + strength * 0.8, echo: 0.25 });
+      softBurst(audio, at, { duration: 0.14, freq: 420, sweepTo: 280, type: 'bandpass', q: 1.4, gain: 0.9 * strength, echo: 0.4 });
+    },
+  },
+
+  still: {
+    blurb: 'Stone grit settling in the dark — only while you are not looking at it.',
+    update(ctx) {
+      const { audio, threat, strength, state, player } = ctx;
+      if (ctx.game?.isInFront?.(threat)) return;
+      if (!tickTimer(state, 'in', ctx.dt, 2.2 - strength, 4.5 - strength * 1.5)) return;
+      const at = fuzzyAt(threat, 3.5);
+      softBurst(audio, at, { duration: 0.35, freq: 180, sweepTo: 90, type: 'lowpass', gain: 1.4 * strength, echo: 0.55 });
+      softTone(audio, at, { type: 'triangle', from: 70, to: 45, duration: 0.5, gain: 0.1 * strength, echo: 0.45 });
+    },
+  },
+
+  hollow: {
+    blurb: 'Dry throat clicking of a blind sound-hunter tasting the air.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.4 - strength * 0.7, 3.1 - strength)) return;
+      const at = fuzzyAt(threat, 2.6);
+      for (let i = 0; i < 2 + Math.floor(strength * 2); i++) {
+        softTone(audio, at, {
+          type: 'square', from: 900 + i * 60, to: 520, duration: 0.04,
+          gain: 0.08 + strength * 0.1, echo: 0.35, delay: i * 0.05,
+        });
+      }
+    },
+  },
+
+  crawler: {
+    blurb: 'Soft duct ticks and sheet-metal pings through the vents.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.6 - strength * 0.8, 3.4 - strength * 1.2)) return;
+      const at = fuzzyAt(threat, 4);
+      softBurst(audio, at, { duration: 0.08, freq: 1600, type: 'bandpass', q: 4, gain: 1.1 * strength, echo: 0.7 });
+      if (strength > 0.35) {
+        softBurst(audio, at, { duration: 0.2, freq: 380, sweepTo: 220, type: 'bandpass', q: 3, gain: 1.2 * strength, echo: 0.8 });
+      }
+    },
+  },
+
+  mimic: {
+    blurb: 'A mismatched footfall and a thin wrong-name whisper.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2 - strength, 4.2 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 3);
+      // Off-gait step: two uneven taps.
+      softBurst(audio, at, { duration: 0.09, freq: 340, gain: 1.6 * strength, echo: 0.3 });
+      softBurst(audio, at, { duration: 0.07, freq: 520, gain: 0.9 * strength, echo: 0.25 });
+      if (strength > 0.45) {
+        softTone(audio, at, { type: 'sawtooth', from: 160, to: 90, duration: 0.35, gain: 0.08 * strength, echo: 0.55 });
+      }
+    },
+  },
+
+  tally: {
+    blurb: 'Faint counting under the breath, and a measured inhale.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.5 - strength * 0.6, 2.8 - strength)) return;
+      const at = fuzzyAt(threat, 2.4);
+      softBurst(audio, at, {
+        duration: 0.28, freq: 480, sweepTo: 820, type: 'bandpass', q: 2,
+        gain: 0.9 + strength * 0.7, echo: 0.25,
+      });
+      // Soft spoken count ticks.
+      const n = 1 + Math.floor(strength * 3);
+      for (let i = 0; i < n; i++) {
+        softTone(audio, at, {
+          type: 'sine', from: 210 + i * 18, to: 180, duration: 0.07,
+          gain: 0.05 + strength * 0.06, echo: 0.2, delay: i * 0.11,
+        });
+      }
+    },
+  },
+
+  moth: {
+    blurb: 'Nearby lights buzz and flicker; dust motes thicken in the beam.',
+    update(ctx) {
+      const { audio, threat, strength, state, fx } = ctx;
+      fx.moth = { x: threat.x, z: threat.z, strength };
+      fx.dust = Math.max(fx.dust ?? 0, strength);
+      if (!tickTimer(state, 'buzz', ctx.dt, 0.55 - strength * 0.25, 1.4 - strength * 0.5)) return;
+      softBurst(audio, fuzzyAt(threat, 1.5), {
+        duration: 0.18, freq: 110, type: 'bandpass', q: 2.2,
+        gain: 1.5 * strength, echo: 0.2,
+      });
+      softTone(audio, fuzzyAt(threat, 2), {
+        type: 'sawtooth', from: 85, to: 70, duration: 0.22, gain: 0.07 * strength, echo: 0.15,
+      });
+    },
+  },
+
+  lullaby: {
+    blurb: 'A far music-box tinkle, separate from the wound box on the floor.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.4 - strength, 5 - strength * 1.6)) return;
+      const at = fuzzyAt(threat, 5.5); // further offset — never a precise beacon
+      const notes = [660, 740, 880, 990];
+      const note = notes[Math.floor(Math.random() * notes.length)];
+      softTone(audio, at, {
+        type: 'triangle', from: note, to: note * 0.92, duration: 0.55 + strength * 0.2,
+        gain: 0.07 + strength * 0.1, echo: 0.85,
+      });
+    },
+  },
+
+  taxidermist: {
+    blurb: 'Sawdust sift and a soft needle tick of stuffing settling.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.8 - strength * 0.7, 3.8 - strength * 1.2)) return;
+      const at = fuzzyAt(threat, 2.8);
+      softBurst(audio, at, { duration: 0.2, freq: 900, sweepTo: 400, type: 'bandpass', q: 1.5, gain: 1.1 * strength, echo: 0.35 });
+      softTone(audio, at, { type: 'triangle', from: 1400, to: 900, duration: 0.08, gain: 0.06 * strength, echo: 0.25 });
+    },
+  },
+
+  grinner: {
+    blurb: 'A peripheral enamel glint on the screen edge and a thin teeth squeak.',
+    update(ctx) {
+      const { audio, threat, strength, state, fx, player } = ctx;
+      const dir = viewEdgeDir(player, threat);
+      // Bias toward the rim — Grinner lives in peripheral vision.
+      const rim = Math.max(Math.abs(dir.x), Math.abs(dir.y) * 0.5);
+      fx.edge = Math.max(fx.edge ?? 0, strength * (0.35 + rim * 0.65));
+      fx.edgeDir = dir;
+      fx.edgeMode = 'glint';
+      if (!tickTimer(state, 'in', ctx.dt, 1.7 - strength * 0.7, 3.5 - strength)) return;
+      softTone(audio, fuzzyAt(threat, 3.5), {
+        type: 'sine', from: 1900, to: 2500, duration: 0.1, gain: 0.06 + strength * 0.08, echo: 0.2,
+      });
+    },
+  },
+
+  // Strays (internal id group: wildcards)
+  hunger: {
+    blurb: 'Wet stomach gurgle and viscous drips from the growth.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.6 - strength * 0.6, 3.2 - strength)) return;
+      const at = fuzzyAt(threat, 2.2);
+      softBurst(audio, at, { duration: 0.3, freq: 70, sweepTo: 40, gain: 2.2 * strength, echo: 0.45 });
+      softBurst(audio, at, { duration: 0.08, freq: 500, sweepTo: 180, gain: 1.1 * strength, echo: 0.3 });
+    },
+  },
+
+  faceless: {
+    blurb: 'A brief dead-air pressure drop — ambient falls away for a moment.',
+    update(ctx) {
+      const { audio, threat, strength, state, look } = ctx;
+      look.desaturate = Math.max(look.desaturate ?? 0, strength * 0.22);
+      if (!tickTimer(state, 'in', ctx.dt, 2.5 - strength, 5 - strength * 1.5)) return;
+      // Soft high static hole, not a scream.
+      softBurst(audio, fuzzyAt(threat, 3), {
+        duration: 0.35, freq: 3200, sweepTo: 1800, type: 'highpass',
+        gain: 0.7 * strength, echo: 0.15,
+      });
+    },
+  },
+
+  tenant: {
+    blurb: 'Distant key jingles and a tumbler click from the wrong door.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2 - strength * 0.8, 4.2 - strength * 1.3)) return;
+      const at = fuzzyAt(threat, 4.5);
+      for (let i = 0; i < 2 + Math.floor(strength * 2); i++) {
+        softTone(audio, at, {
+          type: 'triangle', from: 1100 + i * 160, to: 850, duration: 0.06,
+          gain: 0.07 + strength * 0.08, echo: 0.4, delay: i * 0.05,
+        });
+      }
+      if (strength > 0.4) {
+        softBurst(audio, at, { duration: 0.1, freq: 480, gain: 1.5 * strength, echo: 0.4 });
+      }
+    },
+  },
+
+  collector: {
+    blurb: 'Stolen jars and trinkets softly clinking in a nest.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.7 - strength * 0.7, 3.6 - strength)) return;
+      const at = fuzzyAt(threat, 3);
+      for (let i = 0; i < 3; i++) {
+        softBurst(audio, at, {
+          duration: 0.035, freq: 1600 + i * 120, type: 'bandpass', q: 5,
+          gain: 1.2 * strength, echo: 0.3, delay: i * 0.06,
+        });
+      }
+    },
+  },
+
+  hostess: {
+    blurb: 'A polite low hum and soft broom-bristle whisks behind you.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.2 - strength, 4.5 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 3.2);
+      softTone(audio, at, { type: 'sine', from: 118, to: 108, duration: 0.9, gain: 0.09 * strength, echo: 0.7 });
+      softBurst(audio, at, { duration: 0.2, freq: 700, sweepTo: 300, type: 'bandpass', gain: 0.8 * strength, echo: 0.35 });
+    },
+  },
+
+  echo: {
+    blurb: 'Your own footstep returning a beat late from the wrong place.',
+    update(ctx) {
+      const { audio, threat, strength, state, player } = ctx;
+      // Latch onto the player's recent stride reset.
+      const stride = player.stride ?? 0;
+      if (state.lastStride != null && stride < state.lastStride - 0.2) {
+        state.pending = rand(0.35, 0.85);
+        state.vol = (player._lastStepVol ?? 0.15) * (0.35 + strength * 0.45);
+      }
+      state.lastStride = stride;
+      if (state.pending == null) return;
+      state.pending -= ctx.dt;
+      if (state.pending > 0) return;
+      state.pending = null;
+      if (strength < 0.12) return;
+      softBurst(audio, fuzzyAt(threat, 2.5), {
+        duration: 0.1, freq: rand(280, 420), gain: 2.2 * (state.vol ?? 0.1), echo: 0.35,
+      });
+    },
+  },
+
+  hush: {
+    blurb: 'A thin tinnitus ring that rises before the silence takes hold.',
+    update(ctx) {
+      const { audio, threat, strength, state, look } = ctx;
+      look.desaturate = Math.max(look.desaturate ?? 0, strength * 0.15);
+      if (!tickTimer(state, 'in', ctx.dt, 1.8 - strength * 0.7, 3.5 - strength)) return;
+      softTone(audio, fuzzyAt(threat, 2), {
+        type: 'sine', from: 4100, to: 3900, duration: 0.45,
+        gain: 0.03 + strength * 0.05, echo: 0.7,
+      });
+    },
+  },
+
+  shadow: {
+    blurb: 'Cold edge darkening on the side of the frame it peels toward.',
+    update(ctx) {
+      const { threat, strength, fx, player, state, audio } = ctx;
+      const dir = viewEdgeDir(player, threat);
+      fx.edge = Math.max(fx.edge ?? 0, strength * 0.85);
+      fx.edgeDir = dir;
+      fx.edgeMode = 'cold';
+      if (!tickTimer(state, 'in', ctx.dt, 2.4 - strength, 4.8 - strength * 1.4)) return;
+      softTone(audio, fuzzyAt(threat, 3), {
+        type: 'triangle', from: 80, to: 40, duration: 0.55, gain: 0.08 * strength, echo: 0.5,
+      });
+    },
+  },
+
+  puppeteer: {
+    blurb: 'Wood creaks and a taut string twang from somewhere above.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.9 - strength * 0.8, 4 - strength * 1.3)) return;
+      const at = fuzzyAt(threat, 3.5);
+      softTone(audio, at, { type: 'sine', from: 380, to: 320, duration: 0.28, gain: 0.08 * strength, echo: 0.7 });
+      softBurst(audio, at, { duration: 0.12, freq: 900, type: 'bandpass', gain: 0.9 * strength, echo: 0.35 });
+    },
+  },
+
+  swarm: {
+    blurb: 'A distant mosquito-cloud whisper, quieter than its full boil.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 0.9 - strength * 0.35, 2.1 - strength * 0.7)) return;
+      const at = fuzzyAt(threat, 3);
+      for (let i = 0; i < 3; i++) {
+        softBurst(audio, at, {
+          duration: 0.035, freq: 1700 + i * 70, type: 'bandpass',
+          gain: 0.7 * strength, echo: 0.15, delay: i * 0.04,
+        });
+      }
+    },
+  },
+};
+
+export const TELL_KINDS = Object.keys(TELLS);
+
+export function tellBlurb(kind) {
+  return TELLS[kind]?.blurb ?? null;
+}
+
+// ---------------------------------------------------------------- dust motes (Moth)
+
+function ensureDust(game) {
+  if (game._tellDust) return game._tellDust;
+  const count = 48;
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 4;
+    positions[i * 3 + 1] = Math.random() * 2.2;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 4;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xc9b896,
+    size: 0.035,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.visible = false;
+  game.scene?.add(points);
+  game._tellDust = { points, mat, geo, positions, count };
+  return game._tellDust;
+}
+
+function updateDust(game, dt, player, amount) {
+  const dust = ensureDust(game);
+  const target = Math.min(1, Math.max(0, amount)) * 0.55;
+  dust.mat.opacity += (target - dust.mat.opacity) * (1 - Math.exp(-6 * dt));
+  dust.points.visible = dust.mat.opacity > 0.02;
+  if (!dust.points.visible) return;
+  dust.points.position.set(player.x, 0.2, player.z);
+  const pos = dust.positions;
+  for (let i = 0; i < dust.count; i++) {
+    pos[i * 3 + 1] += dt * (0.15 + (i % 5) * 0.04);
+    if (pos[i * 3 + 1] > 2.4) pos[i * 3 + 1] = 0.1;
+    pos[i * 3] += Math.sin(game.time * 1.7 + i) * dt * 0.08;
+    pos[i * 3 + 2] += Math.cos(game.time * 1.3 + i) * dt * 0.08;
+  }
+  dust.geo.attributes.position.needsUpdate = true;
+}
+
+export function clearTells(game) {
+  if (game._tellDust) {
+    game.scene?.remove(game._tellDust.points);
+    game._tellDust.geo.dispose();
+    game._tellDust.mat.dispose();
+    game._tellDust = null;
+  }
+  game.tellFx = null;
+  if (game.look) {
+    game.look.tellEdge = 0;
+    game.look.tellEdgeDir = null;
+    game.look.tellEdgeMode = null;
+  }
+}
+
+/**
+ * Advance every living threat's proximity tell for the local client.
+ * Mutates `game.tellFx` (for world lamp haunt) and soft fields on `game.look` (for post).
+ */
+export function updateTells(game, dt) {
+  const player = game.player;
+  const audio = game.audio;
+  const look = game.look;
+  if (!player || !look || game.mode !== 'playing') {
+    updateDust(game, dt, player ?? { x: 0, z: 0 }, 0);
+    game.tellFx = null;
+    look.tellEdge = 0;
+    return;
+  }
+
+  // Soft-reset edge cue each frame; kinds re-assert.
+  look.tellEdge = 0;
+  look.tellEdgeDir = null;
+  look.tellEdgeMode = null;
+
+  const fx = { moth: null, dust: 0, edge: 0, edgeDir: null, edgeMode: null };
+
+  for (const threat of game.threats?.() ?? []) {
+    if (!threat || threat.banished) continue;
+    const kind = threat.kind;
+    const def = TELLS[kind];
+    if (!def) continue;
+    const dist = typeof threat.distanceTo === 'function'
+      ? threat.distanceTo(player)
+      : Math.hypot((threat.x ?? 0) - player.x, (threat.z ?? 0) - player.z);
+    const strength = tellStrength(dist);
+    if (strength <= 0) continue;
+    def.update({
+      dt, game, audio, player, threat, strength, dist, look, fx,
+      state: stateFor(threat),
+    });
+  }
+
+  if (fx.edge > 0) {
+    look.tellEdge = fx.edge;
+    look.tellEdgeDir = fx.edgeDir;
+    look.tellEdgeMode = fx.edgeMode;
+  }
+  updateDust(game, dt, player, fx.dust);
+  game.tellFx = fx;
+}

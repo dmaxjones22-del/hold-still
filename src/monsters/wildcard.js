@@ -1,4 +1,5 @@
-// Wildcard second threats. Never offered in the picker — only rolled at round start.
+// Stray second threats (internal id: wildcards). Never offered in the picker — only rolled at round start.
+// Player-facing group label: see labels.js (WILDCARD_GROUP_LABEL).
 //
 // Settings: wildcardMax (0–3, default 1) and wildcardChance (0–100%, default 35).
 // Order: home affinity rolls first (each counts toward max), then fill remaining slots

@@ -1,5 +1,6 @@
 // Procedural WebAudio: every sound is synthesised, and anything with a place in the building is positioned in 3D.
 import { selectedMap } from './maps.js';
+import { occlusionEcho, occlusionGain, occlusionLowpass, soundOcclusion } from './occlusion.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
 
@@ -37,7 +38,10 @@ export class AudioEngine {
 
     this.buildAmbience();
     this.buildMonsterVoice();
-    this.buildChaseStrings();
+    // Music bus remains for volume settings / residual stings; chase strings were removed
+    // so proximity no longer telegraphs a hunt with non-diegetic music.
+    this.strings = new GainNode(ctx, { gain: 0 });
+    this.strings.connect(this.music);
   }
 
   suspend() { this.ctx?.suspend(); }
@@ -124,7 +128,7 @@ export class AudioEngine {
 
   /**
    * Where a sound plays: at a spot in the building, or in your head when `at` is omitted.
-   * Through walls: a cheap low-pass when the listener cannot see the source.
+   * Through walls / closed doors: graded low-pass + gain from shared occlusion (see occlusion.js).
    */
   output(at, echo, bus = this.sfx) {
     const reach = at ? this.reach(at) : 1;
@@ -136,25 +140,35 @@ export class AudioEngine {
       chain.connect(fade);
       chain = fade;
     }
-    if (at && this._occluded?.(at)) {
-      const muffler = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: 520, Q: 0.7 });
-      const duck = new GainNode(this.ctx, { gain: 0.55 });
+    const transmission = at ? this.occlusionAt(at).transmission : 1;
+    if (transmission < 0.999) {
+      const muffler = new BiquadFilterNode(this.ctx, {
+        type: 'lowpass',
+        frequency: occlusionLowpass(transmission),
+        Q: 0.7,
+      });
+      const duck = new GainNode(this.ctx, { gain: occlusionGain(transmission) });
       chain.connect(muffler).connect(duck);
       chain = duck;
-      echo *= 0.45;
+      echo *= occlusionEcho(transmission);
     }
     chain.connect(bus);
     if (bus.echo) chain.connect(new GainNode(this.ctx, { gain: echo })).connect(bus.echo);
     return out;
   }
 
-  /** Muffles sounds the listener has no line of sight to. */
+  /** Transmission 0..1 from the listener's ear to a world point (direct / diffract / wall). */
+  occlusionAt({ x, z }) {
+    const { ear, _occlusionLevel: level } = this;
+    if (!ear || !level || Math.hypot(ear.x - x, ear.z - z) < 1.2) {
+      return { transmission: 1, path: 'direct' };
+    }
+    return soundOcclusion(level, ear.x, ear.z, x, z);
+  }
+
+  /** Wire map geometry so positional SFX and the monster voice muffle through solids. */
   setOcclusion(level) {
-    this._occluded = ({ x, z }) => {
-      const { ear } = this;
-      if (!ear || Math.hypot(ear.x - x, ear.z - z) < 1.2) return false;
-      return !level.canSee(ear.x, ear.z, x, z);
-    };
+    this._occlusionLevel = level;
   }
 
   envelope({ gain, attack, duration, delay }) {
@@ -237,8 +251,12 @@ export class AudioEngine {
   buildMonsterVoice() {
     const { ctx } = this;
     this.voice = this.panner({ x: 0, z: 0 });
-    this.voice.connect(this.sfx);
-    this.voice.connect(new GainNode(ctx, { gain: 0.35 })).connect(this.sfx.echo);
+    // Occlusion muffler sits after the panner so walls duck clarity as well as level.
+    this.voiceMuffler = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 14000, Q: 0.7 });
+    this.voiceOcclusion = new GainNode(ctx, { gain: 1 });
+    this.voice.connect(this.voiceMuffler).connect(this.voiceOcclusion);
+    this.voiceOcclusion.connect(this.sfx);
+    this.voiceOcclusion.connect(new GainNode(ctx, { gain: 0.35 })).connect(this.sfx.echo);
     this.voiceLevel = new GainNode(ctx, { gain: 0 });
     this.voiceLevel.connect(this.voice);
 
@@ -252,24 +270,10 @@ export class AudioEngine {
     chest.connect(new GainNode(ctx, { gain: 0.35 })).connect(this.voiceLevel);
   }
 
-  buildChaseStrings() {
-    const { ctx } = this;
-    this.strings = new GainNode(ctx, { gain: 0 });
-    this.strings.connect(this.music);
-    const tremble = new GainNode(ctx, { gain: 0.6 });
-    this.oscillator('sine', 9.5).connect(new GainNode(ctx, { gain: 0.4 })).connect(tremble.gain);
-    tremble.connect(this.strings);
-    const body = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1300, Q: 0.6 });
-    body.connect(tremble);
-    for (const frequency of [311, 329.6, 349.2, 466.2, 493.9]) {
-      this.oscillator('sawtooth', frequency * rand(0.995, 1.005)).connect(new GainNode(ctx, { gain: 0.16 })).connect(body);
-    }
-  }
-
   // ---------------------------------------------------------------- per frame
 
-  /** `chased` brings in the strings; `siren` is where the generator's alarm sounds from, once it is running. */
-  update(dt, { camera, forward, monster, fear, chased, siren }) {
+  /** `siren` is where the generator's alarm sounds from, once it is running. */
+  update(dt, { camera, forward, monster, fear, siren }) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const { listener } = this.ctx;
@@ -286,9 +290,13 @@ export class AudioEngine {
     ease(this.voice.positionZ, monster.z);
     const excited = ['alert', 'hunt', 'chase', 'stunned'].includes(monster.state);
     const listening = ['listen', 'peek'].includes(monster.state);
+    const voiceOcc = this.occlusionAt(monster);
     ease(this.voiceLevel.gain, monster.silent ? 0 : (excited ? 2.2 : listening ? 1.6 : 1) * this.reach(monster), 0.2);
+    if (this.voiceMuffler) ease(this.voiceMuffler.frequency, occlusionLowpass(voiceOcc.transmission), 0.12);
+    if (this.voiceOcclusion) ease(this.voiceOcclusion.gain, occlusionGain(voiceOcc.transmission), 0.12);
     ease(this.rattle.frequency, excited ? 31 : listening ? 9 : 17, 0.2);
-    ease(this.strings.gain, chased ? 0.7 : 0, chased ? 0.3 : 0.9);
+    // Keep leftover string gain silent (chase music removed).
+    if (this.strings) ease(this.strings.gain, 0, 0.4);
 
     if (this._hushRingIn != null) this._hushRingIn -= dt;
 

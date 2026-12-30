@@ -57,6 +57,7 @@ function play(mission, { map = null, kind = 'listener' } = {}) {
   const [exit] = level.find('X');
   const audio = new Proxy({}, { get: () => () => {} });
   const camera = new THREE.PerspectiveCamera(74, 16 / 9);
+  camera.rotation.order = 'YXZ';
   const player = {
     x: start.x, z: start.z, yaw: 0, eye: 1.65, camera, fidget: 0, burst: 0, flashlightOn: true, locker: null, isStill: true,
     inventory: new Inventory(), leaveLocker() { this.locker = null; }, forward: () => new THREE.Vector3(0, 0, -1),
@@ -312,6 +313,13 @@ describe('the safe room keeps every monster out', () => {
         for (let t = 0; t < 240; t += DT) {
           if (Math.floor(t) % 6 === 0 && Math.floor(t) !== Math.floor(t - DT)) game.makeNoise(player.x, player.z, 35);
           game.camera.position.set(player.x, 1.65, player.z);
+          // Still One only patrols while unwatched. Face away so lamp LOS from the
+          // safe room does not freeze it for the whole run (flaky on open maps).
+          if (kind === 'still') {
+            player.yaw = Math.atan2(monster.x - player.x, monster.z - player.z) + Math.PI;
+            game.camera.rotation.set(0, player.yaw, 0);
+            game.camera.updateMatrixWorld(true);
+          }
           o.beforeMonster();
           monster.update(DT, player);
           o.afterMonster();

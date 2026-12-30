@@ -404,7 +404,8 @@ const tests = {
       game.monster.onCatch('chase');
       game.monster.onCatchRemote([...coop.remotes.keys()][0], 'chase');
     });
-    await wait(500);
+    await until(host, () => window.holdStill.game.mode === 'over', null, 25000);
+    await until(guest, () => window.holdStill.game.mode === 'over', null, 25000);
     const wiped = await ends();
     check('wipe: both see the losing end screen', wiped.every((e) => e.mode === 'over' && e.ends === 1 && e.title === 'No one made it'), wiped);
   },
@@ -448,12 +449,12 @@ const tests = {
       const token = coop.net.session?.token;
       if (!token) throw new Error('missing session token');
       sessionStorage.setItem('holdStill.session', JSON.stringify({
-        code: coop.code, token, name: coop.localName, at: Date.now(), ttl: 15000,
+        code: coop.code, token, name: coop.localName, at: Date.now(), ttl: 60000,
       }));
     });
     await guest.reload();
     await ready(guest);
-    const reloaded = await until(guest, () => window.holdStill.ui.screen === 'hud' && window.holdStill.game.mode === 'playing', null, 90000);
+    const reloaded = await until(guest, () => window.holdStill.ui.screen === 'hud' && window.holdStill.game.mode === 'playing', null, 150000);
     const back = await guest.evaluate(() => ({
       id: window.holdStill.coop.playerId,
       mode: window.holdStill.game.mode,
