@@ -302,4 +302,16 @@ test('lobby perk picks are unique and appear in teamPerks', async (t) => {
   guest.send({ type: 'pickPerk', perkId: 'keenEars' });
   const lobbyB = await guest.next('lobby');
   assert.deepEqual([...lobbyB.settings.teamPerks].sort(), ['keenEars', 'lightFeet']);
+  await host.next('lobby');
+  host.send({ type: 'pickPerk', perkId: null });
+  const lobbyC = await host.next('lobby');
+  assert.equal(lobbyC.players.find((p) => p.id === host.id).perkId, null);
+});
+
+test('websocket ping receives pong', async (t) => {
+  const server = await startServer(t);
+  const client = await Client.open(server);
+  client.send({ type: 'ping', id: 42 });
+  const pong = await client.next('pong');
+  assert.equal(pong.id, 42);
 });

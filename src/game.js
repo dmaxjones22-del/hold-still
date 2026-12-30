@@ -295,6 +295,7 @@ export class Game {
       player.update(dt, keys);
       tickSalts(player, dt);
       if (player.mirrorFor > 0) this.updateMirror(dt);
+      if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
     }
 
     // Host (or solo) runs monster AI. Clients render monster from snapshots.
@@ -524,9 +525,31 @@ export class Game {
     }
   }
 
-  interactStep() {
+  interactStep(dt = 1 / 30) {
     const mul = this.player.perkMods?.interactSpeedMul ?? 1;
-    return (1 / 30) * mul;
+    return dt * mul;
+  }
+
+  /** Hold-[E] progress while the key stays down (nest smash, puppet strings, music-box wind, forced locks). */
+  _tickHoldInteract(dt, keys) {
+    const { player, coop, objectives } = this;
+    if (player.locker || coop?.out || coop?.reviveCandidate) return;
+    if (coop?.active && !coop.isHost) return;
+    const step = this.interactStep(dt);
+    for (const threat of this.threats()) {
+      if (threat?.boxPrompt && threat.wind && threat.distanceTo(player) < 2.8) {
+        threat.wind(step);
+      }
+    }
+    const tenant = this.threats().find((m) => m?.forceLock);
+    for (const thing of this.allInteractables()) {
+      const holder = objectives.holderOf(thing, keys);
+      if (!holder) continue;
+      const actor = holder === player ? player : holder;
+      if (thing.kind === 'collectorNest') thing.threat?.smashNest?.(step, actor);
+      else if (thing.kind === 'puppetPerch') thing.threat?.cutAtPerch?.(step, actor);
+      else if (thing.kind === 'locker' && thing.locker?.locked && tenant) tenant.forceLock(thing.locker, step);
+    }
   }
 
   act(action) {
@@ -537,15 +560,7 @@ export class Game {
     if (action === 'interact') {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive
       if (coop?.interceptInteract(this.target)) return;
-      // Hold interactions for nest smash / cutting Puppeteer strings.
-      if (this.target?.kind === 'collectorNest' && this.target.threat?.smashNest) {
-        this.target.threat.smashNest(this.interactStep(), player);
-        return;
-      }
-      if (this.target?.kind === 'puppetPerch' && this.target.threat?.cutAtPerch) {
-        this.target.threat.cutAtPerch(this.interactStep(), player);
-        return;
-      }
+      if (this.target?.kind === 'collectorNest' || this.target?.kind === 'puppetPerch') return;
       this.interact();
     } else if (action === 'crouch') {
       const keys = this._keys ?? new Set();
@@ -602,10 +617,7 @@ export class Game {
         else audio.denied();
         break;
       case 'collectorNest':
-        target.threat?.smashNest?.(0.35 * (player.perkMods?.interactSpeedMul ?? 1), player);
-        break;
       case 'puppetPerch':
-        target.threat?.cutAtPerch?.(0.35 * (player.perkMods?.interactSpeedMul ?? 1), player);
         break;
       case 'battery':
       case 'bottle':

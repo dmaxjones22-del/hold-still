@@ -84,6 +84,9 @@ export class Echo extends Walker {
     this.stateTime += dt;
     this.speed = 0;
     this.frozen = Math.max(0, this.frozen - dt);
+    if (this.frozen <= 0 && (this.blinkOut ?? 0) <= 0) {
+      if (this.model?.root) this.model.root.visible = true;
+    }
 
     this.sampleIn -= dt;
     if (this.sampleIn <= 0) {

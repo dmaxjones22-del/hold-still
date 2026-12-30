@@ -24,6 +24,11 @@ export class MemoryStore {
 
   async ready() { return true; }
 
+  async get(code) {
+    const room = this.rooms.get(code);
+    return room ? structuredClone(room) : null;
+  }
+
   async create(code, room) {
     if (this.rooms.has(code) || this.rooms.size >= MAX_ROOMS) return false;
     this.rooms.set(code, structuredClone(room));
@@ -99,6 +104,11 @@ export class PostgresStore {
     await client.query(`LISTEN hs_${this.instance}`);
     this.client = client;
     return true;
+  }
+
+  async get(code) {
+    const { rows } = await this.pool.query('select data from rooms where code = $1', [code]);
+    return rows[0]?.data ?? null;
   }
 
   async create(code, room) {

@@ -414,7 +414,11 @@ export class RoomHub {
         return this.#send(conn, { type: 'left' });
     }
 
-    const room = this.rooms.get(conn.code);
+    let room = this.rooms.get(conn.code);
+    if (!room && conn.code) {
+      room = await this.store.get(conn.code);
+      if (room) this.#remember(conn.code, room);
+    }
     if (!room) return this.#error(conn, 'Not in a room');
     const isHost = conn.playerId === room.hostId;
     const playing = room.phase === 'playing';
@@ -423,10 +427,13 @@ export class RoomHub {
       await this.#change(conn.code, (room) => {
         const player = room.players.find((p) => p.id === conn.playerId);
         if (!player) return { room, out: [] };
-        const pick = cleanPerk(msg.perkId);
-        if (!pick) return { room, out: [] };
-        const taken = room.players.some((p) => p.id !== conn.playerId && p.perkId === pick);
-        if (taken) return { room, out: [] };
+        const clear = msg.perkId === null || msg.perkId === '';
+        const pick = clear ? null : cleanPerk(msg.perkId);
+        if (!clear && !pick) return { room, out: [] };
+        if (pick) {
+          const taken = room.players.some((p) => p.id !== conn.playerId && p.perkId === pick);
+          if (taken) return { room, out: [] };
+        }
         player.perkId = pick;
         return { room, out: [{ msg: lobby(room) }] };
       });

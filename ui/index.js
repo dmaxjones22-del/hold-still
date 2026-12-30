@@ -390,8 +390,8 @@ export class HoldStillUI {
       (max === 2 ? 'Choose <b>two</b> perks for this run. Downsides apply together.' : 'Pick <b>one</b> perk for the team. No duplicate picks — every choice applies to all survivors.') +
       '</p><div class="choice-list perk-grid">' + PERKS.map((p) => {
         const on = picks.has(p.id);
-        const blocked = !on && (taken.has(p.id) || (picks.size >= max && max === 1));
-        const off = disabled || (blocked && max === 1);
+        const blocked = !on && (taken.has(p.id) || (max > 1 && picks.size >= max));
+        const off = disabled || blocked;
         return '<button type="button" class="choice-card perk-card ' + (on ? 'chosen' : '') + '" data-perk="' + p.id + '" ' +
           (off ? 'disabled' : '') + ' aria-pressed="' + on + '"><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' + esc(p.name) +
           '</b><small>+ ' + esc(p.upside) + ' · − ' + esc(p.downside) + '</small></span></button>';
@@ -410,7 +410,7 @@ export class HoldStillUI {
         '<small>' + esc(entry.description ?? entry.blurb ?? '') + '</small></span></button>';
     };
     return this.header(hosting ? 'Co-op / Host a room' : 'Solo / Prepare to go in') +
-      '<div class="content"><div class="page-heading"><div><div class="eyebrow">' + (hosting ? 'Online co-op · 2–4 survivors' : 'Single player') + '</div>' +
+      '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">' + (hosting ? 'Online co-op · 2–4 survivors' : 'Single player') + '</div>' +
       '<h2>' + (hosting ? 'Host a room' : 'Choose your descent') + '</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
       '<div class="setup-grid"><section class="setup-maps"><h3 class="section-title"><span>01</span> Map</h3><div class="map-grid">' +
       this.catalog.maps.map((m) => '<button type="button" class="map-card ' + (m.id === s.map ? 'chosen' : '') + '" data-pick="map" data-value="' + esc(m.id) + '" aria-pressed="' + (m.id === s.map) + '">' +
@@ -420,7 +420,7 @@ export class HoldStillUI {
       this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div><p class="map-description">' + esc(this.monster().description ?? this.monster().blurb ?? '') + '</p></section>' +
       '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section>' +
-      (hosting ? '' : this.perkCards({ max:2, active:s.soloPerks ?? [] })) + '</div>' +
+      (hosting ? '' : this.perkCards({ max:2, active:s.soloPerks ?? [] })) + '</div></div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
       esc(this.map().name) + ' <span>/</span> ' + esc(this.monster().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
       '<p class="form-error" data-error role="alert">' + esc(this.errorText) + '</p></div>' +
@@ -689,7 +689,9 @@ export class HoldStillUI {
     if (el.dataset.perk) {
       const id = el.dataset.perk;
       if (this.screen === 'lobby') {
-        if (!el.disabled) this.emit('pick-perk', { perkId: id });
+        const mine = this.lobby.players.find((p) => p.id === this.lobby.playerId)?.perkId;
+        if (el.disabled && id !== mine) return;
+        this.emit('pick-perk', { perkId: mine === id ? null : id });
         return;
       }
       let picks = [...(this.selection.soloPerks ?? [])];
