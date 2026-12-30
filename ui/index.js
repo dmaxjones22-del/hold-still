@@ -50,7 +50,7 @@ export class HoldStillUI {
     this.equippedLoadout = this.profile?.get()?.equippedLoadout ?? [];
     this.equippedCharms = this.profile?.get()?.equippedCharms ?? [];
     this.equippedCosmetics = this.profile?.get()?.equippedCosmetics ?? {};
-    this.prepPanel = 'look';
+    this.prepPanel = 'overview';
     this._prepStage = null;
     this._lobbyLineup = null;
     this._prepCanvas = null;
@@ -1211,6 +1211,8 @@ export class HoldStillUI {
       const run = this._prepStage.running()
         ? this._prepStage.setLook(look)
         : this._prepStage.mount(canvas, look);
+      host.closest('[data-prep-root]')?.classList.add('hpr-full-stage');
+      this._prepStage.setCamera?.(this.prepPanel || 'overview');
       Promise.resolve(run).catch(() => {});
       return;
     }

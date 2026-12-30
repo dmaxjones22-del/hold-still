@@ -51,8 +51,32 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
   let lastX = 0;
   let lookKey = '';
   let lamp = null;
+  const SHOTS = {
+    overview:   { target: 0.82, distance: 4.85, center: 0.50 },
+    perks:      { target: 1.25, distance: 3.20, center: 0.765 },
+    charms:     { target: 1.18, distance: 3.05, center: 0.765 },
+    stash:      { target: 0.88, distance: 3.35, center: 0.235 },
+    challenges: { target: 0.84, distance: 5.05, center: 0.235 },
+    look:       { target: 0.84, distance: 4.85, center: 0.422 },
+    head:       { target: 1.58, distance: 1.55, center: 0.422 },
+    jacket:     { target: 1.23, distance: 2.20, center: 0.422 },
+    pants:      { target: 0.60, distance: 2.60, center: 0.422 },
+    shoes:      { target: 0.25, distance: 1.95, center: 0.422 },
+    backpack:   { target: 1.15, distance: 2.75, center: 0.422 },
+  };
+  const normalizeShot = (name) => {
+    if (['hair', 'hat', 'glasses'].includes(name)) return 'head';
+    return SHOTS[name] ? name : 'overview';
+  };
+  let shotName = 'overview';
+  let cam = { ...SHOTS.overview };
+  let camFrom = { ...cam };
+  let camStart = null;
+  let desiredYaw = null;
+  let initializedCamera = false;
 
   const onDown = (e) => {
+    desiredYaw = null;
     dragging = true;
     lastX = e.clientX;
     canvas?.setPointerCapture?.(e.pointerId);
@@ -82,6 +106,33 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     if (document.hidden) return;
     const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
     last = now;
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      || !!canvas?.getRootNode()?.querySelector?.('[data-motion="reduced"]');
+    if (camStart === null) camStart = now;
+    const t = reduced ? 1 : Math.min(1, (now - camStart) / 450);
+    const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const target = SHOTS[shotName];
+    cam = {
+      target: camFrom.target + (target.target - camFrom.target) * e,
+      distance: camFrom.distance + (target.distance - camFrom.distance) * e,
+      center: camFrom.center + (target.center - camFrom.center) * e,
+    };
+    // Keep narrow portrait viewports from cutting off the survivor.
+    const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+    const stacked = w < 1 || window.innerWidth <= 760;
+    const cx = stacked ? 0.5 : cam.center;
+    const narrow = Math.max(1, 1.45 / Math.max(0.1, camera.aspect));
+    const distance = cam.distance * narrow;
+    const azimuth = Math.atan2(0.9, 3.15);
+    camera.position.set(Math.sin(azimuth) * distance, cam.target + 0.10, Math.cos(azimuth) * distance);
+    camera.lookAt(0, cam.target, 0);
+    camera.setViewOffset(w, h, (0.5 - cx) * w, 0, w, h);
+    if (desiredYaw !== null && pivot && !dragging) {
+      const delta = Math.atan2(Math.sin(desiredYaw - yaw), Math.cos(desiredYaw - yaw));
+      yaw += reduced ? delta : delta * (1 - Math.exp(-dt * 10));
+      pivot.rotation.y = yaw;
+      if (Math.abs(delta) < 0.002) desiredYaw = null;
+    }
     mixer?.update(dt);
     if (lamp) lamp.intensity = 1.35 + Math.sin(now * 0.0016) * 0.12;
     renderer.render(scene, camera);
@@ -162,7 +213,21 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     return !!renderer;
   }
 
-  return { mount, setLook, unmount, running, resize };
+  function setCamera(name) {
+    const next = normalizeShot(name);
+    if (next === shotName && initializedCamera) return;
+    shotName = next;
+    if (!initializedCamera) {
+      cam = { ...SHOTS[next] };
+      initializedCamera = true;
+    }
+    camFrom = { ...cam };
+    camStart = null;
+    if (next === 'backpack') desiredYaw = Math.PI - 0.35;
+    else if (['head', 'jacket', 'pants', 'shoes', 'charms', 'perks'].includes(next)) desiredYaw = 0.15;
+  }
+
+  return { mount, setLook, setCamera, unmount, running, resize };
 }
 
 /** Cheap lobby lineup: one renderer, up to four idle figures. */
