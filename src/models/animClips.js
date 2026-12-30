@@ -1,4 +1,11 @@
 // Maps threat / survivor state to rigged clip names (fallbacks handled in riggedBody).
+import { isAnimatedTemplate } from './glbCache.js';
+import {
+  resolveAnimatedMonsterClip,
+  resolveAnimatedSurvivorClip,
+  resolveAnimatedRescueSurvivorClip,
+} from './animatedClips.js';
+
 const WALK_AT = 0.45;
 const RUN_AT = 3.2;
 
@@ -21,6 +28,7 @@ function locomotion(threat, idle = 'idle', walk = 'walk', run = 'run') {
 }
 
 export function resolveMonsterClip(kind, threat) {
+  if (isAnimatedTemplate(kind)) return resolveAnimatedMonsterClip(kind, threat);
   if (threat._playKill) return { name: 'kill', once: true, speed: 1, duration: 1.3 };
   if (kind === 'faceless' && threat._playReveal) {
     return { name: 'reveal_shriek', once: true, speed: 1 };
@@ -151,7 +159,11 @@ export function resolveMonsterClip(kind, threat) {
   }
 }
 
-export function resolveSurvivorClip(remote) {
+export function resolveSurvivorClip(remote, variantKey = 'survivor') {
+  const key = typeof variantKey === 'number'
+    ? ['survivor', 'survivor-grey', 'survivor-olive', 'survivor-rust'][variantKey % 4]
+    : variantKey;
+  if (isAnimatedTemplate(key)) return resolveAnimatedSurvivorClip(remote, key);
   if (remote.sliding) return { name: 'slide' };
   if (remote.downed) return { name: 'downed' };
   if (remote.reviveProgress > 0) return { name: 'revive' };
@@ -168,7 +180,8 @@ export function resolveSurvivorClip(remote) {
   return { name: 'idle' };
 }
 
-export function resolveRescueSurvivorClip(state) {
+export function resolveRescueSurvivorClip(state, variantKey = 'survivor') {
+  if (isAnimatedTemplate(variantKey)) return resolveAnimatedRescueSurvivorClip(state);
   if (!state.following) return { name: 'crouch_idle' };
   if (state.moving) {
     const spd = state.speed ?? 0;

@@ -2,8 +2,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
+import { animatedPathForKey } from './animatedKeys.js';
+import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.js';
 import { skinTexture } from '../textures.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
+
+export const COOP_PAIRED_KEY = 'survivor-paired-kills';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
@@ -43,6 +47,7 @@ export const TARGET_HEIGHT = {
   echo: 1.77,
   hush: 1.35,
   shadow: 1.15,
+  swarm: 1.05,
   'swarm-bug': 0.12,
   'tenant-keys': 0.34,
 };
@@ -108,6 +113,7 @@ async function loadFile(file) {
 }
 
 export function isKeyLoaded(key) {
+  if (key === COOP_PAIRED_KEY) return isCoopPairedKillsLoaded();
   if (key === 'taxidermist-poses') return poseLibraries.has('taxidermist-poses');
   return templates.has(key);
 }
@@ -169,24 +175,56 @@ function normalizeRoot(object, key) {
   return object;
 }
 
-function registerTemplate(key, gltf, rigged) {
+export function setKillMeshVisible(root, show, goreOn) {
+  if (!root?.userData) return;
+  const lids = root.userData._eyelids;
+  const gore = root.userData._gore;
+  if (lids) lids.visible = !!show;
+  if (gore) gore.visible = !!show && !!goreOn;
+}
+
+function bindKillMeshRefs(root) {
+  root.traverse((node) => {
+    if (node.name === 'Eyelids') root.userData._eyelids = node;
+    if (node.name === 'Gore') root.userData._gore = node;
+    if (node.name === 'PlayerCamera') root.userData._playerCamera = node;
+  });
+  setKillMeshVisible(root, false, false);
+}
+
+function registerTemplate(key, gltf, rigged, { animated = false } = {}) {
   // Plain clone leaves SkinnedMesh skeletons pointing at the original bones.
   const scene = prepareObject3D(rigged ? skeletonClone(gltf.scene) : gltf.scene.clone(true));
-  if (rigged) stabilizeSkinnedMeshes(scene);
+  if (rigged) {
+    stabilizeSkinnedMeshes(scene);
+    bindKillMeshRefs(scene);
+  }
   normalizeRoot(scene, key);
   templates.set(key, {
     scene,
     animations: gltf.animations ?? [],
     rigged: rigged && (gltf.animations?.length > 0),
+    animated: Boolean(animated),
   });
   logModelResolution(key);
 }
 
 async function loadGlbForKey(key) {
   if (templates.has(key)) return;
-  if (loadingKeys.has(key)) return loadingKeys.get(key);
+  if (loadingKeys.has(key)) {
+    await loadingKeys.get(key);
+    return;
+  }
 
   const job = (async () => {
+    const animatedFile = animatedPathForKey(key);
+    if (animatedFile) {
+      try {
+        const gltf = await loadFile(animatedFile);
+        registerTemplate(key, gltf, true, { animated: true });
+        return;
+      } catch { /* rigged / static fallback */ }
+    }
     if (!STATIC_ONLY.has(key)) {
       try {
         const gltf = await loadFile(`rigged/${key}.glb`);
@@ -233,6 +271,10 @@ export function isRiggedTemplate(key) {
   return templates.get(key)?.rigged === true;
 }
 
+export function isAnimatedTemplate(key) {
+  return templates.get(key)?.animated === true;
+}
+
 export function cloneTemplate(key) {
   const inst = cloneInstance(key);
   return inst?.root ?? null;
@@ -251,9 +293,11 @@ export function cloneInstance(key) {
       actions[clip.name] = mixer.clipAction(clip);
     }
     stabilizeSkinnedMeshes(root);
+    if (tpl.animated) bindKillMeshRefs(root);
+    setKillMeshVisible(root, false, false);
     mixer.update(0);
   }
-  return { root, mixer, actions, rigged: tpl.rigged };
+  return { root, mixer, actions, rigged: tpl.rigged, animated: tpl.animated };
 }
 
 export function cloneTaxidermyPose(poseIndex = 0) {
@@ -291,19 +335,29 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
     if (id === 'hunger') {
       keys.add('hunger');
       keys.add('hunger-fed');
+      keys.add('hunger-patch-mouths');
       keys.add('hunger-patch-tongues');
       keys.add('hunger-patch-swallowed');
     }
     if (id === 'faceless') for (const k of FACELESS_VARIANTS) keys.add(k);
     if (id === 'tenant') keys.add('tenant');
     if (id === 'hostess') keys.add('hostess');
-    if (id === 'echo') keys.add('echo');
+    if (id === 'echo') {
+      keys.add('echo');
+      keys.add('echo-trail');
+    }
     if (id === 'hush') keys.add('hush');
     if (id === 'shadow') keys.add('shadow');
-    if (id === 'swarm') keys.add('swarm-bug');
+    if (id === 'swarm') {
+      keys.add('swarm');
+      keys.add('swarm-bug');
+    }
     if (id === 'tenant') keys.add('tenant-keys');
   }
-  if (coop || missionId === 'rescue') for (const k of SURVIVOR_VARIANTS) keys.add(k);
+  if (coop || missionId === 'rescue') {
+    for (const k of SURVIVOR_VARIANTS) keys.add(k);
+    keys.add(COOP_PAIRED_KEY);
+  }
   return [...keys];
 }
 
@@ -322,7 +376,8 @@ export async function loadKeys(keys, onProgress) {
   const causes = {};
   await Promise.all(list.map(async (key) => {
     try {
-      if (key === 'taxidermist-poses') await loadPoseGlb();
+      if (key === COOP_PAIRED_KEY) await loadCoopPairedKills();
+      else if (key === 'taxidermist-poses') await loadPoseGlb();
       else await loadGlbForKey(key);
       if (!isKeyLoaded(key)) failed.push(key);
       else logModelResolution(key);
@@ -343,7 +398,7 @@ export function logModelResolution(key) {
   if (resolutionLogged.has(key)) return;
   resolutionLogged.add(key);
   const tpl = templates.get(key);
-  const source = tpl?.rigged ? 'rigged-glb' : 'static-glb';
+  const source = tpl?.animated ? 'animated-glb' : tpl?.rigged ? 'rigged-glb' : 'static-glb';
   console.info(`[models] ${key}: ${source}`);
 }
 
@@ -353,8 +408,11 @@ export function getModelDebugSnapshot() {
   const entries = {};
   for (const key of keys.sort()) {
     const tpl = templates.get(key);
-    if (tpl) entries[key] = tpl.rigged ? 'rigged-glb' : 'static-glb';
-    else if (poseLibraries.has(key)) entries[key] = 'static-glb';
+    if (key === COOP_PAIRED_KEY) {
+      if (isCoopPairedKillsLoaded()) entries[key] = 'coop-paired-glb';
+    } else if (tpl) {
+      entries[key] = tpl.animated ? 'animated-glb' : tpl.rigged ? 'rigged-glb' : 'static-glb';
+    } else if (poseLibraries.has(key)) entries[key] = 'static-glb';
   }
   return { entries };
 }

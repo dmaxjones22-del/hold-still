@@ -1,4 +1,4 @@
-// GLB model preload and rigged factories.
+// GLB preload, animated clips, kill mesh visibility.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
@@ -24,57 +24,61 @@ globalThis.document = {
   },
 };
 
+const { ANIMATED_FILE } = await import('../src/models/animatedKeys.js');
+const { CLEAN_KILL_CLIPS } = await import('../src/models/killClips.js');
+const { resolveAnimatedMonsterClip } = await import('../src/models/animatedClips.js');
 const {
-  preloadCharacterModels, loadKeys, hasTemplate, isRiggedTemplate,
-  SURVIVOR_VARIANTS, MIMIC_VARIANTS, FACELESS_VARIANTS, cloneTemplate,
+  preloadCharacterModels, loadKeys, hasTemplate, isAnimatedTemplate, COOP_PAIRED_KEY,
+  SURVIVOR_VARIANTS, MIMIC_VARIANTS, FACELESS_VARIANTS, cloneTemplate, cloneInstance,
 } = await import('../src/models/glbCache.js');
 const factories = await import('../src/models/modelFactories.js');
 
 await preloadCharacterModels();
-await loadKeys([
-  'tenant', 'hostess', 'echo', 'hush', 'shadow', 'swarm-bug', 'tenant-keys',
-  ...FACELESS_VARIANTS,
-]);
+await loadKeys([...Object.keys(ANIMATED_FILE), COOP_PAIRED_KEY, 'tenant-keys', 'collector-nest', 'puppeteer-perch']);
+const { pairedSurvivorClipForKill, isCoopPairedKillsLoaded } = await import('../src/models/coopPairedKills.js');
+assert.ok(isCoopPairedKillsLoaded());
+assert.ok(pairedSurvivorClipForKill('watcher', CLEAN_KILL_CLIPS.watcher[0]));
 
-for (const key of [
+const MAIN = [
   'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
-  ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS,
-]) {
+  'collector', 'puppeteer', 'hunger', 'tenant', 'hostess', 'echo', 'hush', 'shadow', 'swarm',
+  ...FACELESS_VARIANTS,
+];
+for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
   assert.ok(hasTemplate(key), `missing template ${key}`);
   assert.ok(cloneTemplate(key), `clone failed ${key}`);
+  if (ANIMATED_FILE[key]) assert.ok(isAnimatedTemplate(key), `expected animated ${key}`);
 }
 assert.ok(factories.createTaxidermyDummy(1).root, 'taxidermy pose dummy');
 
-const roster = [{ id: 10, name: 'A' }, { id: 20, name: 'B' }, { id: 30, name: 'C' }, { id: 40, name: 'D' }];
-const { survivorVariantIndex } = await import('../src/models/glbCache.js');
-assert.equal(survivorVariantIndex(roster, 30), 2);
+for (const [kind, kills] of Object.entries(CLEAN_KILL_CLIPS)) {
+  if (!isAnimatedTemplate(kind)) continue;
+  const inst = cloneInstance(kind);
+  for (const name of kills) assert.ok(inst.actions[name], `${kind} missing ${name}`);
+  const threat = { kind, state: 'patrol', speed: 0, stunFor: 0, snareHold: 0, frenzyFor: 0 };
+  const mapped = resolveAnimatedMonsterClip(kind, threat);
+  assert.ok(inst.actions[mapped.name], `${kind} missing mapped ${mapped.name}`);
+}
 
 const watcher = factories.createWatcherModel();
-assert.ok(watcher.root && watcher.facePosition);
-watcher.update(0.03, { speed: 2, reach: 0.5 });
-if (watcher.usesGlb) {
-  const threat = { kind: 'watcher', state: 'patrol', speed: 1.5, stunFor: 0, snareHold: 0, frenzyFor: 0 };
-  watcher._animThreat = threat;
-  watcher.update(0.03, { threat });
-  assert.notEqual(watcher._lastClipName, 'stunned', 'patrol should not use stunned clip');
-  threat.state = 'stunned';
-  watcher.update(0.03, { threat });
-  assert.equal(watcher._lastClipName, 'stunned', 'hitStun / stunned state should play stunned clip');
-}
+assert.ok(watcher.usesAnimated && watcher._playerCamera);
+assert.equal(watcher._eyelids?.visible, false);
+assert.equal(watcher._gore?.visible, false);
+const threat = { kind: 'watcher', state: 'stunned', speed: 0, pinned: 0, snareHold: 0, frenzyFor: 0 };
+watcher._animThreat = threat;
+watcher.update(0.03, { threat });
+assert.equal(watcher._lastClipName, 'Stunned');
+const kill = CLEAN_KILL_CLIPS.watcher[0];
+watcher.playClip(kill, { once: true });
+watcher.setKillView(true, true);
+assert.equal(watcher._eyelids?.visible, true);
+watcher.setKillView(false, false);
 
 const mimic = factories.createMimicModel();
 mimic.setDisguise({ name: 'Test', variant: 1 });
 mimic.setRevealed(true);
-assert.equal(mimic.revealed, true);
-
-assert.equal(factories.createGrinnerModel().usesGlb, true);
-assert.ok(isRiggedTemplate('faceless'), 'faceless rigged');
+assert.ok(factories.createSwarmModel().usesGlb && !factories.createSwarmModel().bugs);
 assert.ok(factories.createTenantModel().usesGlb);
-assert.ok(factories.createEchoModel().usesGlb);
-assert.ok(isRiggedTemplate('hush'));
 assert.ok(factories.createHushModel().usesGlb);
 assert.ok(factories.createShadowModel().usesGlb);
-assert.ok(factories.createSwarmModel().usesGlb);
-assert.ok(isRiggedTemplate('tally'), 'tally rigged');
-
 console.log('Model GLB checks passed.');

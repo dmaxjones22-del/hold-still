@@ -14,6 +14,8 @@ import { BURST_SEAL_HINT, SECOND_WIND_START_BATTERY, trySecondWind } from '../pe
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { RemotePlayer } from './remotePlayer.js';
+import { pairedSurvivorClipForKill } from '../models/coopPairedKills.js';
+import { pickKillClip } from '../models/killClips.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -428,6 +430,47 @@ export class CoopSession {
     if (main) this.monsterTarget = state;
     else if (state.kind) this.wildcardTargets.set(state.kind, state);
     if (between(monster, state) > 4) Object.assign(monster, { x: state.x, z: state.z, heading: state.heading });
+    if (Number.isInteger(state.killI) && state.killI >= 0) {
+      const kind = monster.kind ?? 'watcher';
+      const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
+      let killName = monster._killClipName;
+      if (monster._killClipIndex !== state.killI) {
+        const pick = pickKillClip(kind, state.killI, goreOn, monster.model?.actions);
+        if (pick) {
+          monster._killClipIndex = state.killI;
+          monster._killClipName = pick.name;
+          killName = pick.name;
+          monster._playKill = true;
+          monster.model?.setKillView?.(true, pick.showGore);
+          monster.model?.playClip?.(pick.name, { once: true, fade: 0.05 });
+        }
+      }
+      if (state.killVictim != null) {
+        const victim = this.remotes.get(state.killVictim);
+        killName = killName ?? monster._killClipName;
+        if (victim) {
+          const paired = pairedSurvivorClipForKill(kind, killName);
+          victim._pairedKillClip = paired;
+          victim._playDeath = !paired;
+          const yaw = monster.heading ?? monster.model?.root?.rotation?.y ?? victim.yaw;
+          victim.x = victim._tx = monster.x;
+          victim.z = victim._tz = monster.z;
+          victim.yaw = victim._tyaw = yaw;
+          victim.downed = false;
+        }
+      }
+    }
+  }
+
+  /** Host: sync kill clip index for spectators (local victim uses first-person path). */
+  syncKillClip(index, name, showGore, victimId = null) {
+    if (!this.active || !this.isHost) return;
+    const { monster } = this.game;
+    monster._killClipIndex = index;
+    monster._killClipName = name;
+    monster._playKill = true;
+    monster._killVictimId = victimId ?? undefined;
+    monster.model?.setKillView?.(true, showGore);
   }
 
   _applySelf(state) {

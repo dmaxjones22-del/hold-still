@@ -1,8 +1,14 @@
 // Skinned GLB bodies with per-instance AnimationMixer and clip crossfades.
 import * as THREE from 'three';
 import { resolveMonsterClip } from './animClips.js';
-import { cloneInstance, hasTemplate, templateFaceY } from './glbCache.js';
+import { cloneInstance, hasTemplate, setKillMeshVisible, templateFaceY } from './glbCache.js';
 import { attachFaceAnchor } from './glbBody.js';
+
+const _camPos = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
+const _boneY = new THREE.Vector3();
+const _boneZ = new THREE.Vector3();
+const _boneQuat = new THREE.Quaternion();
 
 const CROSSFADE = 0.2;
 const CLIP_ALIASES = {
@@ -27,7 +33,7 @@ function pickClip(actions, name) {
   for (const [key, action] of Object.entries(actions)) {
     if (key.toLowerCase() === lower || key.toLowerCase().includes(lower)) return action;
   }
-  const fallbacks = ['idle', 'walk', 'run', 'pose_hold', 'hover', 'idle_peek'];
+  const fallbacks = ['Idle', 'idle', 'Walk', 'walk', 'Run', 'run', 'pose_hold', 'hover', 'idle_peek', 'Hover'];
   for (const fb of fallbacks) {
     if (actions[fb]) return actions[fb];
   }
@@ -58,6 +64,10 @@ export class RiggedBody {
     this._face = attachFaceAnchor(this.root, key);
     this.mixer = inst.mixer;
     this.actions = inst.actions ?? {};
+    this.usesAnimated = Boolean(inst.animated);
+    this._eyelids = inst.root.userData._eyelids ?? null;
+    this._gore = inst.root.userData._gore ?? null;
+    this._playerCamera = inst.root.userData._playerCamera ?? null;
     this._current = null;
     this._onceClip = null;
     this.phase = 0;
@@ -72,7 +82,8 @@ export class RiggedBody {
     this.limp = 0;
     this.surface = 'floor';
     this._frozenPose = Math.floor(Math.random() * 3);
-    this.playClip('idle', { fade: 0 });
+    const idleName = inst.animated && this.actions.Idle ? 'Idle' : 'idle';
+    this.playClip(idleName, { fade: 0 });
     this.mixer?.update(0);
     this.mesh?.updateMatrixWorld?.(true);
     void options;
@@ -80,6 +91,32 @@ export class RiggedBody {
 
   get usesGlb() {
     return Boolean(this.mesh);
+  }
+
+  setKillView(show, goreOn = false) {
+    if (this.mesh) setKillMeshVisible(this.mesh, show, goreOn);
+  }
+
+  applyKillCamera(camera) {
+    const bone = this._playerCamera;
+    if (!bone?.updateMatrixWorld) return false;
+    bone.updateMatrixWorld(true);
+    bone.getWorldPosition(_camPos);
+    bone.getWorldQuaternion(_boneQuat);
+    _boneY.set(0, 1, 0).applyQuaternion(_boneQuat);
+    _boneZ.set(0, 0, 1).applyQuaternion(_boneQuat);
+    camera.position.copy(_camPos);
+    camera.up.copy(_boneZ);
+    _lookTarget.copy(_camPos).add(_boneY);
+    camera.lookAt(_lookTarget);
+    return true;
+  }
+
+  killClipFinished() {
+    if (!this._current || !this._onceClip) return false;
+    const dur = this._current.getClip()?.duration ?? 0;
+    if (dur <= 0) return !this._current.isRunning();
+    return this._current.time >= dur - 0.03 || !this._current.isRunning();
   }
 
   playClip(name, { once = false, speed = 1, fade = CROSSFADE, mirror = false } = {}) {
@@ -134,12 +171,13 @@ export class RiggedBody {
 
   syncAnimation(threat, pose = {}) {
     if (!threat) return;
+    if (threat._playKill && threat._killClipName && this._current?.isRunning?.()) return;
     if (this._onceClip === 'kill' && this._current?.isRunning?.()) return;
     if (this._onceClip === 'reveal_shriek' && this._current?.isRunning?.()) return;
     if (['banished', 'dissolve', 'overload'].includes(this._onceClip) && this._current?.isRunning?.()) return;
     const clip = resolveMonsterClip(this.kind, threat);
-    const mirror = this.kind === 'grinner' && clip.name === 'recoil';
-    if (clip.name === 'stunned' || clip.name === 'snared' || clip.name === 'frenzy') {
+    const mirror = this.kind === 'grinner' && (clip.name === 'recoil' || clip.name === 'Eyes open');
+    if ([ 'stunned', 'snared', 'frenzy', 'Stunned' ].includes(clip.name)) {
       this._onceClip = null;
     }
     if (this._lastClipName !== clip.name) {

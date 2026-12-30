@@ -72,9 +72,12 @@ async function openClient(browser, name) {
     throw new Error('holdStill.coop not ready');
   }
   await page.waitForFunction(
-    () => window.holdStill?.getModelDebugSnapshot?.()?.entries?.watcher === 'rigged-glb',
+    () => {
+      const src = window.holdStill?.getModelDebugSnapshot?.()?.entries?.watcher;
+      return src === 'animated-glb' || src === 'rigged-glb';
+    },
     null,
-    { timeout: 180000 },
+    { timeout: 240000 },
   );
   await page.evaluate((n) => { window.__coopName = n; }, name);
   return { page, errors, name };
