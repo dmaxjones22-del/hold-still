@@ -719,7 +719,7 @@ export class HoldStillUI {
         const can = !owned && this.profile ? canUnlockPerk({ ...snap, level: snap.level }, p.id) : { ok: false };
         return '<article class="choice-card perk-card ' + (owned ? 'chosen' : '') + '"><span class="choice-text"><b>' + esc(p.name) +
           '</b><small>+ ' + esc(p.upside) + ' · − ' + esc(p.downside) + '</small></span>' +
-          (owned ? '<span class="badge">Unlocked</span>' : (spec?.free ? '<span class="badge">Free</span>' :
+          (owned || UNLOCK_ALL ? '<span class="badge">Unlocked</span>' : (spec?.free ? '<span class="badge">Free</span>' :
             '<button type="button" class="btn small primary" data-buy-perk="' + esc(p.id) + '" ' + (can.ok ? '' : 'disabled') + '>Unlock · ' +
             (spec?.marks ?? '—') + ' Marks · Lv ' + (spec?.level ?? '—') + '</button>')) +
           '</article>';
@@ -730,7 +730,7 @@ export class HoldStillUI {
         const count = snap.stash?.[id] ?? 0;
         const can = this.profile ? canBuyItem({ ...snap, level: snap.level }, id) : { ok: false };
         return '<div class="shop-row"><span>' + ico(id) + '<span><b>' + esc(label) +
-          '</b><small>In stash: ' + count + ' · ' + spec.marks + ' Marks · Lv ' + spec.level + '</small></span></span>' +
+          '</b><small>In stash: ' + count + ' · ' + (UNLOCK_ALL ? 'Free during testing' : spec.marks + ' Marks · Lv ' + spec.level) + '</small></span></span>' +
           '<button type="button" class="btn small" data-buy-item="' + esc(id) + '" ' + (can.ok ? '' : 'disabled') + '>Buy</button></div>';
       }).join('') + '</div>' + this.loadoutPicker('—');
     } else {

@@ -1,14 +1,15 @@
 // Sign-in and cloud profile sync against the co-op server REST API.
 
+import { wsUrl } from './server.js';
+
 export const AUTH_TOKEN_KEY = 'holdStill.auth.token';
 export const AUTH_USER_KEY = 'holdStill.auth.username';
 
 export function authApiBase() {
-  const url = (typeof window !== 'undefined' && window.HOLD_STILL_COOP_URL) || '';
-  const trimmed = String(url).replace(/\/+$/, '');
-  if (trimmed) return trimmed;
-  if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin;
-  return '';
+  if (typeof window === 'undefined') return '';
+  // Same server as co-op: ?server= override, the configured host when published, this site on localhost.
+  const url = new URL(wsUrl());
+  return (url.protocol === 'wss:' ? 'https://' : 'http://') + url.host;
 }
 
 export function readStoredAuth() {

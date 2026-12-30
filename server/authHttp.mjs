@@ -89,8 +89,9 @@ function corsOrigin(req, allowedOrigins) {
   return null;
 }
 
-export function createAuthHandler({ accountStore, allowedOrigins = null }) {
+export function createAuthHandler({ accountStore, allowedOrigins = null, getClientIp = (req) => req.socket?.remoteAddress || 'unknown' }) {
   return async function handleAuth(req, res, pathname) {
+    if (!pathname.startsWith('/api/')) return false;
     const origin = corsOrigin(req, allowedOrigins);
     if (req.method === 'OPTIONS') {
       if (!origin) {
@@ -107,8 +108,6 @@ export function createAuthHandler({ accountStore, allowedOrigins = null }) {
       res.end();
       return true;
     }
-
-    if (!pathname.startsWith('/api/')) return false;
 
     if (!origin && allowedOrigins?.length) {
       return sendJson(res, 403, { error: 'origin not allowed' });
@@ -132,7 +131,7 @@ export function createAuthHandler({ accountStore, allowedOrigins = null }) {
       }
 
       if (pathname === '/api/auth/login' && req.method === 'POST') {
-        const ip = req.socket?.remoteAddress || 'unknown';
+        const ip = getClientIp(req) || 'unknown';
         if (loginLimits.blocked(ip)) return sendJson(res, 429, { error: 'Too many attempts' }, origin);
         loginLimits.add(ip);
         const body = await readJson(req);

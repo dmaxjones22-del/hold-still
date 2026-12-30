@@ -76,7 +76,7 @@ export function createGameServer({
 } = {}) {
   const hub = new RoomHub();
   const handleAuth = accountStore
-    ? createAuthHandler({ accountStore, allowedOrigins })
+    ? createAuthHandler({ accountStore, allowedOrigins, getClientIp: (req) => clientIp(req, { trustProxy, clientIpHeader }) })
     : null;
 
   async function handle(req, res) {
