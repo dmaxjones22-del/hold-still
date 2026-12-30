@@ -7,6 +7,7 @@ export function guestHasProgress(profile) {
 }
 
 export async function applySignedInSession(profile, ui, { token, username, remoteProfile, mergeGuest = false }) {
+  if (remoteProfile == null) throw new Error('Could not load account profile');
   storeAuth({ token, username });
   profile.setAccount({ token, username });
   const merged = mergeGuest ? mergeProfiles(profile.get(), remoteProfile) : remoteProfile;
@@ -47,5 +48,6 @@ export async function restoreSignedInSession(profile, ui) {
 export function signOut(profile, ui) {
   clearStoredAuth();
   profile.clearAccount();
-  if (ui) ui.equippedLoadout = profile.get().equippedLoadout ?? [];
+  profile.reset();
+  if (ui) ui.equippedLoadout = [];
 }

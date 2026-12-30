@@ -9,8 +9,10 @@ export const REVIVE_SECONDS = 3.2;
 export const REVIVE_RANGE = 2.4;
 
 const SESSION_KEY = 'holdStill.session';
-/** Matches the server's disconnect grace — reload rejoin within this window. */
+/** Matches the server's lobby disconnect grace — reload rejoin within this window. */
 export const RECONNECT_MS = 15_000;
+/** In-round reloads may load assets longer; server keeps the slot for a minute. */
+export const PLAYING_RECONNECT_MS = 60_000;
 /** Map-switch reload can take longer while assets load. */
 const MAP_SWITCH_MS = 60_000;
 
@@ -27,12 +29,12 @@ export function parseRoomFromUrl() {
 }
 
 /** Remembers a place in a room across reload (map switch or disconnect grace rejoin). */
-export function saveSession(session, { mapSwitch = false } = {}) {
+export function saveSession(session, { mapSwitch = false, inRound = false } = {}) {
   try {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({
       ...session,
       at: Date.now(),
-      ttl: mapSwitch ? MAP_SWITCH_MS : RECONNECT_MS,
+      ttl: mapSwitch ? MAP_SWITCH_MS : (inRound ? PLAYING_RECONNECT_MS : RECONNECT_MS),
     }));
   } catch { /* storage can be blocked */ }
 }

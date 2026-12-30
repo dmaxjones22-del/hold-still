@@ -6,6 +6,7 @@ import { migrateProfile } from '../src/progression/profile.js';
 
 const TOKEN_MS = 30 * 24 * 60 * 60 * 1000;
 const loginLimits = new SlidingWindow(12, 60_000);
+const registerLimits = new SlidingWindow(8, 60_000);
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
@@ -119,6 +120,9 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
 
     try {
       if (pathname === '/api/auth/register' && req.method === 'POST') {
+        const ip = getClientIp(req) || 'unknown';
+        if (registerLimits.blocked(ip)) return sendJson(res, 429, { error: 'Too many attempts' }, origin);
+        registerLimits.add(ip);
         const body = await readJson(req);
         const username = cleanUsername(body.username);
         const password = typeof body.password === 'string' ? body.password : '';

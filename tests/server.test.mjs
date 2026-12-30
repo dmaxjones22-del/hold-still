@@ -197,7 +197,7 @@ test('the co-op server on its own serves only its rooms, to the sites on its lis
 });
 
 test('a dropped player gets their place back, and loses it after the grace period', async (t) => {
-  const server = await startServer(t, { DISCONNECT_GRACE_MS: '1200' });
+  const server = await startServer(t, { DISCONNECT_GRACE_MS: '1200', PLAYING_DISCONNECT_GRACE_MS: '1200' });
   const { host, guest } = await startedPair(server);
   guest.ws.terminate();
   const back = await Client.open(server);
@@ -360,6 +360,26 @@ test('accounts register, login, bad password, and profile GET/PUT', async (t) =>
 
   const noAuth = await fetch(`${server.http}/api/profile`);
   assert.equal(noAuth.status, 401);
+});
+
+test('register rate limit returns 429 after burst', async (t) => {
+  const storePath = `/tmp/hold-still-reg-limit-${Date.now()}.json`;
+  const server = await startServer(t, {
+    SESSION_SECRET: 'test-session-secret-hold-still',
+    ACCOUNT_STORE_PATH: storePath,
+  });
+  const jsonHeaders = { 'Content-Type': 'application/json' };
+  let lastStatus = 0;
+  for (let i = 0; i < 10; i++) {
+    const res = await fetch(`${server.http}/api/auth/register`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ username: `user_${i}`, password: 'password123' }),
+    });
+    lastStatus = res.status;
+    if (lastStatus === 429) break;
+  }
+  assert.equal(lastStatus, 429);
 });
 
 test('websocket ping receives pong', async (t) => {

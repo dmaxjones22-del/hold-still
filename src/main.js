@@ -25,7 +25,12 @@ const profile = window.holdStillProfile;
 
 async function finishSignIn(session, mergeGuest) {
   try {
-    await applySignedInSession(profile, ui, { ...session, mergeGuest });
+    await applySignedInSession(profile, ui, {
+      token: session.token,
+      username: session.username,
+      remoteProfile: session.profile,
+      mergeGuest,
+    });
     ui.authError = '';
     ui.toast(`Signed in as ${session.username}`, 'info');
     ui.show('menu');
@@ -291,13 +296,13 @@ function wireMonsterCatch() {
 
 let connectTimer = null;
 let gaveUp = false;
-function connecting() {
+function connecting({ graceMs = CONNECT_MS } = {}) {
   gaveUp = false;
   clearTimeout(connectTimer);
   connectTimer = setTimeout(() => {
     cancelConnecting();
     connectFailed('Could not connect to the co-op server.');
-  }, CONNECT_MS);
+  }, graceMs);
 }
 function connected() {
   clearTimeout(connectTimer);
@@ -352,7 +357,8 @@ ui.on('screen', ({ screen }) => {
 
 function persistCoopSession() {
   if (!coop.active || !coop.net.session?.token || switchingMap) return;
-  saveSession({ ...coop.net.session, code: coop.code, name: coop.localName });
+  const inRound = game.mode === 'playing';
+  saveSession({ ...coop.net.session, code: coop.code, name: coop.localName }, { inRound });
 }
 
 function toMainMenu() {
@@ -452,6 +458,8 @@ coop.onLobby = (msg) => {
   connected();
   // Joiners on the wrong baked map reload once, then re-enter the lobby.
   if (!coop.isHost && msg.settings?.map && ensureMap(msg.settings, msg.code)) return;
+  const loadout = ui.equippedLoadout ?? profile.get().equippedLoadout ?? [];
+  coop.setLoadout(loadout);
   const lobby = {
     code: msg.code, invite: roomLink(msg.code), hostId: msg.hostId, playerId: coop.playerId, players: msg.players, settings: msg.settings,
   };
@@ -497,10 +505,11 @@ const pending = takePending();
 if (serverOverride()) ui.toast(`Co-op server: ${new URL(wsUrl()).host}`, 'info', 8);
 if (saved) {
   ui.setLoading({ progress: 0.95, label: 'Going back into the room…' });
-  connecting();
-  void menuModelsReady.then(() => {
-    coop.resume({ code: saved.code, token: saved.token, name: saved.name ?? '' });
-  });
+  connecting({ graceMs: 120_000 });
+  const resumeMonster = ui.selection?.monster ?? chosenMonsterId();
+  void loadKeys(keysForRun({ monsterId: resumeMonster, wildcardIds: [], coop: true }))
+    .then(() => ensureMenuMonster(resumeMonster));
+  coop.resume({ code: saved.code, token: saved.token, name: saved.name ?? '' });
 } else if (invitedTo) {
   ui.joinCode = invitedTo;
   ui.show('coop');

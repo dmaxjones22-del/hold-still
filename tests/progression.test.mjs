@@ -79,6 +79,17 @@ describe('purchases', () => {
     assert.equal(store.get().stash.bottle, undefined);
   });
 
+  it('dedupes duplicate equipped loadout ids before consuming stash', () => {
+    const store = new ProfileStore();
+    store.useMemory();
+    store.save({ ...store.get(), stash: { flare: 1 } });
+    store.setEquippedLoadout(['flare', 'flare']);
+    assert.deepEqual(store.get().equippedLoadout, ['flare']);
+    const items = consumeEquippedForRun(store, store.get().equippedLoadout, store.level);
+    assert.deepEqual(items, ['flare']);
+    assert.equal(store.get().stash.flare, undefined);
+  });
+
   it('grants second loadout slot at level 10', () => {
     if (UNLOCK_ALL) {
       assert.equal(loadoutSlotCount(9), 2);

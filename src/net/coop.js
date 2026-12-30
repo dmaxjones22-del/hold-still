@@ -99,6 +99,9 @@ export class CoopSession {
     this.wildcardTargets = new Map();
     this.monsterStride = 0; // client: metres it has moved since its last footstep
     this.closeFor = 0;
+    this.teamWipeKill = false;
+    this._teamWipeReason = 'chase';
+    this.lastDownedId = null;
   }
 
   _bindNet() {
@@ -767,6 +770,7 @@ export class CoopSession {
     }
     this._enterDownedLocal();
     this.downed = true;
+    this.lastDownedId = this.playerId;
     this.tellAll(`${this.localName} is down.`, 3);
     this._checkOutcome(reason);
     return true; // suppress solo death cinematic
@@ -788,6 +792,7 @@ export class CoopSession {
     }
     remote.downed = true;
     remote.flashlightOn = false;
+    this.lastDownedId = id;
     this._sayToAll(`${remote.name} is down.`, 3);
     this._checkOutcome(reason);
   }
@@ -844,8 +849,69 @@ export class CoopSession {
         this._wakeEveryone(spot);
         return;
       }
+      if (this._beginTeamWipeKill(reason || 'chase')) return;
       this._finish({ escaped: false, reason: reason || 'chase', title: 'No one made it', note: 'Everyone was caught. It is still down there.' });
     }
+  }
+
+  /** Host: play a synced gore kill on the last downed survivor before results. */
+  _beginTeamWipeKill(reason) {
+    if (this.teamWipeKill || this.resolved) return false;
+    const { game } = this;
+    const { monster } = game;
+    const kind = monster.kind ?? 'watcher';
+    const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
+    const pick = pickKillClip(kind, monster._killClipIndex, goreOn, monster.model?.actions);
+    if (!pick?.name) return false;
+    const victimId = this.lastDownedId ?? this.playerId;
+    this.teamWipeKill = true;
+    this._teamWipeReason = reason;
+    monster._killClipIndex = pick.index;
+    monster._killClipName = pick.name;
+    monster._goreKillEntry = pick.goreEntry ?? null;
+    monster._playKill = true;
+    monster.model?.setKillView?.(true, pick.showGore);
+    monster.model?.playClip?.(pick.name, { once: true, fade: 0.08 });
+    monster._killVictimId = victimId;
+    game._disposeGoreKillFx?.();
+    if (pick.showGore && pick.goreEntry) {
+      const fx = new GoreKillEffects({
+        entry: pick.goreEntry, model: monster.model, scene: game.scene, camera: game.camera, fpsKill: false,
+      });
+      game._goreKillFx = fx;
+      void fx.prepare();
+    }
+    this.syncKillClip(pick.index, pick.name, pick.showGore, victimId);
+    this.net.state(this.buildSnapshot());
+    return true;
+  }
+
+  _tickTeamWipeKill(dt) {
+    if (!this.teamWipeKill || !this.isHost) return;
+    const { game } = this;
+    const { monster } = game;
+    const { model } = monster;
+    const victim = this.remotes.get(monster._killVictimId);
+    const face = victim
+      ? Math.atan2(victim.x - monster.x, victim.z - monster.z)
+      : Math.atan2(game.player.x - monster.x, game.player.z - monster.z);
+    model.root.rotation.y = face;
+    model.update(dt, { threat: monster, jaw: 1, reach: 1 });
+    const killTime = model._current?.time ?? 0;
+    game._goreKillFx?.update(killTime);
+    this.tickRemoteGoreFx(killTime);
+    if (!model.killClipFinished?.()) return;
+    this.teamWipeKill = false;
+    game._disposeGoreKillFx?.();
+    monster._playKill = false;
+    monster._killVictimId = undefined;
+    monster.model?.setKillView?.(false, false);
+    this._finish({
+      escaped: false,
+      reason: this._teamWipeReason || 'chase',
+      title: 'No one made it',
+      note: 'Everyone was caught. It is still down there.',
+    });
   }
 
   /** Host: the whole team was down, and the mission has them start again here. */
@@ -984,6 +1050,7 @@ export class CoopSession {
     if (this.isHost) {
       this._tickRevives(now);
       this._hostCheckExit();
+      if (this.teamWipeKill) this._tickTeamWipeKill(dt);
       if (this.game.mode !== 'playing') return;
       this.stateAcc += dt;
       if (this.stateAcc >= 1 / SNAPSHOT_HZ) {

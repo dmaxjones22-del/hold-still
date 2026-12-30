@@ -94,11 +94,20 @@ function hideSurvivorBone(root, boneName) {
 /**
  * Drives mapped gore props for one kill row from gore_mapping.json.
  */
+const FPS_FLOOR_PROP_OFFSET = Object.freeze({
+  BloodDecal_Pool: { x: 0.05, y: -0.42, z: -0.95 },
+  BloodSpray_Burst: { x: 0, y: 0.08, z: -0.75 },
+});
+
 export class GoreKillEffects {
-  constructor({ entry, model, scene, survivorMesh = null, attachRoot = null, fps = 24 }) {
+  constructor({
+    entry, model, scene, survivorMesh = null, attachRoot = null, camera = null, fpsKill = false, fps = 24,
+  }) {
     this.entry = entry;
     this.model = model;
     this.scene = scene;
+    this.camera = camera;
+    this.fpsKill = fpsKill;
     this.survivorMesh = survivorMesh ?? model?.mesh;
     this.attachRoot = attachRoot ?? model?.root;
     this.fps = entry.fps ?? fps;
@@ -168,7 +177,13 @@ export class GoreKillEffects {
     }
     const attach = event.attachment ?? {};
     let boneParent = null;
-    if (attach.type === 'floor') {
+    if (this.fpsKill && this.camera && (attach.type === 'floor' || event.prop === 'BloodSpray_Burst')) {
+      const off = FPS_FLOOR_PROP_OFFSET[event.prop] ?? { x: 0, y: -0.35, z: -0.85 };
+      this.camera.add(root);
+      root.position.set(off.x, off.y, off.z);
+      if (attach.type === 'floor') root.rotation.x = -Math.PI / 2;
+      root.rotation.order = 'YXZ';
+    } else if (attach.type === 'floor') {
       this.attachRoot.add(root);
       const [lx, ly, lz] = blenderToThree(event.position_world ?? [0, 0, 0]);
       root.position.set(lx, ly, lz);
