@@ -11,7 +11,8 @@ const clouds = []; // { x, z, elapsed, mesh, light, hit: Set }
 /** Apply the personal salts buff to a survivor. */
 export function applySalts(player, game, { seconds = SALTS_SECONDS } = {}) {
   if (!player) return false;
-  player.saltsFor = Math.max(player.saltsFor ?? 0, seconds);
+  const dur = seconds * (player.perkMods?.stimDurationMul ?? 1);
+  player.saltsFor = Math.max(player.saltsFor ?? 0, dur);
   player.rotSlow = 1;
   player.stamina = Math.max(player.stamina ?? 0, 0.35);
   player.exhausted = false;
@@ -54,7 +55,7 @@ export function trySelfRevive(game) {
   const player = game?.player;
   const inv = player?.inventory;
   if (!player || !inv?.consume?.('salts')) return false;
-  applySalts(player, game, { seconds: SALTS_SECONDS * 0.6 });
+  applySalts(player, game, { seconds: SALTS_SECONDS * 0.6 * (player.perkMods?.selfHealSpeedMul ?? 1) });
   player.fidget = 0;
   player.crouching = false;
   player.velocity = { x: 0, z: 0 };

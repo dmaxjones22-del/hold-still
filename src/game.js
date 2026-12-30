@@ -24,7 +24,10 @@ import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfR
 import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
-import { createRunStats } from './progression/runStats.js';
+import { applyCharmsToPlayer, pickupCharm, tryLastBreath, charmLabel } from './charms.js';
+import { disposeCharmPickups, spawnCharmPickups, tickCharmGlint } from './charmWorld.js';
+import { getSenseMul } from './senses.js';
+import { createRunStats, noteStrayRemoved } from './progression/runStats.js';
 import { SLIDE_NOISE } from './slide.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -114,6 +117,7 @@ export class Game {
     this._coopPrompt = null;
     this.teamPerks = [];
     this.perkMods = null;
+    this.charmPickups = [];
     this.showTitle();
   }
 
@@ -156,6 +160,7 @@ export class Game {
     if (monster) silenceWildcard(monster);
     this.banished = [...this.banished, kind];
     if (!silent) announceBanish(this, kind);
+    noteStrayRemoved(this);
     return true;
   }
 
@@ -210,6 +215,18 @@ export class Game {
       ? (this.coop.settings?.teamPerks ?? [])
       : (this.soloPerks ?? []);
     applyPerksToGame(this, perkIds);
+    const uiForCharms = typeof window !== 'undefined' ? window.holdStillUI : null;
+    const equippedCharms = this.coop?.active
+      ? (this.coop.roster?.find((p) => p.id === this.coop.playerId)?.charmIds
+        ?? this.coop.settings?.localCharms
+        ?? uiForCharms?.equippedCharms
+        ?? [])
+      : (uiForCharms?.equippedCharms ?? []);
+    applyCharmsToPlayer(this.player, equippedCharms);
+    this.player.runFoundCharms = [];
+    this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
+    disposeCharmPickups(this);
+    spawnCharmPickups(this, { seed });
     this.world.nightAmbientBoost = this.perkMods?.nightAmbientBoost ?? 0;
     for (const locker of this.level.lockers) {
       locker.open = false;
@@ -532,6 +549,7 @@ export class Game {
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
     this.audio.monsterHearMul = player.perkMods?.monsterHearMul ?? 1;
+    tickCharmGlint(this.charmPickups, this.seconds);
     this.audio.update(dt, {
       camera: this.camera,
       forward: player.forward(),
@@ -599,6 +617,9 @@ export class Game {
         extras.push({ kind: 'puppetPerch', x: threat.knot.x, z: threat.knot.z, threat, reach: 2.4 });
       }
     }
+    for (const charm of this.charmPickups ?? []) {
+      if (!charm.taken) extras.push(charm);
+    }
     return [...this.interactables, ...this.objectives.interactables(), ...extras];
   }
 
@@ -626,6 +647,7 @@ export class Game {
       case 'salts':
       case 'mirror':
       case 'worklamp': return player.inventory.prompt(target.kind);
+      case 'charm': return `[E] Take ${charmLabel(target.charmId)}`;
       case 'fuse': return '[E] Take fuse';
       case 'locker':
         if (target.locker?.locked) return '[E] Force the lock';
@@ -762,6 +784,9 @@ export class Game {
         audio.pickUp();
         this.hintItem(target.kind);
         break;
+      case 'charm':
+        pickupCharm(this, target);
+        break;
       case 'fuse':
         if ((player.pickupLag ?? 0) > 0) { audio.denied(); return; }
         this.take(target);
@@ -787,7 +812,8 @@ export class Game {
   }
 
   hintItem(kind) {
-    this.hint(kind, ITEMS[kind].hint);
+    const hint = ITEMS[kind]?.hint;
+    if (hint) this.hint(kind, hint);
   }
 
   hintFuse() {
@@ -919,7 +945,7 @@ export class Game {
 
   /** A sound the local player makes by moving about. A co-op client has to tell the host, which runs the monster. */
   playerNoise(radius) {
-    const mul = this.player.perkMods?.outgoingNoiseMul ?? 1;
+    const mul = (this.player.perkMods?.outgoingNoiseMul ?? 1) * getSenseMul(this.player, 'hearing');
     const loud = radius * mul;
     this.makeNoise(this.player.x, this.player.z, loud);
     this.coop?.reportNoise(loud);
@@ -954,6 +980,7 @@ export class Game {
   caught(reason) {
     if (this.objectives.protects(this.player)) return;
     if (trySecondWind(this)) return;
+    if (tryLastBreath(this.player, this)) return;
     // Smelling salts in a slot: one-shot self-revive.
     if (trySelfRevive(this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.

@@ -142,7 +142,10 @@ export class Echo extends Walker {
       this.trails.set(key, trail);
     }
     trail.push({ x: survivor.x, z: survivor.z, yaw: survivor.yaw ?? 0, t: this.age });
-    if (trail.length > TRAIL_MAX) trail.shift();
+    const scent = (survivor.charmMods?.sense?.scent ?? 1) * (survivor.perkMods?.sense?.scent ?? 1);
+    const fade = survivor.charmMods?.trailFadeMul ?? 1;
+    const max = Math.max(12, Math.round(TRAIL_MAX * scent / fade));
+    while (trail.length > max) trail.shift();
   }
 
   poseFor(survivor, wait) {

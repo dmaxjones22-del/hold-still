@@ -2,6 +2,8 @@ import { computePayout, unlocksBetweenLevels } from './payouts.js';
 import { buildRunSummary } from './runStats.js';
 import { consumeEquippedForRun } from './purchases.js';
 import { isInventoryItem } from '../inventory.js';
+import { evaluateChallenges } from './challenges.js';
+import { charmsKeptOnEscape, charmsLostOnDeath } from '../charms.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -9,17 +11,44 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
     seconds: result.seconds,
     coopPlayerId,
   });
+  const player = game?.player;
+  const profile = store.get();
+  summary.playerLevel = store.level;
+  summary.firstEscapeThreat = !!(summary.escaped && summary.monsterKind && !profile.firstEscapes?.[summary.monsterKind]);
+
+  if (summary.escaped) {
+    store.unlockCharms(charmsKeptOnEscape(player));
+  } else {
+    charmsLostOnDeath(player);
+  }
+
   const payout = computePayout(summary);
+  const challenges = evaluateChallenges(store.get(), summary);
+  const challengeReward = store.completeChallenges(challenges);
+  if (challengeReward.marks) {
+    payout.lines.push({
+      key: 'challenges',
+      label: challengeReward.newly.map((c) => c.label ?? c.id).join(', '),
+      xp: 0,
+      marks: challengeReward.marks,
+    });
+    payout.marks += challengeReward.marks;
+  }
+
   const levelMeta = store.addRewards({ xp: payout.xp, marks: payout.marks }, {
     escaped: summary.escaped,
     seconds: summary.seconds,
     monstersStunned: summary.monstersStunned,
     teammatesRevived: summary.teammatesRevived,
+    straysRemoved: summary.straysRemoved,
+    straysPleased: summary.straysPleased,
+    monsterKind: summary.monsterKind,
   });
   const unlocks = levelMeta.leveledUp
     ? unlocksBetweenLevels(levelMeta.beforeLevel, levelMeta.afterLevel)
     : [];
-  return { summary, payout, levelMeta, unlocks };
+  const kept = summary.escaped ? charmsKeptOnEscape(player) : [];
+  return { summary, payout, levelMeta, unlocks, challenges: challengeReward.newly, charmsKept: kept };
 }
 
 /** Place equipped stash items into inventory slots after perks adjusted slot count. */

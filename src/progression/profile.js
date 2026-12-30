@@ -5,8 +5,17 @@ import {
   SHOP_ITEMS,
   levelFromTotalXp,
 } from './config.js';
+import { CHARMS, cleanCharmId } from '../charms.js';
+import { CHALLENGES } from './challenges.js';
+import { PERKS } from '../perks.js';
+import {
+  cleanEquippedCosmetics, cleanUnlockedCosmetics, clampEquippedCosmetics, mergeCosmetics,
+} from '../cosmetics.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
+export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
+export const PERK_ID_SET = new Set(Object.keys(PERKS));
+export const CHALLENGE_ID_SET = new Set(Object.keys(CHALLENGES));
 
 function defaultProfile() {
   return {
@@ -14,14 +23,22 @@ function defaultProfile() {
     xp: 0,
     marks: 0,
     unlockedPerks: [...FREE_PERKS],
+    unlockedCharms: [],
+    equippedCharms: [],
+    completedChallenges: [],
+    firstEscapes: {},
     stash: {},
     equippedLoadout: [],
+    unlockedCosmetics: [],
+    equippedCosmetics: {},
     stats: {
       runs: 0,
       escapes: 0,
       deaths: 0,
       monstersStunned: 0,
       teammatesRevived: 0,
+      straysRemoved: 0,
+      straysPleased: 0,
       bestEscapeSeconds: null,
     },
   };
@@ -38,6 +55,18 @@ function cleanStash(src) {
   return out;
 }
 
+function cleanIdList(src, allowed, max = 64) {
+  const out = [];
+  const seen = new Set();
+  for (const id of Array.isArray(src) ? src : []) {
+    if (!allowed.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 export function migrateProfile(raw) {
   const base = defaultProfile();
   if (!raw || typeof raw !== 'object') return base;
@@ -45,8 +74,17 @@ export function migrateProfile(raw) {
   p.version = PROFILE_VERSION;
   p.xp = Math.max(0, Number(p.xp) || 0);
   p.marks = Math.max(0, Number(p.marks) || 0);
-  const perks = new Set([...FREE_PERKS, ...(Array.isArray(p.unlockedPerks) ? p.unlockedPerks : [])]);
+  const perks = new Set([...FREE_PERKS, ...cleanIdList(p.unlockedPerks, PERK_ID_SET)]);
   p.unlockedPerks = [...perks];
+  p.unlockedCharms = cleanIdList(p.unlockedCharms, CHARM_ID_SET);
+  p.equippedCharms = cleanIdList(p.equippedCharms, CHARM_ID_SET, 2)
+    .filter((id) => p.unlockedCharms.includes(id));
+  p.completedChallenges = cleanIdList(p.completedChallenges, CHALLENGE_ID_SET);
+  const fe = p.firstEscapes && typeof p.firstEscapes === 'object' ? p.firstEscapes : {};
+  p.firstEscapes = {};
+  for (const [k, v] of Object.entries(fe)) {
+    if (v) p.firstEscapes[k] = true;
+  }
   p.stash = cleanStash(p.stash);
   const loadoutIds = (Array.isArray(p.equippedLoadout) ? p.equippedLoadout : [])
     .filter((id) => SHOP_ITEM_IDS.has(id));
@@ -58,6 +96,11 @@ export function migrateProfile(raw) {
     p.equippedLoadout.push(id);
     if (p.equippedLoadout.length >= 2) break;
   }
+  p.unlockedCosmetics = cleanUnlockedCosmetics(p.unlockedCosmetics);
+  p.equippedCosmetics = clampEquippedCosmetics(
+    { ...p, level: levelFromTotalXp(p.xp) },
+    cleanEquippedCosmetics(p.equippedCosmetics),
+  );
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -65,6 +108,8 @@ export function migrateProfile(raw) {
     deaths: Math.max(0, Number(s.deaths) || 0),
     monstersStunned: Math.max(0, Number(s.monstersStunned) || 0),
     teammatesRevived: Math.max(0, Number(s.teammatesRevived) || 0),
+    straysRemoved: Math.max(0, Number(s.straysRemoved) || 0),
+    straysPleased: Math.max(0, Number(s.straysPleased) || 0),
     bestEscapeSeconds: typeof s.bestEscapeSeconds === 'number' ? s.bestEscapeSeconds : null,
   };
   return p;
@@ -89,12 +134,19 @@ export function mergeProfiles(local, remote) {
       stats[key] = Math.max(Number(a.stats[key]) || 0, Number(b.stats[key]) || 0);
     }
   }
+  const firstEscapes = { ...b.firstEscapes };
+  for (const k of Object.keys(a.firstEscapes ?? {})) firstEscapes[k] = true;
   return migrateProfile({
     xp: Math.max(a.xp, b.xp),
     marks: Math.max(a.marks, b.marks),
     unlockedPerks: [...new Set([...a.unlockedPerks, ...b.unlockedPerks])],
+    unlockedCharms: [...new Set([...a.unlockedCharms, ...b.unlockedCharms])],
+    equippedCharms: a.equippedCharms?.length ? a.equippedCharms : b.equippedCharms,
+    completedChallenges: [...new Set([...a.completedChallenges, ...b.completedChallenges])],
+    firstEscapes,
     stash,
     equippedLoadout: a.equippedLoadout?.length ? a.equippedLoadout : b.equippedLoadout,
+    ...mergeCosmetics(a, b),
     stats,
   });
 }
@@ -212,9 +264,12 @@ export class ProfileStore {
       if (typeof sec === 'number' && (d.stats.bestEscapeSeconds === null || sec < d.stats.bestEscapeSeconds)) {
         d.stats.bestEscapeSeconds = sec;
       }
+      if (runMeta.monsterKind) d.firstEscapes[runMeta.monsterKind] = true;
     } else d.stats.deaths += 1;
     d.stats.monstersStunned += Math.max(0, runMeta.monstersStunned || 0);
     d.stats.teammatesRevived += Math.max(0, runMeta.teammatesRevived || 0);
+    d.stats.straysRemoved += Math.max(0, runMeta.straysRemoved || 0);
+    d.stats.straysPleased += Math.max(0, runMeta.straysPleased || 0);
     this.save(d);
     return { beforeLevel: before, afterLevel: this.level, leveledUp: this.level > before };
   }
@@ -229,7 +284,49 @@ export class ProfileStore {
     this.save(d);
   }
 
+  isCharmUnlocked(id) {
+    return this.data.unlockedCharms.includes(id);
+  }
+
+  unlockCharms(ids) {
+    const d = this.get();
+    let changed = false;
+    for (const id of ids ?? []) {
+      const c = cleanCharmId(id);
+      if (!c || d.unlockedCharms.includes(c)) continue;
+      d.unlockedCharms.push(c);
+      changed = true;
+    }
+    if (changed) this.save(d);
+    return changed;
+  }
+
+  setEquippedCharms(ids) {
+    const d = this.get();
+    d.equippedCharms = (ids ?? []).map(cleanCharmId).filter(Boolean)
+      .filter((id, i, a) => a.indexOf(id) === i && d.unlockedCharms.includes(id))
+      .slice(0, 2);
+    this.save(d);
+  }
+
+  completeChallenges(challenges) {
+    const d = this.get();
+    let marks = 0;
+    const newly = [];
+    for (const ch of challenges ?? []) {
+      const id = ch.id ?? ch;
+      if (!CHALLENGE_ID_SET.has(id) || d.completedChallenges.includes(id)) continue;
+      d.completedChallenges.push(id);
+      const spec = CHALLENGES[id];
+      marks += spec?.marks ?? 0;
+      newly.push(spec ?? { id });
+    }
+    if (newly.length) this.save(d);
+    return { marks, newly };
+  }
+
   addStash(kind, count = 1) {
+    if (!SHOP_ITEM_IDS.has(kind)) return;
     const d = this.get();
     d.stash[kind] = (d.stash[kind] || 0) + count;
     this.save(d);
@@ -245,6 +342,18 @@ export class ProfileStore {
     }
     this.save(d);
     return true;
+  }
+
+  unlockCosmetic(id) {
+    const d = this.get();
+    if (!d.unlockedCosmetics.includes(id)) d.unlockedCosmetics.push(id);
+    this.save(d);
+  }
+
+  setEquippedCosmetics(equipped) {
+    const d = this.get();
+    d.equippedCosmetics = clampEquippedCosmetics({ ...d, level: this.level }, equipped);
+    this.save(d);
   }
 
   setEquippedLoadout(ids) {

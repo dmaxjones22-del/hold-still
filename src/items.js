@@ -241,7 +241,14 @@ export class ActiveItems {
   throwItem(kind, origin = this.game.camera.position, direction = this.game.player.forward()) {
     if (this.isGuest) return;
     const throwMul = this.game.player?.perkMods?.throwSpeedMul ?? 1;
-    const velocity = direction.clone().multiplyScalar(11 * throwMul);
+    const spread = this.game.player?.perkMods?.throwSpread ?? 0;
+    const dir = direction.clone();
+    if (spread > 0) {
+      dir.x += (Math.random() - 0.5) * 2 * spread;
+      dir.z += (Math.random() - 0.5) * 2 * spread;
+      dir.normalize();
+    }
+    const velocity = dir.multiplyScalar(11 * throwMul);
     velocity.y += 2;
     const { x, y, z } = origin;
     this.add({ kind, x, y: y - 0.2, z, velocity: velocity.toArray() });
@@ -331,7 +338,7 @@ export class ActiveItems {
     } else if (item.kind === 'adrenaline') {
       const who = nearestSurvivor(game, at, 2.8);
       if (who) {
-        who.adrenaline = ADRENALINE_SECONDS;
+        who.adrenaline = ADRENALINE_SECONDS * (who.perkMods?.stimDurationMul ?? 1);
         who.stamina = 1;
         who.exhausted = false;
         who.lungs = 1;

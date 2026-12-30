@@ -158,11 +158,13 @@ export class Inventory {
   }
 
   select(index) {
-    if (Number.isInteger(index) && index >= 0 && index < INVENTORY_SIZE) this.selected = index;
+    const n = this.slots?.length ?? INVENTORY_SIZE;
+    if (Number.isInteger(index) && index >= 0 && index < n) this.selected = index;
   }
 
   cycle(step) {
-    this.selected = (this.selected + step + INVENTORY_SIZE) % INVENTORY_SIZE;
+    const n = this.slots?.length ?? INVENTORY_SIZE;
+    this.selected = (this.selected + step + n) % n;
   }
 
   handleAction(action) {
