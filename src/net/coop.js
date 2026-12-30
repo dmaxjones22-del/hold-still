@@ -262,7 +262,7 @@ export class CoopSession {
     for (const info of roster) {
       if (info.id === this.playerId) continue;
       if (this.remotes.has(info.id)) this.remotes.get(info.id).setName(info.name);
-      else this.remotes.set(info.id, new RemotePlayer(this.game.scene, info, this.game.level));
+      else this.remotes.set(info.id, new RemotePlayer(this.game.scene, info, this.game.level, { roster: this.players }));
     }
   }
 

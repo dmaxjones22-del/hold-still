@@ -10,7 +10,15 @@ import { StillOne } from './stillOne.js';
 import { Hollow } from './hollow.js';
 import { Crawler } from './crawler.js';
 import { Watcher } from './watcher.js';
-import { WatcherModel } from './watcherModel.js';
+import {
+  createWatcherModel, createStillOneModel, createHollowModel, createCrawlerModel,
+  createMimicModel, createTallyModel, createMothModel, createLullabyModel,
+  createTaxidermistModel, createGrinnerModel,
+  createCollectorModel, createPuppeteerModel, createHungerModel,
+  createFacelessModel, createTenantModel, createHostessModel, createEchoModel,
+  createHushModel, createShadowModel, createSwarmModel,
+} from '../models/modelFactories.js';
+import { ensureRunModels } from '../models/glbCache.js';
 import { Mimic } from './mimic.js';
 import { Hunger } from './hunger.js';
 import { Tally } from './tally.js';
@@ -27,13 +35,6 @@ import { Puppeteer } from './puppeteer.js';
 import { Swarm } from './swarm.js';
 import { Taxidermist } from './taxidermist.js';
 import { Grinner } from './grinner.js';
-import {
-  CrawlerModel, HollowModel, StillOneModel, MimicModel, HungerModel,
-  TallyModel, HostessModel, MothModel, EchoModel, CollectorModel,
-  LullabyModel, TenantModel, FacelessModel,
-  HushModel, ShadowModel, PuppeteerModel, SwarmModel,
-  TaxidermistModel, GrinnerModel,
-} from './models.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
 import { Monster as LegacyMonster } from '../monster.js';
 
@@ -48,61 +49,61 @@ export const ROSTER = [
     id: 'watcher',
     name: 'The Watcher',
     blurb: 'Half-blind, and listening — the original. It sees poorly and hunts mostly by sound. Hold still in the dark and it may pass you by. Sound grenades deafen it.',
-    make: (options) => new Watcher({ ...options, model: new WatcherModel() }),
+    make: (options) => new Watcher({ ...options, model: createWatcherModel() }),
   },
   {
     id: 'still',
     name: 'The Still One',
     blurb: 'It only moves when you aren’t looking. Keep your eyes and your light on it. Flares hold it still.',
-    make: (options) => new StillOne({ ...options, model: new StillOneModel() }),
+    make: (options) => new StillOne({ ...options, model: createStillOneModel() }),
   },
   {
     id: 'hollow',
     name: 'The Hollow',
     blurb: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.',
-    make: (options) => new Hollow({ ...options, model: new HollowModel() }),
+    make: (options) => new Hollow({ ...options, model: createHollowModel() }),
   },
   {
     id: 'crawler',
     name: 'The Crawler',
     blurb: 'It travels through the vents and walls. Listen for the rattling. Glass pulls it away, snares hold it.',
-    make: (options) => new Crawler({ ...options, model: new CrawlerModel() }),
+    make: (options) => new Crawler({ ...options, model: createCrawlerModel() }),
   },
   {
     id: 'mimic',
     name: 'The Mimic',
     blurb: 'It wears your friends’ faces and learns how you hide. Watch the gait and the name tag. It remembers across rounds.',
-    make: (options) => new Mimic({ ...options, model: new MimicModel() }),
+    make: (options) => new Mimic({ ...options, model: createMimicModel() }),
   },
   {
     id: 'tally',
     name: 'The Tally',
     blurb: 'It counts your breaths. Hold your breath to go quiet — but run out and the gasp gives you away.',
-    make: (options) => new Tally({ ...options, model: new TallyModel() }),
+    make: (options) => new Tally({ ...options, model: createTallyModel() }),
   },
   {
     id: 'moth',
     name: 'The Moth',
     blurb: 'Drawn to light, not sound. Your beam is a beacon; darkness hides you. Trade sight for safety.',
-    make: (options) => new Moth({ ...options, model: new MothModel() }),
+    make: (options) => new Moth({ ...options, model: createMothModel() }),
   },
   {
     id: 'lullaby',
     name: 'The Lullaby',
     blurb: 'A music box somewhere keeps it calm. Wind the box before the tune dies — when the music stops, it hunts.',
-    make: (options) => new Lullaby({ ...options, model: new LullabyModel() }),
+    make: (options) => new Lullaby({ ...options, model: createLullabyModel() }),
   },
   {
     id: 'taxidermist',
     name: 'The Taxidermist',
     blurb: 'Stuffed figures stand posed around the map — one of them moves only while the lights flicker. Listen for the buzz.',
-    make: (options) => new Taxidermist({ ...options, model: new TaxidermistModel() }),
+    make: (options) => new Taxidermist({ ...options, model: createTaxidermistModel() }),
   },
   {
     id: 'grinner',
     name: 'The Grinner',
     blurb: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.',
-    make: (options) => new Grinner({ ...options, model: new GrinnerModel() }),
+    make: (options) => new Grinner({ ...options, model: createGrinnerModel() }),
   },
 ];
 
@@ -112,61 +113,61 @@ export const WILDCARD_ROSTER = [
     id: 'hunger',
     name: 'The Hunger',
     blurb: 'Creeping wet growth that eats what you throw it. Feed it to buy time.',
-    make: (options) => new Hunger({ ...options, model: new HungerModel() }),
+    make: (options) => new Hunger({ ...options, model: createHungerModel() }),
   },
   {
     id: 'faceless',
     name: 'The Faceless',
     blurb: 'Looks like a survivor until a light hits its face.',
-    make: (options) => new Faceless({ ...options, model: new FacelessModel() }),
+    make: (options) => new Faceless({ ...options, model: createFacelessModel() }),
   },
   {
     id: 'tenant',
     name: 'The Tenant',
     blurb: 'It locks and unlocks doors, herding you toward it.',
-    make: (options) => new Tenant({ ...options, model: new TenantModel() }),
+    make: (options) => new Tenant({ ...options, model: createTenantModel() }),
   },
   {
     id: 'collector',
     name: 'The Collector',
     blurb: 'It steals from still survivors, then baits you with what it took.',
-    make: (options) => new Collector({ ...options, model: new CollectorModel() }),
+    make: (options) => new Collector({ ...options, model: createCollectorModel() }),
   },
   {
     id: 'hostess',
     name: 'The Hostess',
     blurb: 'It tidies the dark behind you: doors, lights, progress.',
-    make: (options) => new Hostess({ ...options, model: new HostessModel() }),
+    make: (options) => new Hostess({ ...options, model: createHostessModel() }),
   },
   {
     id: 'echo',
     name: 'The Echo',
     blurb: 'A copy of you, a few seconds behind. Never double back.',
-    make: (options) => new Echo({ ...options, model: new EchoModel() }),
+    make: (options) => new Echo({ ...options, model: createEchoModel() }),
   },
   {
     id: 'hush',
     name: 'The Hush',
     blurb: 'It steals sound nearby. Overload it with a music box or sound grenade — twice, up close.',
-    make: (options) => new Hush({ ...options, model: new HushModel() }),
+    make: (options) => new Hush({ ...options, model: createHushModel() }),
   },
   {
     id: 'shadow',
     name: 'The Second Shadow',
     blurb: 'A shadow that peels off and hunts you through light. Stand in the dark until it fades back.',
-    make: (options) => new SecondShadow({ ...options, model: new ShadowModel() }),
+    make: (options) => new SecondShadow({ ...options, model: createShadowModel() }),
   },
   {
     id: 'puppeteer',
     name: 'The Puppeteer',
     blurb: 'It never shows itself — only a puppet on strings. Follow the glint up and cut them at the perch.',
-    make: (options) => new Puppeteer({ ...options, model: new PuppeteerModel() }),
+    make: (options) => new Puppeteer({ ...options, model: createPuppeteerModel() }),
   },
   {
     id: 'swarm',
     name: 'The Swarm',
     blurb: 'A dark cloud that makes noise and draws the main threat. Burn it with a flare — twice.',
-    make: (options) => new Swarm({ ...options, model: new SwarmModel() }),
+    make: (options) => new Swarm({ ...options, model: createSwarmModel() }),
   },
 ];
 
@@ -202,16 +203,18 @@ function wireMonster(monster, game) {
 }
 
 /** Swaps the game's main monster. Wildcard ids fall back to The Watcher. */
-export function setMonster(game, id) {
+export function setMonster(game, id, { force = false } = {}) {
   const entry = rosterEntry(id);
   const previous = game.monster;
   const legacyPlaceholder = previous instanceof LegacyMonster && entry.id === 'watcher';
-  if (previous?.kind === entry.id && !previous.wildcard && !legacyPlaceholder) return previous;
+  if (!force && previous?.kind === entry.id && !previous.wildcard && !legacyPlaceholder) return previous;
   previous?.clearDecoys?.();
   if (previous?.model?.root) game.monsterLift.remove(previous.model.root);
   const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
   monster.kind = entry.id;
   monster.anger = previous?.anger ?? 0;
+  if (previous?.onCatchRemote) monster.onCatchRemote = previous.onCatchRemote;
+  if (previous?.onCry) monster.onCry = previous.onCry;
   wireMonster(monster, game);
   game.monster = monster;
   game.monsterLift.add(monster.model.root);
@@ -262,9 +265,26 @@ export function setWildcard(game, id) {
   return setWildcards(game, id ? [id] : [])[0] ?? null;
 }
 
+/** Rebuild monster meshes after lazy GLB load (same kinds / positions). */
+export function refreshRunModels(game) {
+  const mainId = game.monster?.kind;
+  const wildIds = [...(game.wildcardIds ?? [])];
+  if (mainId) setMonster(game, mainId, { force: true });
+  if (wildIds.length) setWildcards(game, wildIds);
+}
+
+export async function prepareRunModels(game, onProgress) {
+  await ensureRunModels(game, onProgress);
+  refreshRunModels(game);
+}
+
 export function clearWildcards(game) {
   for (const monster of game.wildcards ?? []) {
     monster?.clearDecoys?.();
+    if (monster?.kind === 'tenant' && monster._keysPickup) {
+      game.scene.remove(monster._keysPickup);
+      monster._keysPickup = null;
+    }
     if (monster?.model?.root) game.scene.remove(monster.model.root);
   }
   if (game.wildcard?.model?.root && !(game.wildcards ?? []).includes(game.wildcard)) {

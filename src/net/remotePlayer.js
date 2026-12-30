@@ -2,11 +2,9 @@
 import * as THREE from 'three';
 import { INVENTORY_SIZE } from '../inventory.js';
 import { CELL } from '../level.js';
+import { survivorVariantIndex } from '../models/glbCache.js';
+import { GlbRemoteBody } from '../models/modelFactories.js';
 import { POSE_HZ } from './protocol.js';
-
-const BODY = 0xb8a990;
-const CLOTH = 0x3a3f46;
-const BOOT = 0x1a1612;
 
 const EYE_STANDING = 1.65;
 const EYE_LOWEST = 1;
@@ -41,42 +39,18 @@ function makeLabel(name) {
   return sprite;
 }
 
-function box(w, h, d, colour) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color: colour, roughness: 0.92, metalness: 0.05 }),
-  );
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
 export class RemotePlayer {
-  constructor(scene, { id, name }, level) {
+  constructor(scene, { id, name }, level, { roster = [] } = {}) {
     this.level = level;
     this.id = id;
     this.name = name || 'Survivor';
-    this.root = new THREE.Group();
-    this.body = new THREE.Group();
-    this.root.add(this.body);
-
-    const torso = box(0.42, 0.58, 0.24, CLOTH);
-    torso.position.y = 1.15;
-    const head = box(0.28, 0.3, 0.28, BODY);
-    head.position.y = 1.6;
-    const hips = box(0.4, 0.22, 0.22, CLOTH);
-    hips.position.y = 0.78;
-    const legL = box(0.14, 0.7, 0.16, BOOT);
-    legL.position.set(-0.11, 0.35, 0);
-    const legR = box(0.14, 0.7, 0.16, BOOT);
-    legR.position.set(0.11, 0.35, 0);
-    const armL = box(0.12, 0.55, 0.12, BODY);
-    armL.position.set(-0.3, 1.1, 0);
-    const armR = box(0.12, 0.55, 0.12, BODY);
-    armR.position.set(0.3, 1.1, 0);
-    this.body.add(torso, head, hips, legL, legR, armL, armR);
-    this.legL = legL;
-    this.legR = legR;
+    const variant = survivorVariantIndex(roster, id);
+    this.avatar = new GlbRemoteBody(variant);
+    const avatar = this.avatar;
+    this.root = avatar.root;
+    this.body = avatar.body;
+    this.legL = avatar.legL;
+    this.legR = avatar.legR;
 
     this.light = new THREE.SpotLight(0xffefd2, 0, 22, 0.55, 0.5, 1.3);
     this.light.castShadow = false;
@@ -250,10 +224,14 @@ export class RemotePlayer {
     this.body.rotation.x = this.downed ? Math.PI / 2 : this.sliding ? 0.55 : 0;
 
     const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
-    this.stride += speed * dt;
-    const swing = Math.sin(this.stride * 8) * Math.min(1, speed / 3) * (this.sliding ? 0.15 : 0.35);
-    this.legL.rotation.x = this.sliding ? -0.9 : swing;
-    this.legR.rotation.x = this.sliding ? 0.9 : -swing;
+    if (typeof this.avatar?.animate === 'function') {
+      this.avatar.animate(dt, this);
+    } else {
+      this.stride += speed * dt;
+      const swing = Math.sin(this.stride * 8) * Math.min(1, speed / 3) * (this.sliding ? 0.15 : 0.35);
+      this.legL.rotation.x = this.sliding ? -0.9 : swing;
+      this.legR.rotation.x = this.sliding ? 0.9 : -swing;
+    }
 
     // Both belong to `root`, which already stands where they do and faces their way (-Z).
     const hand = this.eye - 0.15;

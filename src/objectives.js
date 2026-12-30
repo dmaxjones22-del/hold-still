@@ -10,7 +10,8 @@
 // A mode module has setup(o), hudState(o), hud(o), snapshot(o), applySnapshot(o, state), prompt, interact and ending(o).
 // update(o, dt, keys) runs only where the rules run (solo or host); tick(o, dt) is for looks and runs for everyone.
 import * as THREE from 'three';
-import { SurvivorModel, SurvivorSounds } from './survivor.js';
+import { SurvivorSounds } from './survivor.js';
+import { createSurvivorModel } from './models/modelFactories.js';
 import { MISSIONS, chosenMission, rememberMission } from './modes/registry.js';
 import { between, exitApproach, spreadSpots, walkDistances } from './modes/placement.js';
 import * as dawn from './modes/dawn.js';
@@ -153,7 +154,7 @@ function buildDeskRadio() {
 }
 
 function buildSurvivor() {
-  return new SurvivorModel();
+  return createSurvivorModel(0);
 }
 
 // ---------------------------------------------------------------- missions (registry in src/modes/registry.js)

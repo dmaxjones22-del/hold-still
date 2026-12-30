@@ -205,6 +205,11 @@ export class Watcher {
     cry(this, 'hurt');
   }
 
+  /** Thrown items and grenades — not the flashlight squeal path. */
+  hitStun(seconds = STUN_SECONDS) {
+    this.stun(seconds);
+  }
+
   deafen(seconds) {
     this.stun(seconds);
   }

@@ -87,12 +87,20 @@ async function capturePointer() {
   }
 }
 
-function play() {
+async function play() {
   audio.init();
   audio.setOcclusion(game.level);
   applySettings();
   ui.hud.reset();
-  game.start();
+  const loading = ui.screen !== 'loading';
+  if (loading) ui.setLoading({ progress: 0.05, label: 'Loading figures…' });
+  try {
+    await game.start();
+  } catch (error) {
+    console.error(error);
+    ui.setLoading({ progress: 0, label: 'Could not load figures. Reload to try again.' });
+    return;
+  }
   ui.show('hud');
   capturePointer();
 }

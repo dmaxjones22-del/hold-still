@@ -31,6 +31,7 @@ export class SecondShadow extends Walker {
     this.banished = false;
     this.banishProgress = 0;
     this.detached = false;
+    this._didDetachAnim = false;
     this.host = null;
     this.attachFor = 0;
     this.darkFor = 0;
@@ -97,7 +98,10 @@ export class SecondShadow extends Walker {
   }
 
   update(dt, player, party = null) {
-    if (this.banished) return;
+    if (this.banished) {
+      this.animate(dt);
+      return;
+    }
     const survivors = (party?.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
     this._survivors = survivors;
     const focus = this.host && survivors.includes(this.host) ? this.host : (survivors[0] || player);
@@ -123,6 +127,10 @@ export class SecondShadow extends Walker {
       this.attachFor += dt;
       if (this.alive > OPENING && this.attachFor > DETACH_AFTER) {
         this.detached = true;
+        if (!this._didDetachAnim) {
+          this._playDetach = true;
+          this._didDetachAnim = true;
+        }
         this.enter('hunt');
         cry(this, 'shadowPeel', 0.9);
         if (!this.notice) this.notice = 'Something peeled away from you.';
@@ -177,7 +185,14 @@ export class SecondShadow extends Walker {
     this.model.root.rotation.y = this.heading;
     this.model.flat = 1;
     this.model.detached = this.detached ? 1 : 0;
+    const focus = this.host || this._survivors?.[0];
+    const grabbing = Boolean(
+      this.detached && focus && !focus.locker && this.distanceTo(focus) < CATCH_DISTANCE,
+    );
+    this._grabbing = grabbing;
+    this._shadowLit = focus ? this.isLit(focus) : false;
     this.model.update?.(dt, {
+      threat: this,
       speed: this.speed,
       reach: this.detached ? 0.6 : 0,
       jaw: 0,

@@ -276,6 +276,7 @@ export class Hostess extends Walker {
     model.root.position.z = this.z;
     model.root.rotation.y = this.heading;
     model.update(dt, {
+      threat: this,
       speed: this.speed,
       reach: this.state === 'resetting' || this.state === 'stalk' ? 0.8 : 0.1,
       jaw: this.state === 'resetting' ? 1 : 0.35,

@@ -175,6 +175,7 @@ export class Echo extends Walker {
     const closeness = this.shadows.reduce((best, shadow) => Math.min(best, between(shadow, shadow.owner)), 20);
     model.glitch = Math.min(1, 0.25 + (1 - Math.min(1, closeness / 10)) * 0.75 + (this.frozen > 0 ? 0.4 : 0));
     model.update(dt, {
+      threat: this,
       speed: this.speed,
       reach: closeness < 2 ? 0.8 : 0.2,
       jaw: 0.2,

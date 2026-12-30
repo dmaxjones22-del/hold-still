@@ -56,12 +56,16 @@ export class Swarm extends Walker {
       return true;
     }
     this.goal = this.wanderSpot(at, true);
+    this._playScatter = true;
     this.enter('boil');
     return true;
   }
 
   update(dt, player, party = null) {
-    if (this.banished) return;
+    if (this.banished) {
+      this.animate(dt);
+      return;
+    }
     const survivors = (party?.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
     const focus = survivors[0] || player;
     this.alive += dt;
@@ -100,6 +104,7 @@ export class Swarm extends Walker {
         focus.z + rand(-5, 5),
       );
     }
+    if (this.state === 'boil' && this.stateTime < 0.15) this._playScatter = true;
     if (this.state === 'boil' && this.stateTime > 3) this.enter('drift');
     this.animate(dt);
   }
@@ -110,6 +115,7 @@ export class Swarm extends Walker {
     this.model.root.rotation.y = this.heading;
     this.model.boil = this.state === 'boil' ? 1 : 0.4;
     this.model.update?.(dt, {
+      threat: this,
       speed: this.speed,
       reach: 0.3,
       jaw: 0,
