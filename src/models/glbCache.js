@@ -40,6 +40,10 @@ export const TARGET_HEIGHT = {
   tenant: 1.85,
   hostess: 1.82,
   echo: 1.77,
+  hush: 1.35,
+  shadow: 1.15,
+  'swarm-bug': 0.12,
+  'tenant-keys': 0.34,
 };
 
 export const SURVIVOR_VARIANTS = ['survivor', 'survivor-grey', 'survivor-olive', 'survivor-rust'];
@@ -52,6 +56,7 @@ export const PROP_KEYS = [
   'hunger-patch-tongues',
   'hunger-patch-swallowed',
   'hunger-fed',
+  'tenant-keys',
 ];
 
 const TAXIDERMY_POSE_NAMES = [
@@ -64,6 +69,7 @@ const STATIC_ONLY = new Set([
   'collector-nest', 'puppeteer-perch', 'puppeteer-static',
   'hunger-patch-tongues', 'hunger-patch-swallowed', 'hunger-fed',
   'taxidermist-poses',
+  'tenant-keys',
 ]);
 
 function assetUrl(file) {
@@ -80,6 +86,24 @@ async function loadFile(file) {
 function meshHeight(object) {
   const box = new THREE.Box3().setFromObject(object);
   return Math.max(0.01, box.max.y - box.min.y);
+}
+
+/** Skinned meshes need unique bones and safe bounds before frustum culling. */
+function stabilizeSkinnedMeshes(root) {
+  root.updateMatrixWorld(true);
+  root.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    node.frustumCulled = false;
+    const bones = node.skeleton?.bones;
+    if (bones?.length) {
+      for (const bone of bones) bone.updateMatrixWorld(true);
+    }
+    try {
+      node.computeBoundingSphere();
+    } catch {
+      /* bone graph not ready yet */
+    }
+  });
 }
 
 function prepareObject3D(object, { skinMap = isBrowser } = {}) {
@@ -117,7 +141,9 @@ function normalizeRoot(object, key) {
 }
 
 function registerTemplate(key, gltf, rigged) {
-  const scene = prepareObject3D(gltf.scene.clone(true));
+  // Plain clone leaves SkinnedMesh skeletons pointing at the original bones.
+  const scene = prepareObject3D(rigged ? skeletonClone(gltf.scene) : gltf.scene.clone(true));
+  if (rigged) stabilizeSkinnedMeshes(scene);
   normalizeRoot(scene, key);
   templates.set(key, {
     scene,
@@ -202,6 +228,8 @@ export function cloneInstance(key) {
     for (const clip of tpl.animations) {
       actions[clip.name] = mixer.clipAction(clip);
     }
+    stabilizeSkinnedMeshes(root);
+    mixer.update(0);
   }
   return { root, mixer, actions, rigged: tpl.rigged };
 }
@@ -248,6 +276,10 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false }) {
     if (id === 'tenant') keys.add('tenant');
     if (id === 'hostess') keys.add('hostess');
     if (id === 'echo') keys.add('echo');
+    if (id === 'hush') keys.add('hush');
+    if (id === 'shadow') keys.add('shadow');
+    if (id === 'swarm') keys.add('swarm-bug');
+    if (id === 'tenant') keys.add('tenant-keys');
   }
   if (coop) for (const k of SURVIVOR_VARIANTS) keys.add(k);
   return [...keys];
@@ -264,13 +296,26 @@ export async function loadKeys(keys, onProgress) {
   }
 }
 
+const RUN_MODEL_LOAD_MS = 8000;
+
 export async function ensureRunModels(game, onProgress) {
   const keys = keysForRun({
     monsterId: game.monster?.kind ?? 'watcher',
     wildcardIds: game.wildcardIds ?? [],
     coop: Boolean(game.coop?.active),
   });
-  await loadKeys(keys, onProgress);
+  let timedOut = false;
+  const load = loadKeys(keys, onProgress);
+  const timeout = new Promise((resolve) => {
+    setTimeout(() => {
+      timedOut = true;
+      resolve();
+    }, RUN_MODEL_LOAD_MS);
+  });
+  await Promise.race([load, timeout]);
+  if (timedOut) {
+    console.warn('[models] run model load timed out; using procedural fallbacks where needed');
+  }
 }
 
 /** @deprecated Boot no longer preloads everything; use ensureRunModels per match. */

@@ -1,6 +1,7 @@
 // The Tenant — locks and unlocks lockers to herd you, then ambushes. Keys jingle.
 // Always keeps a path from starts/objectives toward the exit. Wildcard-only in normal play.
 import { Walker, between, pick, rand } from './common.js';
+import { createTenantKeysPickup } from '../models/modelFactories.js';
 import { cry } from './sounds.js';
 
 const SPEED = { roam: 1.5, ambush: 3.6 };
@@ -21,6 +22,10 @@ export class Tenant extends Walker {
   }
 
   reset() {
+    if (this._keysPickup) {
+      this.game?.scene?.remove(this._keysPickup);
+      this._keysPickup = null;
+    }
     this.placeAtStart();
     this.goal = null;
     this.lockIn = rand(...LOCK_EVERY);
@@ -39,7 +44,27 @@ export class Tenant extends Walker {
       locker.tenantPrison = false;
     }
     this.placeKeysAndDoor();
+    this.syncKeysPickup(0);
     this.enter('roam');
+  }
+
+  syncKeysPickup(dt) {
+    const scene = this.game?.scene;
+    if (!scene || !this.keys || this.keys.taken) {
+      if (this._keysPickup) {
+        scene?.remove(this._keysPickup);
+        this._keysPickup = null;
+      }
+      return;
+    }
+    if (!this._keysPickup) {
+      this._keysPickup = createTenantKeysPickup();
+      if (this._keysPickup.children.length) scene.add(this._keysPickup);
+      else this._keysPickup = null;
+    }
+    const y = this.level.heightAt(this.keys.x, this.keys.z) + 0.06;
+    this._keysPickup.position.set(this.keys.x, y, this.keys.z);
+    if (dt > 0) this._keysPickup.rotation.y += dt * 1.4;
   }
 
   /** Drops a key ring somewhere audible, and marks one locker as the Tenant's door. */
@@ -57,6 +82,7 @@ export class Tenant extends Walker {
     if (!this.keys || this.keys.taken || this.hasKeys) return false;
     this.keys.taken = true;
     this.hasKeys = true;
+    this.syncKeysPickup(0);
     cry(this, 'tenantJingle', 1.1);
     this.hint = 'The keys fit a marked door somewhere.';
     return true;
@@ -220,6 +246,7 @@ export class Tenant extends Walker {
       this.jingleIn = 1.2 + rand(0, 0.8);
       cry(this, 'tenantJingle', 0.45);
     }
+    this.syncKeysPickup(dt);
     this.animate(dt);
   }
 

@@ -120,6 +120,22 @@ export function resolveMonsterClip(kind, threat) {
         return { name: 'walk_trail', speed: Math.min(2, threat.speed / 2.5) };
       }
       return { name: 'idle' };
+    case 'hush':
+      if (threat.banished) return { name: 'banished', once: true };
+      if (threat._playOverload) return { name: 'overload', once: true };
+      if ((threat.speed ?? 0) > WALK_AT) {
+        return { name: 'drift', speed: Math.min(1.5, (threat.speed ?? 0.8) / 1.2) };
+      }
+      return { name: 'float_idle' };
+    case 'shadow':
+      if (threat.banished) return { name: 'dissolve', once: true };
+      if (threat._playDetach) return { name: 'detach', once: true };
+      if (threat._grabbing) return { name: 'grab' };
+      if (!threat.detached) return { name: 'attached' };
+      if (threat._shadowLit) {
+        return { name: 'stalk_fast', speed: Math.min(2, (threat.speed ?? 3) / 3.2) };
+      }
+      return { name: 'creep', speed: Math.min(1.4, (threat.speed ?? 0.8) / 1.5) };
     default:
       if (st === 'hunt' || st === 'attack') return { name: 'attack' };
       return locomotion(threat);

@@ -31,7 +31,10 @@ const {
 const factories = await import('../src/models/modelFactories.js');
 
 await preloadCharacterModels();
-await loadKeys(['tenant', 'hostess', 'echo', ...FACELESS_VARIANTS]);
+await loadKeys([
+  'tenant', 'hostess', 'echo', 'hush', 'shadow', 'swarm-bug', 'tenant-keys',
+  ...FACELESS_VARIANTS,
+]);
 
 for (const key of [
   'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
@@ -59,6 +62,10 @@ assert.equal(factories.createGrinnerModel().usesGlb, true);
 assert.ok(isRiggedTemplate('faceless'), 'faceless rigged');
 assert.ok(factories.createTenantModel().usesGlb);
 assert.ok(factories.createEchoModel().usesGlb);
+assert.ok(isRiggedTemplate('hush'));
+assert.ok(factories.createHushModel().usesGlb);
+assert.ok(factories.createShadowModel().usesGlb);
+assert.ok(factories.createSwarmModel().usesGlb);
 const { TallyModel } = await import('../src/monsters/models.js');
 const procedural = new TallyModel();
 assert.ok(procedural.root && procedural.face);

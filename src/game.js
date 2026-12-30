@@ -178,7 +178,8 @@ export class Game {
       fear: 0, fade: 1, tintAmount: 0, echoIgnore: 0,
       hush: 0, desaturate: 0, shadowMerge: 0, cutStrings: 0, blink: 0,
     });
-    this.setMode('playing');
+    // Hold the round until figures load so snapshots and co-op hooks stay aligned.
+    if (this.mode === 'playing') this.setMode('loading');
     this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
     this.rollWildcard(seed); // after mission so home affinities can match
@@ -197,6 +198,7 @@ export class Game {
       if (w.kind === 'puppeteer') w.model?.attachPerch?.(this.scene, w.knot ?? w.perch);
     }
     this.coop?.onRunStart();
+    this.setMode('playing');
   }
 
   /** Host/solo: maybe spawn quiet second threats. Guests apply from the host snapshot. */

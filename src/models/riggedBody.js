@@ -82,6 +82,8 @@ export class RiggedBody {
     this.surface = 'floor';
     this._frozenPose = Math.floor(Math.random() * 3);
     this.playClip('idle', { fade: 0 });
+    this.mixer?.update(0);
+    this.mesh?.updateMatrixWorld?.(true);
   }
 
   get usesGlb() {
@@ -143,6 +145,7 @@ export class RiggedBody {
     if (this._fallback || !threat) return;
     if (this._onceClip === 'kill' && this._current?.isRunning?.()) return;
     if (this._onceClip === 'reveal_shriek' && this._current?.isRunning?.()) return;
+    if (['banished', 'dissolve', 'overload'].includes(this._onceClip) && this._current?.isRunning?.()) return;
     const clip = resolveMonsterClip(this.kind, threat);
     const mirror = this.kind === 'grinner' && clip.name === 'recoil';
     if (this._lastClipName !== clip.name) {
@@ -150,6 +153,8 @@ export class RiggedBody {
       this.playClip(clip.name, { once: clip.once, speed: clip.speed ?? 1, mirror });
       if (clip.once && clip.name === 'reveal_shriek') threat._playReveal = false;
       if (clip.once && clip.name === 'lock') threat._playLock = false;
+      if (clip.once && clip.name === 'overload') threat._playOverload = false;
+      if (clip.once && clip.name === 'detach') threat._playDetach = false;
     } else if (clip.speed != null && this._current) {
       this._current.timeScale = clip.speed;
     }

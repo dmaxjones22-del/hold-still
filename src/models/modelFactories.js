@@ -13,7 +13,9 @@ import {
   LullabyModel, TaxidermistModel, TaxidermyDummy, GrinnerModel,
   HungerModel, CollectorModel, PuppeteerModel,
   FacelessModel, TenantModel, HostessModel, EchoModel,
+  HushModel, ShadowModel, SwarmModel,
 } from '../monsters/models.js';
+import { SwarmRiggedModel } from './swarmRigged.js';
 import { SurvivorModel } from '../survivor.js';
 import { skinTexture } from '../textures.js';
 
@@ -449,4 +451,95 @@ export function createHostessModel() {
 
 export function createEchoModel() {
   return withFallback('echo', EchoModel);
+}
+
+export class HushRiggedBody extends RiggedBody {
+  constructor() {
+    super('hush', { kind: 'hush', Procedural: HushModel });
+    this._hoverBase = 0.72;
+  }
+
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    if (this._fallback) return;
+    const threat = pose.threat ?? this._animThreat;
+    const mute = pose.hush ?? threat?.mute ?? 0;
+    this.rig.position.y = this._hoverBase + Math.sin(this.time * 1.5) * 0.05;
+    if (this.mesh) {
+      this.mesh.traverse((node) => {
+        if (!node.isMesh || !node.material) return;
+        node.material.transparent = true;
+        node.material.opacity = 0.22 + mute * 0.38;
+      });
+    }
+    if (threat?.banished && this._onceClip === 'banished' && this._current && !this._current.isRunning()) {
+      this.root.visible = false;
+    }
+  }
+}
+
+export function createHushModel() {
+  if (hasTemplate('hush') && isRiggedTemplate('hush')) return new HushRiggedBody();
+  if (hasTemplate('hush')) return new GlbBody('hush');
+  return new HushModel();
+}
+
+export class ShadowRiggedBody extends RiggedBody {
+  constructor() {
+    super('shadow', { kind: 'shadow', Procedural: ShadowModel });
+    this._upright = 0;
+  }
+
+  update(dt, pose = {}) {
+    if (this._fallback) {
+      this._fallback.update(dt, pose);
+      return;
+    }
+    const threat = pose.threat ?? this._animThreat;
+    const detached = threat?.detached ?? false;
+    const targetUp = detached ? 1 : 0;
+    this._upright += (targetUp - this._upright) * (1 - Math.exp(-6 * dt));
+    const flat = 1 - this._upright;
+    this.rig.rotation.x = THREE.MathUtils.lerp(-Math.PI / 2 + 0.12, 0, this._upright);
+    this.rig.position.y = THREE.MathUtils.lerp(0.03, 0.55, this._upright);
+    this.rig.scale.set(1, THREE.MathUtils.lerp(0.28, 1, this._upright), THREE.MathUtils.lerp(1.08, 1, this._upright));
+    if (this.mesh) {
+      this.mesh.traverse((node) => {
+        if (!node.isMesh || !node.material) return;
+        node.material.transparent = true;
+        node.material.opacity = 0.5 + this._upright * 0.35;
+      });
+    }
+    super.update(dt, pose);
+    if (threat?.banished && this._onceClip === 'dissolve' && this._current && !this._current.isRunning()) {
+      this.root.visible = false;
+    }
+    void flat;
+  }
+}
+
+export function createShadowModel() {
+  if (hasTemplate('shadow') && isRiggedTemplate('shadow')) return new ShadowRiggedBody();
+  if (hasTemplate('shadow')) return new GlbBody('shadow');
+  return new ShadowModel();
+}
+
+export function createSwarmModel() {
+  if (hasTemplate('swarm-bug') && isRiggedTemplate('swarm-bug')) {
+    const rigged = new SwarmRiggedModel();
+    if (rigged.usesGlb) return rigged;
+  }
+  return new SwarmModel();
+}
+
+/** Small key-ring pickup (~0.34 m), slow spin + subtle point light. */
+export function createTenantKeysPickup() {
+  const group = new THREE.Group();
+  const mesh = cloneTemplate('tenant-keys');
+  if (mesh) group.add(mesh);
+  const light = new THREE.PointLight(0xffe2a0, 0.55, 2.2, 2);
+  light.position.set(0, 0.12, 0);
+  group.add(light);
+  group.userData.spin = true;
+  return group;
 }

@@ -53,6 +53,7 @@ export class Hush extends Walker {
     if (this.distanceTo(at) > OVERLOAD_RANGE) return false;
     this.overloads += 1;
     this.banishProgress = Math.min(1, this.overloads / HUSH_OVERLOADS);
+    this._playOverload = true;
     cry(this, 'hushRing', 1.2);
     if (this.overloads >= HUSH_OVERLOADS) {
       cry(this, 'hushShatter', 1.4);
@@ -78,6 +79,7 @@ export class Hush extends Walker {
   update(dt, player, party = null) {
     if (this.banished) {
       this.applyMute(0);
+      this.animate(dt);
       return;
     }
     const survivors = (party?.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
@@ -128,6 +130,7 @@ export class Hush extends Walker {
     this.model.root.rotation.y = this.heading;
     this.model.opacity = 0.25 + this.mute * 0.35;
     this.model.update?.(dt, {
+      threat: this,
       speed: this.speed,
       reach: 0,
       jaw: 0,

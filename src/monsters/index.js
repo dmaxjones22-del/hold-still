@@ -16,6 +16,7 @@ import {
   createTaxidermistModel, createGrinnerModel,
   createCollectorModel, createPuppeteerModel, createHungerModel,
   createFacelessModel, createTenantModel, createHostessModel, createEchoModel,
+  createHushModel, createShadowModel, createSwarmModel,
 } from '../models/modelFactories.js';
 import { ensureRunModels } from '../models/glbCache.js';
 import { Mimic } from './mimic.js';
@@ -34,9 +35,6 @@ import { Puppeteer } from './puppeteer.js';
 import { Swarm } from './swarm.js';
 import { Taxidermist } from './taxidermist.js';
 import { Grinner } from './grinner.js';
-import {
-  HushModel, ShadowModel, SwarmModel,
-} from './models.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
 
 const DEFAULT_ID = 'watcher';
@@ -150,13 +148,13 @@ export const WILDCARD_ROSTER = [
     id: 'hush',
     name: 'The Hush',
     blurb: 'It steals sound nearby. Overload it with a music box or sound grenade — twice, up close.',
-    make: (options) => new Hush({ ...options, model: new HushModel() }),
+    make: (options) => new Hush({ ...options, model: createHushModel() }),
   },
   {
     id: 'shadow',
     name: 'The Second Shadow',
     blurb: 'A shadow that peels off and hunts you through light. Stand in the dark until it fades back.',
-    make: (options) => new SecondShadow({ ...options, model: new ShadowModel() }),
+    make: (options) => new SecondShadow({ ...options, model: createShadowModel() }),
   },
   {
     id: 'puppeteer',
@@ -168,7 +166,7 @@ export const WILDCARD_ROSTER = [
     id: 'swarm',
     name: 'The Swarm',
     blurb: 'A dark cloud that makes noise and draws the main threat. Burn it with a flare — twice.',
-    make: (options) => new Swarm({ ...options, model: new SwarmModel() }),
+    make: (options) => new Swarm({ ...options, model: createSwarmModel() }),
   },
 ];
 
@@ -204,15 +202,17 @@ function wireMonster(monster, game) {
 }
 
 /** Swaps the game's main monster. Wildcard ids fall back to The Watcher. */
-export function setMonster(game, id) {
+export function setMonster(game, id, { force = false } = {}) {
   const entry = rosterEntry(id);
   const previous = game.monster;
-  if (previous?.kind === entry.id && !previous.wildcard) return previous;
+  if (!force && previous?.kind === entry.id && !previous.wildcard) return previous;
   previous?.clearDecoys?.();
   if (previous?.model?.root) game.monsterLift.remove(previous.model.root);
   const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
   monster.kind = entry.id;
   monster.anger = previous?.anger ?? 0;
+  if (previous?.onCatchRemote) monster.onCatchRemote = previous.onCatchRemote;
+  if (previous?.onCry) monster.onCry = previous.onCry;
   wireMonster(monster, game);
   game.monster = monster;
   game.monsterLift.add(monster.model.root);
@@ -267,7 +267,7 @@ export function setWildcard(game, id) {
 export function refreshRunModels(game) {
   const mainId = game.monster?.kind;
   const wildIds = [...(game.wildcardIds ?? [])];
-  if (mainId) setMonster(game, mainId);
+  if (mainId) setMonster(game, mainId, { force: true });
   if (wildIds.length) setWildcards(game, wildIds);
 }
 
@@ -279,6 +279,10 @@ export async function prepareRunModels(game, onProgress) {
 export function clearWildcards(game) {
   for (const monster of game.wildcards ?? []) {
     monster?.clearDecoys?.();
+    if (monster?.kind === 'tenant' && monster._keysPickup) {
+      game.scene.remove(monster._keysPickup);
+      monster._keysPickup = null;
+    }
     if (monster?.model?.root) game.scene.remove(monster.model.root);
   }
   if (game.wildcard?.model?.root && !(game.wildcards ?? []).includes(game.wildcard)) {
