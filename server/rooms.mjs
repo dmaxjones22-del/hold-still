@@ -9,8 +9,15 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const GRACE_MS = Number(process.env.DISCONNECT_GRACE_MS) || 15_000;
 const PLAYING_GRACE_MS = Number(process.env.PLAYING_DISCONNECT_GRACE_MS) || 60_000;
 
-function disconnectGraceMs(room) {
-  return room?.phase === 'playing' ? PLAYING_GRACE_MS : GRACE_MS;
+/** Guests in a live round get a long grace for reload; the host keeps the short window. */
+function disconnectGraceMs(room, player) {
+  if (room?.phase !== 'playing') return GRACE_MS;
+  if (player?.id === room.hostId) return GRACE_MS;
+  return PLAYING_GRACE_MS;
+}
+
+function playerGraceExpired(room, player, now) {
+  return Boolean(player.goneAt && now - player.goneAt > disconnectGraceMs(room, player));
 }
 const SWEEP_MS = 1000;
 /** Messages waiting on one connection before it is treated as a flood. */
@@ -110,8 +117,7 @@ function removePlayer(room, id, reason) {
 function dropExpired(room, now) {
   let current = room;
   const out = [];
-  const grace = disconnectGraceMs(room);
-  for (const { id } of room.players.filter((p) => p.goneAt && now - p.goneAt > grace)) {
+  for (const { id } of room.players.filter((p) => playerGraceExpired(room, p, now))) {
     if (!current) break;
     const step = removePlayer(current, id, 'disconnect');
     current = step.room;
@@ -302,7 +308,7 @@ export class RoomHub {
     this.store.sweep();
     this.createdRooms.sweep(now);
     for (const [code, room] of this.rooms) {
-      if (!room.players.some((p) => p.goneAt && now - p.goneAt > disconnectGraceMs(room))) continue;
+      if (!room.players.some((p) => playerGraceExpired(room, p, now))) continue;
       this.#expire(code).catch((err) => console.error('sweep failed:', err.message));
     }
   }

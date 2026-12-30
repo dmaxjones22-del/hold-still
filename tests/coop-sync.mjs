@@ -240,7 +240,6 @@ await withServer(async () => {
         coop.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
         coop.seed = msg.seed ?? null;
         coop.isHost = msg.hostId === coop.playerId;
-        coop._ensureRemotes(msg.players);
         game.start().then(async () => {
           const m = await import('/src/progression/apply.js');
           const kinds = m.prepareRunLoadout(window.holdStillProfile, window.holdStillUI.equippedLoadout);
@@ -365,7 +364,6 @@ await withServer(async () => {
         game.coop = coop;
         coop.roster = msg.players;
         coop.seed = msg.seed ?? null;
-        coop._ensureRemotes(msg.players);
         coop.isHost = msg.hostId === coop.playerId;
         game.start().then(() => {
           clearTimeout(t);

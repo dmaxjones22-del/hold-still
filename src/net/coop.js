@@ -174,13 +174,14 @@ export class CoopSession {
     this.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
     this.seed = msg.seed ?? null;
     this._resetRound();
-    this._ensureRemotes(msg.players);
+    // Remote avatars need survivor GLBs; onRunStart runs after ensureRunModels loads them.
     this.onStarted?.(msg);
   }
 
   /** Called by Game once a run has been set up. */
   onRunStart() {
     this._resetRound();
+    this._ensureRemotes(this.roster);
     const wind = this.game.perkMods?.secondWind ? 1 : 0;
     const sealBurst = !!this.game.perkMods?.secondWind;
     this.game.player.secondWindLeft = wind;
@@ -201,6 +202,7 @@ export class CoopSession {
   }
 
   _closeRoom(reason) {
+    this.teamWipeKill = false;
     const playing = this.game.mode === 'playing' && this.game.coop === this;
     this.active = false;
     this._clearRemotes();
@@ -932,6 +934,7 @@ export class CoopSession {
 
   _finish(outcome) {
     if (this.resolved) return;
+    this.teamWipeKill = false;
     this.resolved = true;
     const result = { ...outcome, seconds: this.game.seconds, coop: true };
     this.game.setMode('over');

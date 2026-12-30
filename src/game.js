@@ -169,7 +169,9 @@ export class Game {
 
   /** Clears first-person kill camera/light if a run restarts mid-cinematic. */
   _resetKillCameraState() {
-    const { camera, player } = this;
+    const wasKill = this._fpKill || this._killFillLight || this._killCameraInScene || this._cameraNearBefore != null;
+    if (!wasKill) return;
+    const { camera } = this;
     if (this._killFillLight) {
       this._killFillLight.removeFromParent();
       this._killFillLight = null;
@@ -178,12 +180,9 @@ export class Game {
     this._killCameraInScene = false;
     if (this._cameraNearBefore != null) {
       camera.near = this._cameraNearBefore;
-      camera.fov = this._cameraFovBefore ?? 74;
-    } else {
-      camera.near = 0.05;
-      camera.fov = 74;
+      camera.fov = this._cameraFovBefore ?? camera.fov;
+      camera.updateProjectionMatrix();
     }
-    camera.updateProjectionMatrix();
     this._cameraNearBefore = null;
     this._cameraFovBefore = null;
     this._fpKill = false;
