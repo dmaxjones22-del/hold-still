@@ -1,0 +1,146 @@
+// Spawns, picks up and uses every carryable item in a real browser, on the real renderer.
+// Usage: node tests/items-smoke.mjs   (ITEMS_SHOTS=folder also saves screenshots; ITEMS_TEST_PORT changes the port)
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const PORT = Number(process.env.ITEMS_TEST_PORT) || 18095;
+const BASE = `http://127.0.0.1:${PORT}`;
+const SHOTS = process.env.ITEMS_SHOTS;
+const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
+const KINDS = ['bottle', 'battery', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare', 'salts', 'mirror', 'worklamp'];
+const LASTING = ['musicbox', 'flare', 'snare', 'worklamp'];
+
+const failures = [];
+function check(name, ok, detail) {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ` :: ${JSON.stringify(detail)}`}`);
+  if (!ok) failures.push(name);
+}
+
+const server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: 'ignore' });
+let browser;
+try {
+  for (let i = 0; i < 50 && !(await fetch(`${BASE}/health`).then((r) => r.ok, () => false)); i++) await new Promise((done) => setTimeout(done, 100));
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: CHROME,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) errors.push(message.text()); });
+
+  await page.goto(`${BASE}/play/?debug&monster=watcher&wildcard=off`);
+  await page.waitForFunction(() => window.holdStill?.ui.screen === 'menu', null, { timeout: 60_000 });
+  await page.click('[data-action="solo"]');
+  await page.click('[data-action="start-solo"]');
+  await page.waitForFunction(() => window.holdStill.ui.screen === 'hud' && window.holdStill.game.mode === 'playing', null, { timeout: 180_000 });
+  // The test steps the game itself, so slow software rendering can't change what happens.
+  await page.evaluate(() => {
+    const { game, renderer, post } = window.holdStill;
+    renderer.setAnimationLoop(null);
+    // Parked out of the way and out of the pictures. Only the snare check moves it.
+    Object.assign(game.monster, { update() {}, updateParty: null, x: 1, z: 1 });
+    game.monster.model.root.visible = false;
+    window.run = (seconds) => { for (let t = 0; t < seconds; t += 0.02) game.update(0.02, new Set()); };
+    window.draw = () => post.render(game.scene, game.camera, game.time, game.look);
+    run(3);
+  });
+  const shoot = async (name) => {
+    await page.evaluate(() => draw());
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  };
+
+  for (const kind of KINDS) {
+    const placed = await page.evaluate((what) => {
+      const { game } = window.holdStill;
+      const { player, world, level } = game;
+      player.inventory.reset();
+      const item = world.items.find((entry) => entry.kind === what);
+      if (!item) return null;
+      world.items.forEach((other) => { if (other !== item && Math.hypot(other.x - item.x, other.z - item.z) < 2.5) world.setTaken(other, true); });
+      world.setTaken(item, false);
+      const spot = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => i * Math.PI / 4)
+        .map((turn) => ({ x: item.x + Math.sin(turn) * 1.1, z: item.z + Math.cos(turn) * 1.1 }))
+        .find(({ x, z }) => !level.blocksMovement(level.cellAt(x, z)) && level.canWalk(item.x, item.z, x, z, 0.3));
+      Object.assign(player, { ...spot, velocity: { x: 0, z: 0 }, yaw: Math.atan2(spot.x - item.x, spot.z - item.z), pitch: -0.95, flashlightOn: true, battery: 0.3 });
+      run(0.6);
+      const names = [];
+      item.object.traverse((part) => { if (part.isMesh) names.push(part.name); });
+      return { mode: game.mode, target: game.target?.kind, visible: item.object.visible, names, scale: item.object.scale.x };
+    }, kind);
+    check(`${kind}: spawns with the new model, in reach`, placed?.target === kind && placed.visible && placed.names[0] === 'body' && placed.scale === 1.4, placed);
+    await shoot(`floor-${kind}`);
+
+    const taken = await page.evaluate(() => {
+      const { game } = window.holdStill;
+      const item = game.target;
+      game.act('interact');
+      run(0.1);
+      return { slot: game.player.inventory.current, gone: item?.taken && !item.object.visible };
+    });
+    check(`${kind}: picked up`, taken.slot === kind && taken.gone, taken);
+
+    const used = await page.evaluate((what) => {
+      const { game } = window.holdStill;
+      const { player, world, activeItems } = game;
+      player.pitch = -0.6;
+      run(0.1);
+      const before = { battery: player.battery };
+      game.act('use');
+      const thrown = what === 'bottle' ? world.flying.length : activeItems.active.filter((item) => item.kind === what).length;
+      const [item] = activeItems.active;
+      run(1);
+      return {
+        thrown,
+        empty: player.inventory.current === null,
+        effect: {
+          bottle: () => world.flying.length === 0 && world.shards.length > 0,
+          battery: () => player.battery > before.battery + 0.3,
+          adrenaline: () => player.adrenaline > 0,
+          soundgrenade: () => item.landed && !activeItems.active.includes(item),
+          musicbox: () => item.landed && item.rings > 0,
+          flare: () => item.landed && activeItems.lightOf(item).intensity > 10 && item.mesh.getObjectByName('flame').scale.x > 0.5,
+          snare: () => item.landed && !item.sprung && Math.abs(item.mesh.getObjectByName('jawFront').rotation.x) < 1e-6,
+          salts: () => player.saltsFor > 0,
+          mirror: () => player.mirrorFor > 0,
+          worklamp: () => item.landed && activeItems.lightOf(item).intensity > 10,
+        }[what](),
+      };
+    }, kind);
+    check(`${kind}: used`, used.thrown === 1 && used.empty && used.effect, used);
+
+    if (LASTING.includes(kind)) {
+      await page.evaluate(() => {
+        const { player, activeItems } = window.holdStill.game;
+        const { position } = activeItems.active[0].mesh;
+        const back = Math.hypot(player.x - position.x, player.z - position.z);
+        Object.assign(player, { yaw: Math.atan2(player.x - position.x, player.z - position.z), pitch: -Math.atan2(1.6, back) });
+        run(0.2);
+      });
+      await shoot(`in-play-${kind}`);
+    }
+    if (kind === 'snare') {
+      const jaws = await page.evaluate(() => {
+        const { game } = window.holdStill;
+        const [item] = game.activeItems.active;
+        Object.assign(game.monster, { x: item.mesh.position.x, z: item.mesh.position.z });
+        run(0.5);
+        return { sprung: item.sprung, front: item.mesh.getObjectByName('jawFront').rotation.x, back: item.mesh.getObjectByName('jawBack').rotation.x };
+      });
+      check('snare: the jaws snap shut on a monster', jaws.sprung && jaws.front < -1.4 && jaws.back > 1.4, jaws);
+      await shoot('in-play-snare-shut');
+      await page.evaluate(() => { const { monster } = window.holdStill.game; Object.assign(monster, { x: 1, z: 1, snareHold: 0, snarePin: null }); });
+    }
+    await page.evaluate(() => { window.holdStill.game.activeItems.reset(); run(0.5); });
+  }
+  check('no page errors', errors.length === 0, errors.slice(0, 5));
+} finally {
+  await browser?.close();
+  server.kill();
+}
+console.log(failures.length ? `${failures.length} item check(s) failed` : 'Item smoke checks passed.');
+process.exit(failures.length ? 1 : 0);

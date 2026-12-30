@@ -68,11 +68,12 @@ npm run test:coop        # 3 headless clients sync check
 npm run test:coop-rules  # co-op rules and lobby in real browsers
 npm run test:coop-remote # co-op with the co-op server on another origin than the game
 npm run test:ui          # every screen, the HUD, settings and key bindings in real browsers
+npm run test:items       # spawns, picks up and uses every carryable item in a real browser
 npm run test:all         # all of the above
 python3 tests/matrix-smoke.py http://127.0.0.1:8081   # every map x monster x mission; needs a running server and Playwright for Python
 ```
 
-If a port is taken, choose another: `SYNC_TEST_PORT` for `test:coop`, `COOP_TEST_PORT` for `test:coop-rules`, `REMOTE_TEST_PORT` for `test:coop-remote` (which also uses the port after it), `UI_TEST_PORT` for `test:ui`.
+If a port is taken, choose another: `SYNC_TEST_PORT` for `test:coop`, `COOP_TEST_PORT` for `test:coop-rules`, `REMOTE_TEST_PORT` for `test:coop-remote` (which also uses the port after it), `UI_TEST_PORT` for `test:ui`, `ITEMS_TEST_PORT` for `test:items`.
 
 ## Deploy
 
