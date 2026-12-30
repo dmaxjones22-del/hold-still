@@ -121,7 +121,7 @@ export function syncGame(ui, game, run, extra = {}, dt = 0) {
 }
 
 /** Convert any ending, including a host disconnect, into result-screen data. */
-export function resultData(ui, game, run, result) {
+export function resultData(ui, game, run, result, { progression = null } = {}) {
   const { seconds, escaped } = result;
   const pair = result.ending ?? (escaped
     ? ['You got out', 'It took you ' + clock(seconds) + '. It is still down there.']
@@ -150,6 +150,7 @@ export function resultData(ui, game, run, result) {
     data.best = record.best;
     data.isNewBest = record.isNew;
   } else data.best = ui.bestSeconds(data);
+  if (progression) data.progression = progression;
   return data;
 }
 

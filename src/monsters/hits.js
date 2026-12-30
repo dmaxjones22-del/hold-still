@@ -1,6 +1,7 @@
 // Thrown-item direct hits: every flying inventory item can stun a monster on contact.
 // Forgiving radius, per-monster cooldown, item-specific extras, co-op sync via host events.
 import { exposeToSalts, applySaltsHitEvent } from '../salts.js';
+import { noteMonsterStun } from '../progression/runStats.js';
 
 export const HIT_RADIUS = 1.35;
 export const STUN_DEFAULT = 2.0;
@@ -118,6 +119,7 @@ export function applyThrownHit(threat, kind, seconds, { at, game, onWall = false
   }
 
   playHitFeedback(threat, kind, at, game);
+  if (!game?._applyingHitEvent) noteMonsterStun(game);
 
   // Co-op: host queues a compact hit event for guests.
   if (!game?._applyingHitEvent) {
