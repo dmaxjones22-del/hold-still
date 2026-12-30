@@ -1,11 +1,12 @@
 // Scripted first-person kill: PlayerCamera attach, kill lighting, and camera restore.
 import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8821';
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
-const SHOT = process.env.KILL_CAM_SHOT || '/opt/cursor/artifacts/kill-camera-mid.png';
+const SHOT = process.env.KILL_CAM_SHOT || (process.env.CURSOR_ARTIFACTS ? '/opt/cursor/artifacts/kill-camera-mid.png' : '');
 
 const browser = await chromium.launch({
   headless: true,
@@ -64,7 +65,7 @@ const result = await page.evaluate(async (shotPath) => {
 if (SHOT && result.fpKill) {
   const dataUrl = await page.evaluate(() => window.__killShot);
   if (dataUrl) {
-    await mkdir('/opt/cursor/artifacts', { recursive: true });
+    await mkdir(dirname(SHOT), { recursive: true });
     const { writeFile } = await import('node:fs/promises');
     await writeFile(SHOT, Buffer.from(dataUrl.split(',')[1], 'base64'));
   }
