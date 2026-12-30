@@ -12,7 +12,9 @@ import { setWildcards, clearWildcards, applyRunModelsLoaded } from './monsters/i
 import {
   ensureRunModels, isKeyLoaded, keysForRun, loadKeys, ModelLoadError,
 } from './models/glbCache.js';
-import { monsterHasKillClips, pickKillClip } from './models/killClips.js';
+import { ensureKillClipCatalog, monsterHasKillClips, pickKillClip } from './models/killClips.js';
+import { GoreKillEffects } from './models/goreProps.js';
+import { ensureGoreAssetsLoaded, goreSettingOn, preloadGoreAssets } from './models/goreAssets.js';
 import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
@@ -197,6 +199,8 @@ export class Game {
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
+    await ensureKillClipCatalog();
+    if (goreSettingOn()) await ensureGoreAssetsLoaded(this.monster?.kind ?? 'watcher');
     this.objectives.setupMissionProps();
     applyRunModelsLoaded(this);
     this.coop?.onRunStart();
@@ -297,6 +301,9 @@ export class Game {
     if (this.mode === 'title') this.updateTitle(dt);
     else if (this.mode === 'playing') this.updatePlaying(dt, keys);
     else if (this.mode === 'caught') this.updateCaught(dt);
+    else if (this.monster?._playKill && this.monster.model?._current) {
+      this.coop?.tickRemoteGoreFx?.(this.monster.model._current.time ?? 0);
+    }
     else if (this.mode === 'escaped') this.updateEscaped(dt, keys);
     this.liftMonster(dt);
     this.world.eyeAdjustment = this.mode === 'playing' ? this.player.tuck : 0;
@@ -917,12 +924,14 @@ export class Game {
     const goreOn = ui?.settings?.values?.gore !== false;
     this._fpKill = false;
     this._killVictimRemoteId = null;
+    this._disposeGoreKillFx?.();
     if (model?.usesAnimated && monsterHasKillClips(kind)) {
       const pick = pickKillClip(kind, monster._killClipIndex, goreOn, model.actions);
       if (pick) {
         monster._playKill = true;
         monster._killClipIndex = pick.index;
         monster._killClipName = pick.name;
+        monster._goreKillEntry = pick.goreEntry ?? null;
         this._fpKill = true;
         this._killShowGore = pick.showGore;
         this._cameraNearBefore = camera.near;
@@ -933,7 +942,12 @@ export class Game {
         camera.updateProjectionMatrix();
         model.setKillView(true, pick.showGore);
         model.playClip(pick.name, { once: true, fade: 0.08 });
-        this.coop?.syncKillClip?.(pick.index, pick.name, pick.showGore);
+        if (pick.showGore && pick.goreEntry) {
+          const fx = new GoreKillEffects({ entry: pick.goreEntry, model, scene: this.scene });
+          this._goreKillFx = fx;
+          void fx.prepare();
+        }
+        this.coop?.syncKillClip?.(pick.index, pick.name, pick.showGore, this.coop?.playerId ?? null);
       }
     }
     if (!this._fpKill) {
@@ -952,6 +966,12 @@ export class Game {
     this.look.fade = 1;
   }
 
+  _disposeGoreKillFx() {
+    this._goreKillFx?.dispose();
+    this._goreKillFx = null;
+    this.coop?.disposeRemoteGoreFx?.();
+  }
+
   /** Clip-driven first-person kill, or legacy procedural lunge. */
   updateCaught(dt) {
     const { camera, player, monster, look } = this;
@@ -961,12 +981,24 @@ export class Game {
       model.root.rotation.y = face;
       model.update(dt, { threat: monster, jaw: 1, reach: 1 });
       model.applyKillCamera?.(camera);
+      if (!this._killFillLight) {
+        this._killFillLight = new THREE.PointLight(0xffe8d0, 2.4, 9, 1.2);
+        camera.add(this._killFillLight);
+        this._killFillLight.position.set(0.15, 0.05, -0.35);
+      }
+      const killTime = model._current?.time ?? 0;
+      this._goreKillFx?.update(killTime);
       camera.updateProjectionMatrix();
       look.fear = 1;
       look.tint.setRGB(0.35, 0, 0);
       look.tintAmount = 0.15;
       if (model.killClipFinished?.()) {
         model.setKillView(false, false);
+        this._disposeGoreKillFx?.();
+        if (this._killFillLight) {
+          camera.remove(this._killFillLight);
+          this._killFillLight = null;
+        }
         if (this._cameraNearBefore != null) {
           camera.near = this._cameraNearBefore;
           camera.fov = this._cameraFovBefore ?? camera.fov;
@@ -975,6 +1007,7 @@ export class Game {
         look.fade = 1;
         this._fpKill = false;
         monster._playKill = false;
+        monster._goreKillEntry = null;
         this.finish({ escaped: false });
       }
       return;

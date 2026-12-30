@@ -48,7 +48,10 @@ const result = await page.evaluate(async () => {
 
 assert.equal(errors.length, 0, errors.join('; '));
 assert.equal(result.mode, 'over');
-assert.ok(result.killClip?.startsWith('Kill '), `clip ${result.killClip}`);
+assert.ok(
+  result.killClip?.startsWith('Gore Kill') || result.killClip?.startsWith('Kill '),
+  `clip ${result.killClip}`,
+);
 assert.ok(result.near0 >= 0.04, 'default near');
 await browser.close();
 console.log('Kill camera check passed.', result);

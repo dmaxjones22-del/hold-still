@@ -33,6 +33,8 @@ const {
 } = await import('../src/models/glbCache.js');
 const factories = await import('../src/models/modelFactories.js');
 
+const { loadGoreMapping } = await import('../src/models/goreMapping.js');
+await loadGoreMapping();
 await preloadCharacterModels();
 await loadKeys([...Object.keys(ANIMATED_FILE), COOP_PAIRED_KEY, 'tenant-keys', 'collector-nest', 'puppeteer-perch']);
 const { pairedSurvivorClipForKill, isCoopPairedKillsLoaded } = await import('../src/models/coopPairedKills.js');

@@ -1,4 +1,6 @@
-// Clean kill clip names per monster. Gore-on may add "Gore Kill …" clips to the same GLB later.
+// Kill clip selection: gore catalog when present, otherwise clean kill names per monster.
+import { goreKillsForKind, isGoreMappingLoaded, loadGoreMapping } from './goreMapping.js';
+
 export const CLEAN_KILL_CLIPS = {
   watcher: ['Kill 1 Every time you blink', 'Kill 2 Look at me', 'Kill 3 Under the hair'],
   hollow: ['Kill 1 Through the ribs', 'Kill 2 Hold still', 'Kill 3 Last beat'],
@@ -23,11 +25,36 @@ export const CLEAN_KILL_CLIPS = {
 };
 
 export function monsterHasKillClips(kind) {
+  if (isGoreMappingLoaded() && goreKillsForKind(kind).length) return true;
   return (CLEAN_KILL_CLIPS[kind]?.length ?? 0) > 0;
 }
 
-/** @param {Record<string, unknown>} actions GLB clip actions */
+/** Ensure mapping is present in browser before kill pick (no-op when already loaded). */
+export async function ensureKillClipCatalog() {
+  if (!isGoreMappingLoaded()) await loadGoreMapping();
+}
+
+/**
+ * @param {Record<string, unknown>} actions GLB clip actions
+ * @returns {{ name: string, index: number, showGore: boolean, goreEntry?: object } | null}
+ */
 export function pickKillClip(kind, index, goreOn, actions = {}) {
+  const goreRows = goreKillsForKind(kind);
+  if (goreRows.length) {
+    const pick = Number.isInteger(index) && index >= 0 && index < goreRows.length
+      ? index
+      : Math.floor(Math.random() * goreRows.length);
+    const entry = goreRows[pick];
+    const name = goreOn ? entry.monster_clip : entry.gore_off_fallback;
+    if (!actions[name]) return null;
+    return {
+      name,
+      index: pick,
+      showGore: !!goreOn,
+      goreEntry: entry,
+    };
+  }
+
   const clean = CLEAN_KILL_CLIPS[kind];
   if (!clean?.length) return null;
   const gorePool = Object.keys(actions).filter((n) => n.startsWith('Gore Kill'));
@@ -38,7 +65,7 @@ export function pickKillClip(kind, index, goreOn, actions = {}) {
     showGore = true;
   } else {
     pool = clean;
-    showGore = !!goreOn;
+    showGore = false;
   }
   const pick = Number.isInteger(index) && index >= 0 && index < pool.length
     ? index
