@@ -21,6 +21,17 @@ const PERK_IDS = new Set([
   'lightFeet', 'deepLungs', 'strongArm', 'nightEyes', 'quickHands', 'fieldMedic', 'keenEars', 'secondWind',
 ]);
 const cleanPerk = (value) => (typeof value === 'string' && PERK_IDS.has(value) ? value : null);
+const LOADOUT_IDS = new Set([
+  'bottle', 'battery', 'flare', 'soundgrenade', 'snare', 'salts', 'adrenaline', 'mirror', 'musicbox', 'worklamp',
+]);
+const cleanLoadout = (value) => {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const entry of value) {
+    if (typeof entry === 'string' && LOADOUT_IDS.has(entry) && out.length < 2 && !out.includes(entry)) out.push(entry);
+  }
+  return out;
+};
 const teamPerks = (players) => {
   const out = [];
   const seen = new Set();
@@ -53,6 +64,7 @@ function lobbyPayload(room) {
     settings: { ...room.settings, teamPerks: perks },
     players: room.players.map((p) => ({
       id: p.id, name: p.name, ready: true, isHost: p.id === room.hostId, perkId: cleanPerk(p.perkId) || null,
+      loadout: cleanLoadout(p.loadout),
     })),
   };
 }
@@ -61,7 +73,9 @@ const startedPayload = (room) => ({
   settings: { ...room.settings, teamPerks: teamPerks(room.players) },
   seed: room.seed,
   hostId: room.hostId,
-  players: room.players.map((p) => ({ id: p.id, name: p.name, perkId: cleanPerk(p.perkId) || null })),
+  players: room.players.map((p) => ({
+    id: p.id, name: p.name, perkId: cleanPerk(p.perkId) || null, loadout: cleanLoadout(p.loadout),
+  })),
 });
 
 const system = (message) => ({ type: 'chat', from: 0, name: 'System', text: message });
@@ -436,6 +450,16 @@ export class RoomHub {
         }
         player.perkId = pick;
         return { room, out: [{ msg: lobby(room) }] };
+      });
+      return undefined;
+    }
+
+    if (msg.type === 'setLoadout' && room.phase === 'lobby') {
+      await this.#change(conn.code, (room) => {
+        const player = room.players.find((p) => p.id === conn.playerId);
+        if (!player) return { room, out: [] };
+        player.loadout = cleanLoadout(msg.loadout);
+        return { room, out: [] };
       });
       return undefined;
     }

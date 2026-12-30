@@ -26,3 +26,13 @@ services:
       # Set by Render's own edge. The join limit counts players by it.
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
+      # Generate in the Render dashboard (required for register/login and profile sync).
+      - key: SESSION_SECRET
+        sync: false
+      - key: TRUST_PROXY
+        value: '1'
+      # Internal connection to the existing free Postgres database (runs migrations on deploy).
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hold-still-db
+          property: connectionString

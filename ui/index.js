@@ -2,11 +2,17 @@ import { MAPS, MONSTERS, MISSIONS, ITEMS, PERKS, ico, esc, clamp, clock, find, L
 import { Settings, TABS, renderSettings, keyLabel, BINDINGS } from './settings.js';
 import { GameHud, missionView } from './hud.js';
 import fonts from './fonts.js';
+import { xpProgress } from '../src/progression/payouts.js';
+import {
+  canBuyItem, canUnlockPerk, loadoutSlotCount, perkUnlockSpec, purchaseItem, purchasePerk,
+} from '../src/progression/purchases.js';
+import { SHOP_ITEMS, UNLOCK_ALL } from '../src/progression/config.js';
+import { isPerkSelectable, selectablePerkIds } from '../src/progression/unlocks.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
-export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','results','credits','none'];
+export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','none'];
 const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup' };
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
@@ -31,6 +37,11 @@ export class HoldStillUI {
     this.result = { escaped:false, title:'It caught you', note:'', seconds:0 };
     this.loading = { progress:0, label:'Going down…', tip:options.freezeTimers ? TIPS[0] : TIPS[Math.floor(Math.random() * TIPS.length)], error:'', failedKeys:[] };
     this.tab = 'graphics';
+    this.profileTab = 'perks';
+    this.authMode = 'login';
+    this.authError = '';
+    this.profile = options.profile ?? null;
+    this.equippedLoadout = this.profile?.get()?.equippedLoadout ?? [];
     this.screen = null;
     this.returnTo = 'menu';
     this.previous = null;
@@ -187,7 +198,7 @@ export class HoldStillUI {
     this.capturing = null;
     this.closeModal();
     if (this.screen === 'hud' && name !== 'hud') this.hud.closeChat({ silent:true });
-    const sub = ['settings','howto','credits'];
+    const sub = ['settings','howto','profile','auth','credits'];
     if (sub.includes(name) && !sub.includes(this.screen)) this.returnTo = this.screen ?? 'menu';
     if (data.tab) this.tab = data.tab;
     if (data.mode) this.setupMode = data.mode;
@@ -208,7 +219,7 @@ export class HoldStillUI {
   back() {
     if (this.modal.childElementCount) { this.closeModal(); return; }
     switch (this.screen) {
-      case 'settings': case 'howto': case 'credits': this.show(this.returnTo || 'menu'); break;
+      case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': this.show(this.returnTo || 'menu'); break;
       case 'setup': case 'coop': this.show('menu'); break;
       case 'pause': this.emit('resume', {}); break;
       case 'lobby': this.confirmLeave(); break;
@@ -356,9 +367,13 @@ export class HoldStillUI {
   }
 
   renderMenu() {
+    const snap = this.profileSnapshot();
+    const signed = this.signedInUser();
     const items = [
       ['solo','Play solo','solo'],
       ['coop','Play co-op','team'],
+      [signed ? 'account' : 'auth', signed ? `Signed in · ${signed}` : 'Sign in / Create account', 'team'],
+      ['profile','Profile / Shop','settings'],
       ['howto','How to survive','book'],
       ['settings','Settings','settings'],
       ['credits','Credits','credits'],
@@ -371,12 +386,12 @@ export class HoldStillUI {
       '<nav class="main-nav" aria-label="Main menu">' +
       items.map(([a,l,i], n) => '<button type="button" class="nav-item" data-action="' + a + '"' +
         (n === 0 ? ' data-autofocus' : '') + '><span class="nav-index">0' + (n+1) + '</span><span>' + l + '</span>' + ico(i) + '</button>').join('') +
-      '</nav></div>' +
+      '</nav><p class="guest-menu-note muted">Or <button type="button" class="text-link" data-action="guest">play as guest</button> — progress stays on this device only.</p></div>' +
       '<aside class="menu-run panel">' +
       '<div class="run-image">' + this.image(this.selection.map) + '<span class="image-tag">Current run</span></div>' +
       '<div class="run-body"><div class="eyebrow">' + esc(this.mission().name) + '</div><h2>' + esc(this.map().name) + '</h2>' +
       '<dl class="mini-summary"><div><dt>Monster</dt><dd>' + esc(this.monster().name) + '</dd></div><div><dt>Best time</dt><dd>' +
-      esc(this.bestTime(this.selection) ?? '—') + '</dd></div></dl>' +
+      esc(this.bestTime(this.selection) ?? '—') + '</dd></div><div><dt>Profile</dt><dd>Lv ' + snap.level + ' · ' + snap.marks + ' Marks</dd></div></dl>' +
       '<button type="button" class="text-link" data-action="solo">Change run ' + ico('arrow') + '</button></div></aside></div>' +
       this.footer('<span class="warning">' + ico('warn') + ' Flashing lights and sudden loud noises. Best with headphones.</span>');
   }
@@ -406,17 +421,99 @@ export class HoldStillUI {
     } catch { return { best:null, isNew:false }; }
   }
 
-  perkCards({ max = 1, active = [], taken = new Set(), disabled = false }) {
+  profileSnapshot() {
+    const p = this.profile?.get();
+    if (!p) return { level: 1, xp: 0, marks: 0, unlockedPerks: [], stash: {}, stats: {} };
+    const prog = xpProgress(p.xp);
+    return { ...p, level: prog.level, xpIntoLevel: prog.current, xpToNext: prog.needed };
+  }
+
+  unlockedPerkSet() {
+    return new Set(selectablePerkIds(this.profile?.get?.() ?? this.profileSnapshot()));
+  }
+
+  signedInUser() {
+    return this.profile?.signedIn ? this.profile.username : '';
+  }
+
+  filteredSoloPerks() {
+    const ok = this.unlockedPerkSet();
+    return (this.selection.soloPerks ?? []).filter((id) => ok.has(id));
+  }
+
+  buyPerk(perkId) {
+    if (!this.profile) return;
+    const r = purchasePerk(this.profile, perkId);
+    if (!r.ok) this.toast(r.reason === 'marks' ? 'Not enough Marks' : r.reason === 'level' ? 'Level too low' : 'Cannot unlock', 'danger');
+    else this.toast('Perk unlocked', 'info');
+    this.render();
+  }
+
+  buyItem(itemId) {
+    if (!this.profile) return;
+    const r = purchaseItem(this.profile, itemId);
+    if (!r.ok) this.toast(r.reason === 'marks' ? 'Not enough Marks' : r.reason === 'level' ? 'Level too low' : 'Cannot buy', 'danger');
+    else this.toast('Added to stash', 'info');
+    this.render();
+  }
+
+  setEquippedLoadout(loadout) {
+    const level = this.profile?.level ?? 1;
+    const slots = loadoutSlotCount(level);
+    const clean = (loadout ?? []).filter(Boolean).slice(0, slots);
+    this.equippedLoadout = clean;
+    this.profile?.setEquippedLoadout(clean);
+    if (this.screen === 'lobby') this.emit('set-loadout', { loadout: clean });
+    this.render();
+  }
+
+  resetProgression() {
+    this.profile?.reset();
+    this.equippedLoadout = [];
+    this.selection.soloPerks = [];
+    this.toast('Profile reset', 'info');
+    this.render();
+  }
+
+  loadoutPicker(section = '05') {
+    const snap = this.profileSnapshot();
+    const slots = loadoutSlotCount(snap.level);
+    const equipped = [...(this.equippedLoadout ?? [])];
+    while (equipped.length < slots) equipped.push('');
+    const stash = snap.stash ?? {};
+    const rows = equipped.slice(0, slots).map((pick, i) => {
+      const opts = ['<option value=""' + (!pick ? ' selected' : '') + '>— None —</option>']
+        .concat(Object.keys(stash).sort().map((id) => {
+          const label = this.catalog.items[id]?.label ?? id;
+          const sel = id === pick ? ' selected' : '';
+          return '<option value="' + esc(id) + '"' + sel + '>' + esc(label) + ' (' + stash[id] + ')</option>';
+        }));
+      return '<label class="field"><span>Loadout slot ' + (i + 1) + '</span><select data-loadout-slot="' + i + '">' + opts.join('') + '</select></label>';
+    }).join('');
+    const wrong = equipped.filter((id) => id && !stash[id]);
+    return '<section class="setup-loadout panel"><h3 class="section-title"><span>' + section + '</span> Starting loadout</h3>' +
+      '<p class="map-description">Equip stash items to spawn in your inventory when a run starts (consumed from stash). ' +
+      (slots < 2 ? 'Reach <b>level 10</b> for a second slot.' : 'Two slots available.') + '</p>' +
+      rows +
+      (wrong.length ? '<p class="form-error" role="alert">Stash empty for: ' + esc(wrong.join(', ')) + '</p>' : '') +
+      '</section>';
+  }
+
+  perkCards({ max = 1, active = [], taken = new Set(), disabled = false, section = '04' }) {
+    const unlocked = this.unlockedPerkSet();
     const picks = new Set(active);
-    return '<section class="setup-perks panel"><h3 class="section-title"><span>04</span> Survivor perks</h3><p class="map-description">' +
-      (max === 2 ? 'Choose <b>two</b> perks for this run. Downsides apply together.' : 'Pick <b>one</b> perk for the team. No duplicate picks — every choice applies to all survivors.') +
+    return '<section class="setup-perks panel"><h3 class="section-title"><span>' + section + '</span> Survivor perks</h3><p class="map-description">' +
+      (max === 2 ? 'Choose <b>two</b> unlocked perks for this run. Downsides apply together.' : 'Pick <b>one</b> unlocked perk for the team. No duplicate picks — every choice applies to all survivors.') +
       '</p><div class="choice-list perk-grid">' + PERKS.map((p) => {
         const on = picks.has(p.id);
+        const locked = !UNLOCK_ALL && !unlocked.has(p.id);
         const blocked = !on && (taken.has(p.id) || (max > 1 && picks.size >= max));
-        const off = disabled || blocked;
-        return '<button type="button" class="choice-card perk-card ' + (on ? 'chosen' : '') + '" data-perk="' + p.id + '" ' +
+        const off = disabled || blocked || locked;
+        const spec = perkUnlockSpec(p.id);
+        const lockNote = locked && spec && !spec.free ? ' · ' + spec.marks + ' Marks · Lv ' + spec.level : (locked ? ' · Locked' : '');
+        return '<button type="button" class="choice-card perk-card ' + (on ? 'chosen' : '') + (locked ? ' locked' : '') + '" data-perk="' + p.id + '" ' +
           (off ? 'disabled' : '') + ' aria-pressed="' + on + '"><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' + esc(p.name) +
-          '</b><small>+ ' + esc(p.upside) + ' · − ' + esc(p.downside) + '</small></span></button>';
+          '</b><small>+ ' + esc(p.upside) + ' · − ' + esc(p.downside) + lockNote + '</small></span></button>';
       }).join('') + '</div>' +
       (active.length ? '<p class="muted perk-active">Active: ' + active.map((id) => esc(PERKS.find((p) => p.id === id)?.name ?? id)).join(', ') + '</p>' : '') +
       '</section>';
@@ -442,7 +539,8 @@ export class HoldStillUI {
       this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div><p class="map-description">' + esc(this.monster().description ?? this.monster().blurb ?? '') + '</p></section>' +
       '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section>' +
-      (hosting ? '' : this.perkCards({ max:2, active:s.soloPerks ?? [] })) + '</div></div>' +
+      (hosting ? '' : this.perkCards({ max:2, active:s.soloPerks ?? [] })) +
+      (hosting ? '' : this.loadoutPicker('05')) + '</div></div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
       esc(this.map().name) + ' <span>/</span> ' + esc(this.monster().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
       '<p class="form-error" data-error role="alert">' + esc(this.errorText) + '</p></div>' +
@@ -484,8 +582,9 @@ export class HoldStillUI {
       const p = l.players[i];
       if (!p) return '<li class="player-slot vacant"><span class="player-avatar">' + String(i+1).padStart(2,'0') + '</span><span>Waiting for a survivor…</span></li>';
       const host = p.id === l.hostId || p.isHost;
+      const lvlBadge = p.id === l.playerId ? '<span class="badge mono">Lv ' + this.profileSnapshot().level + '</span>' : '';
       return '<li class="player-slot ' + (host ? 'is-host' : '') + '"><span class="player-avatar">' + esc((p.name || '?').slice(0,1).toUpperCase()) + '</span>' +
-        '<div class="player-name"><b>' + esc(p.name) + '</b><small>' + (p.id === l.playerId ? 'You' : 'Connected') + '</small></div>' +
+        '<div class="player-name"><b>' + esc(p.name) + '</b><small>' + (p.id === l.playerId ? 'You' : 'Connected') + '</small></div>' + lvlBadge +
         '<span class="badge ' + (host ? 'amber' : '') + '">' + (host ? 'Host' : 'Joined') + '</span></li>';
     }).join('');
     return this.header('Online co-op / Lobby') + '<div class="content lobby-shell">' +
@@ -512,7 +611,9 @@ export class HoldStillUI {
         active:[l.players.find((p) => p.id === l.playerId)?.perkId].filter(Boolean),
         taken:new Set(l.players.map((p) => p.perkId).filter(Boolean)),
         disabled:false,
+        section:'04',
       }) +
+      this.loadoutPicker('05') +
       '<section class="panel lobby-rules"><h3>Co-op rules</h3><ul>' +
       '<li>Pickups and mission objectives are shared.</li>' +
       '<li>Team perks stack — each player picks one unique perk for everyone.</li>' +
@@ -573,6 +674,82 @@ export class HoldStillUI {
       renderSettings(this.settings,tab.id) + '</div><div class="settings-foot"><span data-saved>' +
       (this.settings.persisted ? 'Changes saved automatically' : 'Storage unavailable — changes last for this session') + '</span><div class="row">' +
       btn('reset-tab','Reset this tab','ghost small') + btn('back','Done','primary small') + '</div></div></div></div>';
+  }
+
+  renderAuth() {
+    const signed = this.signedInUser();
+    if (signed) {
+      return this.header('Account') + '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Cloud profile</div><h2>' +
+        esc(signed) + '</h2></div>' + btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
+        '<div class="panel"><p class="lede">Progress syncs to the co-op server when you are signed in.</p>' +
+        (UNLOCK_ALL ? '<p class="muted">Testing mode: all perks and shop items are unlocked.</p>' : '') +
+        btn('profile', 'Open profile / shop', 'primary wide') +
+        btn('auth-logout', 'Sign out', 'ghost wide') + '</div></div>' +
+        this.footer('Guest play still works from the main menu.');
+    }
+    const mode = this.authMode;
+    return this.header('Sign in') + '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Cloud save</div><h2>' +
+      (mode === 'register' ? 'Create account' : 'Sign in') + '</h2></div>' + btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
+      '<p class="lede small-lede">Store XP, Marks and unlocks on the co-op server. <b>Play as guest</b> keeps everything in this browser only.</p>' +
+      '<nav class="profile-tabs" aria-label="Auth mode">' +
+      '<button type="button" class="text-link ' + (mode === 'login' ? 'active' : '') + '" data-auth-mode="login">Sign in</button>' +
+      '<button type="button" class="text-link ' + (mode === 'register' ? 'active' : '') + '" data-auth-mode="register">Create account</button></nav>' +
+      '<form class="panel" data-form="' + mode + '">' +
+      '<label class="field"><span>Username</span><input name="username" autocomplete="username" maxlength="20" pattern="[a-zA-Z0-9_]{3,20}" required placeholder="survivor_01"></label>' +
+      '<label class="field"><span>Password</span><input name="password" type="password" autocomplete="' + (mode === 'register' ? 'new-password' : 'current-password') +
+      '" minlength="8" maxlength="128" required></label>' +
+      '<p class="form-error" role="alert">' + esc(this.authError) + '</p>' +
+      '<button class="btn primary wide" type="submit">' + (mode === 'register' ? 'Create account' : 'Sign in') + ico('arrow') + '</button></form>' +
+      '<button type="button" class="btn ghost wide" data-action="guest">Play as guest</button></div>' +
+      this.footer('Uses the same server as online co-op.');
+  }
+
+  renderProfile() {
+    const snap = this.profileSnapshot();
+    const tab = this.profileTab;
+    const tabs = [['perks','Perks'],['stash','Stash'],['stats','Stats']];
+    const tabNav = '<nav class="profile-tabs" aria-label="Profile sections">' +
+      tabs.map(([id, label]) => '<button type="button" class="text-link ' + (tab === id ? 'active' : '') + '" data-profile-tab="' + id + '">' + esc(label) + '</button>').join('') +
+      '</nav>';
+    let body = '';
+    if (tab === 'perks') {
+      body = '<div class="choice-list perk-grid">' + PERKS.map((p) => {
+        const owned = snap.unlockedPerks?.includes(p.id);
+        const spec = perkUnlockSpec(p.id);
+        const can = !owned && this.profile ? canUnlockPerk({ ...snap, level: snap.level }, p.id) : { ok: false };
+        return '<article class="choice-card perk-card ' + (owned ? 'chosen' : '') + '"><span class="choice-text"><b>' + esc(p.name) +
+          '</b><small>+ ' + esc(p.upside) + ' · − ' + esc(p.downside) + '</small></span>' +
+          (owned || UNLOCK_ALL ? '<span class="badge">Unlocked</span>' : (spec?.free ? '<span class="badge">Free</span>' :
+            '<button type="button" class="btn small primary" data-buy-perk="' + esc(p.id) + '" ' + (can.ok ? '' : 'disabled') + '>Unlock · ' +
+            (spec?.marks ?? '—') + ' Marks · Lv ' + (spec?.level ?? '—') + '</button>')) +
+          '</article>';
+      }).join('') + '</div>';
+    } else if (tab === 'stash') {
+      body = '<div class="item-guide shop-grid">' + Object.entries(SHOP_ITEMS).map(([id, spec]) => {
+        const label = this.catalog.items[id]?.label ?? id;
+        const count = snap.stash?.[id] ?? 0;
+        const can = this.profile ? canBuyItem({ ...snap, level: snap.level }, id) : { ok: false };
+        return '<div class="shop-row"><span>' + ico(id) + '<span><b>' + esc(label) +
+          '</b><small>In stash: ' + count + ' · ' + (UNLOCK_ALL ? 'Free during testing' : spec.marks + ' Marks · Lv ' + spec.level) + '</small></span></span>' +
+          '<button type="button" class="btn small" data-buy-item="' + esc(id) + '" ' + (can.ok ? '' : 'disabled') + '>Buy</button></div>';
+      }).join('') + '</div>' + this.loadoutPicker('—');
+    } else {
+      const st = snap.stats ?? {};
+      body = '<dl class="summary stats-grid"><div><dt>Runs</dt><dd>' + (st.runs ?? 0) + '</dd></div><div><dt>Escapes</dt><dd>' +
+        (st.escapes ?? 0) + '</dd></div><div><dt>Deaths</dt><dd>' + (st.deaths ?? 0) + '</dd></div><div><dt>Monsters stunned</dt><dd>' +
+        (st.monstersStunned ?? 0) + '</dd></div><div><dt>Teammates revived</dt><dd>' + (st.teammatesRevived ?? 0) + '</dd></div><div><dt>Best escape</dt><dd>' +
+        (typeof st.bestEscapeSeconds === 'number' ? clock(st.bestEscapeSeconds) : '—') + '</dd></div></dl>';
+    }
+    const xpBar = snap.xpToNext > 0
+      ? '<div class="xp-bar"><div class="xp-fill" style="width:' + Math.round((snap.xpIntoLevel / snap.xpToNext) * 100) + '%"></div></div>' +
+        '<p class="muted">' + snap.xpIntoLevel + ' / ' + snap.xpToNext + ' XP to next level</p>'
+      : '<p class="muted">Maximum level</p>';
+    return this.header('Profile / Shop') + '<div class="content"><div class="page-heading"><div><div class="eyebrow">Progression</div><h2>Survivor profile</h2></div>' +
+      btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
+      (UNLOCK_ALL ? '<p class="muted">Testing: everything unlocked — XP and Marks still accrue.</p>' : '') +
+      '<div class="panel profile-hero"><div class="row spread"><div><span class="eyebrow">Level</span><h3 class="mono">Lv ' + snap.level + '</h3></div>' +
+      '<div><span class="eyebrow">Marks</span><h3 class="mono">' + snap.marks + '</h3></div></div>' + xpBar + tabNav + body + '</div></div>' +
+      this.footer('Earn XP and Marks from every run. Unlock perks and stash items here.');
   }
 
   renderHowto() {
@@ -650,17 +827,35 @@ export class HoldStillUI {
       this.summary(s) +
       (r.isNewBest && escaped ? '<div class="new-best">✓ New best time for this run</div>' : '') +
       (coop && team.length ? '<div class="result-team">' + team.map((p) => '<div><span class="team-avatar">'+esc((p.name||'?').slice(0,1).toUpperCase())+'</span><b>'+esc(p.name)+'</b><span class="team-status '+esc(p.status)+'">'+esc(( {escaped:'Escaped',downed:'Down',active:'Survived',hiding:'Survived',creeping:'Survived'})[p.status] ?? p.status)+'</span></div>').join('') + '</div>' : '') +
+      this.renderProgressionRewards(r.progression) +
       '</div><div class="result-actions">' + primary +
       (!coop ? btn('change-run','Choose another run') : '') +
       (!(coop && r.disconnected) ? btn('results-menu',coop ? 'Leave co-op' : 'Main menu','ghost') : '') + '</div></div>';
   }
 
-  confirm({ title, text, confirmLabel = 'Confirm', onConfirm }) {
+  renderProgressionRewards(progression) {
+    if (!progression?.payout) return '';
+    const { payout, levelMeta, unlocks } = progression;
+    const lines = payout.lines.map((l) =>
+      '<div class="payout-line"><span>' + esc(l.label) + '</span><span class="mono">+' + l.xp + ' XP · +' + l.marks + ' Marks</span></div>',
+    ).join('');
+    const levelBanner = levelMeta?.leveledUp
+      ? '<div class="level-up-banner"><span class="eyebrow">Level up</span><b>Lv ' + levelMeta.beforeLevel + ' → Lv ' + levelMeta.afterLevel + '</b>' +
+        (unlocks?.length ? '<ul>' + unlocks.flatMap((u) => u.items.map((t) => '<li>' + esc(t) + '</li>')).join('') + '</ul>' : '') +
+        '</div>'
+      : '';
+    return '<section class="panel progression-rewards"><h3 class="section-title"><span>—</span> Rewards</h3>' + lines +
+      '<div class="payout-total mono"><span>Total</span><span>+' + payout.xp + ' XP · +' + payout.marks + ' Marks</span></div>' +
+      levelBanner + '</section>';
+  }
+
+  confirm({ title, text, confirmLabel = 'Confirm', onConfirm, onCancel = null }) {
     this.lastFocus = this.root.activeElement;
     this.modal.innerHTML = '<div class="modal-backdrop"><div class="modal panel" role="alertdialog" aria-modal="true" aria-labelledby="hs-modal-title" aria-describedby="hs-modal-text">' +
       '<h2 id="hs-modal-title">'+esc(title)+'</h2><p id="hs-modal-text">'+esc(text)+'</p><div class="row end">' +
       btn('cancel-modal','Cancel','ghost') + btn('confirm-modal',esc(confirmLabel),'primary') + '</div></div></div>';
     this.modalConfirm = onConfirm;
+    this.modalCancel = onCancel;
     this.view.inert = true;
     this.modal.querySelector('[data-action="cancel-modal"]').focus();
   }
@@ -670,6 +865,7 @@ export class HoldStillUI {
     const was = this.modal.childElementCount;
     this.modal.replaceChildren();
     this.modalConfirm = null;
+    this.modalCancel = null;
     if (this.view) this.view.inert = false;
     if (was) this.lastFocus?.focus?.({preventScroll:true});
   }
@@ -710,6 +906,10 @@ export class HoldStillUI {
       return;
     }
     if (el.dataset.tab) { this.setTab(el.dataset.tab); return; }
+    if (el.dataset.profileTab) { this.profileTab = el.dataset.profileTab; this.render(); return; }
+    if (el.dataset.authMode) { this.authMode = el.dataset.authMode; this.authError = ''; this.render(); return; }
+    if (el.dataset.buyPerk) { this.emit('profile-buy-perk', { perkId: el.dataset.buyPerk }); return; }
+    if (el.dataset.buyItem) { this.emit('profile-buy-item', { itemId: el.dataset.buyItem }); return; }
     if (el.dataset.setting && el.getAttribute('role') === 'switch') {
       const on = el.getAttribute('aria-checked') !== 'true';
       this.settings.set(el.dataset.setting,on);
@@ -720,6 +920,7 @@ export class HoldStillUI {
     }
     if (el.dataset.perk) {
       const id = el.dataset.perk;
+      if (!isPerkSelectable(this.profile?.get?.() ?? {}, id)) return;
       if (this.screen === 'lobby') {
         const mine = this.lobby.players.find((p) => p.id === this.lobby.playerId)?.perkId;
         if (el.disabled && id !== mine) return;
@@ -750,6 +951,11 @@ export class HoldStillUI {
       case 'solo': this.show('setup',{mode:'solo'}); break;
       case 'host': this.show('setup',{mode:'host'}); break;
       case 'coop': this.show('coop'); break;
+      case 'profile': this.show('profile'); break;
+      case 'auth': this.show('auth'); break;
+      case 'account': this.show('auth'); break;
+      case 'guest': this.toast('Playing as guest — progress stays on this device.', 'info'); break;
+      case 'auth-logout': this.emit('auth-logout', {}); break;
       case 'settings': this.show('settings'); break;
       case 'howto': this.show('howto'); break;
       case 'credits': this.show('credits'); break;
@@ -780,7 +986,7 @@ export class HoldStillUI {
       case 'change-run': this.emit('change-run',{}); break;
       case 'return-lobby': this.emit('return-lobby',{}); break;
       case 'results-menu': this.emit('main-menu',{coop:!!this.result.coop}); break;
-      case 'cancel-modal': this.closeModal(); break;
+      case 'cancel-modal': { const cancel = this.modalCancel; this.closeModal(); cancel?.(); break; }
       case 'confirm-modal': { const fn=this.modalConfirm; this.closeModal(); fn?.(); break; }
       case 'reset-tab':
         this.confirm({title:'Reset these settings?',text:'Restore the defaults for this settings tab.',confirmLabel:'Reset',
@@ -795,6 +1001,14 @@ export class HoldStillUI {
       case 'resetMimicMemory':
         this.emit('reset-mimic-memory', {});
         this.toast('The Mimic forgets what it learned here.');
+        break;
+      case 'resetProgression':
+        this.confirm({
+          title: 'Reset profile?',
+          text: 'This clears XP, Marks, unlocks, stash and lifetime stats. Best times per run are kept.',
+          confirmLabel: 'Reset profile',
+          onConfirm: () => this.emit('reset-progression', {}),
+        });
         break;
       default: this.emit(action,{});
     }
@@ -867,6 +1081,13 @@ export class HoldStillUI {
       this.emit('lobby-settings',settings);
       this.setLobby({settings});
     }
+    if (el.dataset.loadoutSlot != null) {
+      const slots = loadoutSlotCount(this.profileSnapshot().level);
+      const next = [...(this.equippedLoadout ?? [])];
+      while (next.length < slots) next.push('');
+      next[Number(el.dataset.loadoutSlot)] = el.value || '';
+      this.setEquippedLoadout(next.filter(Boolean));
+    }
   }
 
   onSubmit(e) {
@@ -885,6 +1106,11 @@ export class HoldStillUI {
       this.joinCode=code;
       this.setPending(true);
       this.emit('join',{name,code});
+    } else if (form.dataset.form === 'login' || form.dataset.form === 'register') {
+      const username = form.elements.namedItem('username').value.trim().toLowerCase();
+      const password = form.elements.namedItem('password').value;
+      this.authError = '';
+      this.emit(form.dataset.form === 'register' ? 'auth-register' : 'auth-login', { username, password });
     } else if(form.dataset.form==='lobby-chat'){
       const input=form.querySelector('input');
       const text=input.value.trim().slice(0,80);

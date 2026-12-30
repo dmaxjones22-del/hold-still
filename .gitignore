@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 test-results/
 dist/
+data/accounts.json
 
 # UI preview shots (docs only; not served by the game)
 docs/ui/screenshots/
