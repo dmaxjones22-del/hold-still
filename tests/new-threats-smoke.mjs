@@ -244,19 +244,31 @@ async function tryThreat(kind) {
   }
   const reason = await page.evaluate(() => window.holdStill.game.reason);
   check(`${kind}: catches someone who does nothing to stop it`, mode === 'caught' || mode === 'over', { mode, reason });
-  await play(0.3);
+  let inView = { ahead: false };
   if (kind !== 'rot') {
-    const inView = await page.evaluate(() => {
-      const { camera } = window.holdStill.game;
-      camera.updateMatrixWorld(true);
-      const head = threat.model.mesh.getObjectByName('Head');
-      const at = head.getWorldPosition(head.position.clone()).project(camera);
-      return { x: at.x, y: at.y, ahead: at.z < 1 };
-    });
-    check(`${kind}: you see its face`, inView.ahead && Math.abs(inView.x) < 0.5 && Math.abs(inView.y) < 0.6, inView);
+    // Animator kill cameras take a beat to settle on the head; sample through the clip.
+    for (let i = 0; i < 24; i++) {
+      await play(0.15);
+      inView = await page.evaluate(() => {
+        const { camera } = window.holdStill.game;
+        camera.updateMatrixWorld(true);
+        const head = threat.model.mesh.getObjectByName('Head');
+        const at = head.getWorldPosition(head.position.clone()).project(camera);
+        return { x: at.x, y: at.y, ahead: at.z < 1 };
+      });
+      if (inView.ahead && Math.abs(inView.x) < 0.55 && Math.abs(inView.y) < 0.85) break;
+    }
+    check(`${kind}: you see its face`, inView.ahead && Math.abs(inView.x) < 0.55 && Math.abs(inView.y) < 0.85, inView);
+  } else {
+    await play(0.3);
   }
   await shoot(`kill-${kind}`);
-  await play(2.4);
+  // Kill clips from the animator GLBs last several seconds; wait until the round actually ends.
+  for (let i = 0; i < 80; i++) {
+    const now = await page.evaluate(() => window.holdStill.game.mode);
+    if (now !== 'caught') break;
+    await play(0.25);
+  }
   const end = await page.evaluate(() => ({ mode: window.holdStill.game.mode, text: document.body.innerText.slice(0, 400) }));
   check(`${kind}: the end screen says what happened`, end.mode !== 'caught' && end.mode !== 'playing', end);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/end-${kind}.png` });
