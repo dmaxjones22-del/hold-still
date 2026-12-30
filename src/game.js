@@ -23,6 +23,7 @@ import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfR
 import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
+import { revealContainer, stockContainers } from './loot/stock.js';
 import { createRunStats } from './progression/runStats.js';
 import { SLIDE_NOISE } from './slide.js';
 
@@ -97,6 +98,7 @@ export class Game {
 
     this.interactables = [
       ...this.world.items,
+      ...(this.world.containers ?? []),
       ...this.level.lockers.map((locker) => ({ kind: 'locker', locker, x: locker.x + locker.dirX * 0.1, z: locker.z + locker.dirZ * 0.1 })),
       { kind: 'generator', x: this.world.generator.x, z: this.world.generator.z, reach: 2.5 },
       { kind: 'exit', x: this.world.exit.x, z: this.world.exit.z - 0.1 },
@@ -197,7 +199,6 @@ export class Game {
     const seed = this.coop?.seed ?? null;
     this.runStats = createRunStats();
     this.world.reset(seed);
-    stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();
     clearSaltsClouds(this);
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
@@ -207,6 +208,8 @@ export class Game {
       ? (this.coop.settings?.teamPerks ?? [])
       : (this.soloPerks ?? []);
     applyPerksToGame(this, perkIds);
+    stockContainers(this.world, seed, this.perkMods, this.charmIds ?? []);
+    stockSpecials(this.world, this.monster.kind);
     this.world.nightAmbientBoost = this.perkMods?.nightAmbientBoost ?? 0;
     for (const locker of this.level.lockers) {
       locker.open = false;
@@ -621,7 +624,22 @@ export class Game {
       case 'snare':
       case 'salts':
       case 'mirror':
-      case 'worklamp': return player.inventory.prompt(target.kind);
+      case 'worklamp':
+      case 'salt':
+      case 'crowbar':
+      case 'soulcandle':
+      case 'handwarmer':
+      case 'airfreshener':
+      case 'walkietalkie':
+      case 'sheet':
+      case 'ducttape':
+      case 'smokebomb':
+      case 'bandage':
+        return player.inventory.prompt(target.kind);
+      case 'container':
+        if (target.searched) return target.slots?.some((s) => s.kind && !s.taken) ? '' : 'Already searched';
+        if (target.hold?.active) return `Searching… ${Math.ceil(target.hold.left)}s`;
+        return `Hold [E] Search ${target.label ?? 'container'}`;
       case 'fuse': return '[E] Take fuse';
       case 'locker':
         if (target.locker?.locked) return '[E] Force the lock';
@@ -659,7 +677,18 @@ export class Game {
       if (thing.kind === 'collectorNest') thing.threat?.smashNest?.(step, actor);
       else if (thing.kind === 'puppetPerch') thing.threat?.cutAtPerch?.(step, actor);
       else if (thing.kind === 'locker' && thing.locker?.locked && tenant) tenant.forceLock(thing.locker, step);
+      else if (thing.kind === 'container' && !thing.searched) {
+        if (thing.hold.tick(step, actor, this)) this._finishSearch(thing);
+      }
     }
+  }
+
+  _finishSearch(box) {
+    revealContainer(this.world, box);
+    const got = box.slots.filter((s) => s.kind && !s.taken);
+    const names = got.map((s) => ITEMS[s.kind]?.label ?? s.kind).join(', ');
+    this.hud.say(got.length ? `Inside: ${names}` : 'Empty.', 2.8);
+    this.audio.burst({ at: { x: box.x, y: 1, z: box.z }, duration: 0.18, freq: 420, type: 'bandpass', gain: 0.7, echo: 0.4 });
   }
 
   act(action) {
@@ -671,6 +700,7 @@ export class Game {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive
       if (coop?.interceptInteract(this.target)) return;
       if (this.target?.kind === 'collectorNest' || this.target?.kind === 'puppetPerch') return;
+      if (this.target?.kind === 'container' && !this.target.searched) return;
       this.interact();
     } else if (action === 'crouch') {
       const keys = this._keys ?? new Set();
@@ -739,6 +769,16 @@ export class Game {
       case 'salts':
       case 'mirror':
       case 'worklamp':
+      case 'salt':
+      case 'crowbar':
+      case 'soulcandle':
+      case 'handwarmer':
+      case 'airfreshener':
+      case 'walkietalkie':
+      case 'sheet':
+      case 'ducttape':
+      case 'smokebomb':
+      case 'bandage':
         if ((player.pickupLag ?? 0) > 0) {
           audio.denied();
           return;
@@ -779,6 +819,7 @@ export class Game {
   }
 
   hintItem(kind) {
+    if (!ITEMS[kind]?.hint) return;
     this.hint(kind, ITEMS[kind].hint);
   }
 

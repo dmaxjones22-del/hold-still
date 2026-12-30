@@ -84,6 +84,10 @@ const emptyMods = () => ({
   outgoingNoiseMul: 1,
   secondWind: false,
   startBattery: 1,
+  lootQualityMul: 1,
+  lootCountMul: 1,
+  lucky: false,
+  rabbitsFoot: false,
 });
 
 /** @param {string[]} ids */
@@ -126,6 +130,11 @@ export function buildPerkModifiers(ids) {
       case 'secondWind':
         mods.secondWind = true;
         mods.startBattery = Math.min(mods.startBattery, SECOND_WIND_START_BATTERY);
+        break;
+      case 'lucky':
+        mods.lucky = true;
+        mods.lootQualityMul *= 1.28;
+        mods.lootCountMul *= 1.18;
         break;
       default:
         break;
