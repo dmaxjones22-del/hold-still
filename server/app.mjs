@@ -10,8 +10,14 @@ import { createAuthHandler } from './authHttp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_MESSAGE_BYTES = 16 * 1024;
-/** Where the game is. /play is its old address, which invite links still use. */
-const GAME_PATHS = ['/', '/play', '/play/', '/play/index.html'];
+/** Marketing site at `/`. The game lives under `/play/`. */
+const LANDING_PATHS = ['/', '/index.html'];
+const GAME_PATHS = ['/play', '/play/', '/play/index.html'];
+/** Query keys that mean "open the game", including old `/?room=` invite links. */
+const GAME_QUERY_KEYS = new Set([
+  'room', 'map', 'monster', 'mode', 'server', 'debug', 'force',
+  'wildcard', 'wildcards', 'wildcardChance', 'seed', 'host',
+]);
 const HEARTBEAT_MS = 15_000;
 const MAX_CONNECTIONS = 1000;
 
@@ -101,7 +107,24 @@ export function createGameServer({
       res.end(JSON.stringify({ ...store, ip: clientIp(req, { trustProxy, clientIpHeader }) }));
       return;
     }
-    sendFile(res, GAME_PATHS.includes(pathname) ? '/index.html' : pathname);
+
+    // Old invite / deep links were `/?room=CODE` (and other game params). Send them to /play/.
+    if (LANDING_PATHS.includes(pathname)) {
+      for (const key of url.searchParams.keys()) {
+        if (GAME_QUERY_KEYS.has(key)) {
+          res.writeHead(302, { Location: `/play/${url.search}`, 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
+      }
+      sendFile(res, '/index.html');
+      return;
+    }
+    if (GAME_PATHS.includes(pathname)) {
+      sendFile(res, '/play/index.html');
+      return;
+    }
+    sendFile(res, pathname);
   }
 
   const server = http.createServer((req, res) => {

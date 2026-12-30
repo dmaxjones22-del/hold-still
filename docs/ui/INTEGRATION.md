@@ -1,6 +1,6 @@
 # Hold Still — UI integration
 
-Based on **dmaxjones22-del/hold-still**, commit **e692314** (version 1.1.0, including co-op from PR #1). The game repository itself has not been changed.
+Based on **maxthedeveloper123/hold-still** (formerly dmaxjones22-del/hold-still), commit **e692314** (version 1.1.0, including co-op from PR #1). The game repository itself has not been changed.
 
 The UI consists of plain HTML, CSS and JavaScript ES modules, like the Three.js game. It needs no build step and uses a Shadow DOM to isolate its styles.
 
