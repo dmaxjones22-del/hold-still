@@ -358,6 +358,26 @@ test('accounts register, login, bad password, and profile GET/PUT', async (t) =>
   assert.equal(savedBody.profile.marks, 42);
   assert.equal(savedBody.profile.xp, 120);
 
+  // A stale/empty client must not wipe a better cloud profile.
+  const wipe = await fetch(`${server.http}/api/profile`, {
+    method: 'PUT',
+    headers: { ...jsonHeaders, ...auth },
+    body: JSON.stringify({ profile: { ...savedBody.profile, xp: 0, marks: 0, stats: { ...savedBody.profile.stats, runs: 0 } } }),
+  });
+  assert.equal(wipe.status, 200);
+  const wipeBody = await wipe.json();
+  assert.equal(wipeBody.profile.xp, 120);
+  assert.ok(wipeBody.profile.marks >= 0);
+
+  // Same XP may still spend Marks (shop purchases).
+  const spent = await fetch(`${server.http}/api/profile`, {
+    method: 'PUT',
+    headers: { ...jsonHeaders, ...auth },
+    body: JSON.stringify({ profile: { ...wipeBody.profile, marks: 10, xp: 120 } }),
+  });
+  assert.equal(spent.status, 200);
+  assert.equal((await spent.json()).profile.marks, 10);
+
   const noAuth = await fetch(`${server.http}/api/profile`);
   assert.equal(noAuth.status, 401);
 });

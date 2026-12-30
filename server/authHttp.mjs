@@ -2,7 +2,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { SlidingWindow } from './limits.mjs';
 import { cleanUsername, hashPassword, verifyPassword } from './accounts.mjs';
-import { migrateProfile } from '../src/progression/profile.js';
+import { mergeProfiles, migrateProfile } from '../src/progression/profile.js';
 
 const TOKEN_MS = 30 * 24 * 60 * 60 * 1000;
 const loginLimits = new SlidingWindow(12, 60_000);
@@ -164,7 +164,10 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
         }
         if (req.method === 'PUT') {
           const body = await readJson(req);
-          const profile = migrateProfile(body.profile ?? body);
+          const existing = migrateProfile(user.profile);
+          let profile = migrateProfile(body.profile ?? body);
+          // Never let a buggy or stale client wipe a better cloud save (XP only goes up).
+          if (profile.xp < existing.xp) profile = mergeProfiles(existing, profile);
           const ok = await accountStore.saveProfile(accountId, profile);
           if (!ok) return sendJson(res, 500, { error: 'Could not save' }, origin);
           return sendJson(res, 200, { username: user.username, profile }, origin);
