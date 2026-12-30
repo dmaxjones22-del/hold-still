@@ -230,6 +230,79 @@ const TELLS = {
     },
   },
 
+  wraith: {
+    blurb: 'A thin draught with nowhere to come from, and a held note underneath it.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2 - strength, 4 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 3);
+      softBurst(audio, at, { duration: 1.1, freq: 500, sweepTo: 900, type: 'bandpass', q: 3, gain: 1.1 * strength, echo: 0.8 });
+      softTone(audio, at, { type: 'sine', from: 310, to: 295, duration: 1.2, gain: 0.05 + strength * 0.06, echo: 0.9 });
+    },
+  },
+
+  mourner: {
+    blurb: 'Quiet weeping, broken off by a slow breath through the nose.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2 - strength * 0.8, 4 - strength * 1.3)) return;
+      const at = fuzzyAt(threat, 3);
+      for (let i = 0; i < 2; i++) softTone(audio, at, { type: 'triangle', from: 390 - i * 45, to: 300 - i * 45, duration: 0.3, gain: 0.07 + strength * 0.07, echo: 0.6, delay: i * 0.34 });
+      if (strength > 0.3) softBurst(audio, at, { duration: 0.45, freq: 600, sweepTo: 1100, type: 'bandpass', q: 2.2, gain: 1.2 * strength, echo: 0.25, delay: 0.8 });
+    },
+  },
+
+  cold: {
+    blurb: 'Your breath shows, and frost closes in from the edges of your sight.',
+    update(ctx) {
+      const { audio, threat, strength, state, fx, player, game } = ctx;
+      const warm = game.worldEffects?.heatOf(player) ?? 0;
+      fx.frost = Math.max(fx.frost, strength * (0.45 + (threat.frost ?? 0) * 0.55) * (1 - warm * 0.8));
+      if (!tickTimer(state, 'in', ctx.dt, 1.8 - strength * 0.8, 3.8 - strength * 1.3)) return;
+      const at = fuzzyAt(threat, 3);
+      for (let i = 0; i < 3; i++) softBurst(audio, at, { duration: 0.04, freq: rand(2600, 4000), type: 'bandpass', q: 6, gain: 1.2 * strength, echo: 0.4, delay: rand(0, 0.5) });
+    },
+  },
+
+  inquisitor: {
+    blurb: 'A few links of chain settling, each time it stops to feel for you.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      const stopped = threat.state === 'pause' && state.was !== 'pause';
+      state.was = threat.state;
+      if (!stopped && !tickTimer(state, 'in', ctx.dt, 2.4 - strength, 4.6 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 2.8);
+      for (let i = 0; i < 3; i++) softBurst(audio, at, { duration: 0.05, freq: 2200 + i * 260, type: 'bandpass', q: 7, gain: 1.2 * strength, echo: 0.4, delay: i * 0.09 });
+    },
+  },
+
+  sleeper: {
+    blurb: 'Slow breathing. The nearer it is to waking, the quicker it comes.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      const wake = threat.wake ?? 0;
+      const breath = 4.4 - wake * 3;
+      if (!tickTimer(state, 'in', ctx.dt, breath, breath + 0.2)) return;
+      const at = fuzzyAt(threat, 2);
+      const gain = (0.9 + wake) * strength;
+      softBurst(audio, at, { duration: breath * 0.35, freq: 240, sweepTo: 420, type: 'bandpass', q: 1.6, gain: 1.5 * gain, echo: 0.4 });
+      softBurst(audio, at, { duration: breath * 0.4, freq: 380, sweepTo: 180, type: 'bandpass', q: 1.4, gain: 1.7 * gain, echo: 0.4, delay: breath * 0.42 });
+    },
+  },
+
+  rot: {
+    blurb: 'Wet creaking in the walls, and spores hanging in the beam.',
+    update(ctx) {
+      const { audio, threat, strength, state, fx } = ctx;
+      fx.dust = Math.max(fx.dust, strength);
+      fx.dustColor = 0x9fae7a;
+      if (!tickTimer(state, 'in', ctx.dt, 1.8 - strength * 0.7, 3.8 - strength * 1.2)) return;
+      const at = fuzzyAt(threat, 2.5);
+      softTone(audio, at, { type: 'triangle', from: 95, to: 52, duration: 0.7, gain: 0.12 * strength, echo: 0.6 });
+      softBurst(audio, at, { duration: 0.09, freq: 620, sweepTo: 210, gain: 1.3 * strength, echo: 0.35, delay: 0.4 });
+    },
+  },
+
   // Strays (internal id group: wildcards)
   hunger: {
     blurb: 'Wet stomach gurgle and viscous drips from the growth.',
@@ -375,6 +448,41 @@ const TELLS = {
       }
     },
   },
+
+  caller: {
+    blurb: 'Someone murmuring, just too low to make out, saying the same thing twice.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.4 - strength, 4.8 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 3.5);
+      const note = rand(170, 230);
+      for (const start of [0, 0.6]) {
+        for (let i = 0; i < 2; i++) softTone(audio, at, { type: 'triangle', from: note + i * 30, to: note, duration: 0.18, gain: 0.07 + strength * 0.08, echo: 0.5, delay: start + i * 0.2 });
+      }
+    },
+  },
+
+  reflection: {
+    blurb: 'A fingertip dragging slowly down the inside of a pane of glass.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.2 - strength, 4.6 - strength * 1.3)) return;
+      const at = fuzzyAt(threat, 2.5);
+      softTone(audio, at, { type: 'sine', from: 1250, to: 980, duration: 0.5, gain: 0.03 + strength * 0.05, echo: 0.5 });
+      softBurst(audio, at, { duration: 0.4, freq: 2600, sweepTo: 1700, type: 'bandpass', q: 5, gain: 0.7 * strength, echo: 0.4 });
+    },
+  },
+
+  illusioner: {
+    blurb: 'A faint humming in the air, as from the rim of a wet glass.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.4 - strength, 4.8 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 4);
+      softTone(audio, at, { type: 'sine', from: 740, to: 752, duration: 1.1, gain: 0.03 + strength * 0.05, echo: 0.9 });
+      softTone(audio, at, { type: 'sine', from: 747, to: 738, duration: 1.1, gain: 0.03 + strength * 0.04, echo: 0.9 });
+    },
+  },
 };
 
 export const TELL_KINDS = Object.keys(TELLS);
@@ -412,8 +520,9 @@ function ensureDust(game) {
   return game._tellDust;
 }
 
-function updateDust(game, dt, player, amount) {
+function updateDust(game, dt, player, amount, color = 0xc9b896) {
   const dust = ensureDust(game);
+  dust.mat.color.setHex(color);
   const target = Math.min(1, Math.max(0, amount)) * 0.55;
   dust.mat.opacity += (target - dust.mat.opacity) * (1 - Math.exp(-6 * dt));
   dust.points.visible = dust.mat.opacity > 0.02;
@@ -429,7 +538,55 @@ function updateDust(game, dt, player, amount) {
   dust.geo.attributes.position.needsUpdate = true;
 }
 
+// ---------------------------------------------------------------- breath in the cold (Cold One)
+
+const BREATH_EVERY = 2.6;
+const BREATH_SECONDS = 1.5;
+
+function softDisc() {
+  const size = 32;
+  const data = new Uint8Array(size * size * 4).fill(255);
+  for (let i = 0; i < size * size; i++) {
+    const out = Math.hypot((i % size) - 15.5, Math.floor(i / size) - 15.5) / 15.5;
+    data[i * 4 + 3] = Math.max(0, 1 - out) ** 1.6 * 255;
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function updateBreath(game, dt, cold) {
+  const { camera, scene } = game;
+  if (!game._tellBreath) {
+    if (cold < 0.25 || !camera || !scene) return;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDisc(), color: 0xaebcc4, transparent: true, opacity: 0, depthWrite: false }));
+    scene.add(sprite);
+    game._tellBreath = { sprite, t: BREATH_EVERY, drift: new THREE.Vector3() };
+  }
+  const breath = game._tellBreath;
+  breath.t += dt;
+  if (breath.t > BREATH_EVERY && cold > 0.25) {
+    breath.t = 0;
+    camera.getWorldDirection(breath.drift);
+    breath.sprite.position.copy(camera.position).addScaledVector(breath.drift, 0.55);
+    breath.sprite.position.y -= 0.2;
+  }
+  const life = Math.min(1, breath.t / BREATH_SECONDS);
+  breath.sprite.visible = life < 1;
+  breath.sprite.position.addScaledVector(breath.drift, dt * 0.25);
+  breath.sprite.position.y += dt * 0.09;
+  breath.sprite.scale.setScalar(0.12 + life * 0.5);
+  breath.sprite.material.opacity = Math.sin(life * Math.PI) * 0.22 * Math.min(1, cold * 1.6);
+}
+
 export function clearTells(game) {
+  if (game._tellBreath) {
+    const { sprite } = game._tellBreath;
+    sprite.removeFromParent();
+    sprite.material.map.dispose();
+    sprite.material.dispose();
+    game._tellBreath = null;
+  }
   if (game._tellDust) {
     game.scene?.remove(game._tellDust.points);
     game._tellDust.geo.dispose();
@@ -439,6 +596,7 @@ export function clearTells(game) {
   game.tellFx = null;
   if (game.look) {
     game.look.tellEdge = 0;
+    game.look.frost = 0;
     game.look.tellEdgeDir = null;
     game.look.tellEdgeMode = null;
   }
@@ -464,7 +622,7 @@ export function updateTells(game, dt) {
   look.tellEdgeDir = null;
   look.tellEdgeMode = null;
 
-  const fx = { moth: null, dust: 0, edge: 0, edgeDir: null, edgeMode: null };
+  const fx = { frost: 0, moth: null, dust: 0, edge: 0, edgeDir: null, edgeMode: null };
 
   for (const threat of game.threats?.() ?? []) {
     if (!threat || threat.banished) continue;
@@ -487,6 +645,8 @@ export function updateTells(game, dt) {
     look.tellEdgeDir = fx.edgeDir;
     look.tellEdgeMode = fx.edgeMode;
   }
-  updateDust(game, dt, player, fx.dust);
+  look.frost = (look.frost ?? 0) + (fx.frost - (look.frost ?? 0)) * (1 - Math.exp(-1.2 * dt));
+  updateBreath(game, dt, look.frost);
+  updateDust(game, dt, player, fx.dust, fx.dustColor);
   game.tellFx = fx;
 }
