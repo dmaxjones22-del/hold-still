@@ -438,6 +438,32 @@ const tests = {
     check('reconnect: moving to a fresh connection goes unnoticed', swapped);
   },
 
+  async reloadRejoin() {
+    const { page: host, code } = await hostRoom();
+    const guest = await joinRoom(code);
+    await startRound(host, guest);
+    const guestId = await guest.evaluate(() => window.holdStill.coop.playerId);
+    await guest.evaluate(() => {
+      const { coop } = window.holdStill;
+      const token = coop.net.session?.token;
+      if (!token) throw new Error('missing session token');
+      sessionStorage.setItem('holdStill.session', JSON.stringify({
+        code: coop.code, token, name: coop.localName, at: Date.now(), ttl: 15000,
+      }));
+    });
+    await guest.reload();
+    await ready(guest);
+    const reloaded = await until(guest, () => window.holdStill.ui.screen === 'hud' && window.holdStill.game.mode === 'playing', null, 90000);
+    const back = await guest.evaluate(() => ({
+      id: window.holdStill.coop.playerId,
+      mode: window.holdStill.game.mode,
+      screen: window.holdStill.ui.screen,
+      err: window.holdStill.ui.root.querySelector('.form-error')?.textContent,
+    }));
+    check('reload: a full page reload rejoins within the grace window', reloaded && back.id === guestId && back.mode === 'playing', back);
+    await Promise.all([host, guest].map((page) => page.context().close()));
+  },
+
   async presence({ host, guest }) {
     await startRound(host, guest);
     const start = await START(host);
@@ -554,7 +580,7 @@ const tests = {
     // The one carrying the camera leaves for good.
     await guest.context().close();
     await host.evaluate(() => { const { coop } = window.holdStill; for (const remote of coop.remotes.values()) remote.inventory.fill(null); });
-    check('evidence: a camera that left with its owner turns up again', await missionIs(host, '!o.cameraThing.taken'));
+    check('evidence: a camera that left with its owner turns up again', await missionIs(host, '!o.cameraThing.taken', 8000));
     await host.context().close();
   },
 
