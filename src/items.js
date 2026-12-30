@@ -506,11 +506,14 @@ export class ActiveItems {
     let hit = false;
     for (const threat of game.threats?.() ?? [monster]) {
       if (!threat || threat.distanceTo(at) > SOUND_GRENADE_RANGE) continue;
-      if (threat.kind === 'hollow' && threat.stun) {
-        threat.stun(SOUND_GRENADE_SECONDS);
+      if (threat.hitStun) {
+        threat.hitStun(SOUND_GRENADE_SECONDS);
         hit = true;
       } else if (threat.deafen) {
         threat.deafen(SOUND_GRENADE_SECONDS);
+        hit = true;
+      } else if (typeof threat.stun === 'function') {
+        threat.stun(SOUND_GRENADE_SECONDS);
         hit = true;
       }
       if (threat.overload?.(at)) hit = true;

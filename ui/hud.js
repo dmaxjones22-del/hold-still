@@ -18,7 +18,7 @@ function initial() {
     delivered: 0, medicineNeeded: 4, inSafeRoom: false,
     breakersSolved: 0, breakersNeeded: 2, doorOpen: false, blastProgress: 0,
     coop: false, team: [], localStatus: 'active', spectating: '',
-    revive: null, room: '', monsterCue: '', lungs: 1, showLungs: false, fps: 0,
+    revive: null, reviveSeconds: 3.2, room: '', monsterCue: '', lungs: 1, showLungs: false, fps: 0,
   };
 }
 
@@ -356,6 +356,7 @@ export class GameHud {
     this.root.style.setProperty('--fidget', s.fidget.toFixed(2));
     this.el('danger').classList.toggle('on', !!s.holdStill && s.monster !== 'still');
     this.el('downfx').classList.toggle('on', s.localStatus === 'downed');
+    this.root.querySelector('.hud-layer')?.classList.toggle('is-downed', s.localStatus === 'downed');
 
     const cross = this.el('crosshair');
     cross.hidden = !v.crosshair || s.localStatus !== 'active';
@@ -370,8 +371,9 @@ export class GameHud {
     this.put('prompt', s.prompt && s.localStatus !== 'downed' ? '<div class="prompt-box">' + promptHtml + '</div>' : '');
 
     const watching = s.spectating ? '<p>Spectating <b>' + esc(s.spectating) + '</b> · ' + k('left') + ' ' + k('right') + ' to switch</p>' : '';
+    const reviveSec = (Math.round(clamp(s.reviveSeconds ?? 3.2) * 10) / 10).toFixed(1).replace(/\.0$/, '');
     this.put('center', s.localStatus === 'downed'
-      ? '<div class="down-banner"><span class="eyebrow">A teammate can bring you back</span><h2>You are down</h2><p>They need to hold interact near you for 3.2 seconds.</p>' +
+      ? '<div class="down-banner"><span class="eyebrow">A teammate can bring you back</span><h2>You are down</h2><p>They need to hold ' + k('interact') + ' near you for ' + reviveSec + ' seconds.</p>' +
         watching + '</div>'
       : s.localStatus === 'escaped'
         ? '<div class="down-banner escaped-banner"><span class="eyebrow">Exit reached</span><h2>You got out</h2><p>Waiting for the rest of the team…</p>' + watching + '</div>' : '');

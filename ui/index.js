@@ -454,6 +454,8 @@ export class HoldStillUI {
   renderLobby() {
     const l = this.lobby, s = l.settings ?? this.selection;
     const isHost = l.hostId != null ? l.hostId === l.playerId : !!l.isHost;
+    const reviveMul = (s.teamPerks ?? l.players.map((p) => p.perkId).filter(Boolean)).includes('fieldMedic') ? 2 : 1;
+    const reviveSec = (Math.round((3.2 / reviveMul) * 10) / 10).toFixed(1).replace(/\.0$/, '');
     const select = (field, list, disabled) => '<select id="hs-lobby-' + field + '" data-lobby="' + field + '" ' + (disabled ? 'disabled' : '') + '>' +
       list.map((x) => '<option value="' + esc(x.id) + '" ' + (x.id === s[field] ? 'selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>';
     const slots = Array.from({length:4}, (_,i) => {
@@ -493,7 +495,7 @@ export class HoldStillUI {
       '<li>Pickups and mission objectives are shared.</li>' +
       '<li>Team perks stack — each player picks one unique perk for everyone.</li>' +
       '<li>Each survivor has their own flashlight, breath and inventory slots.</li>' +
-      '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for 3.2 seconds to revive them.</li>' +
+      '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for ' + reviveSec + ' seconds to revive them.</li>' +
       '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
       '</div></div></div>' +
       '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission.' : 'The host chooses the run.') + '</span></p>' +

@@ -218,6 +218,11 @@ export class Monster {
     return true;
   }
 
+  /** Thrown items and sound grenades — not the flashlight squeal (monsters may override `stun` for that). */
+  hitStun(seconds = STUN_SECONDS) {
+    this.stun(seconds);
+  }
+
   /** Deafened: it can't hear anything at all until this wears off. */
   stun(seconds = STUN_SECONDS) {
     // A second, weaker blast never cuts a longer one short.

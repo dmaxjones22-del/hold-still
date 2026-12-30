@@ -4,6 +4,7 @@ import {
   SALTS_CLOUD_RANGE, SALTS_CLOUD_SECONDS, SALTS_CLOUD_STUN, SALTS_FRENZY_MAX, SALTS_FRENZY_MIN,
   SALTS_IMMUNE, SALTS_SECONDS,
 } from './inventory.js';
+import { applyItemStun } from './monsters/hits.js';
 
 const clouds = []; // { x, z, elapsed, mesh, light, hit: Set }
 
@@ -167,11 +168,8 @@ export function exposeToSalts(threat, game) {
   if (threat.kind === 'still') {
     threat.pinned = Math.max(threat.pinned ?? 0, stun);
     threat.watched = true;
-  } else if (typeof threat.stun === 'function') {
-    threat.stun(stun);
   } else {
-    threat.stunFor = stun;
-    threat.enter?.('stunned');
+    applyItemStun(threat, stun);
   }
 
   game?.audio?.burst?.({
