@@ -33,10 +33,10 @@ const result = await page.evaluate(async (shotPath) => {
   monster.x = start.x + 0.6;
   monster.z = start.z;
   game.caught('chase');
-  let lightDuring = 0;
+  let killFill = 0;
   for (let i = 0; i < 10 && game.mode === 'caught'; i++) {
     game.update(0.033, new Set());
-    lightDuring = Math.max(lightDuring, game.player.light.intensity);
+    killFill = Math.max(killFill, game._killFillLight?.intensity ?? 0);
   }
   post.render(game.scene, game.camera, game.time, game.look);
   if (shotPath) {
@@ -56,8 +56,8 @@ const result = await page.evaluate(async (shotPath) => {
     mode: game.mode,
     lidsDuring: monster.model?._eyelids?.visible,
     killClip: monster._killClipName,
-    lightDuring,
-    fade: game.look.fade,
+    killFill,
+    playerLight: game.player.light.intensity,
   };
 }, SHOT);
 
@@ -77,6 +77,7 @@ assert.ok(
   `clip ${result.killClip}`,
 );
 assert.ok(result.near0 >= 0.04, 'default near');
-assert.ok(result.lightDuring > 2, `kill fill light ${result.lightDuring}`);
+assert.ok(result.killFill >= 1.8, `kill camera fill light ${result.killFill}`);
+assert.equal(result.playerLight, 0, 'player spotlight off during FP kill');
 await browser.close();
 console.log('Kill camera check passed.', result);

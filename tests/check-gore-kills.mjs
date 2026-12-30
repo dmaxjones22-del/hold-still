@@ -19,9 +19,10 @@ await page.waitForFunction(() => window.holdStill !== undefined, null, { timeout
 
 async function runKill(goreOn) {
   return page.evaluate(async (gore) => {
-    const { game, renderer, ui } = window.holdStill;
+    const { game, renderer, ui, menuModelsReady } = window.holdStill;
     ui.settings.values.gore = gore;
     renderer.setAnimationLoop(null);
+    await menuModelsReady;
     await game.start();
     const monster = game.monster;
     const [start] = game.level.find('S');

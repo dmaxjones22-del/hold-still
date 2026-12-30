@@ -399,8 +399,9 @@ with sync_playwright() as pw:
       errs.clear()
       goto_game(page, "flooded", "crawler", "rescue")
       lose_res = page.evaluate("""async () => {
-        const g = window.holdStill.game;
-        window.holdStill.renderer.setAnimationLoop(null);
+        const { game: g, renderer, menuModelsReady } = window.holdStill;
+        renderer.setAnimationLoop(null);
+        await menuModelsReady;
         await g.start();
         const s = g.objectives.survivor;
         s.following = true;
@@ -496,8 +497,9 @@ with sync_playwright() as pw:
           errs.clear()
           goto_game(page, "flooded", monster_id, "keycard")
           nres = page.evaluate("""async () => {
-            const g = window.holdStill.game;
-            window.holdStill.renderer.setAnimationLoop(null);
+            const { game: g, renderer, menuModelsReady } = window.holdStill;
+            renderer.setAnimationLoop(null);
+            await menuModelsReady;
             await g.start();
             g.player.inventory.add('musicbox');
             g.player.inventory.select(0);

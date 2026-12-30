@@ -40,8 +40,9 @@ export class Puppeteer extends Walker {
     this.perch = this.pickPerch();
     this.knot = { x: this.perch.x, z: this.perch.z };
     // Body stays on the floor as the puppet; the Puppeteer itself is at the perch.
-    this.x = this.perch.x + rand(-4, 4);
-    this.z = this.perch.z + rand(-4, 4);
+    const floor = this.level.nearestFloor(this.perch.x + rand(-4, 4), this.perch.z + rand(-4, 4));
+    this.x = floor.x;
+    this.z = floor.z;
     this.level.collide(this, 0.3);
     this.puppetKind = 'ragdoll';
     this.goal = null;
