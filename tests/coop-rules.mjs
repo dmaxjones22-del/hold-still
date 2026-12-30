@@ -186,6 +186,17 @@ const tests = {
     const has = [await selfOn(guest), await remoteOn(host)];
     check('pickup: a guest keeps a bottle, and it leaves the map for both', has.every((p) => p.inventory.includes('bottle'))
       && await takenOn(host, bottle.i) && await takenOn(guest, bottle.i), has);
+    const heldOnHost = () => host.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); r.update(0.02); return r.hand.kind; });
+    const heldBottle = await heldOnHost();
+    await guest.evaluate(() => { const { inventory } = window.holdStill.game.player; inventory.select((inventory.slots.indexOf('bottle') + 1) % 3); });
+    await wait(400);
+    const heldNothing = await heldOnHost();
+    check('held: the host sees what is in the selected pocket in the guest\'s hand', heldBottle === 'bottle' && !heldNothing, { heldBottle, heldNothing });
+    await host.evaluate(() => { const { inventory } = window.holdStill.game.player; inventory.select(1); inventory.slots[1] = 'flare'; });
+    await wait(400);
+    const heldByHost = await guest.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); r.update(0.02); return r.hand.kind; });
+    await host.evaluate(() => { const { inventory } = window.holdStill.game.player; inventory.slots[1] = null; inventory.select(0); });
+    check('held: a guest sees what the host is holding', heldByHost === 'flare', heldByHost);
 
     await place(host, guest, fuse);
     await pressOnItem(guest, fuse.i);
@@ -292,9 +303,9 @@ const tests = {
       for (let i = 0; i < 10; i++) {
         coop.net.pose({
           x: 9, z: 5, yaw: 1e300, pitch: 99, eye: 50, stamina: 50, inventory: ['bottle', 'battery', 'adrenaline'], fuses: 3,
-          downed: true, escaped: true, locker: true, living: false,
+          selected: 99, downed: true, escaped: true, locker: true, living: false,
         });
-        coop.net.pose({ x: NaN, z: '7', yaw: null });
+        coop.net.pose({ x: NaN, z: '7', yaw: null, selected: '__proto__' });
         coop.net.pose({ x: 1e9, z: -1e9 });
         coop.net.action('noise', { x: 5, z: 5, radius: 9999 });
         coop.net.action('noise', { radius: -4 });
@@ -306,8 +317,9 @@ const tests = {
     check('spoof: carried and downed/escaped claims are ignored',
       seen.inventory.every((slot) => slot === null) && seen.fuses === 0 && !seen.downed && !seen.escaped && seen.locker === -1, seen);
     check('spoof: jumping across the map is refused', Math.hypot(seen.x - start.x, seen.z - start.z) < 6, seen);
-    const look = await host.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); return { pitch: r.pitch, eye: r.eye, stamina: r.stamina }; });
+    const look = await host.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); return { pitch: r.pitch, eye: r.eye, stamina: r.stamina, selected: r.selected, held: r.hand.kind }; });
     check('spoof: view values are clamped', look.pitch <= 1.45 && look.eye <= 1.65 && look.stamina <= 1, look);
+    check('spoof: the selected pocket is a real one, and claiming one puts nothing in their hand', look.selected === 2 && !look.held, look);
     const heard = await host.evaluate(() => window.heard);
     check('spoof: noise is capped, throttled and heard where the player is', heard.length >= 1 && heard.length <= 6
       && heard.every((n) => n.radius > 0 && n.radius <= 35 && Math.hypot(n.x - seen.x, n.z - seen.z) < 6), heard);

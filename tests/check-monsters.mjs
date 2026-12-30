@@ -13,17 +13,13 @@ globalThis.self = globalThis;
 if (!globalThis.createImageBitmap) {
   globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
 }
-globalThis.document = {
-  createElement() {
-    return {
-      width: 0, height: 0,
-      getContext: () => ({
-        fillStyle: '', font: '', textAlign: '', textBaseline: '',
-        fillRect() {}, fillText() {}, clearRect() {},
-      }),
-    };
-  },
-};
+// Item textures are painted on a canvas, so every 2D call has to exist, even though nothing is drawn.
+const context2d = new Proxy({}, {
+  get: (target, key) => target[key] ?? (key === 'getImageData'
+    ? (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+    : () => ({ addColorStop() {} })),
+});
+globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => context2d }) };
 
 const THREE = await import('three');
 const { Level } = await import('../src/level.js');
@@ -64,6 +60,7 @@ const { exposeToSalts, tickSaltsThreat } = await import('../src/salts.js');
 const {
   catchInSnare, SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, tickSnarePin,
 } = await import('../src/snareTrap.js');
+const { FLOOR_SCALE, GRIPS, ITEM_NAMES, SET_SNARE_SCALE, buildPickup } = await import('../src/itemModels.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
 const { tryHitMonster, STUN_DEFAULT, STUN_LOUD } = await import('../src/monsters/hits.js');
 const {
@@ -433,6 +430,46 @@ check('salts frenzy scales down for wildcards', () => {
   assert.ok(monster.saltsStunFor < SALTS_CLOUD_STUN);
   assert.ok(monster.saltsFrenzyPending < SALTS_FRENZY_MIN);
   assert.ok(monster.saltsFrenzyPending > SALTS_FRENZY_MIN * 0.5);
+});
+
+check('item models: every carryable has a model, a grip and the same name', () => {
+  for (const kind of Object.keys(ITEMS).filter((id) => !isMissionItem(id))) {
+    assert.equal(ITEM_NAMES[kind], ITEMS[kind].label);
+    assert.ok(GRIPS[kind], kind);
+    const box = new THREE.Box3().setFromObject(buildPickup(kind));
+    assert.ok(Math.abs(box.min.y) < 1e-6, `${kind} stands on the floor`);
+  }
+});
+
+check('item models: pickups share one scale, and only a snare that is set is drawn bigger', () => {
+  for (const kind of Object.keys(ITEM_NAMES)) assert.equal(buildPickup(kind).scale.x, FLOOR_SCALE, kind);
+  const { items } = setup('watcher');
+  assert.equal(items.add({ kind: 'flare', x: 1, y: 0, z: 1 }).mesh.scale.x, FLOOR_SCALE);
+  assert.equal(items.add({ kind: 'snare', x: 1, y: 0, z: 1 }).mesh.scale.x, SET_SNARE_SCALE);
+});
+
+check('item models: a flare in play has a flame, and a pickup does not', () => {
+  const { items, step } = setup('watcher');
+  const item = items.add({ kind: 'flare', x: 1, y: 0, z: 1 });
+  step(0.2);
+  assert.ok(item.mesh.getObjectByName('flame').scale.x > 0);
+  assert.equal(buildPickup('flare').getObjectByName('flame'), undefined);
+});
+
+check('item models: a sprung snare snaps its jaws shut, and leaves other snares open', () => {
+  const { game, items, monster, player, step } = setup('watcher');
+  game.threats = () => [monster];
+  putAt(player, monster);
+  items.setSnare();
+  const [item] = items.active;
+  putAt(monster, item.mesh.position);
+  const jaws = () => ['jawFront', 'jawBack'].map((name) => item.mesh.getObjectByName(name).rotation.x);
+  assert.ok(jaws().every((turn) => Math.abs(turn) < 1e-6), 'set open');
+  step(0.5);
+  assert.ok(item.sprung);
+  const [front, back] = jaws();
+  assert.ok(front < -1.4 && back > 1.4, `${front} ${back}`);
+  assert.ok(Math.abs(buildPickup('snare').getObjectByName('jawFront').rotation.x) < 1e-6);
 });
 
 check('snare: holds the Watcher on the floor', () => {

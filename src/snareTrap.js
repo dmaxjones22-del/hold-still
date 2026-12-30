@@ -1,5 +1,6 @@
 // Floor snares: any threat that walks over an armed trap is pinned, then the trap is spent.
 import { SNARE_RANGE } from './inventory.js';
+import { closeSnare } from './itemModels.js';
 import { cry } from './monsters/sounds.js';
 import { clearFrenzyLook } from './salts.js';
 
@@ -76,16 +77,7 @@ export function trySnareThreats(game, at) {
   return null;
 }
 
+/** The jaws take 0.22 s to snap shut, then stay shut. */
 export function animateSnareClamp(mesh, elapsed) {
-  if (!mesh?.children?.length) return;
-  const close = Math.min(1, elapsed / 0.22);
-  const ring = mesh.children[0];
-  const pad = mesh.children[1];
-  if (ring) ring.scale.setScalar(1 - close * 0.35);
-  if (pad) pad.position.y = 0.03 + close * 0.04;
-  for (let i = 3; i < mesh.children.length; i++) {
-    const spike = mesh.children[i];
-    spike.position.y = 0.09 + (1 - close) * 0.06;
-    spike.scale.y = 0.6 + close * 0.55;
-  }
+  closeSnare(mesh, Math.min(1, elapsed / 0.22));
 }
