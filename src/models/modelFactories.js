@@ -5,7 +5,7 @@ import { RiggedBody } from './riggedBody.js';
 import { resolveRescueSurvivorClip, resolveSurvivorClip } from './animClips.js';
 import {
   attachProp, cloneInstance, cloneTaxidermyPose, cloneTemplate, hasTemplate,
-  isRiggedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
+  isRiggedTemplate, isAnimatedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
 } from './glbCache.js';
 import { WatcherModel } from '../monsters/watcherModel.js';
 import {
@@ -23,7 +23,7 @@ const CROSSFADE = 0.2;
 
 function withFallback(glbKey, Procedural, options = {}) {
   const kind = options.kind ?? glbKey;
-  if (hasTemplate(glbKey) && isRiggedTemplate(glbKey)) {
+  if (hasTemplate(glbKey) && (isRiggedTemplate(glbKey) || isAnimatedTemplate(glbKey))) {
     return new RiggedBody(glbKey, { kind, Procedural, ...options });
   }
   if (hasTemplate(glbKey)) return new GlbBody(glbKey, options);
@@ -42,7 +42,10 @@ function playSurvivorClip(avatar, clip) {
     ?? Object.values(avatar.actions).find((a) => a._clip.name.toLowerCase().includes(clip.name));
   if (!action) return;
   const prev = avatar._current;
-  action.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(CROSSFADE).play();
+  action.reset();
+  action.setLoop(clip.once ? THREE.LoopOnce : THREE.LoopRepeat, clip.once ? 1 : Infinity);
+  action.clampWhenFinished = !!clip.once;
+  action.fadeIn(CROSSFADE).play();
   action.timeScale = clip.speed ?? 1;
   if (prev && prev !== action) action.crossFadeFrom(prev, CROSSFADE, false);
   avatar._current = action;
@@ -279,7 +282,8 @@ export class GlbRemoteBody {
   animate(dt, remote) {
     if (this.mixer) {
       this.mixer.update(dt);
-      playSurvivorClip(this, resolveSurvivorClip(remote));
+      const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
+      playSurvivorClip(this, resolveSurvivorClip(remote, key));
     }
   }
 }
@@ -519,12 +523,17 @@ export class ShadowRiggedBody extends RiggedBody {
 }
 
 export function createShadowModel() {
-  if (hasTemplate('shadow') && isRiggedTemplate('shadow')) return new ShadowRiggedBody();
+  if (hasTemplate('shadow') && (isRiggedTemplate('shadow') || isAnimatedTemplate('shadow'))) {
+    return new ShadowRiggedBody();
+  }
   if (hasTemplate('shadow')) return new GlbBody('shadow');
   return new ShadowModel();
 }
 
 export function createSwarmModel() {
+  if (hasTemplate('swarm') && (isRiggedTemplate('swarm') || isAnimatedTemplate('swarm'))) {
+    return new RiggedBody('swarm', { kind: 'swarm', hover: true, Procedural: SwarmModel });
+  }
   if (hasTemplate('swarm-bug') && isRiggedTemplate('swarm-bug')) {
     const rigged = new SwarmRiggedModel();
     if (rigged.usesGlb) return rigged;

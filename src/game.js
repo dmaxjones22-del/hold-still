@@ -10,6 +10,7 @@ import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
 import { setWildcards, clearWildcards, refreshRunModels } from './monsters/index.js';
 import { ensureRunModels } from './models/glbCache.js';
+import { monsterHasKillClips, pickKillClip } from './models/killClips.js';
 import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
@@ -30,6 +31,13 @@ const SQUEAL_RANGE = 9;
 const NOISE = { click: 4, pickUp: 6, locker: 10, fuse: 25, squeal: 45, glass: 45, generator: 70 };
 /** Enough to fill the noise meter: a running footstep. */
 const LOUD = 35;
+const KILL_H_FOV = 82;
+
+function verticalFovFromHorizontal(horizontalDeg, aspect) {
+  const h = (horizontalDeg * Math.PI) / 180;
+  const v = 2 * Math.atan(Math.tan(h / 2) / Math.max(0.2, aspect));
+  return (v * 180) / Math.PI;
+}
 
 // Title screen: it stands down this corridor, and is closer each time the lights cut out.
 const TITLE_VIEW = { x: 18.4, y: 1.5, z: 27 };
@@ -865,8 +873,36 @@ export class Game {
     this.reason = reason;
     this.lungeFrom = clamp(this.monster.distanceTo(this.player) - 0.6, 1.1, 2.4);
     if (this.player.locker) this.player.locker.open = true;
-    this.monster._playKill = true;
-    this.monster.model?.playClip?.('kill', { once: true, fade: 0.08 });
+    const { monster, camera } = this;
+    const kind = monster.kind ?? monster.wildcard?.kind ?? 'watcher';
+    const model = monster.model;
+    const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
+    const goreOn = ui?.settings?.values?.gore !== false;
+    this._fpKill = false;
+    this._killVictimRemoteId = null;
+    if (model?.usesAnimated && monsterHasKillClips(kind)) {
+      const pick = pickKillClip(kind, monster._killClipIndex, goreOn, model.actions);
+      if (pick) {
+        monster._playKill = true;
+        monster._killClipIndex = pick.index;
+        monster._killClipName = pick.name;
+        this._fpKill = true;
+        this._killShowGore = pick.showGore;
+        this._cameraNearBefore = camera.near;
+        this._cameraFovBefore = camera.fov;
+        this._cameraAspect = camera.aspect;
+        camera.near = 0.03;
+        camera.fov = verticalFovFromHorizontal(KILL_H_FOV, camera.aspect);
+        camera.updateProjectionMatrix();
+        model.setKillView(true, pick.showGore);
+        model.playClip(pick.name, { once: true, fade: 0.08 });
+        this.coop?.syncKillClip?.(pick.index, pick.name, pick.showGore);
+      }
+    }
+    if (!this._fpKill) {
+      monster._playKill = true;
+      model?.playClip?.('kill', { once: true, fade: 0.08 });
+    }
     this.audio.caught();
     this.setMode('caught');
   }
@@ -879,9 +915,33 @@ export class Game {
     this.look.fade = 1;
   }
 
-  /** It turns you around to face it, lunges, and everything goes dark. */
+  /** Clip-driven first-person kill, or legacy procedural lunge. */
   updateCaught(dt) {
     const { camera, player, monster, look } = this;
+    if (this._fpKill && monster.model?.usesAnimated) {
+      const { model } = monster;
+      const face = Math.atan2(player.x - monster.x, player.z - monster.z);
+      model.root.rotation.y = face;
+      model.update(dt, { threat: monster, jaw: 1, reach: 1 });
+      model.applyKillCamera?.(camera);
+      camera.updateProjectionMatrix();
+      look.fear = 1;
+      look.tint.setRGB(0.35, 0, 0);
+      look.tintAmount = 0.15;
+      if (model.killClipFinished?.()) {
+        model.setKillView(false, false);
+        if (this._cameraNearBefore != null) {
+          camera.near = this._cameraNearBefore;
+          camera.fov = this._cameraFovBefore ?? camera.fov;
+          camera.updateProjectionMatrix();
+        }
+        look.fade = 1;
+        this._fpKill = false;
+        monster._playKill = false;
+        this.finish({ escaped: false });
+      }
+      return;
+    }
     const t = this.modeTime;
     const away = new THREE.Vector3(monster.x - camera.position.x, 0, monster.z - camera.position.z).normalize();
     const turn = 1 - Math.exp(-16 * dt);

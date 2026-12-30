@@ -56,6 +56,8 @@ function readMonster(raw) {
   if ('bait' in raw && isObject(raw.bait)) {
     monster.bait = { ...place(raw.bait), kind: text(raw.bait.kind, 24) };
   }
+  if ('killI' in raw) monster.killI = whole(raw.killI, 0, 32);
+  if ('killVictim' in raw) monster.killVictim = whole(raw.killVictim, 0, 2 ** 31);
   return monster;
 }
 
@@ -70,6 +72,8 @@ function readWildcardBody(raw) {
   if ('saltsImmuneFor' in raw) body.saltsImmuneFor = number(raw.saltsImmuneFor, 0, 40);
   if ('burnGlow' in raw) body.burnGlow = number(raw.burnGlow, 0, 10);
   if ('infectedN' in raw) body.infectedN = whole(raw.infectedN, 0, 500);
+  if ('killI' in raw) body.killI = whole(raw.killI, 0, 32);
+  if ('killVictim' in raw) body.killVictim = whole(raw.killVictim, 0, 2 ** 31);
   return body;
 }
 
@@ -104,6 +108,10 @@ export function writeThreatBody(threat, level) {
   if ((threat.saltsImmuneFor ?? 0) > 0) body.saltsImmuneFor = round3(threat.saltsImmuneFor);
   if ((threat.burnGlow ?? 0) > 0) body.burnGlow = round3(threat.burnGlow);
   if (threat.infected?.size) body.infectedN = threat.infected.size;
+  if (threat._playKill && Number.isInteger(threat._killClipIndex)) {
+    body.killI = threat._killClipIndex;
+    if (threat._killVictimId != null) body.killVictim = whole(threat._killVictimId, 0, 2 ** 31);
+  }
   return body;
 }
 

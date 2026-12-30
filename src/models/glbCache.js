@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
+import { animatedPathForKey } from './animatedKeys.js';
 import { skinTexture } from '../textures.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
@@ -42,6 +43,7 @@ export const TARGET_HEIGHT = {
   echo: 1.77,
   hush: 1.35,
   shadow: 1.15,
+  swarm: 1.05,
   'swarm-bug': 0.12,
   'tenant-keys': 0.34,
 };
@@ -140,15 +142,36 @@ function normalizeRoot(object, key) {
   return object;
 }
 
-function registerTemplate(key, gltf, rigged) {
+export function setKillMeshVisible(root, show, goreOn) {
+  if (!root?.userData) return;
+  const lids = root.userData._eyelids;
+  const gore = root.userData._gore;
+  if (lids) lids.visible = !!show;
+  if (gore) gore.visible = !!show && !!goreOn;
+}
+
+function bindKillMeshRefs(root) {
+  root.traverse((node) => {
+    if (node.name === 'Eyelids') root.userData._eyelids = node;
+    if (node.name === 'Gore') root.userData._gore = node;
+    if (node.name === 'PlayerCamera') root.userData._playerCamera = node;
+  });
+  setKillMeshVisible(root, false, false);
+}
+
+function registerTemplate(key, gltf, rigged, { animated = false } = {}) {
   // Plain clone leaves SkinnedMesh skeletons pointing at the original bones.
   const scene = prepareObject3D(rigged ? skeletonClone(gltf.scene) : gltf.scene.clone(true));
-  if (rigged) stabilizeSkinnedMeshes(scene);
+  if (rigged) {
+    stabilizeSkinnedMeshes(scene);
+    bindKillMeshRefs(scene);
+  }
   normalizeRoot(scene, key);
   templates.set(key, {
     scene,
     animations: gltf.animations ?? [],
     rigged: rigged && (gltf.animations?.length > 0),
+    animated: Boolean(animated),
   });
 }
 
@@ -158,6 +181,14 @@ async function loadGlbForKey(key) {
 
   const job = (async () => {
     if (!STATIC_ONLY.has(key)) {
+      const animatedFile = animatedPathForKey(key);
+      if (animatedFile) {
+        try {
+          const gltf = await loadFile(animatedFile);
+          registerTemplate(key, gltf, true, { animated: true });
+          return;
+        } catch { /* rigged fallback */ }
+      }
       try {
         const gltf = await loadFile(`rigged/${key}.glb`);
         registerTemplate(key, gltf, true);
@@ -211,6 +242,10 @@ export function isRiggedTemplate(key) {
   return templates.get(key)?.rigged === true;
 }
 
+export function isAnimatedTemplate(key) {
+  return templates.get(key)?.animated === true;
+}
+
 export function cloneTemplate(key) {
   const inst = cloneInstance(key);
   return inst?.root ?? null;
@@ -229,9 +264,11 @@ export function cloneInstance(key) {
       actions[clip.name] = mixer.clipAction(clip);
     }
     stabilizeSkinnedMeshes(root);
+    if (tpl.animated) bindKillMeshRefs(root);
+    setKillMeshVisible(root, false, false);
     mixer.update(0);
   }
-  return { root, mixer, actions, rigged: tpl.rigged };
+  return { root, mixer, actions, rigged: tpl.rigged, animated: tpl.animated };
 }
 
 export function cloneTaxidermyPose(poseIndex = 0) {
@@ -275,10 +312,16 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false }) {
     if (id === 'faceless') for (const k of FACELESS_VARIANTS) keys.add(k);
     if (id === 'tenant') keys.add('tenant');
     if (id === 'hostess') keys.add('hostess');
-    if (id === 'echo') keys.add('echo');
+    if (id === 'echo') {
+      keys.add('echo');
+      keys.add('echo-trail');
+    }
     if (id === 'hush') keys.add('hush');
     if (id === 'shadow') keys.add('shadow');
-    if (id === 'swarm') keys.add('swarm-bug');
+    if (id === 'swarm') {
+      keys.add('swarm');
+      keys.add('swarm-bug');
+    }
     if (id === 'tenant') keys.add('tenant-keys');
   }
   if (coop) for (const k of SURVIVOR_VARIANTS) keys.add(k);
