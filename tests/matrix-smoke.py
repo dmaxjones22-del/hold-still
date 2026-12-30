@@ -396,10 +396,10 @@ with sync_playwright() as pw:
       # 3e. Rescue lose check (and Crawler in vent must NOT kill survivor, while active monster DOES!)
       errs.clear()
       goto_game(page, "flooded", "crawler", "rescue")
-      lose_res = page.evaluate("""() => {
+      lose_res = page.evaluate("""async () => {
         const g = window.holdStill.game;
         window.holdStill.renderer.setAnimationLoop(null);
-        g.start();
+        await g.start();
         const s = g.objectives.survivor;
         s.following = true;
         g.objectives.survivorThing.taken = true;
@@ -493,10 +493,10 @@ with sync_playwright() as pw:
       for monster_id, should_react in [("hollow", True), ("crawler", True), ("still", False)]:
           errs.clear()
           goto_game(page, "flooded", monster_id, "keycard")
-          nres = page.evaluate("""() => {
+          nres = page.evaluate("""async () => {
             const g = window.holdStill.game;
             window.holdStill.renderer.setAnimationLoop(null);
-            g.start();
+            await g.start();
             g.player.inventory.add('musicbox');
             g.player.inventory.select(0);
             const beforeState = g.monster.state;
