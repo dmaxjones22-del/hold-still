@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 test-results/
 dist/
+
+# UI preview shots (docs only; not served by the game)
+docs/ui/screenshots/

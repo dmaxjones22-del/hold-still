@@ -362,7 +362,7 @@ export class CoopSession {
       ? state.wildcards
       : (state.wildcard ? [state.wildcard] : []);
     const cur = game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []);
-    if (nextWild.join() !== cur.join()) game.applyWildcardIds(nextWild);
+    if (nextWild.join() !== cur.join()) void game.applyWildcardIds(nextWild);
     if (Array.isArray(state.banished)) game.applyBanished(state.banished);
     this._applyThreatBody(game.monster, state.monster, { main: true });
     for (const body of state.wildcardBodies ?? []) {

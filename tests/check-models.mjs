@@ -77,4 +77,5 @@ mimic.setRevealed(true);
 assert.ok(factories.createSwarmModel().usesGlb && !factories.createSwarmModel().bugs);
 assert.ok(factories.createTenantModel().usesGlb);
 assert.ok(factories.createHushModel().usesGlb);
+assert.ok(factories.createShadowModel().usesGlb);
 console.log('Model GLB checks passed.');

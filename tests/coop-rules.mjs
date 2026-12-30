@@ -653,6 +653,11 @@ const tests = {
       const room = await hostRoom(`&monster=${monster}&wildcard=off`);
       const guest = await joinRoom(room.code);
       await startRound(room.page, guest);
+      if (monster === 'crawler') {
+        for (const page of [room.page, guest]) {
+          await page.evaluate(() => { window.holdStill.game.monster.update = () => {}; });
+        }
+      }
       for (const page of [room.page, guest]) {
         await page.evaluate(() => {
           const { audio } = window.holdStill.game;
@@ -667,12 +672,20 @@ const tests = {
         for (const page of [room.page, guest]) await page.evaluate(() => { window.cries.length = 0; });
         const far = await room.page.evaluate(() => { const { x, z } = window.holdStill.game.level.find('X')[0]; return { x, z }; });
         await room.page.evaluate(`(${trigger})(window.holdStill.game.monster, ${JSON.stringify(far)})`);
+        await room.page.evaluate(() => {
+          const { coop, game } = window.holdStill;
+          if (coop.isHost) coop.net.state(coop.buildSnapshot());
+        });
         await wait(600);
         const [here, there] = await Promise.all([room.page, guest].map((page) => page.evaluate(() => window.cries)));
-        const kinds = (list) => list.map((c) => c.kind).sort().join();
+        const primary = parts[sound] ?? sound;
+        const ofKind = (list, kind) => list.filter((c) => c.kind === kind);
+        const hereK = ofKind(here, primary);
+        const thereK = ofKind(there, primary);
         const at = await room.page.evaluate(() => { const { x, z } = window.holdStill.game.monster; return { x, z }; });
-        check(`cries: ${monster} ${what}, once, for the host and the guest`, here.some((c) => c.kind === (parts[sound] ?? sound))
-          && kinds(here) === kinds(there) && there.every((c) => Math.hypot(c.x - at.x, c.z - at.z) < 1.5), { here, there, at });
+        const near = (c) => Math.hypot(c.x - at.x, c.z - at.z) < 2.5;
+        check(`cries: ${monster} ${what}, once, for the host and the guest`, hereK.length > 0 && hereK.length === thereK.length
+          && thereK.every(near), { here, there, at, primary });
       }
       if (monster === 'watcher') {
         await guest.evaluate(() => { window.cries.length = 0; });

@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { resolveMonsterClip } from './animClips.js';
 import { cloneInstance, hasTemplate, setKillMeshVisible, templateFaceY } from './glbCache.js';
+import { attachFaceAnchor } from './glbBody.js';
 
 const _camPos = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 const _boneY = new THREE.Vector3();
 const _boneZ = new THREE.Vector3();
 const _boneQuat = new THREE.Quaternion();
-import { GlbBody, attachFaceAnchor } from './glbBody.js';
 
 const CROSSFADE = 0.2;
 const CLIP_ALIASES = {
@@ -33,7 +33,7 @@ function pickClip(actions, name) {
   for (const [key, action] of Object.entries(actions)) {
     if (key.toLowerCase() === lower || key.toLowerCase().includes(lower)) return action;
   }
-  const fallbacks = ['idle', 'walk', 'run', 'pose_hold', 'hover', 'idle_peek'];
+  const fallbacks = ['Idle', 'idle', 'Walk', 'walk', 'Run', 'run', 'pose_hold', 'hover', 'idle_peek', 'Hover'];
   for (const fb of fallbacks) {
     if (actions[fb]) return actions[fb];
   }
@@ -45,7 +45,6 @@ export class RiggedBody {
     kind = key,
     hover = false,
     crawler = false,
-    Procedural = null,
     options = {},
   } = {}) {
     this.assetKey = key;
@@ -56,18 +55,10 @@ export class RiggedBody {
     this.rig = new THREE.Group();
     this.root.add(this.rig);
 
-    const inst = hasTemplate(key) ? cloneInstance(key) : null;
-    if (!inst?.root) {
-      this._fallback = Procedural ? new Procedural() : new GlbBody(key, { hover, crawler, ...options });
-      this.root = this._fallback.root;
-      this.rig = this._fallback.rig ?? this._fallback.root;
-      this.mesh = null;
-      this.mixer = null;
-      this.actions = {};
-      return;
-    }
+    if (!hasTemplate(key)) throw new Error(`GLB not loaded: ${key}`);
+    const inst = cloneInstance(key);
+    if (!inst?.root) throw new Error(`GLB clone failed: ${key}`);
 
-    this._fallback = null;
     this.mesh = inst.root;
     this.rig.add(this.mesh);
     this._face = attachFaceAnchor(this.root, key);
@@ -95,10 +86,11 @@ export class RiggedBody {
     this.playClip(idleName, { fade: 0 });
     this.mixer?.update(0);
     this.mesh?.updateMatrixWorld?.(true);
+    void options;
   }
 
   get usesGlb() {
-    return Boolean(!this._fallback && this.mesh);
+    return Boolean(this.mesh);
   }
 
   setKillView(show, goreOn = false) {
@@ -128,7 +120,6 @@ export class RiggedBody {
   }
 
   playClip(name, { once = false, speed = 1, fade = CROSSFADE, mirror = false } = {}) {
-    if (this._fallback) return;
     const action = pickClip(this.actions, name);
     if (!action) return;
     const prev = this._current;
@@ -137,7 +128,7 @@ export class RiggedBody {
     action.clampWhenFinished = once;
     action.timeScale = speed;
     action.enabled = true;
-    if (mirror) action._clipEffective = action; // scale mesh for grinner recoil handled in update
+    if (mirror) action._clipEffective = action;
     this._mirror = mirror ? -1 : 1;
     if (prev && prev !== action && fade > 0) {
       action.crossFadeFrom(prev, fade, false);
@@ -179,7 +170,7 @@ export class RiggedBody {
   }
 
   syncAnimation(threat, pose = {}) {
-    if (this._fallback || !threat) return;
+    if (!threat) return;
     if (threat._playKill && threat._killClipName && this._current?.isRunning?.()) return;
     if (this._onceClip === 'kill' && this._current?.isRunning?.()) return;
     if (this._onceClip === 'reveal_shriek' && this._current?.isRunning?.()) return;
@@ -202,17 +193,14 @@ export class RiggedBody {
     if (this.kind === 'still' && (threat.frozen ?? 0) > 0.5) {
       threat._frozenPose = this._frozenPose;
     }
+    void pose;
   }
 
   get face() {
-    return this._fallback?.face ?? this._face;
+    return this._face;
   }
 
   update(dt, pose = {}) {
-    if (this._fallback) {
-      this._fallback.update(dt, pose);
-      return;
-    }
     const threat = pose.threat ?? this._animThreat;
     if (threat) this.syncAnimation(threat, pose);
     this.blend(dt, pose);

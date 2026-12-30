@@ -1,4 +1,4 @@
-// Screenshots: walking monsters, first-person kill frame, wildcard.
+// In-game screenshots after GLB load completes (not loading overlay).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +15,7 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
 });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-page.setDefaultTimeout(90_000);
+page.setDefaultTimeout(120_000);
 
 async function shot(name) {
   for (const dir of [OUT, ART]) {
@@ -23,18 +23,20 @@ async function shot(name) {
   }
 }
 
-async function setup(qs) {
-  await page.goto(`${BASE}/${qs}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForFunction(() => window.holdStill !== undefined, null, { timeout: 60000 });
+/** Navigate, run start() through loading → playing, hide HUD chrome. */
+async function readyGame(qs) {
+  await page.goto(`${BASE}/${qs}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.waitForFunction(() => window.holdStill !== undefined, null, { timeout: 60_000 });
   await page.evaluate(async () => {
     const { game, renderer, ui } = window.holdStill;
     renderer.setAnimationLoop(null);
-    ui.show('none');
     await game.start();
+    if (game.mode !== 'playing') throw new Error(`expected playing, got ${game.mode}`);
+    ui.show('none');
   });
 }
 
-await setup('?debug&monster=hollow&mode=fuses');
+await readyGame('?debug&monster=hollow&mode=fuses');
 await page.evaluate(() => {
   const { game, renderer } = window.holdStill;
   const m = game.monster;
@@ -46,15 +48,14 @@ await page.evaluate(() => {
   game.player.x = s.x;
   game.player.z = s.z;
   game.player.flashlightOn = true;
-  const tick = () => {
+  for (let i = 0; i < 30; i++) {
     m.model.update(0.05, { threat: m, speed: m.speed });
     renderer.render(game.scene, game.camera);
-  };
-  for (let i = 0; i < 24; i++) tick();
+  }
 });
 await shot('animated-hollow-walk');
 
-await setup('?debug&monster=crawler&mode=fuses');
+await readyGame('?debug&monster=crawler&mode=fuses');
 await page.evaluate(() => {
   const { game, renderer } = window.holdStill;
   const m = game.monster;
@@ -63,27 +64,30 @@ await page.evaluate(() => {
   m.z = s.z;
   m.speed = 2.8;
   m.state = 'patrol';
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 30; i++) {
     m.model.update(0.05, { threat: m, speed: m.speed });
     renderer.render(game.scene, game.camera);
   }
 });
 await shot('animated-crawler-stalk');
 
-await setup('?debug&monster=watcher&mode=fuses');
+await readyGame('?debug&monster=watcher&mode=fuses');
 await page.evaluate(() => {
-  const { game } = window.holdStill;
+  const { game, renderer } = window.holdStill;
   const [s] = game.level.find('S');
   game.player.x = s.x;
   game.player.z = s.z;
   game.monster.x = s.x + 0.7;
   game.monster.z = s.z;
   game.caught('chase');
-  for (let i = 0; i < 40 && game.mode === 'caught'; i++) game.update(0.033, new Set());
+  for (let i = 0; i < 50 && game.mode === 'caught'; i++) {
+    game.update(0.033, new Set());
+    renderer.render(game.scene, game.camera);
+  }
 });
 await shot('animated-fp-kill-watcher');
 
-await setup('?debug&monster=watcher&wildcard=hush&mode=fuses&force=1');
+await readyGame('?debug&monster=watcher&wildcard=hush&mode=fuses&force=1');
 await page.evaluate(() => {
   const { game, renderer } = window.holdStill;
   const w = game.wildcards?.find((x) => x.kind === 'hush');
@@ -92,7 +96,7 @@ await page.evaluate(() => {
     w.x = s.x + 5;
     w.z = s.z + 1;
     w.speed = 1.2;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 25; i++) {
       w.model.update(0.05, { threat: w });
       renderer.render(game.scene, game.camera);
     }
@@ -100,7 +104,7 @@ await page.evaluate(() => {
 });
 await shot('animated-wildcard-hush');
 
-await setup('?debug&monster=watcher&wildcard=swarm&mode=fuses&force=1');
+await readyGame('?debug&monster=watcher&wildcard=swarm&mode=fuses&force=1');
 await page.evaluate(() => {
   const { game, renderer } = window.holdStill;
   const w = game.wildcards?.find((x) => x.kind === 'swarm');
@@ -108,7 +112,7 @@ await page.evaluate(() => {
   if (w?.model) {
     w.x = s.x + 4;
     w.z = s.z;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 25; i++) {
       w.model.update(0.05, { threat: w });
       renderer.render(game.scene, game.camera);
     }
