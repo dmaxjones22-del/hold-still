@@ -1,0 +1,204 @@
+// Game threat state → human-readable animated GLB clip names.
+const WALK_AT = 0.45;
+const RUN_AT = 3.2;
+const IDLE = 'Idle';
+const WALK = 'Walk';
+const RUN = 'Run';
+const STUNNED = 'Stunned';
+const NOTICE = 'Notice';
+const ATTACK = 'Attack';
+
+function stunned(threat) {
+  if (threat.state === 'stunned' || (threat.pinned ?? 0) > 0) return { name: STUNNED };
+  return null;
+}
+
+function snared(threat) {
+  if ((threat.snareHold ?? 0) > 0) return { name: STUNNED };
+  return null;
+}
+
+function frenzy(threat) {
+  if ((threat.frenzyFor ?? 0) > 0) return { name: RUN, speed: 1.5 };
+  return null;
+}
+
+function move(threat, idle = IDLE, walk = WALK, run = RUN) {
+  const spd = threat.speed ?? 0;
+  if (spd > RUN_AT) return { name: run, speed: Math.min(2, spd / 4.2) };
+  if (spd > WALK_AT) return { name: walk, speed: Math.min(2, spd / 2.5) };
+  return { name: idle };
+}
+
+export function resolveAnimatedMonsterClip(kind, threat) {
+  if (threat._playKill && threat._killClipName) {
+    return { name: threat._killClipName, once: true, speed: 1 };
+  }
+  const stun = stunned(threat) ?? snared(threat) ?? frenzy(threat);
+  if (stun) return stun;
+
+  const st = threat.state;
+
+  switch (kind) {
+    case 'watcher':
+      if (threat._frozenWatch || threat.watched) return { name: 'Frozen (being watched)' };
+      if (st === 'listen' || st === 'peek' || st === 'alert') return { name: NOTICE };
+      if (st === 'attack' || st === 'hunt') return st === 'attack' ? { name: ATTACK } : move(threat);
+      return move(threat);
+    case 'hollow':
+      if (st === 'entranced') return { name: 'Music Box' };
+      if (st === 'listen' || st === 'alert') return { name: 'Hears you' };
+      if (st === 'attack') return { name: ATTACK };
+      return move(threat);
+    case 'still': {
+      const frozen = threat.model?.frozen ?? threat.frozen ?? 0;
+      if (frozen > 0.5) return { name: 'Standing still' };
+      if (st === 'rush' || (threat.speed ?? 0) > RUN_AT) return { name: 'Rush', speed: 1.2 };
+      if ((threat.speed ?? 0) > WALK_AT) return { name: 'Move' };
+      return { name: 'Head open' };
+    }
+    case 'crawler':
+      if (threat.surface === 'ceiling') {
+        return { name: 'Ceiling crawl', speed: Math.min(2, (threat.speed ?? 1) / 2.5) };
+      }
+      if (st === 'drop' || st === 'pounce') return { name: 'Pounce', once: true };
+      if (st === 'charge' || st === 'chase') return { name: 'Run', speed: Math.min(2, (threat.speed ?? 3) / 3.5) };
+      if (st === 'listen' || st === 'alert') return { name: 'Scream', once: true };
+      if ((threat.speed ?? 0) > WALK_AT) return { name: 'Stalk' };
+      return { name: IDLE };
+    case 'mimic':
+      if (threat.revealed || threat.model?.revealed) {
+        if (threat._playReveal) return { name: 'Reveal', once: true };
+        if (st === 'attack') return { name: ATTACK };
+        if ((threat.speed ?? 0) > RUN_AT) {
+          return { name: 'Run (true form)', speed: Math.min(2, (threat.speed ?? 3) / 4) };
+        }
+        if ((threat.speed ?? 0) > WALK_AT) return { name: 'Walk (true form)' };
+        return { name: 'Idle (true form)' };
+      }
+      return move(threat);
+    case 'tally':
+      if (st === 'listen' || st === 'alert') return { name: 'Listens for breath' };
+      if (st === 'attack') return { name: ATTACK };
+      return move(threat);
+    case 'moth':
+      if (st === 'dive') return { name: 'Dive' };
+      if (threat.surface === 'wall' || st === 'crawl') return { name: 'Crawl' };
+      if ((threat.speed ?? 0) > 1.2) return { name: 'Fly', speed: Math.min(2, threat.speed / 3) };
+      return { name: 'Hover' };
+    case 'lullaby':
+      if (st === 'dormant' || st === 'calm') return { name: IDLE };
+      if (st === 'windDown') return { name: 'Winds down' };
+      if (st === 'entranced') return { name: 'Dance' };
+      return move(threat, IDLE, WALK, RUN);
+    case 'taxidermist':
+      if (st === 'work' || threat.working) return { name: 'Working' };
+      if (st === 'attack') return { name: ATTACK };
+      return move(threat);
+    case 'grinner':
+      if (st === 'recoil') return { name: 'Eyes open' };
+      if (st === 'attack') return { name: ATTACK };
+      if (threat.model?.grin > 0.5 || st === 'stalk') return { name: 'Staring' };
+      return move(threat);
+    case 'collector':
+      if (st === 'snatch') return { name: 'Snatch' };
+      if (st === 'stash') return { name: 'Stash in sack' };
+      if (st === 'watch' || st === 'listen') return { name: NOTICE };
+      if (st === 'attack') return { name: ATTACK };
+      return move(threat);
+    case 'puppeteer':
+      if (st === 'grab' || st === 'snatch') return { name: 'Grab (not a kill)' };
+      if (threat.cutProgress > 0) return { name: 'Strings cut' };
+      if (st === 'call' || st === 'lure') return { name: 'Calling' };
+      return { name: 'Dragged', speed: Math.min(1.5, (threat.speed ?? 1) / 2) };
+    case 'hunger':
+      if (threat.sated > 0 || st === 'dormant') return { name: 'Fed asleep' };
+      if (threat._feeding) return { name: 'Fed' };
+      if (st === 'wake') return { name: 'Wakes' };
+      if (threat.hunger > 0.3) return { name: 'Hungry' };
+      return { name: IDLE };
+    case 'faceless':
+      if (threat._playReveal) return { name: 'Reveal scream', once: true };
+      if (st === 'attack' || st === 'charge') return { name: ATTACK };
+      return move(threat);
+    case 'tenant':
+      if (threat._playLock) return { name: 'Lock a locker', once: true };
+      if (st === 'attack' || st === 'ambush') return { name: ATTACK };
+      return move(threat);
+    case 'hostess':
+      if (st === 'resetting') return { name: 'Reset' };
+      if (st === 'interrupt') return { name: 'Interrupted' };
+      if (st === 'curtsy') return { name: 'Curtsy' };
+      if (st === 'flee') return { name: 'Flee', speed: Math.min(2, (threat.speed ?? 3) / 2.8) };
+      if (st === 'stalk') return { name: 'Stalk', speed: Math.min(2, (threat.speed ?? 2.5) / 2.5) };
+      if (st === 'attack' || st === 'caught') return { name: ATTACK };
+      return { name: 'Glide', speed: Math.min(1.6, (threat.speed ?? 1.5) / 2) };
+    case 'echo':
+      if (st === 'attack') return { name: ATTACK };
+      return move(threat);
+    case 'hush':
+      if (threat.banished) return { name: 'Banished', once: true };
+      if (threat._playOverload) return { name: 'Overload', once: true };
+      if ((threat.speed ?? 0) > RUN_AT) {
+        return { name: 'Drift fast', speed: Math.min(1.5, (threat.speed ?? 2) / 2.5) };
+      }
+      return { name: 'Drift' };
+    case 'shadow':
+      if (threat.banished) return { name: 'Banished', once: true };
+      if (threat._playDetach) return { name: 'Peels off', once: true };
+      if (threat._grabbing) return { name: 'Draining you' };
+      if (!threat.detached) return { name: 'Attached to you' };
+      if (threat._shadowLit) return { name: 'Slowed by the dark' };
+      if (st === 'hunt' || (threat.speed ?? 0) > WALK_AT) {
+        return { name: 'Hunt', speed: Math.min(2, (threat.speed ?? 3) / 3.2) };
+      }
+      return { name: 'Drift' };
+    case 'swarm':
+      if (threat._flareHits === 1) return { name: 'First flare', once: true };
+      if (threat._flareHits >= 2) return { name: 'Second flare', once: true };
+      if (st === 'call') return { name: 'Calling monsters' };
+      if (st === 'surround') return { name: 'Around you' };
+      if ((threat.speed ?? 0) > WALK_AT) return { name: 'Drift', speed: 1.2 };
+      return { name: 'Hover' };
+    default:
+      if (st === 'attack') return { name: ATTACK };
+      return move(threat);
+  }
+}
+
+export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
+  void variantKey;
+  if (remote._pairedKillClip) return { name: remote._pairedKillClip, once: true, pairedCoop: true };
+  if (remote._playDeath) return { name: 'Death', once: true };
+  if (remote.sliding) return { name: 'Hurt', speed: 0.35 };
+  if (remote.downed) return { name: 'Hurt', speed: 0.2 };
+  if (remote.reviveProgress > 0) return { name: 'Use', speed: 0.9 };
+  if (remote.hidden) return { name: 'Hide in locker' };
+  if (remote.holdingBreath) return { name: 'Hold still' };
+  const spd = Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
+  const crouch = (remote.eye ?? 1.65) < 1.2;
+  if (crouch) {
+    if (spd > 0.5) return { name: 'Crouch walk', speed: Math.min(1.8, spd / 2) };
+    return { name: 'Crouch' };
+  }
+  if (spd > 4) return { name: 'Run', speed: Math.min(2, spd / 5) };
+  if (spd > 0.35) return { name: 'Walk', speed: Math.min(1.8, spd / 2.7) };
+  return { name: IDLE };
+}
+
+export function resolveAnimatedRescueSurvivorClip(state) {
+  if (!state.following) return { name: 'Crouch' };
+  if (state.moving) {
+    const spd = state.speed ?? 0;
+    if (spd > 3.5) return { name: 'Run', speed: Math.min(1.8, spd / 4) };
+    return { name: 'Walk', speed: Math.min(1.6, spd / 2.5) };
+  }
+  return { name: IDLE };
+}
+
+export function resolveHungerPatchClip(threat) {
+  if (threat.asleep || threat.sated > 0) return { name: 'Fed asleep' };
+  if (threat._spread) return { name: 'Spreads in', once: true };
+  if (threat.hunger > 0.4) return { name: 'Hungry' };
+  return { name: IDLE };
+}

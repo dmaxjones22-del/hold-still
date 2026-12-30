@@ -460,5 +460,42 @@ document.addEventListener('visibilitychange', keepRoundRunning);
 keepRoundRunning();
 
 if (new URLSearchParams(location.search).has('debug')) {
-  window.holdStill = { game, input, post, audio, renderer, coop, ui, getModelDebugSnapshot };
+  window.holdStill = {
+    game,
+    input,
+    post,
+    audio,
+    renderer,
+    coop,
+    ui,
+    getModelDebugSnapshot,
+    /** Debug: monster + victim paired kill at shared transform (for screenshots/tests). */
+    async previewCoopPairedKill(kind, killIndex = 0) {
+      const { GlbRemoteBody } = await import('./models/modelFactories.js');
+      const {
+        loadCoopPairedKills, pairedSurvivorClipForKill, playPairedKillOnAvatar,
+      } = await import('./models/coopPairedKills.js');
+      const { pickKillClip } = await import('./models/killClips.js');
+      await loadCoopPairedKills();
+      const monsterKind = kind || game.monster.kind;
+      const model = game.monster.model;
+      const goreOn = ui?.settings?.values?.gore !== false;
+      const pick = pickKillClip(monsterKind, killIndex, goreOn, model.actions);
+      if (!pick) return null;
+      game.monster._killClipName = pick.name;
+      game.monster._playKill = true;
+      model.setKillView?.(true, pick.showGore);
+      model.playClip?.(pick.name, { once: true, fade: 0.05 });
+      if (!window._pairedPreviewBody) {
+        window._pairedPreviewBody = new GlbRemoteBody(0);
+        game.scene.add(window._pairedPreviewBody.root);
+      }
+      const victim = window._pairedPreviewBody;
+      victim.root.position.set(game.monster.x, game.monster.model.root.position.y, game.monster.z);
+      victim.root.rotation.y = game.monster.model.root.rotation.y;
+      const paired = pairedSurvivorClipForKill(monsterKind, pick.name);
+      if (paired) playPairedKillOnAvatar(victim, paired);
+      return { pick, paired };
+    },
+  };
 }

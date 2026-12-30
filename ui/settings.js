@@ -43,6 +43,7 @@ export const TABS = [
       range('grain', 'Film grain', 100, 0, 150, 5, '%'),
       range('distortion', 'Lens distortion', 100, 0, 100, 5, '%', 'Colour separation toward the edges of the screen.'),
       range('vignette', 'Vignette', 100, 0, 100, 5, '%'),
+      toggle('gore', 'Gore kills', true, 'Brutal gore meshes during kill cinematics. Off keeps clean kills.'),
     ]},
   ]},
   { id: 'audio', label: 'Audio', icon: 'audio', groups: [

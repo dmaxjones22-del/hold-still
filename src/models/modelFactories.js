@@ -5,9 +5,13 @@ import { RiggedBody } from './riggedBody.js';
 import { resolveRescueSurvivorClip, resolveSurvivorClip } from './animClips.js';
 import {
   attachProp, cloneInstance, cloneTaxidermyPose, cloneTemplate, hasTemplate,
-  isRiggedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
+  isRiggedTemplate, isAnimatedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
 } from './glbCache.js';
 import { SwarmRiggedModel } from './swarmRigged.js';
+import {
+  pairedKillClipFinished,
+  playPairedKillOnAvatar,
+} from './coopPairedKills.js';
 
 const CROSSFADE = 0.2;
 
@@ -18,12 +22,23 @@ function requireTemplate(key) {
 function createBody(key, options = {}) {
   requireTemplate(key);
   const kind = options.kind ?? key;
-  if (isRiggedTemplate(key)) return new RiggedBody(key, { kind, ...options });
+  if (isRiggedTemplate(key) || isAnimatedTemplate(key)) {
+    return new RiggedBody(key, { kind, ...options });
+  }
   return new GlbBody(key, options);
 }
 
 function playSurvivorClip(avatar, clip) {
-  if (!avatar?.actions || !clip?.name) return;
+  if (!avatar?.mixer || !clip?.name) return;
+  if (clip.pairedCoop) {
+    if (avatar._clipName !== clip.name) {
+      if (!playPairedKillOnAvatar(avatar, clip.name)) {
+        playSurvivorClip(avatar, { name: 'Death', once: true });
+      }
+    }
+    return;
+  }
+  if (!avatar?.actions) return;
   if (avatar._clipName === clip.name) {
     if (clip.speed != null && avatar._current) avatar._current.timeScale = clip.speed;
     return;
@@ -33,7 +48,10 @@ function playSurvivorClip(avatar, clip) {
     ?? Object.values(avatar.actions).find((a) => a._clip.name.toLowerCase().includes(clip.name));
   if (!action) return;
   const prev = avatar._current;
-  action.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(CROSSFADE).play();
+  action.reset();
+  action.setLoop(clip.once ? THREE.LoopOnce : THREE.LoopRepeat, clip.once ? 1 : Infinity);
+  action.clampWhenFinished = !!clip.once;
+  action.fadeIn(CROSSFADE).play();
   action.timeScale = clip.speed ?? 1;
   if (prev && prev !== action) action.crossFadeFrom(prev, CROSSFADE, false);
   avatar._current = action;
@@ -230,7 +248,11 @@ export class GlbRemoteBody {
 
   animate(dt, remote) {
     this.mixer?.update(dt);
-    playSurvivorClip(this, resolveSurvivorClip(remote));
+    const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
+    playSurvivorClip(this, resolveSurvivorClip(remote, key));
+    if (remote._pairedKillClip && pairedKillClipFinished(this)) {
+      remote._pairedKillClip = null;
+    }
   }
 }
 
@@ -245,7 +267,7 @@ export class CollectorRiggedBody extends RiggedBody {
 
 export function createCollectorModel() {
   requireTemplate('collector');
-  if (isRiggedTemplate('collector')) {
+  if (isRiggedTemplate('collector') || isAnimatedTemplate('collector')) {
     return new CollectorRiggedBody('collector', { kind: 'collector' });
   }
   return new GlbBody('collector');
@@ -262,7 +284,7 @@ export class PuppeteerRiggedBody extends RiggedBody {
 
 export function createPuppeteerModel() {
   requireTemplate('puppeteer');
-  if (isRiggedTemplate('puppeteer')) {
+  if (isRiggedTemplate('puppeteer') || isAnimatedTemplate('puppeteer')) {
     return new PuppeteerRiggedBody('puppeteer', { kind: 'puppeteer' });
   }
   return new GlbBody('puppeteer');
@@ -332,7 +354,7 @@ export class HungerRiggedBody extends RiggedBody {
 
 export function createHungerModel() {
   requireTemplate('hunger');
-  if (isRiggedTemplate('hunger')) return new HungerRiggedBody();
+  if (isRiggedTemplate('hunger') || isAnimatedTemplate('hunger')) return new HungerRiggedBody();
   return new GlbBody('hunger');
 }
 
@@ -381,7 +403,7 @@ export class FacelessRiggedBody extends RiggedBody {
 
 export function createFacelessModel() {
   for (const key of FACELESS_VARIANTS) requireTemplate(key);
-  if (isRiggedTemplate('faceless')) return new FacelessRiggedBody();
+  if (isRiggedTemplate('faceless') || isAnimatedTemplate('faceless')) return new FacelessRiggedBody();
   return new GlbBody('faceless');
 }
 
@@ -415,7 +437,7 @@ export class HushRiggedBody extends RiggedBody {
 
 export function createHushModel() {
   requireTemplate('hush');
-  if (isRiggedTemplate('hush')) return new HushRiggedBody();
+  if (isRiggedTemplate('hush') || isAnimatedTemplate('hush')) return new HushRiggedBody();
   return new GlbBody('hush');
 }
 
@@ -449,11 +471,14 @@ export class ShadowRiggedBody extends RiggedBody {
 
 export function createShadowModel() {
   requireTemplate('shadow');
-  if (isRiggedTemplate('shadow')) return new ShadowRiggedBody();
+  if (isRiggedTemplate('shadow') || isAnimatedTemplate('shadow')) return new ShadowRiggedBody();
   return new GlbBody('shadow');
 }
 
 export function createSwarmModel() {
+  if (hasTemplate('swarm') && (isRiggedTemplate('swarm') || isAnimatedTemplate('swarm'))) {
+    return new RiggedBody('swarm', { kind: 'swarm', hover: true });
+  }
   requireTemplate('swarm-bug');
   return new SwarmRiggedModel();
 }

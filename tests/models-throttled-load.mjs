@@ -1,5 +1,5 @@
 /**
- * Proves rigged GLBs win under slow network: parallel load + late swap.
+ * Proves animated (then rigged) GLBs load under slow network: parallel load + late swap.
  * Delays each assets/models GLB request by 1.5s (serial cumulative would exceed old 8s cap).
  */
 import assert from 'node:assert/strict';
@@ -91,8 +91,8 @@ const probe = await page.evaluate(() => {
 assert.ok(probe.mainRigged, 'main monster should use rigged GLB (SkinnedMesh)');
 assert.ok(probe.wild.tenant, 'tenant wildcard should be rigged');
 
-for (const kind of ['hush', 'swarm-bug']) {
-  await page.goto(`${BASE}/?debug&wildcard=${kind === 'swarm-bug' ? 'swarm' : kind}&monster=watcher`, { waitUntil: 'domcontentloaded' });
+for (const kind of ['hush', 'swarm']) {
+  await page.goto(`${BASE}/?debug&wildcard=${kind}&monster=watcher`, { waitUntil: 'domcontentloaded' });
   await page.click('[data-action="solo"]');
   await page.click('[data-action="start-solo"]');
   await page.waitForFunction(() => window.holdStill?.game?.mode === 'playing', null, { timeout: 180000 });
@@ -101,13 +101,14 @@ for (const kind of ['hush', 'swarm-bug']) {
     let skinned = false;
     w?.model?.root?.traverse?.((n) => { if (n.isSkinnedMesh) skinned = true; });
     return skinned;
-  }, kind === 'swarm-bug' ? 'swarm' : kind);
-  assert.ok(rigged, `${kind} wildcard should be rigged`);
+  }, kind);
+  assert.ok(rigged, `${kind} wildcard should be skinned GLB`);
 }
-assert.equal(probe.debug?.entries?.tenant, 'rigged-glb');
-assert.equal(probe.debug?.entries?.watcher, 'rigged-glb');
+const skinnedSource = (key) => probe.debug?.entries?.[key];
+assert.ok(skinnedSource('tenant') === 'animated-glb' || skinnedSource('tenant') === 'rigged-glb');
+assert.ok(skinnedSource('watcher') === 'animated-glb' || skinnedSource('watcher') === 'rigged-glb');
 
-console.log('Throttled rigged model load checks passed.');
+console.log('Throttled model load checks passed.');
 await browser.close();
 shutdown();
 process.exit(0);
