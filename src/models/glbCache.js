@@ -56,6 +56,13 @@ export const SURVIVOR_VARIANTS = ['survivor', 'survivor-grey', 'survivor-olive',
 export const MIMIC_VARIANTS = ['mimic', 'mimic-grey', 'mimic-olive', 'mimic-rust'];
 export const FACELESS_VARIANTS = ['faceless', 'faceless-grey', 'faceless-olive', 'faceless-rust'];
 
+export const REFLECTION_VARIANTS = ['reflection', 'reflection-grey', 'reflection-olive', 'reflection-rust'];
+
+/** Models whose own see-through, cut-out and glowing materials are kept. The rest are flattened to opaque. */
+const KEEPS_MATERIALS = new Set(['wraith', 'mourner', 'cold', 'inquisitor', 'caller', ...REFLECTION_VARIANTS]);
+/** Colours a borrowed model so a stand-in doesn't read as the creature it was borrowed from. */
+const STAND_IN_TINT = { sleeper: 0x8f86a8, illusioner: 0x9fc4b4 };
+
 export const PROP_KEYS = [
   'collector-nest',
   'puppeteer-perch',
@@ -141,7 +148,7 @@ function stabilizeSkinnedMeshes(root) {
   });
 }
 
-function prepareObject3D(object, { skinMap = isBrowser } = {}) {
+function prepareObject3D(object, { skinMap = isBrowser, keepMaterials = false, tint = null } = {}) {
   const map = skinMap ? skinTexture() : null;
   object.traverse((node) => {
     if (!node.isMesh) return;
@@ -151,13 +158,27 @@ function prepareObject3D(object, { skinMap = isBrowser } = {}) {
     const mats = Array.isArray(src) ? src : [src];
     node.material = mats.map((m) => {
       const colour = m.color?.clone?.() ?? new THREE.Color(0x888888);
-      return new THREE.MeshStandardMaterial({
+      if (tint != null) colour.multiply(new THREE.Color(tint));
+      const plain = new THREE.MeshStandardMaterial({
         color: colour,
         map: m.map ?? map,
         roughness: 0.82,
         metalness: m.metalness ?? 0.08,
         flatShading: true,
       });
+      if (keepMaterials) {
+        plain.name = m.name;
+        plain.side = m.side;
+        plain.transparent = m.transparent;
+        plain.opacity = m.opacity;
+        plain.alphaTest = m.alphaTest;
+        plain.emissive.copy(m.emissive);
+        plain.emissiveMap = m.emissiveMap;
+        plain.emissiveIntensity = m.emissiveIntensity;
+        // Flat overlays never hide what is behind them, but a see-through body has to hide its own back.
+        plain.depthWrite = !['Frost', 'Mist'].includes(m.name);
+      }
+      return plain;
     });
     if (!Array.isArray(src)) node.material = node.material[0];
   });
@@ -194,7 +215,9 @@ function bindKillMeshRefs(root) {
 
 function registerTemplate(key, gltf, rigged, { animated = false } = {}) {
   // Plain clone leaves SkinnedMesh skeletons pointing at the original bones.
-  const scene = prepareObject3D(rigged ? skeletonClone(gltf.scene) : gltf.scene.clone(true));
+  const scene = prepareObject3D(rigged ? skeletonClone(gltf.scene) : gltf.scene.clone(true), {
+    keepMaterials: KEEPS_MATERIALS.has(key), tint: STAND_IN_TINT[key] ?? null,
+  });
   if (rigged) {
     stabilizeSkinnedMeshes(scene);
     bindKillMeshRefs(scene);
@@ -318,6 +341,7 @@ export function templateFaceY(key) {
 
 export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
   const keys = new Set([monsterId]);
+  if (monsterId === 'rot') keys.delete('rot'); // it grows on the building and has no body to load
   if (monsterId === 'mimic') {
     for (const k of MIMIC_VARIANTS) keys.add(k);
     for (const k of SURVIVOR_VARIANTS) keys.add(k);
@@ -353,6 +377,8 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
       keys.add('swarm-bug');
     }
     if (id === 'tenant') keys.add('tenant-keys');
+    if (id === 'caller' || id === 'illusioner') keys.add(id);
+    if (id === 'reflection') for (const k of REFLECTION_VARIANTS) keys.add(k);
   }
   if (coop || missionId === 'rescue') {
     for (const k of SURVIVOR_VARIANTS) keys.add(k);

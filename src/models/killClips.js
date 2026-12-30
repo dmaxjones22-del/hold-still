@@ -24,9 +24,24 @@ export const CLEAN_KILL_CLIPS = {
   swarm: ['Kill 1 They got in', 'Kill 2 All of them at once'],
 };
 
+/**
+ * Kill clips these creatures are still waiting for. A name starts being used as soon as a clip called exactly that is in
+ * the creature's GLB; until then its catch plays the generic lunge. See docs/new-content-spec.md for what each needs.
+ */
+export const EXPECTED_KILL_CLIPS = {
+  wraith: ['Kill 1 Soul first', 'Kill 2 Through you', 'Kill 3 Cold breath'],
+  mourner: ['Kill 1 Found you', 'Kill 2 Held close', 'Kill 3 Under the veil'],
+  cold: ['Kill 1 Frozen solid', 'Kill 2 Last breath', 'Kill 3 Shatter'],
+  inquisitor: ['Kill 1 Confess', 'Kill 2 The iron', 'Kill 3 Judgement'],
+  sleeper: ['Kill 1 Wide awake', 'Kill 2 Do not wake it', 'Kill 3 Dragged under'],
+  caller: ['Kill 1 Come here', 'Kill 2 Your own voice', 'Kill 3 Unhinged'],
+  reflection: ['Kill 1 Smile back', 'Kill 2 Through the glass', 'Kill 3 Your place'],
+  illusioner: ['Kill 1 Not a door', 'Kill 2 Nobody there', 'Kill 3 It was never real'],
+};
+
 export function monsterHasKillClips(kind) {
   if (isGoreMappingLoaded() && goreKillsForKind(kind).length) return true;
-  return (CLEAN_KILL_CLIPS[kind]?.length ?? 0) > 0;
+  return (CLEAN_KILL_CLIPS[kind]?.length ?? 0) > 0 || Object.hasOwn(EXPECTED_KILL_CLIPS, kind ?? '');
 }
 
 /** Ensure mapping is present in browser before kill pick (no-op when already loaded). */
@@ -55,7 +70,7 @@ export function pickKillClip(kind, index, goreOn, actions = {}) {
     };
   }
 
-  const clean = CLEAN_KILL_CLIPS[kind];
+  const clean = CLEAN_KILL_CLIPS[kind] ?? EXPECTED_KILL_CLIPS[kind]?.filter((name) => actions[name]);
   if (!clean?.length) return null;
   const gorePool = Object.keys(actions).filter((n) => n.startsWith('Gore Kill'));
   let pool;

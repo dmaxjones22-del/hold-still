@@ -5,7 +5,7 @@ import { RiggedBody } from './riggedBody.js';
 import { resolveRescueSurvivorClip, resolveSurvivorClip } from './animClips.js';
 import {
   attachProp, cloneInstance, cloneTaxidermyPose, cloneTemplate, hasTemplate,
-  isRiggedTemplate, isAnimatedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
+  isRiggedTemplate, isAnimatedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, REFLECTION_VARIANTS, SURVIVOR_VARIANTS,
 } from './glbCache.js';
 import { SwarmRiggedModel } from './swarmRigged.js';
 import {
@@ -498,4 +498,120 @@ export function createTenantKeysPickup() {
   group.add(light);
   group.userData.spin = true;
   return group;
+}
+
+export function createWraithModel() { return createBody('wraith'); }
+export function createMournerModel() { return createBody('mourner'); }
+export function createInquisitorModel() { return createBody('inquisitor'); }
+export function createCallerModel() { return createBody('caller'); }
+export function createIllusionerModel() { return createBody('illusioner'); }
+
+/** The Cold One. Its 'Frost' floor patch and 'Mist' are skinned to the body, so they are spread in the shader. */
+export class ColdRiggedBody extends RiggedBody {
+  constructor() {
+    super('cold', { kind: 'cold' });
+    this.frost = 0;
+    this._spread = { value: 0.3 };
+    this._veils = [];
+    this.mesh.traverse((node) => {
+      if (!node.isMesh || !['Frost', 'Mist'].includes(node.material?.name)) return;
+      node.castShadow = false;
+      node.material = node.material.clone();
+      node.material.onBeforeCompile = (shader) => {
+        shader.uniforms.uSpread = this._spread;
+        shader.vertexShader = `uniform float uSpread;\n${shader.vertexShader}`
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= uSpread;');
+      };
+      this._veils.push(node.material);
+    });
+  }
+
+  update(dt, pose = {}) {
+    this.frost += ((pose.frost ?? 0) - this.frost) * (1 - Math.exp(-1.5 * dt));
+    this._spread.value = 0.3 + this.frost * 1.3;
+    for (const material of this._veils) material.opacity = material.name === 'Frost' ? 0.35 + this.frost * 0.65 : 0.2 + this.frost * 0.6;
+    super.update(dt, pose);
+  }
+}
+
+export function createColdModel() {
+  requireTemplate('cold');
+  return new ColdRiggedBody();
+}
+
+/** The Reflection, in whichever of the four jackets it rolled for the match. */
+export class ReflectionRiggedBody extends RiggedBody {
+  constructor() {
+    super(REFLECTION_VARIANTS[0], { kind: 'reflection' });
+    this.variant = 0;
+  }
+
+  setVariant(index = 0) {
+    const next = ((index % REFLECTION_VARIANTS.length) + REFLECTION_VARIANTS.length) % REFLECTION_VARIANTS.length;
+    if (next === this.variant) return;
+    this.variant = next;
+    const key = REFLECTION_VARIANTS[next];
+    requireTemplate(key);
+    this.rig.clear();
+    this.assetKey = key;
+    const inst = cloneInstance(key);
+    this.mesh = inst.root;
+    this.rig.add(this.mesh);
+    this.mixer = inst.mixer;
+    this.actions = inst.actions ?? {};
+    this._playerCamera = inst.root.userData._playerCamera ?? null;
+    this._eyelids = inst.root.userData._eyelids ?? null;
+    this._gore = inst.root.userData._gore ?? null;
+    this._current = null;
+    this._lastClipName = null;
+    this._saltsMats = null;
+  }
+
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    const smile = (pose.threat ?? this._animThreat)?.grinning;
+    if (!smile) return;
+    // Walking and running clips hold the face blank, so the late smile is kept on over them.
+    this.mesh.traverse((node) => {
+      const index = node.morphTargetDictionary?.Grin;
+      if (index != null) node.morphTargetInfluences[index] = 1;
+    });
+  }
+}
+
+export function createReflectionModel() {
+  requireTemplate('reflection');
+  return new ReflectionRiggedBody();
+}
+
+/** Stand-in Sleeper: lies curled on its side until it stirs, then gets up. */
+export class SleeperRiggedBody extends RiggedBody {
+  constructor() {
+    super('sleeper', { kind: 'sleeper' });
+    this._curled = 1;
+  }
+
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    const target = pose.curled ?? 0;
+    this._curled += (target - this._curled) * (1 - Math.exp(-3.2 * dt));
+    const c = this._curled;
+    this.rig.rotation.z = c * 1.45;
+    this.rig.position.y += c * 0.3;
+    this.rig.scale.set(1, 1 - c * 0.32, 1);
+  }
+}
+
+export function createSleeperModel() {
+  requireTemplate('sleeper');
+  return new SleeperRiggedBody();
+}
+
+/** The Rot is drawn by its own growth (rotGrowth.js); this only satisfies what the game asks of a monster's body. */
+export function createRotModel() {
+  const root = new THREE.Group();
+  return {
+    root, bodiless: true, frozen: 0, update() {}, alignFace() {}, putFaceAt() {}, setKillView() {}, setDisguise() {},
+    facePosition: () => root.getWorldPosition(new THREE.Vector3()),
+  };
 }

@@ -16,8 +16,20 @@ MOVEMENT
 
 EXTRA FILES
 - Echo trail: the lighter Echo copy without kills.
-- Rust, olive and grey: jacket colours for the Survivor, Mimic and Faceless.
+- Rust, olive and grey: jacket colours for the Survivor, Mimic, Faceless and Reflection.
 - Hunger patches: the small spreading pieces.
+
+NO KILL CLIPS YET
+The Mourner, Cold One, Wraith, Inquisitor, Caller and Reflection have no kill clips, PlayerCamera, Eyelids or Gore.
+The Inquisitor is almost finished. The clip names each one is waiting for are in docs/new-content-spec.md.
+
+SPECIAL PARTS
+- Cold One: 'Frost' (floor patch) and 'Mist' are separate objects. Hide, scale or fade them on their own.
+- Wraith: semi-transparent. The 'Glow' material lights up the face.
+- Caller: morph 'Unhinge' (0 shut, 1 fully open). Its animations already use it.
+- Reflection: morph 'Grin' (0 blank, 1 grinning). Play 'Grin' for the late smile. One file per jacket colour.
+- Inquisitor: alternate 'Walk' and 'Idle' for the bursts and listening pauses. In 'Interrogate' the body's head goes about 0.8 m in front of him.
+- Wraith attack order: Wind-up, Fly (loop while it closes in), Lunge.
 
 ANIMATIONS (seconds)
 
@@ -282,3 +294,45 @@ The Survivor
   Hurt  0.9
   Hide in locker  4.0
   Death  2.4
+
+The Mourner
+  Idle  4.0
+  Walk  2.6
+  Sniff  4.0
+  Run  0.7
+  Attack  1.3
+
+The Cold One
+  Idle  4.0
+  Walk  2.2
+  Run  1.0
+  Attack  1.1
+
+The Wraith
+  Idle  5.0
+  Drift  3.0
+  Through a wall  2.0
+  Wind-up  1.4
+  Fly  0.8
+  Lunge  1.2
+
+The Inquisitor
+  Idle  5.0
+  Walk  1.5
+  Run  0.6
+  Attack  1.2
+  Interrogate  5.0
+
+The Caller
+  Idle  5.0
+  Call  3.4
+  Walk  1.4
+  Run  0.5
+  Attack  1.1
+
+The Reflection
+  Idle  4.0
+  Grin  3.0
+  Walk  1.3
+  Run  0.7
+  Attack  1.5
