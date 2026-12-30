@@ -59,7 +59,7 @@ function resolveBasicClip(kind, threat) {
       if (threat.inWall) return { name: 'Through a wall' };
       return speed > 0.2 ? { name: 'Drift' } : { name: IDLE };
     case 'mourner':
-      if (st === 'sniff') return { name: 'Sniff' };
+      if (st === 'sniff' || st === 'search') return { name: 'Sniff' };
       break;
     case 'cold':
       if (speed > 2.2) return { name: RUN, speed: speed / 2.8 };
@@ -77,6 +77,9 @@ function resolveBasicClip(kind, threat) {
     case 'sleeper':
       if (st === 'asleep') return { name: IDLE, speed: 0.4 };
       if (st === 'stirring') return { name: 'Hears you', once: true };
+      break;
+    case 'illusioner':
+      if (st === 'windup') return { name: attack, once: true };
       break;
   }
   return move(threat);

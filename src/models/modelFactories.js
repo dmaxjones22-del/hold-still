@@ -260,6 +260,16 @@ export class GlbRemoteBody {
   }
 }
 
+/** A survivor who isn't there, beckoning. Null unless the survivor models are loaded, which they are in co-op. */
+export function createSurvivorDecoy(name) {
+  if (!SURVIVOR_VARIANTS.every((key) => hasTemplate(key))) return null;
+  const body = new GlbRemoteBody([...String(name)].reduce((sum, char) => sum + char.charCodeAt(0), 0));
+  body.root.add(makeNameSprite(name));
+  const beckon = body.actions.Use ?? Object.values(body.actions)[0];
+  beckon?.reset().play();
+  return { root: body.root, update: (dt) => body.mixer?.update(dt) };
+}
+
 export class CollectorRiggedBody extends RiggedBody {
   attachNest(scene, nest) {
     this._nestProp?.removeFromParent?.();
@@ -503,7 +513,24 @@ export function createTenantKeysPickup() {
 export function createWraithModel() { return createBody('wraith'); }
 export function createMournerModel() { return createBody('mourner'); }
 export function createInquisitorModel() { return createBody('inquisitor'); }
-export function createCallerModel() { return createBody('caller'); }
+
+/** The Caller. Its jaw stays unhinged for as long as it is running someone down, over whatever clip is playing. */
+export class CallerRiggedBody extends RiggedBody {
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    if ((pose.threat ?? this._animThreat)?.state !== 'rush') return;
+    this.mesh.traverse((node) => {
+      const index = node.morphTargetDictionary?.Unhinge;
+      if (index != null) node.morphTargetInfluences[index] = 1;
+    });
+  }
+}
+
+export function createCallerModel() {
+  requireTemplate('caller');
+  return new CallerRiggedBody('caller', { kind: 'caller' });
+}
+
 export function createIllusionerModel() { return createBody('illusioner'); }
 
 /** The Cold One. Its 'Frost' floor patch and 'Mist' are skinned to the body, so they are spread in the shader. */

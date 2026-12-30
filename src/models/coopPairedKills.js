@@ -34,6 +34,14 @@ export const KIND_TO_CHARACTER = {
   hush: 'Hush',
   shadow: 'Second Shadow',
   swarm: 'Swarm',
+  wraith: 'Wraith',
+  mourner: 'Mourner',
+  cold: 'Cold One',
+  inquisitor: 'Inquisitor',
+  sleeper: 'Sleeper',
+  caller: 'Caller',
+  reflection: 'Reflection',
+  illusioner: 'Illusioner',
 };
 
 function assetUrl(file) {
