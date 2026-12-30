@@ -73,7 +73,9 @@ export class Crawler extends Walker {
   }
 
   hear(x, z, radius, loudness = radius) {
-    if (this.state === 'stunned' || this.distanceTo({ x, z }) > radius) return;
+    const phys = this.lastPlayer ? (this.lastPlayer.perkMods?.sense?.physical ?? 1) * (this.lastPlayer.charmMods?.sense?.physical ?? 1) : 1;
+    const reach = radius * Math.max(0.4, Math.min(1.4, phys));
+    if (this.state === 'stunned' || this.distanceTo({ x, z }) > reach) return;
     if (loudness < 40) {
       if (!['prowl', 'climb', 'chase'].includes(this.state)) return;
       const open = !this.level.blocksMovement(this.level.cellAt(x, z));

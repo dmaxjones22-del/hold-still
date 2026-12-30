@@ -43,19 +43,22 @@ export function updateLungs(player, dt, { holdingBreath = false, fear = 0, sprin
       player.gaspNoise = 0.9;
       player.gaspLock = GASP_LOCK;
       player.lungs = 0;
-      return { gasped: true, radius: GASP_RADIUS };
+      const loud = player.perkMods?.breathNoiseMul ?? 1;
+      return { gasped: true, radius: GASP_RADIUS * loud };
     }
     return { gasped: false, radius: 0 };
   }
 
   if (player.gaspLock > 0) return { gasped: false, radius: 0 };
-  player.lungs = Math.min(1, player.lungs + LUNG_REFILL * dt);
+  const refill = player.perkMods?.lungRefillMul ?? 1;
+  player.lungs = Math.min(1, player.lungs + LUNG_REFILL * dt * refill);
   player.breathIn = (player.breathIn ?? rand(...BREATH_EVERY)) - dt;
   if (player.breathIn > 0) return { gasped: false, radius: 0 };
   player.breathIn = rand(...BREATH_EVERY) * (sprinting ? 0.55 : 1);
   let radius = rand(...BREATH_RADIUS);
   if (sprinting) radius += 6;
   if (fear > 0.5) radius += 4;
+  radius *= player.perkMods?.breathNoiseMul ?? 1;
   return { gasped: false, radius };
 }
 

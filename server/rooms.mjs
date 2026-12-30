@@ -31,10 +31,24 @@ const cleanCode = (value) => text(value, 16).toUpperCase().replace(/[^A-Z0-9]/g,
 const cleanSetting = (value, fallback) => (typeof value === 'string' && /^[a-z0-9_-]{1,24}$/i.test(value) ? value : fallback);
 const PERK_IDS = new Set([
   'lightFeet', 'deepLungs', 'strongArm', 'nightEyes', 'quickHands', 'fieldMedic', 'keenEars', 'secondWind',
+  'packRat', 'featherweight', 'faintSoul', 'coldBlooded', 'scentless', 'steadyHands', 'lucky', 'ironGut',
+]);
+const CHARM_IDS = new Set([
+  'rabbitsFoot', 'owlFeather', 'driedLavender', 'crackedLens', 'emberStone',
+  'leadCoin', 'veiledLocket', 'duskCloak', 'lastBreath',
 ]);
 const cleanPerk = (value) => (typeof value === 'string' && PERK_IDS.has(value) ? value : null);
+const cleanCharmList = (value) => {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const id of value) {
+    if (typeof id === 'string' && CHARM_IDS.has(id) && !out.includes(id) && out.length < 2) out.push(id);
+  }
+  return out;
+};
 const LOADOUT_IDS = new Set([
   'bottle', 'battery', 'flare', 'soundgrenade', 'snare', 'salts', 'adrenaline', 'mirror', 'musicbox', 'worklamp',
+  'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'walkietalkie', 'sheet', 'ducttape', 'smokebomb', 'bandage',
 ]);
 const cleanLoadout = (value) => {
   if (!Array.isArray(value)) return [];
@@ -76,7 +90,7 @@ function lobbyPayload(room) {
     settings: { ...room.settings, teamPerks: perks },
     players: room.players.map((p) => ({
       id: p.id, name: p.name, ready: true, isHost: p.id === room.hostId, perkId: cleanPerk(p.perkId) || null,
-      loadout: cleanLoadout(p.loadout),
+      loadout: cleanLoadout(p.loadout), charmIds: cleanCharmList(p.charmIds),
     })),
   };
 }
@@ -461,6 +475,16 @@ export class RoomHub {
           if (taken) return { room, out: [] };
         }
         player.perkId = pick;
+        return { room, out: [{ msg: lobby(room) }] };
+      });
+      return undefined;
+    }
+
+    if (msg.type === 'pickCharms' && room.phase === 'lobby') {
+      await this.#change(conn.code, (room) => {
+        const player = room.players.find((p) => p.id === conn.playerId);
+        if (!player) return { room, out: [] };
+        player.charmIds = cleanCharmList(msg.charmIds);
         return { room, out: [{ msg: lobby(room) }] };
       });
       return undefined;

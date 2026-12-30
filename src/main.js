@@ -396,6 +396,7 @@ ui.setHandlers({
   },
   'lobby-settings': (settings) => coop.setSettings(settings),
   'pick-perk': ({ perkId }) => coop.pickPerk(perkId),
+  'pick-charms': ({ charmIds }) => coop.pickCharms(charmIds),
   'set-loadout': ({ loadout }) => coop.setLoadout(loadout),
   'profile-buy-perk': ({ perkId }) => ui.buyPerk?.(perkId),
   'profile-buy-item': ({ itemId }) => ui.buyItem?.(itemId),

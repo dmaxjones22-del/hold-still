@@ -25,7 +25,10 @@ export async function applySignedInSession(profile, ui, { token, username, remot
   // Merge keeps the higher XP/Marks/stash; without merge the cloud profile wins.
   const merged = mergeGuest ? mergeProfiles(profile.get(), remote) : remote;
   profile.save(merged);
-  if (ui) ui.equippedLoadout = profile.get().equippedLoadout ?? [];
+  if (ui) {
+    ui.equippedLoadout = profile.get().equippedLoadout ?? [];
+    ui.equippedCharms = profile.get().equippedCharms ?? [];
+  }
   await profile.pushToCloud();
 }
 
@@ -55,7 +58,10 @@ export async function restoreSignedInSession(profile, ui, auth = defaultAuth) {
     const localAhead = local.xp > remote.xp || local.stats.runs > remote.stats.runs;
     const next = localAhead ? mergeProfiles(local, remote) : remote;
     profile.save(next);
-    if (ui) ui.equippedLoadout = profile.get().equippedLoadout ?? [];
+    if (ui) {
+      ui.equippedLoadout = profile.get().equippedLoadout ?? [];
+      ui.equippedCharms = profile.get().equippedCharms ?? [];
+    }
     if (localAhead) await profile.pushToCloud().catch(() => {});
     return true;
   } catch {
@@ -69,5 +75,8 @@ export function signOut(profile, ui) {
   clearStoredAuth();
   profile.clearAccount();
   profile.reset();
-  if (ui) ui.equippedLoadout = [];
+  if (ui) {
+    ui.equippedLoadout = [];
+    ui.equippedCharms = [];
+  }
 }

@@ -1,4 +1,4 @@
-import { MAPS, MONSTERS, MISSIONS, ITEMS, PERKS, ico, esc, clamp, clock, find, LOGO_MARK } from './catalog.js';
+import { MAPS, MONSTERS, MISSIONS, ITEMS, PERKS, CHARMS, ico, esc, clamp, clock, find, LOGO_MARK } from './catalog.js';
 import { Settings, TABS, renderSettings, keyLabel, BINDINGS } from './settings.js';
 import { GameHud, missionView } from './hud.js';
 import fonts from './fonts.js';
@@ -6,8 +6,10 @@ import { xpProgress } from '../src/progression/payouts.js';
 import {
   canBuyItem, canUnlockPerk, loadoutSlotCount, perkUnlockSpec, purchaseItem, purchasePerk,
 } from '../src/progression/purchases.js';
-import { SHOP_ITEMS, UNLOCK_ALL } from '../src/progression/config.js';
-import { isPerkSelectable, selectablePerkIds } from '../src/progression/unlocks.js';
+import { SHOP_ITEMS, UNLOCK_ALL, unlockAllEnabled } from '../src/progression/config.js';
+import { isPerkSelectable, selectablePerkIds, charmEquipSlots } from '../src/progression/unlocks.js';
+import { CHALLENGE_LIST } from '../src/progression/challenges.js';
+import { charmLabel } from '../src/charms.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
@@ -42,6 +44,7 @@ export class HoldStillUI {
     this.authError = '';
     this.profile = options.profile ?? null;
     this.equippedLoadout = this.profile?.get()?.equippedLoadout ?? [];
+    this.equippedCharms = this.profile?.get()?.equippedCharms ?? [];
     this.screen = null;
     this.returnTo = 'menu';
     this.previous = null;
@@ -423,7 +426,7 @@ export class HoldStillUI {
 
   profileSnapshot() {
     const p = this.profile?.get();
-    if (!p) return { level: 1, xp: 0, marks: 0, unlockedPerks: [], stash: {}, stats: {} };
+    if (!p) return { level: 1, xp: 0, marks: 0, unlockedPerks: [], unlockedCharms: [], stash: {}, stats: {} };
     const prog = xpProgress(p.xp);
     return { ...p, level: prog.level, xpIntoLevel: prog.current, xpToNext: prog.needed };
   }
@@ -470,6 +473,7 @@ export class HoldStillUI {
   resetProgression() {
     this.profile?.reset();
     this.equippedLoadout = [];
+    this.equippedCharms = [];
     this.selection.soloPerks = [];
     this.toast('Profile reset', 'info');
     this.render();
@@ -493,7 +497,7 @@ export class HoldStillUI {
     const wrong = equipped.filter((id) => id && !stash[id]);
     return '<section class="setup-loadout panel"><h3 class="section-title"><span>' + section + '</span> Starting loadout</h3>' +
       '<p class="map-description">Equip stash items to spawn in your inventory when a run starts (consumed from stash). ' +
-      (slots < 2 ? 'Reach <b>level 10</b> for a second slot.' : 'Two slots available.') + '</p>' +
+      (slots < 2 ? 'Reach <b>level 10</b> for a second starting-item slot.' : 'Two item slots available.') + '</p>' +
       rows +
       (wrong.length ? '<p class="form-error" role="alert">Stash empty for: ' + esc(wrong.join(', ')) + '</p>' : '') +
       '</section>';
@@ -506,7 +510,7 @@ export class HoldStillUI {
       (max === 2 ? 'Choose <b>two</b> unlocked perks for this run. Downsides apply together.' : 'Pick <b>one</b> unlocked perk for the team. No duplicate picks — every choice applies to all survivors.') +
       '</p><div class="choice-list perk-grid">' + PERKS.map((p) => {
         const on = picks.has(p.id);
-        const locked = !UNLOCK_ALL && !unlocked.has(p.id);
+        const locked = !unlockAllEnabled() && !unlocked.has(p.id);
         const blocked = !on && (taken.has(p.id) || (max > 1 && picks.size >= max));
         const off = disabled || blocked || locked;
         const spec = perkUnlockSpec(p.id);
@@ -517,6 +521,26 @@ export class HoldStillUI {
       }).join('') + '</div>' +
       (active.length ? '<p class="muted perk-active">Active: ' + active.map((id) => esc(PERKS.find((p) => p.id === id)?.name ?? id)).join(', ') + '</p>' : '') +
       '</section>';
+  }
+
+  charmPicker(section = '05') {
+    const snap = this.profileSnapshot();
+    const slots = charmEquipSlots(snap.level);
+    const owned = new Set(unlockAllEnabled() ? CHARMS.map((c) => c.id) : (snap.unlockedCharms ?? []));
+    const equipped = [...(this.equippedCharms ?? [])].filter((id) => owned.has(id)).slice(0, slots);
+    while (equipped.length < slots) equipped.push('');
+    const cards = CHARMS.map((c) => {
+      const on = equipped.includes(c.id);
+      const locked = !owned.has(c.id);
+      const full = !on && equipped.filter(Boolean).length >= slots;
+      return '<button type="button" class="choice-card perk-card ' + (on ? 'chosen' : '') + (locked ? ' locked' : '') + '" data-charm="' + c.id + '" ' +
+        (locked || full ? 'disabled' : '') + ' aria-pressed="' + on + '"><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' +
+        esc(c.name) + '</b><small>' + esc(c.blurb) + (locked ? ' · Find in a match and escape' : '') + '</small></span></button>';
+    }).join('');
+    return '<section class="setup-perks panel"><h3 class="section-title"><span>' + section + '</span> Charms</h3>' +
+      '<p class="map-description">No downside. Unlock by escaping with a found charm. ' +
+      (slots < 2 ? 'A second slot unlocks at <b>level 15</b>.' : 'Two charm slots.') +
+      ' Charms are yours alone in co-op.</p><div class="choice-list perk-grid">' + cards + '</div></section>';
   }
 
   renderSetup() {
@@ -540,7 +564,8 @@ export class HoldStillUI {
       '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section>' +
       (hosting ? '' : this.perkCards({ max:2, active:s.soloPerks ?? [] })) +
-      (hosting ? '' : this.loadoutPicker('05')) + '</div></div>' +
+      (hosting ? '' : this.charmPicker('05')) +
+      (hosting ? '' : this.loadoutPicker('06')) + '</div></div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
       esc(this.map().name) + ' <span>/</span> ' + esc(this.monster().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
       '<p class="form-error" data-error role="alert">' + esc(this.errorText) + '</p></div>' +
@@ -613,10 +638,11 @@ export class HoldStillUI {
         disabled:false,
         section:'04',
       }) +
-      this.loadoutPicker('05') +
+      this.charmPicker('05') +
+      this.loadoutPicker('06') +
       '<section class="panel lobby-rules"><h3>Co-op rules</h3><ul>' +
       '<li>Pickups and mission objectives are shared.</li>' +
-      '<li>Team perks stack — each player picks one unique perk for everyone.</li>' +
+      '<li>Team perks stack — each player picks one unique perk for everyone. Charms do not merge.</li>' +
       '<li>Each survivor has their own flashlight, breath and inventory slots.</li>' +
       '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for ' + reviveSec + ' seconds to revive them.</li>' +
       '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
@@ -682,7 +708,7 @@ export class HoldStillUI {
       return this.header('Account') + '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Cloud profile</div><h2>' +
         esc(signed) + '</h2></div>' + btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
         '<div class="panel"><p class="lede">Progress syncs to the co-op server when you are signed in.</p>' +
-        (UNLOCK_ALL ? '<p class="muted">Testing mode: all perks and shop items are unlocked.</p>' : '') +
+        (unlockAllEnabled() ? '<p class="muted">Testing mode: all perks and shop items are unlocked (?unlockAll).</p>' : '') +
         btn('profile', 'Open profile / shop', 'primary wide') +
         btn('auth-logout', 'Sign out', 'ghost wide') + '</div></div>' +
         this.footer('Guest play still works from the main menu.');
@@ -707,7 +733,7 @@ export class HoldStillUI {
   renderProfile() {
     const snap = this.profileSnapshot();
     const tab = this.profileTab;
-    const tabs = [['perks','Perks'],['stash','Stash'],['stats','Stats']];
+    const tabs = [['perks','Perks'],['charms','Charms'],['stash','Stash'],['challenges','Challenges'],['stats','Stats']];
     const tabNav = '<nav class="profile-tabs" aria-label="Profile sections">' +
       tabs.map(([id, label]) => '<button type="button" class="text-link ' + (tab === id ? 'active' : '') + '" data-profile-tab="' + id + '">' + esc(label) + '</button>').join('') +
       '</nav>';
@@ -719,10 +745,27 @@ export class HoldStillUI {
         const can = !owned && this.profile ? canUnlockPerk({ ...snap, level: snap.level }, p.id) : { ok: false };
         return '<article class="choice-card perk-card ' + (owned ? 'chosen' : '') + '"><span class="choice-text"><b>' + esc(p.name) +
           '</b><small>+ ' + esc(p.upside) + ' · − ' + esc(p.downside) + '</small></span>' +
-          (owned || UNLOCK_ALL ? '<span class="badge">Unlocked</span>' : (spec?.free ? '<span class="badge">Free</span>' :
+          (owned || unlockAllEnabled() ? '<span class="badge">Unlocked</span>' : (spec?.free ? '<span class="badge">Free</span>' :
             '<button type="button" class="btn small primary" data-buy-perk="' + esc(p.id) + '" ' + (can.ok ? '' : 'disabled') + '>Unlock · ' +
             (spec?.marks ?? '—') + ' Marks · Lv ' + (spec?.level ?? '—') + '</button>')) +
           '</article>';
+      }).join('') + '</div>';
+    } else if (tab === 'charms') {
+      const owned = new Set(snap.unlockedCharms ?? []);
+      body = '<p class="muted">Charms cannot be bought. Escape while holding one to keep it forever.</p>' +
+        '<div class="choice-list perk-grid">' + CHARMS.map((c) => {
+          const have = owned.has(c.id) || unlockAllEnabled();
+          return '<article class="choice-card perk-card ' + (have ? 'chosen' : 'locked') + '"><span class="choice-text"><b>' +
+            esc(c.name) + '</b><small>' + esc(c.blurb) + '</small></span>' +
+            (have ? '<span class="badge">Unlocked</span>' : '<span class="badge">Not found</span>') + '</article>';
+        }).join('') + '</div>' + this.charmPicker('—');
+    } else if (tab === 'challenges') {
+      const done = new Set(snap.completedChallenges ?? []);
+      body = '<div class="item-guide shop-grid">' + CHALLENGE_LIST.map((ch) => {
+        const ok = done.has(ch.id);
+        return '<div class="shop-row"><span><span><b>' + esc(ch.label) + '</b><small>' +
+          (ok ? 'Complete' : 'One-time · +' + ch.marks + ' Marks') + '</small></span></span>' +
+          (ok ? '<span class="badge">Done</span>' : '') + '</div>';
       }).join('') + '</div>';
     } else if (tab === 'stash') {
       body = '<div class="item-guide shop-grid">' + Object.entries(SHOP_ITEMS).map(([id, spec]) => {
@@ -730,7 +773,7 @@ export class HoldStillUI {
         const count = snap.stash?.[id] ?? 0;
         const can = this.profile ? canBuyItem({ ...snap, level: snap.level }, id) : { ok: false };
         return '<div class="shop-row"><span>' + ico(id) + '<span><b>' + esc(label) +
-          '</b><small>In stash: ' + count + ' · ' + (UNLOCK_ALL ? 'Free during testing' : spec.marks + ' Marks · Lv ' + spec.level) + '</small></span></span>' +
+          '</b><small>In stash: ' + count + ' · ' + (unlockAllEnabled() ? 'Free during testing' : spec.marks + ' Marks · Lv ' + spec.level) + '</small></span></span>' +
           '<button type="button" class="btn small" data-buy-item="' + esc(id) + '" ' + (can.ok ? '' : 'disabled') + '>Buy</button></div>';
       }).join('') + '</div>' + this.loadoutPicker('—');
     } else {
@@ -746,7 +789,7 @@ export class HoldStillUI {
       : '<p class="muted">Maximum level</p>';
     return this.header('Profile / Shop') + '<div class="content"><div class="page-heading"><div><div class="eyebrow">Progression</div><h2>Survivor profile</h2></div>' +
       btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
-      (UNLOCK_ALL ? '<p class="muted">Testing: everything unlocked — XP and Marks still accrue.</p>' : '') +
+      (unlockAllEnabled() ? '<p class="muted">Testing: everything unlocked (?unlockAll) — XP and Marks still accrue.</p>' : '') +
       '<div class="panel profile-hero"><div class="row spread"><div><span class="eyebrow">Level</span><h3 class="mono">Lv ' + snap.level + '</h3></div>' +
       '<div><span class="eyebrow">Marks</span><h3 class="mono">' + snap.marks + '</h3></div></div>' + xpBar + tabNav + body + '</div></div>' +
       this.footer('Earn XP and Marks from every run. Unlock perks and stash items here.');
@@ -844,7 +887,14 @@ export class HoldStillUI {
         (unlocks?.length ? '<ul>' + unlocks.flatMap((u) => u.items.map((t) => '<li>' + esc(t) + '</li>')).join('') + '</ul>' : '') +
         '</div>'
       : '';
-    return '<section class="panel progression-rewards"><h3 class="section-title"><span>—</span> Rewards</h3>' + lines +
+    const kept = (progression.charmsKept ?? []).map((id) => charmLabel(id));
+    const charmLine = kept.length
+      ? '<div class="payout-line"><span>Charm kept: ' + esc(kept.join(', ')) + '</span><span class="mono">unlocked</span></div>'
+      : '';
+    const chals = (progression.challenges ?? []).map((c) =>
+      '<div class="payout-line"><span>Challenge: ' + esc(c.label ?? c.id) + '</span><span class="mono">+' + (c.marks ?? 0) + ' Marks</span></div>',
+    ).join('');
+    return '<section class="panel progression-rewards"><h3 class="section-title"><span>—</span> Rewards</h3>' + lines + charmLine + chals +
       '<div class="payout-total mono"><span>Total</span><span>+' + payout.xp + ' XP · +' + payout.marks + ' Marks</span></div>' +
       levelBanner + '</section>';
   }
@@ -931,6 +981,21 @@ export class HoldStillUI {
       if (picks.includes(id)) picks = picks.filter((p) => p !== id);
       else if (picks.length < 2) picks.push(id);
       this.selection.soloPerks = picks;
+      this.render();
+      return;
+    }
+    if (el.dataset.charm) {
+      const id = el.dataset.charm;
+      const snap = this.profileSnapshot();
+      const slots = charmEquipSlots(snap.level);
+      const owned = new Set(unlockAllEnabled() ? CHARMS.map((c) => c.id) : (snap.unlockedCharms ?? []));
+      if (!owned.has(id)) return;
+      let next = [...(this.equippedCharms ?? [])].filter((c) => owned.has(c));
+      if (next.includes(id)) next = next.filter((c) => c !== id);
+      else if (next.length < slots) next.push(id);
+      this.equippedCharms = next.slice(0, slots);
+      this.profile?.setEquippedCharms?.(this.equippedCharms);
+      if (this.screen === 'lobby') this.emit('pick-charms', { charmIds: this.equippedCharms });
       this.render();
       return;
     }

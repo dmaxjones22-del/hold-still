@@ -1,31 +1,24 @@
 import {
   LEVEL_UNLOCKS,
+  MONSTER_DIFFICULTY,
   MULTIPLIERS,
   PAYOUTS,
   levelFromTotalXp,
   totalXpForLevel,
 } from './config.js';
 
-export function runMultiplier({ wildcardCount = 0, wildcardMax = 1, wildcardChance = 35 } = {}) {
+export function runMultiplier({
+  wildcardCount = 0, wildcardMax = 1, wildcardChance = 35, monsterKind = null,
+} = {}) {
   let mul = 1;
   mul += Math.max(0, wildcardCount) * MULTIPLIERS.perActiveWildcard;
   if (wildcardMax > 0) mul += wildcardMax * MULTIPLIERS.wildcardMaxBonus;
   const extraChance = Math.max(0, wildcardChance - MULTIPLIERS.wildcardChanceBaseline);
   mul += extraChance * MULTIPLIERS.wildcardChanceBonusPerPoint;
+  if (monsterKind && MONSTER_DIFFICULTY[monsterKind]) mul *= MONSTER_DIFFICULTY[monsterKind];
   return mul;
 }
 
-/**
- * @param {object} run
- * @param {boolean} run.escaped
- * @param {number} run.seconds
- * @param {number} run.objectiveSteps
- * @param {number} run.monstersStunned
- * @param {number} run.teammatesRevived
- * @param {number} [run.wildcardCount]
- * @param {number} [run.wildcardMax]
- * @param {number} [run.wildcardChance]
- */
 export function computePayout(run) {
   const lines = [];
   const push = (key, label, xp, marks) => {
@@ -43,7 +36,12 @@ export function computePayout(run) {
 
   const steps = Math.max(0, run.objectiveSteps || 0);
   if (steps > 0) {
-    push('objectives', `Objective progress (${steps})`, steps * PAYOUTS.perObjectiveStep.xp, steps * PAYOUTS.perObjectiveStep.marks);
+    let oxp = steps * PAYOUTS.perObjectiveStep.xp;
+    let omarks = steps * PAYOUTS.perObjectiveStep.marks;
+    if ((run.playerLevel ?? 1) >= MULTIPLIERS.objectiveXpLevel) {
+      oxp = Math.floor(oxp * (1 + MULTIPLIERS.objectiveXpBonus));
+    }
+    push('objectives', `Objective progress (${steps})`, oxp, omarks);
   }
 
   const revives = Math.max(0, run.teammatesRevived || 0);
@@ -63,8 +61,29 @@ export function computePayout(run) {
     push('survival', `Time survived (${Math.floor(minutes)}m)`, xp, marks);
   }
 
+  const removed = Math.max(0, run.straysRemoved || 0);
+  if (removed > 0) {
+    push('strayRemoved', `Stray removed (${removed})`, removed * PAYOUTS.strayRemoved.xp, removed * PAYOUTS.strayRemoved.marks);
+  }
+  const pleased = Math.max(0, run.straysPleased || 0);
+  if (pleased > 0) {
+    push('strayPleased', `Stray pleased (${pleased})`, pleased * PAYOUTS.strayPleased.xp, pleased * PAYOUTS.strayPleased.marks);
+  }
+
+  if (run.escaped && run.firstEscapeThreat) {
+    push('firstEscape', 'First escape vs this threat', PAYOUTS.firstEscapeThreat.xp, PAYOUTS.firstEscapeThreat.marks);
+  }
+
   let xp = lines.reduce((s, l) => s + l.xp, 0);
   let marks = lines.reduce((s, l) => s + l.marks, 0);
+
+  if (run.escaped && (run.playerLevel ?? 1) >= MULTIPLIERS.escapeMarksLevel) {
+    const bonus = Math.floor(marks * MULTIPLIERS.escapeMarksBonus);
+    if (bonus > 0) {
+      push('levelMarks', 'Level 15+ escape Marks', 0, bonus);
+      marks += bonus;
+    }
+  }
 
   const mul = runMultiplier(run);
   if (mul > 1.001) {
