@@ -52,6 +52,15 @@ assert.equal(survivorVariantIndex(roster, 30), 2);
 const watcher = factories.createWatcherModel();
 assert.ok(watcher.root && watcher.facePosition);
 watcher.update(0.03, { speed: 2, reach: 0.5 });
+if (watcher.usesGlb) {
+  const threat = { kind: 'watcher', state: 'patrol', speed: 1.5, stunFor: 0, snareHold: 0, frenzyFor: 0 };
+  watcher._animThreat = threat;
+  watcher.update(0.03, { threat });
+  assert.notEqual(watcher._lastClipName, 'stunned', 'patrol should not use stunned clip');
+  threat.state = 'stunned';
+  watcher.update(0.03, { threat });
+  assert.equal(watcher._lastClipName, 'stunned', 'hitStun / stunned state should play stunned clip');
+}
 
 const mimic = factories.createMimicModel();
 mimic.setDisguise({ name: 'Test', variant: 1 });

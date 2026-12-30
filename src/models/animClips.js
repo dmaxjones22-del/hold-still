@@ -2,8 +2,16 @@
 const WALK_AT = 0.45;
 const RUN_AT = 3.2;
 
+function stunnedPose(threat) {
+  if (threat.state === 'stunned') return { name: 'stunned' };
+  // Still One: thrown items pin without always entering `stunned` state.
+  if ((threat.pinned ?? 0) > 0) return { name: 'stunned' };
+  return null;
+}
+
 function locomotion(threat, idle = 'idle', walk = 'walk', run = 'run') {
-  if ((threat.stunFor ?? 0) > 0 || threat.state === 'stunned') return { name: 'stunned' };
+  const stun = stunnedPose(threat);
+  if (stun) return stun;
   if ((threat.snareHold ?? 0) > 0) return { name: 'snared' };
   if ((threat.frenzyFor ?? 0) > 0) return { name: 'frenzy' };
   const spd = threat.speed ?? 0;
@@ -17,8 +25,9 @@ export function resolveMonsterClip(kind, threat) {
   if (kind === 'faceless' && threat._playReveal) {
     return { name: 'reveal_shriek', once: true, speed: 1 };
   }
+  const stun = stunnedPose(threat);
+  if (stun) return stun;
   const st = threat.state;
-  if (st === 'stunned' || (threat.stunFor ?? 0) > 0) return { name: 'stunned' };
   if ((threat.snareHold ?? 0) > 0) return { name: 'snared' };
   if ((threat.frenzyFor ?? 0) > 0) return { name: 'frenzy' };
 

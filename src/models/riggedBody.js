@@ -148,6 +148,9 @@ export class RiggedBody {
     if (['banished', 'dissolve', 'overload'].includes(this._onceClip) && this._current?.isRunning?.()) return;
     const clip = resolveMonsterClip(this.kind, threat);
     const mirror = this.kind === 'grinner' && clip.name === 'recoil';
+    if (clip.name === 'stunned' || clip.name === 'snared' || clip.name === 'frenzy') {
+      this._onceClip = null;
+    }
     if (this._lastClipName !== clip.name) {
       this._lastClipName = clip.name;
       this.playClip(clip.name, { once: clip.once, speed: clip.speed ?? 1, mirror });

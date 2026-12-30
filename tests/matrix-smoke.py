@@ -48,6 +48,7 @@ def goto_game(page, map_id="original", monster_id="watcher", mode_id="fuses", wi
 def start_solo(page):
     page.click('[data-action="solo"]')
     page.click('[data-action="start-solo"]')
+    page.wait_for_function("window.holdStill?.game?.mode === 'playing'", timeout=90000)
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True, executable_path="/usr/bin/google-chrome", args=[
@@ -122,10 +123,10 @@ with sync_playwright() as pw:
                   page.on("pageerror", on_err)
                   try:
                       goto_game(page, map_id, monster_id, mode_id)
-                      res = page.evaluate("""() => {
+                      res = page.evaluate("""async () => {
                         const { game, renderer, post } = window.holdStill;
                         renderer.setAnimationLoop(null);
-                        game.start();
+                        await game.start();
                         const keys = new Set();
                         const dt = 1 / 30;
                         for (let i = 0; i < 300; i++) {
@@ -198,10 +199,10 @@ with sync_playwright() as pw:
           page.on("pageerror", on_err)
           try:
               goto_game(page, "original", monster_id, mode_id, wildcard=wild_id)
-              res = page.evaluate("""() => {
+              res = page.evaluate("""async () => {
                 const { game, renderer } = window.holdStill;
                 renderer.setAnimationLoop(null);
-                game.start();
+                await game.start();
                 const keys = new Set();
                 const dt = 1 / 30;
                 for (let i = 0; i < 300; i++) game.update(dt, keys);
