@@ -33,6 +33,7 @@ export class Rot extends PartyWalker {
   constructor(options) {
     super(options);
     this.bodiless = true;
+    this.chaseHint = 'It is getting into you. Get out of it, salt it, or burn it off with a flare.';
     this.snareImmune = true;
     this.deaths = {
       sink: ['The Rot took you', 'It slows you, gets into you, and pulls you under. Salt holds it back and a flare burns it off for a while.'],
@@ -191,7 +192,7 @@ export class Rot extends PartyWalker {
     const guest = game.coop?.active && !game.coop.isHost;
     const thick = guest ? this.infect(player, dt) : this.thicknessAt(player);
     player.slowMul = 1 - STICKY * thick;
-    if (thick > 0.3) game.hint?.('rot', 'It is getting into you. Get out of it, salt it, or burn it off with a flare.');
+    if (thick > 0.3) game.hint?.('rot', this.chaseHint);
     if (player.infection > 0.02 && game.look) {
       game.look.tint.setRGB(0.05, 0.1, 0.03);
       game.look.tintAmount = Math.max(game.look.tintAmount, player.infection * 0.55);

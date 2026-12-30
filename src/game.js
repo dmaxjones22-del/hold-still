@@ -1168,7 +1168,10 @@ export class Game {
     const { position } = model.root;
     const lifted = model.root.parent === this.monsterLift ? this.monsterLift.position.y : 0;
     position.set(camera.position.x + away.x * gap, level.heightAt(player.x, player.z) - lifted, camera.position.z + away.z * gap);
-    const face = model.facePosition();
+    // The head bone, since the face anchor stays put while a lunge carries the body on.
+    const head = model.mesh?.getObjectByName('Head');
+    model.root.updateMatrixWorld(true);
+    const face = head ? head.getWorldPosition(new THREE.Vector3()) : model.facePosition();
     const height = clamp(face.y - camera.position.y, -0.4, 0.3);
     position.x += (camera.position.x + away.x * gap - face.x) * arrived;
     position.y += (camera.position.y + height - face.y) * arrived;

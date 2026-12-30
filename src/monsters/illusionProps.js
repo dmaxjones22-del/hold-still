@@ -123,7 +123,8 @@ export class IllusionProps {
       const { shimmer, body, decoy, outlines } = this.shown.get(prop.id);
       const found = mirrorOf && between(prop, mirrorOf) < MIRROR_SHOWS;
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.3 + prop.id * 1.7);
-      shimmer.opacity = found ? 0.55 + pulse * 0.3 : 0.03 + pulse * 0.07;
+      // The outline of a person is one big shape, so it takes less to notice.
+      shimmer.opacity = found ? 0.55 + pulse * 0.3 : (0.03 + pulse * 0.07) * (decoy ? 0.3 : 1);
       for (const outline of outlines) outline.position.x += Math.sin(this.time * 9 + prop.id) * 0.0006;
       // Under the mirror the thing itself isn't there, only its outline.
       body.visible = !found;
