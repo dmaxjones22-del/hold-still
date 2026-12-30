@@ -7,6 +7,18 @@ const MAX_PLAYERS = 4;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** How long a dropped player keeps their place, so a reload or a network blip doesn't end the game. */
 const GRACE_MS = Number(process.env.DISCONNECT_GRACE_MS) || 15_000;
+const PLAYING_GRACE_MS = Number(process.env.PLAYING_DISCONNECT_GRACE_MS) || 60_000;
+
+/** Guests in a live round get a long grace for reload; the host keeps the short window. */
+function disconnectGraceMs(room, player) {
+  if (room?.phase !== 'playing') return GRACE_MS;
+  if (player?.id === room.hostId) return GRACE_MS;
+  return PLAYING_GRACE_MS;
+}
+
+function playerGraceExpired(room, player, now) {
+  return Boolean(player.goneAt && now - player.goneAt > disconnectGraceMs(room, player));
+}
 const SWEEP_MS = 1000;
 /** Messages waiting on one connection before it is treated as a flood. */
 const MAX_BACKLOG = 400;
@@ -105,7 +117,7 @@ function removePlayer(room, id, reason) {
 function dropExpired(room, now) {
   let current = room;
   const out = [];
-  for (const { id } of room.players.filter((p) => p.goneAt && now - p.goneAt > GRACE_MS)) {
+  for (const { id } of room.players.filter((p) => playerGraceExpired(room, p, now))) {
     if (!current) break;
     const step = removePlayer(current, id, 'disconnect');
     current = step.room;
@@ -296,7 +308,7 @@ export class RoomHub {
     this.store.sweep();
     this.createdRooms.sweep(now);
     for (const [code, room] of this.rooms) {
-      if (!room.players.some((p) => p.goneAt && now - p.goneAt > GRACE_MS)) continue;
+      if (!room.players.some((p) => playerGraceExpired(room, p, now))) continue;
       this.#expire(code).catch((err) => console.error('sweep failed:', err.message));
     }
   }

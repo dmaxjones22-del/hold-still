@@ -37,6 +37,9 @@ const NOISE = { click: 4, pickUp: 6, locker: 10, fuse: 25, squeal: 45, glass: 45
 /** Enough to fill the noise meter: a running footstep. */
 const LOUD = 35;
 const KILL_H_FOV = 82;
+const _killLightPos = new THREE.Vector3();
+const _killLightDir = new THREE.Vector3();
+const _killLightRight = new THREE.Vector3();
 
 function verticalFovFromHorizontal(horizontalDeg, aspect) {
   const h = (horizontalDeg * Math.PI) / 180;
@@ -164,7 +167,32 @@ export class Game {
     return this.banished.map((id) => BANISH_NAMES[id] ?? id);
   }
 
+  /** Clears first-person kill camera/light if a run restarts mid-cinematic. */
+  _resetKillCameraState() {
+    const wasKill = this._fpKill || this._killFillLight || this._killCameraInScene || this._cameraNearBefore != null;
+    if (!wasKill) return;
+    const { camera } = this;
+    if (this._killFillLight) {
+      this._killFillLight.removeFromParent();
+      this._killFillLight = null;
+    }
+    if (this.scene.children.includes(camera)) this.scene.remove(camera);
+    this._killCameraInScene = false;
+    if (this._cameraNearBefore != null) {
+      camera.near = this._cameraNearBefore;
+      camera.fov = this._cameraFovBefore ?? camera.fov;
+      camera.updateProjectionMatrix();
+    }
+    this._cameraNearBefore = null;
+    this._cameraFovBefore = null;
+    this._fpKill = false;
+    this._disposeGoreKillFx?.();
+    this.monster._playKill = false;
+    this.monster.model?.setKillView?.(false, false);
+  }
+
   async start() {
+    this._resetKillCameraState();
     const seed = this.coop?.seed ?? null;
     this.runStats = createRunStats();
     this.world.reset(seed);
@@ -301,8 +329,16 @@ export class Game {
     this.time += dt;
     this.modeTime += dt;
     if (this.mode === 'title') this.updateTitle(dt);
-    else if (this.mode === 'playing') this.updatePlaying(dt, keys);
-    else if (this.mode === 'caught') this.updateCaught(dt);
+    else if (this.mode === 'playing') {
+      this.updatePlaying(dt, keys);
+      if (this.coop?.active && this.monster?._playKill && this.monster.model?._current) {
+        const { model } = this.monster;
+        model.update(dt, { threat: this.monster, jaw: 1, reach: 1 });
+        const killTime = model._current.time ?? 0;
+        this._goreKillFx?.update(killTime);
+        this.coop.tickRemoteGoreFx(killTime);
+      }
+    } else if (this.mode === 'caught') this.updateCaught(dt);
     else if (this.monster?._playKill && this.monster.model?._current) {
       this.coop?.tickRemoteGoreFx?.(this.monster.model._current.time ?? 0);
     }
@@ -945,7 +981,9 @@ export class Game {
         model.setKillView(true, pick.showGore);
         model.playClip(pick.name, { once: true, fade: 0.08 });
         if (pick.showGore && pick.goreEntry) {
-          const fx = new GoreKillEffects({ entry: pick.goreEntry, model, scene: this.scene });
+          const fx = new GoreKillEffects({
+            entry: pick.goreEntry, model, scene: this.scene, camera, fpsKill: true,
+          });
           this._goreKillFx = fx;
           void fx.prepare();
         }
@@ -983,13 +1021,28 @@ export class Game {
       model.root.rotation.y = face;
       model.update(dt, { threat: monster, jaw: 1, reach: 1 });
       model.applyKillCamera?.(camera);
+      const kind = monster.kind ?? 'watcher';
+      if (kind === 'watcher') {
+        camera.translateZ(-0.12);
+        camera.translateY(0.07);
+      }
+      if (!this._killCameraInScene) {
+        this.scene.add(camera);
+        this._killCameraInScene = true;
+      }
       player.light.intensity = 0;
       if (!this._killFillLight) {
         const fill = player.reduceFlashing ? 2.0 : 2.4;
         this._killFillLight = new THREE.PointLight(0xffe8d0, fill, 9, 1.2);
-        camera.add(this._killFillLight);
-        this._killFillLight.position.set(0.15, 0.05, -0.35);
+        this.scene.add(this._killFillLight);
       }
+      _killLightDir.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      _killLightRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      _killLightPos.copy(camera.position)
+        .addScaledVector(_killLightRight, 0.15)
+        .addScaledVector(camera.up, 0.05)
+        .addScaledVector(_killLightDir, -0.35);
+      this._killFillLight.position.copy(_killLightPos);
       const killTime = model._current?.time ?? 0;
       this._goreKillFx?.update(killTime);
       camera.updateProjectionMatrix();
@@ -1000,8 +1053,12 @@ export class Game {
         model.setKillView(false, false);
         this._disposeGoreKillFx?.();
         if (this._killFillLight) {
-          camera.remove(this._killFillLight);
+          this._killFillLight.removeFromParent();
           this._killFillLight = null;
+        }
+        if (this._killCameraInScene) {
+          this.scene.remove(camera);
+          this._killCameraInScene = false;
         }
         if (this._cameraNearBefore != null) {
           camera.near = this._cameraNearBefore;

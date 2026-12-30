@@ -48,9 +48,16 @@ export function migrateProfile(raw) {
   const perks = new Set([...FREE_PERKS, ...(Array.isArray(p.unlockedPerks) ? p.unlockedPerks : [])]);
   p.unlockedPerks = [...perks];
   p.stash = cleanStash(p.stash);
-  p.equippedLoadout = (Array.isArray(p.equippedLoadout) ? p.equippedLoadout : [])
-    .filter((id) => SHOP_ITEM_IDS.has(id))
-    .slice(0, 2);
+  const loadoutIds = (Array.isArray(p.equippedLoadout) ? p.equippedLoadout : [])
+    .filter((id) => SHOP_ITEM_IDS.has(id));
+  const seenLoadout = new Set();
+  p.equippedLoadout = [];
+  for (const id of loadoutIds) {
+    if (seenLoadout.has(id)) continue;
+    seenLoadout.add(id);
+    p.equippedLoadout.push(id);
+    if (p.equippedLoadout.length >= 2) break;
+  }
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -230,7 +237,8 @@ export class ProfileStore {
 
   consumeLoadout(ids) {
     const d = this.get();
-    for (const kind of ids) {
+    const kinds = [...new Set(ids)];
+    for (const kind of kinds) {
       if (!d.stash[kind]) return false;
       d.stash[kind] -= 1;
       if (d.stash[kind] <= 0) delete d.stash[kind];
@@ -241,7 +249,14 @@ export class ProfileStore {
 
   setEquippedLoadout(ids) {
     const d = this.get();
-    d.equippedLoadout = ids.filter((id) => SHOP_ITEM_IDS.has(id)).slice(0, 2);
+    const seen = new Set();
+    d.equippedLoadout = [];
+    for (const id of ids ?? []) {
+      if (!SHOP_ITEM_IDS.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      d.equippedLoadout.push(id);
+      if (d.equippedLoadout.length >= 2) break;
+    }
     this.save(d);
   }
 
