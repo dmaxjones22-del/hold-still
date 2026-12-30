@@ -6,7 +6,7 @@ import { GETAWAY_FUEL_NEEDED, GETAWAY_START_HOLD, GETAWAY_START_NOISE } from './
 
 const CRANK_EVERY = 0.4;
 
-function buildFuel() {
+export function buildFuel() {
   const g = new THREE.Group();
   g.add(
     mesh(new THREE.BoxGeometry(0.28, 0.42, 0.2), mat({ color: 0x6a3a12, metalness: 0.2 }), 0, 0.21, 0),
@@ -15,7 +15,7 @@ function buildFuel() {
   return g;
 }
 
-function buildKeys() {
+export function buildKeys() {
   const g = new THREE.Group();
   g.add(
     mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 12), mat({ color: 0xc0c0c0, metalness: 0.7 }), 0, 0.08, 0),
