@@ -265,7 +265,7 @@ export function setWildcard(game, id) {
   return setWildcards(game, id ? [id] : [])[0] ?? null;
 }
 
-/** Rebuild monster meshes after lazy GLB load (same kinds / positions). */
+/** Rebuild monster meshes after GLB load (same kinds). */
 export function refreshRunModels(game) {
   const mainId = game.monster?.kind;
   const wildIds = [...(game.wildcardIds ?? [])];
@@ -273,9 +273,24 @@ export function refreshRunModels(game) {
   if (wildIds.length) setWildcards(game, wildIds);
 }
 
+/** After GLBs load, rebuild actors and re-hook wildcard props. */
+export function applyRunModelsLoaded(game) {
+  refreshRunModels(game);
+  game.monster.game = game;
+  game.monster.world = game.world;
+  game.monster.reset();
+  for (const w of game.wildcards ?? []) {
+    w.game = game;
+    w.world = game.world;
+    w.reset?.();
+    if (w.kind === 'collector') w.model?.attachNest?.(game.scene, w.nest);
+    if (w.kind === 'puppeteer') w.model?.attachPerch?.(game.scene, w.knot ?? w.perch);
+  }
+}
+
 export async function prepareRunModels(game, onProgress) {
   await ensureRunModels(game, onProgress);
-  refreshRunModels(game);
+  applyRunModelsLoaded(game);
 }
 
 export function clearWildcards(game) {

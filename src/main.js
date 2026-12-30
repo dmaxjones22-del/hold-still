@@ -13,6 +13,7 @@ import { parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/prot
 import { serverOverride, wakeServer, wsUrl } from './net/server.js';
 import { SurvivorSounds } from './survivor.js';
 import { LegacyHudBridge, applyGameSettings, installCaptions, installInput, resultData } from '/ui/adapter.js';
+import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -31,8 +32,15 @@ const hud = new LegacyHudBridge(ui);
 const game = new Game({ audio, hud, onEnd: showEnd });
 hud.game = game;
 hud.map = HERE;
-setMonster(game, chosenMonsterId());
 game.monsterId = () => game.monster.kind;
+
+async function ensureMenuMonster(monsterId = chosenMonsterId()) {
+  // Include co-op survivor variants so lobby → start does not block on extra GLBs.
+  await loadKeys(keysForRun({ monsterId, wildcardIds: [], coop: true }));
+  setMonster(game, monsterId, { force: true });
+}
+
+ensureMenuMonster().catch((error) => console.warn('[models] menu preload failed', error));
 
 const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
 Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
@@ -94,11 +102,16 @@ async function play() {
   ui.hud.reset();
   const loading = ui.screen !== 'loading';
   if (loading) ui.setLoading({ progress: 0.05, label: 'Loading figures…' });
+  ui.clearLoadingError();
   try {
     await game.start();
   } catch (error) {
+    if (error instanceof ModelLoadError || error?.name === 'ModelLoadError') {
+      ui.setLoadingError({ message: error.message, failedKeys: error.failedKeys });
+      return;
+    }
     console.error(error);
-    ui.setLoading({ progress: 0, label: 'Could not load figures. Reload to try again.' });
+    ui.setLoadingError({ message: 'Could not start the run. Try again.' });
     return;
   }
   ui.show('hud');
@@ -146,17 +159,22 @@ resize();
 // ---------------------------------------------------------------- co-op
 
 /** Plays this monster and mission, and remembers them. Objectives.reset() reads the mission back from here. */
-function useSelection({ monster, mission }) {
+async function useSelection({ monster, mission }) {
   try { localStorage.setItem('holdStill.monster', monster); } catch { /* storage can be blocked */ }
   try { sessionStorage.setItem('holdStill.objective', mission); } catch { /* the address below still has it */ }
   const url = new URL(location.href);
   url.searchParams.set('monster', monster);
   url.searchParams.set('mode', mission);
   history.replaceState(null, '', url);
-  setMonster(game, monster);
-  wireMonsterCatch();
+  try {
+    await loadKeys(keysForRun({ monsterId: monster, wildcardIds: [], coop: false }));
+    setMonster(game, monster, { force: true });
+    wireMonsterCatch();
+  } catch (error) {
+    ui.toast(error instanceof ModelLoadError ? error.message : 'Could not load that monster.', 'danger');
+  }
 }
-ui.on('selection', useSelection);
+ui.on('selection', (selection) => { useSelection(selection); });
 
 /** Loads the picked map if it isn't this one, to carry on with `action` there. */
 function loadPickedMap(selection, action) {
@@ -324,6 +342,7 @@ ui.setHandlers({
   resume,
   restart: playSolo,
   retry: playSolo,
+  'retry-load': () => { ui.clearLoadingError(); play(); },
   abandon: toMainMenu,
   'main-menu': toMainMenu,
   'change-run'() {
@@ -441,5 +460,5 @@ document.addEventListener('visibilitychange', keepRoundRunning);
 keepRoundRunning();
 
 if (new URLSearchParams(location.search).has('debug')) {
-  window.holdStill = { game, input, post, audio, renderer, coop, ui };
+  window.holdStill = { game, input, post, audio, renderer, coop, ui, getModelDebugSnapshot };
 }

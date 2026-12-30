@@ -36,6 +36,13 @@ const { MISSIONS, rememberMission } = await import('../src/modes/registry.js');
 const { MODE_ANCHOR_NEEDS, ORIGINAL_ANCHORS, resolveModeAnchors, resolveSafeRoom } = await import('../src/modeAnchors.js');
 const { besideExit, exitApproach, splitsFloor, walkDistances } = await import('../src/modes/placement.js');
 const logic = await import('../src/modes/logic.js');
+const { loadKeys, SURVIVOR_VARIANTS } = await import('../src/models/glbCache.js');
+globalThis.window = globalThis;
+globalThis.self = globalThis;
+if (!globalThis.createImageBitmap) {
+  globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
+}
+await loadKeys(SURVIVOR_VARIANTS);
 
 const ALL_MAPS = { original: null, ...MAPS };
 const KINDS = { listener: Monster, hollow: Hollow, still: StillOne, crawler: Crawler };

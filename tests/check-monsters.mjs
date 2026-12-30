@@ -8,6 +8,23 @@ register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (name, context, next) => name === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(name, context);`,
 ));
 
+globalThis.window = globalThis;
+globalThis.self = globalThis;
+if (!globalThis.createImageBitmap) {
+  globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
+}
+globalThis.document = {
+  createElement() {
+    return {
+      width: 0, height: 0,
+      getContext: () => ({
+        fillStyle: '', font: '', textAlign: '', textBaseline: '',
+        fillRect() {}, fillText() {}, clearRect() {},
+      }),
+    };
+  },
+};
+
 const THREE = await import('three');
 const { Level } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
@@ -43,6 +60,9 @@ const { tryHitMonster, STUN_DEFAULT, STUN_LOUD } = await import('../src/monsters
 const {
   rollWildcards, compatibleWildcards, WILDCARD_POOL, INCOMPATIBLE, AFFINITY, homeChance,
 } = await import('../src/monsters/wildcard.js');
+const { preloadCharacterModels, loadKeys, keysForRun } = await import('../src/models/glbCache.js');
+await preloadCharacterModels();
+await loadKeys(keysForRun({ monsterId: 'watcher', wildcardIds: WILDCARD_POOL, coop: false }));
 const { observe, loadMemory, resetMemory, counters, playerKey } = await import('../src/monsters/mimicMemory.js');
 const { BANISH_NAMES } = await import('../src/monsters/banish.js');
 const { HEARING, broadcastNoise, hearingRange, hushMuteScale } = await import('../src/monsters/hearing.js');
