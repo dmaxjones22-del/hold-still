@@ -1,12 +1,16 @@
 // Per-monster hearing. Noise events carry a loudness (metres the Watcher would hear them).
-// Effective range = loudness * mul. Hush silences nearby noise for everyone.
+// Effective range = loudness * mul * occlusion. Hush silences nearby noise for everyone.
 // `breath` replaces `mul` for breathing, which is what the Tally hunts by.
+// Occlusion (walls / closed doors / props, openings diffract): src/occlusion.js — same Level
+// geometry the host and clients already share, so co-op hearing stays consistent.
+
+import { soundOcclusion } from '../occlusion.js';
 
 /** How far each kind hears relative to the Watcher (mul 1 = baseline). */
 export const HEARING = {
   // Blind sound-hunters — farthest ears.
   watcher: { mul: 1.0, note: 'Baseline hearing; hunts by sound first, with poor sight up close.' },
-  hollow: { mul: 1.55, note: 'Hears further than anything.' },
+  hollow: { mul: 1.55, note: 'Hears further than anything; pierces thin barriers (occlusion PIERCE 1.55).' },
   // Sound-aware movers.
   crawler: { mul: 0.7, note: 'Hears vents and loud lures; ignores quiet steps far away.' },
   mimic: { mul: 0.55, note: 'Listens enough to learn habits; not a pure sound-hunter.' },
@@ -59,13 +63,18 @@ export function hushMuteScale(threats, x, z) {
 
 /**
  * Lets every threat know about a noise. Each gets the range its own ears give it, and the loudness itself for telling
- * a footstep from a smash.
+ * a footstep from a smash. Walls / closed doors shrink range via soundOcclusion; open doorways and corridors stay clearer.
+ * Loudness passed to hear() stays the pre-occlusion value so bottles stay bottles through a wall — only reach shrinks.
  */
 export function broadcastNoise(threats, x, z, loudness, sound = null) {
   const heard = loudness * hushMuteScale(threats, x, z);
   for (const threat of threats) {
     if (!threat || threat.banished || typeof threat.hear !== 'function') continue;
-    const range = hearingRange(threat.kind, heard, sound);
+    const level = threat.level;
+    const transmission = level
+      ? soundOcclusion(level, threat.x, threat.z, x, z, { pierceKind: threat.kind }).transmission
+      : 1;
+    const range = hearingRange(threat.kind, heard * transmission, sound);
     if (range > 0) threat.hear(x, z, range, heard);
   }
 }
