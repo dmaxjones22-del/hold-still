@@ -142,8 +142,18 @@ export class PostProcess {
     this.uniforms.uResolution.value.set(this.target.width, this.target.height);
   }
 
-  /** `look` is { fear, fade, tint, tintAmount }; fear, fade and tintAmount run 0..1. */
-  render(scene, camera, time, look) {
+  /** Compiles what the held view draws with, so the first item picked up doesn't stall a frame. */
+  warmUp({ scene, camera }) {
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.compile(scene, camera);
+    this.renderer.setRenderTarget(null);
+  }
+
+  /**
+   * `look` is { fear, fade, tint, tintAmount }; fear, fade and tintAmount run 0..1.
+   * `held` is a { scene, camera } drawn on top of everything, so what is in the hand never pokes into a wall.
+   */
+  render(scene, camera, time, look, held = null) {
     this.uniforms.uTime.value = time;
     this.uniforms.uFear.value = look.fear;
     this.uniforms.uFade.value = look.fade;
@@ -167,6 +177,12 @@ export class PostProcess {
     this.uniforms.uTellEdgeMode.value = look.tellEdgeMode === 'cold' ? 1 : 0;
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);
+    if (held) {
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(held.scene, held.camera);
+      this.renderer.autoClear = true;
+    }
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.quad, this.camera);
   }

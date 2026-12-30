@@ -6,6 +6,7 @@ import { createPlaceholderBody } from './models/placeholderBody.js';
 import { Player } from './player.js';
 import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
+import { HeldView } from './heldView.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
 import { setWildcards, clearWildcards, applyRunModelsLoaded } from './monsters/index.js';
@@ -104,6 +105,7 @@ export class Game {
       { kind: 'exit', x: this.world.exit.x, z: this.world.exit.z - 0.1 },
     ];
     this.activeItems = new ActiveItems(this);
+    this.heldView = new HeldView(this);
     this.look = { fear: 0, fade: 0, tint: new THREE.Color(1, 1, 1), tintAmount: 0 };
     this.shownHints = new Set();
     this.tutorialHints = true;
@@ -204,6 +206,7 @@ export class Game {
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
     const { spot, yaw } = this.spawnFor(Math.max(0, index));
     this.player.reset(spot, yaw);
+    this.heldView.reset();
     const perkIds = this.coop?.active
       ? (this.coop.settings?.teamPerks ?? [])
       : (this.soloPerks ?? []);
@@ -403,6 +406,7 @@ export class Game {
     if (!coop?.out) {
       player.holdingBreath = keys.has('HoldBreath');
       player.update(dt, keys);
+      this.heldView.update(dt);
       tickSalts(player, dt);
       if (player.mirrorFor > 0) this.updateMirror(dt);
       if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
@@ -717,13 +721,17 @@ export class Game {
     else if (action === 'throw' || action === 'use') {
       // Camera flash: host applies the photo for guests via reportUse (slot is not cleared).
       if (this.objectives.handleUse()) {
+        this.heldView.use();
         if (player.inventory.current === 'camera' && coop?.active && !coop.isHost) {
           coop.reportUse(player.inventory.selected, 'camera');
         }
         return;
       }
       const { selected, current } = player.inventory;
-      if (useSelectedItem(this)) coop?.reportUse(selected, current);
+      if (useSelectedItem(this)) {
+        this.heldView.use();
+        coop?.reportUse(selected, current);
+      }
     }
   }
 
