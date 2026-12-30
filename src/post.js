@@ -74,8 +74,8 @@ const fragmentShader = /* glsl */ `
     // Frost creeping in from the edges, in feathery blocks.
     if (uFrost > 0.001) {
       float feather = hash(floor(pixel / 3.0)) * 0.5 + hash(floor(pixel / 7.0) + 3.1) * 0.5;
-      float ice = smoothstep(0.62 - uFrost * 0.42, 0.95, length(fromCentre) * 1.35 + (feather - 0.5) * 0.35);
-      colour = mix(colour, vec3(0.62, 0.74, 0.8) * (0.35 + feather * 0.4 + luma), ice * uFrost * 0.8);
+      float ice = smoothstep(0.8 - uFrost * 0.25, 1.15, length(fromCentre) * 1.35 + (feather - 0.5) * 0.25);
+      colour = mix(colour, vec3(0.62, 0.74, 0.8) * (0.35 + feather * 0.4 + luma), ice * uFrost * 0.6);
     }
 
     colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.045 + uFear * 0.05) * uGrain;
