@@ -9,7 +9,7 @@ Expected static site (after Blueprint sync): https://hold-still-site.onrender.co
 
 | Blueprint name | Type | Purpose |
 | --- | --- | --- |
-| `hold-still-site` | static (free) | Landing page + playable game (`/`, `/play/`) |
+| `hold-still-site` | static (always free; no `plan`/`region` in Blueprint) | Landing page + playable game (`/`, `/play/`) |
 | `hold-still-coop` | web / Node (free) | WebSockets, rooms, account API — URL may be `hold-still-coop-inf2.onrender.com` |
 | `hold-still-db` | Postgres (free) | Accounts and shared rooms |
 
