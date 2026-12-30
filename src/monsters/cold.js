@@ -1,164 +1,149 @@
-// The Cold One — frost spreads as it draws near; heat holds it back and can drive it off.
-import { Walker, between, rand } from './common.js';
+// The Cold One. It walks, and never stops walking, towards whoever is nearest. Rooms freeze as it comes and it is quicker in
+// the cold it has made. Warmth holds it off: flares, candles, fires, a running generator, or a Hand Warmer.
+import { between } from './common.js';
+import { CELL } from '../level.js';
+import { PartyWalker } from './party.js';
 import { cry } from './sounds.js';
 
-export const FROST_RANGE = 18;
-export const COLD_SPEED = { drift: 0.72, approach: 1.35, rush: 2.85, retreat: 0.48 };
-export const CATCH_DISTANCE = 1.12;
-const OPENING_SECONDS = 7;
-const STUN_SECONDS = 2.4;
-const HEAT_RETREAT = 0.38;
-const HEAT_CATCH_BLOCK = 0.52;
+const SLOWEST = 1.15;
+const COLD_ADDS = 1.75;
+const CALM_SECONDS = 20;
+const CALM_SPEED = 0.7;
+const CHILL_RANGE = 3.5;
+const CHILL_RATE = 0.22;
+const THAW_RATE = 0.006;
+/** Warmth from which it won't come any closer. */
+const TOO_WARM = 0.45;
+/** A warm survivor is treated as this many metres further away. */
+const WARMTH_PUTS_OFF = 12;
+const GRAB = 1.15;
+const LOCKER_STANDOFF = 2;
+const LOCKER_WARNING = 3;
+const LOCKER_FREEZES = 9;
 
-export class Cold extends Walker {
-  blind = false;
-
+export class ColdOne extends PartyWalker {
   constructor(options) {
     super(options);
+    this.chaseHint = 'It always knows where you are. Keep moving, and find something warm.';
     this.deaths = {
-      freeze: ['The cold took you', 'It is relentless in frost and shy of heat. Stay near lamps, hand-warmers, or fire.'],
+      freeze: ['You froze', 'It never stops, and the cold it leaves makes it faster. Keep to warm places, or carry warmth with you.'],
+      locker: ['You froze in the locker', 'It will wait outside for as long as it takes. Lockers don’t keep out the cold.'],
     };
     this.reset();
   }
 
   reset() {
-    this.placeAtStart();
-    this.alive = 0;
-    this.goal = null;
-    this.stunFor = STUN_SECONDS;
-    this.prey = null;
-    this.localFrost = 0;
-    this.creakIn = 1.5;
-    this.enter('drift');
+    super.reset();
+    this.chill = new Map(); // cell -> 0..1
+    this.frost = 0;
+    this.lockerFor = 0;
   }
 
-  stun(seconds = STUN_SECONDS) {
-    this.stunFor = seconds;
-    this.prey = null;
-    this.enter('stunned');
-    cry(this, 'hurt');
+  chillAt(place) {
+    return this.chill.get(this.level.cellAt(place.x, place.z)) ?? 0;
   }
 
-  hear() {}
-  isInEarshot() { return false; }
-
-  isComingFor(player) {
-    return (this.state === 'approach' || this.state === 'rush') && this.prey === player && this.distanceTo(player) < 14;
-  }
-
-  get chasing() {
-    return this.state === 'approach' || this.state === 'rush';
-  }
-
-  heatAt(place) {
-    return this.game?.worldEffects?.heatAt?.(place) ?? 0;
-  }
-
-  nearestSurvivor(survivors) {
-    return survivors.reduce((best, s) => (this.distanceTo(s) < this.distanceTo(best) ? s : best));
-  }
-
-  frostFor(dist) {
-    if (dist == null || dist > FROST_RANGE) return 0;
-    const base = 1 - dist / FROST_RANGE;
-    return Math.min(1, base * base + this.localFrost * 0.35);
-  }
-
-  applyLook(frost, dist) {
-    const look = this.game?.look;
-    if (!look) return;
-    look.frost = Math.max(look.frost ?? 0, frost);
-    look.frostAmount = Math.max(look.frostAmount ?? 0, frost);
-    look.breathCold = dist != null && dist < FROST_RANGE ? Math.max(look.breathCold ?? 0, frost * 0.85) : look.breathCold ?? 0;
-  }
-
-  moveSpeed(frost, heat) {
-    const chill = 0.65 + frost * 0.85;
-    const base = COLD_SPEED.approach * chill;
-    if (heat > HEAT_RETREAT) return COLD_SPEED.retreat;
-    if (frost > 0.65 && heat < 0.15) return Math.max(base, COLD_SPEED.rush);
-    return base;
-  }
-
-  update(dt, player, party = null) {
-    const survivors = (party?.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
-    const focus = this.nearestSurvivor(survivors);
-    this.alive += dt;
-    this.stateTime += dt;
-    this.speed = 0;
-
-    const dist = focus ? this.distanceTo(focus) : null;
-    const frost = this.frostFor(dist);
-    this.localFrost = Math.min(1, this.localFrost + (frost - this.localFrost) * Math.min(1, dt * 0.8));
-    this.applyLook(frost, dist);
-
-    const selfHeat = this.heatAt(this);
-    const preyHeat = focus ? this.heatAt(focus) : 0;
-    const fieldHeat = Math.max(selfHeat, preyHeat * 0.85);
-
-    this.creakIn -= dt;
-    if (this.creakIn <= 0 && frost > 0.2) {
-      this.creakIn = rand(2.5, 4.8);
-      cry(this, 'coldCreak', 0.4 + frost * 0.9);
+  freezeRooms(dt) {
+    const { chill, level } = this;
+    for (const [cell, cold] of chill) {
+      const left = cold - THAW_RATE * dt;
+      if (left > 0) chill.set(cell, left);
+      else chill.delete(cell);
     }
-
-    if (this.state === 'stunned') {
-      if (this.stateTime > this.stunFor) this.enter('drift');
-      this.animate(dt);
-      return;
-    }
-
-    if (this.alive > OPENING_SECONDS && focus && !focus.locker && this.distanceTo(focus) < CATCH_DISTANCE
-      && preyHeat < HEAT_CATCH_BLOCK && selfHeat < HEAT_CATCH_BLOCK) {
-      if (focus.id != null && this.onCatchRemote) this.onCatchRemote(focus.id, 'freeze');
-      else this.onCatch('freeze');
-      return;
-    }
-
-    if (this.alive < OPENING_SECONDS) {
-      if (!this.goal || this.walkTo(this.goal, COLD_SPEED.drift * 0.6, dt)) {
-        this.goal = this.wanderSpot(focus, true);
+    const reach = Math.ceil(CHILL_RANGE / CELL);
+    const here = level.cellAt(this.x, this.z);
+    if (!here) return;
+    for (let dr = -reach; dr <= reach; dr++) {
+      for (let dc = -reach; dc <= reach; dc++) {
+        const cell = level.at(here.row + dr, here.col + dc);
+        if (!cell || level.blocksMovement(cell) || between(cell, this) > CHILL_RANGE) continue;
+        const warm = this.game?.worldEffects?.heatAt(cell) ?? 0;
+        chill.set(cell, Math.min(1 - warm, (chill.get(cell) ?? 0) + CHILL_RATE * dt));
       }
-      this.animate(dt);
-      return;
     }
+  }
 
-    if (fieldHeat >= HEAT_RETREAT) {
-      this.prey = null;
-      this.enter('retreat');
-      const away = { x: this.x + (this.x - focus.x), z: this.z + (this.z - focus.z) };
-      const spot = this.level.nearestFloor(away.x, away.z);
-      this.walkTo(spot, COLD_SPEED.retreat, dt, 0.6);
-      this.animate(dt);
-      return;
-    }
-
-    this.prey = focus;
-    this.enter('approach');
-    const speed = this.moveSpeed(frost, fieldHeat);
-    if (focus && preyHeat > HEAT_RETREAT * 0.85) {
-      const ring = this.level.nearestFloor(focus.x + rand(-3, 3), focus.z + rand(-3, 3));
-      this.walkTo(ring, speed * 0.65, dt, 1);
-    } else {
-      this.walkTo(focus, speed, dt, 0.55);
-    }
+  update(dt, player, survivors) {
+    const party = this.living(player, survivors);
+    if (!this.begin(dt)) this.think(dt, party);
+    this.freezeRooms(dt);
+    this.frost = Math.min(1, 0.25 + this.chillAt(this) * 0.75);
     this.animate(dt);
   }
 
+  think(dt, party) {
+    const effects = this.game?.worldEffects;
+    const warmth = new Map(party.map((s) => [s, effects?.heatOf(s) ?? 0]));
+    const prey = party.reduce((best, s) => {
+      const far = this.distanceTo(s) + warmth.get(s) * WARMTH_PUTS_OFF;
+      return !best || far < best.far ? { s, far } : best;
+    }, null)?.s;
+    this.prey = prey ?? null;
+    if (!prey) return;
+    if (this.alive < CALM_SECONDS) {
+      this.go('wander');
+      this.wander(dt, CALM_SPEED, party);
+      return;
+    }
+
+    const distance = this.distanceTo(prey);
+    if (this.canGrab(prey, GRAB) && warmth.get(prey) < TOO_WARM) {
+      this.catchOne(prey, 'freeze');
+      return;
+    }
+    if (prey.locker && distance < LOCKER_STANDOFF && this.sees(prey.locker.front)) {
+      this.freezeLocker(dt, prey);
+      return;
+    }
+    this.lockerFor = 0;
+
+    // Warmth between them counts as much as warmth on them.
+    const ahead = { x: this.x + Math.sin(this.heading), z: this.z + Math.cos(this.heading) };
+    const heat = Math.max(effects?.heatAt(ahead) ?? 0, distance < 4 ? warmth.get(prey) : 0);
+    if (heat > TOO_WARM && distance < 9) {
+      this.go('wait');
+      this.turnTowards(prey, dt * 3);
+      if (distance < 2.2) this.backAway(prey, dt);
+      return;
+    }
+    this.go('chase');
+    this.walkTo(prey.locker?.front ?? prey, (SLOWEST + COLD_ADDS * this.chillAt(this)) * (1 - heat), dt, GRAB * 0.7);
+  }
+
+  backAway({ x, z }, dt) {
+    const distance = this.distanceTo({ x, z }) || 1;
+    this.x += ((this.x - x) / distance) * 0.8 * dt;
+    this.z += ((this.z - z) / distance) * 0.8 * dt;
+    this.level.collide(this, 0.25);
+  }
+
+  freezeLocker(dt, prey) {
+    this.go('wait');
+    this.turnTowards(prey.locker, dt * 3);
+    const before = this.lockerFor;
+    this.lockerFor += dt * (1 - (this.game?.worldEffects?.heatOf(prey) ?? 0));
+    if (before < LOCKER_WARNING && this.lockerFor >= LOCKER_WARNING) {
+      this.tell(prey, 'Ice is creeping through the vents of the locker. It isn’t leaving.', 3.5);
+      cry(this, 'iceCreak', 1);
+    }
+    if (this.lockerFor < LOCKER_FREEZES) return;
+    this.lockerFor = 0;
+    this.catchOne(prey, 'locker');
+  }
+
+  isComingFor(player) {
+    return this.prey === player && this.state === 'chase' && this.distanceTo(player) < 14;
+  }
+
+  netState() {
+    return { frost: Math.round(this.frost * 100) / 100 };
+  }
+
+  applyNet({ frost }) {
+    if (frost != null) this.frost = frost;
+  }
+
   animate(dt) {
-    const { model } = this;
-    this.pace = this.speed;
-    model.root.position.x = this.x;
-    model.root.position.z = this.z;
-    model.root.rotation.y = this.heading;
-    const frost = this.localFrost;
-    model.update(dt, {
-      speed: this.speed,
-      reach: frost > 0.45 ? 0.55 : 0.2,
-      jaw: 0.15 + frost * 0.35,
-      stunned: this.state === 'stunned' ? 1 : 0,
-      frost,
-    });
-    model.alignFace?.(this.prey, 0.35);
+    super.animate(dt, { frost: this.frost });
   }
 }

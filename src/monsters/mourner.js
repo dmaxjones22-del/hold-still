@@ -1,204 +1,218 @@
-// The Mourner — follows each survivor's decaying scent trail along the path they walked.
-import { Walker, between, rand } from './common.js';
+// The Mourner. It doesn't look or listen; it follows the scent each survivor leaves along the way they walked.
+//
+//   wander -> sniff -> track -> chase, and back to sniff when the trail breaks
+//
+// Trails fade with time. Retracing your steps lays nothing new, so it is led to the dead end and has to cast about. Water,
+// Air Freshener and smoke break the trail too.
+import { between } from './common.js';
+import { PartyWalker } from './party.js';
 import { cry } from './sounds.js';
 
-export const TRAIL_SAMPLE_EVERY = 0.12;
-export const TRAIL_MAX = 80;
-export const TRAIL_POINT_GAP = 0.38;
-export const DOUBLING_BACK_RANGE = 1.15;
-export const DOUBLING_BACK_COS = -0.35;
-const SPEED = { roam: 0.7, track: 2.35, chase: 3.8 };
-export const CATCH_DISTANCE = 1.05;
-const OPENING_SECONDS = 6;
-const STUN_SECONDS = 1.6;
-const WATER_HEIGHT = 0.08;
+const SAMPLE_EVERY = 0.8; // metres
+const TRAIL_SECONDS = 75;
+/** Standing water everywhere, so nothing lingers. */
+const FLOODED_TRAIL_SECONDS = 22;
+/** Walking back over scent at least this old lays nothing new. */
+const RETRACE_AGE = 5;
+const RETRACE_RANGE = 1.1;
+/** The widest hole in a trail it can follow across. */
+const GAP = 3.2;
+const PICK_UP_RANGE = 5;
+const WANDER_SPEED = 1.5;
+const TRACK_SPEED = 2.6;
+const CHASE_SPEED = 4.4;
+const CHASE_RANGE = 5;
+const LOSE_RANGE = 8;
+const LOSE_SECONDS = 1.5;
+const GRAB = 1.1;
+const SNIFF_SECONDS = 1.5;
+/** It opens a locker only if you went in this recently. */
+const LOCKER_FRESH = 20;
+const LOCKER_SECONDS = 2.5;
+const CALM_START = 15;
 
-export class Mourner extends Walker {
-  blind = false;
+export function isWater(level, { x, z }) {
+  const y = level.heightAt(x, z);
+  if (level.map?.theme?.floodedTrack) return y < 0.3;
+  return level.map?.theme?.style === 'forest' && y < -0.3;
+}
 
+export class Mourner extends PartyWalker {
   constructor(options) {
     super(options);
+    this.chaseHint = 'It has your scent. Double back, cross water, or spray the air to break the trail.';
     this.deaths = {
-      catch: ['The scent caught up', 'It walks the trail you left. Double back on your own path, cross water, or wipe your scent to break it.'],
+      found: ['It found you', 'It follows the way you walked. Double back on yourself, cross water, or wipe your scent.'],
+      locker: ['It followed you in', 'It can smell a fresh trail up to a locker door. Break the trail before you hide.'],
     };
-    this.trails = new Map();
     this.reset();
   }
 
   reset() {
-    this.placeAtStart();
-    this.alive = 0;
-    this.goal = null;
-    this.stunFor = STUN_SECONDS;
-    this.sampleIn = 0;
-    this.trackTarget = null;
-    this.trailIndex = 0;
-    this.moanIn = 1.2;
-    this.enter('roam');
+    super.reset();
+    this.trails = new Map();
+    this.trail = null;
+    this.lostFor = 0;
   }
 
-  stun(seconds = STUN_SECONDS) {
-    this.stunFor = seconds;
-    this.enter('stunned');
-    cry(this, 'hurt');
-  }
+  // ---------------------------------------------------------------- scent
 
-  hear() {}
-  isInEarshot() { return false; }
-
-  isComingFor(player) {
-    return (this.state === 'track' || this.state === 'chase') && this.trackTarget === player && this.distanceTo(player) < 12;
-  }
-
-  get chasing() {
-    return this.state === 'chase';
-  }
-
-  effects() {
-    return this.game?.worldEffects;
-  }
-
-  isWaterAt(x, z) {
-    const cell = this.level.cellAt(x, z);
-    if (!cell) return true;
-    if ('~wW'.includes(cell.char)) return true;
-    const flooded = this.level.map?.theme?.floodedTrack;
-    if (flooded && this.level.heightAt(x, z) < WATER_HEIGHT) return true;
-    return false;
-  }
-
-  scentBlockedAt(x, z) {
-    const fx = this.effects();
-    if (fx?.scentWipedAt?.({ x, z })) return true;
-    return false;
-  }
-
-  record(survivor) {
-    const key = survivor.id ?? survivor;
-    if (survivor.scentCleared) {
-      this.trails.delete(key);
-      return;
-    }
-    const at = { x: survivor.x, z: survivor.z };
-    if (this.isWaterAt(at.x, at.z) || this.scentBlockedAt(at.x, at.z)) {
-      this.trails.delete(key);
-      return;
-    }
-
-    let trail = this.trails.get(key);
-    if (!trail) {
-      trail = [];
-      this.trails.set(key, trail);
-    }
-
-    const yaw = survivor.yaw ?? 0;
-    const last = trail[trail.length - 1];
-    if (last && between(last, at) < TRAIL_POINT_GAP * 0.35) return;
-
-    const cut = trail.findIndex((sample, i) => {
-      if (i >= trail.length - 3) return false;
-      if (between(sample, at) > DOUBLING_BACK_RANGE) return false;
-      const fwdX = Math.sin(yaw);
-      const fwdZ = Math.cos(yaw);
-      const backX = Math.sin(sample.yaw ?? 0);
-      const backZ = Math.cos(sample.yaw ?? 0);
-      return fwdX * backX + fwdZ * backZ < DOUBLING_BACK_COS;
-    });
-    if (cut >= 0) trail.splice(0, cut + 1);
-
-    trail.push({ x: at.x, z: at.z, yaw, t: this.alive });
-    if (trail.length > TRAIL_MAX) trail.shift();
-  }
-
-  pickTrail(survivors) {
-    let choice = null;
-    for (const s of survivors) {
-      const key = s.id ?? s;
+  layScent(party) {
+    const { alive, level, game } = this;
+    const keep = level.map?.theme?.style === 'flooded' ? FLOODED_TRAIL_SECONDS : TRAIL_SECONDS;
+    const wiped = (spot) => game?.worldEffects?.scentWipedAt(spot);
+    for (const s of party) {
+      const key = s.id ?? 'self';
+      if (!this.trails.has(key)) this.trails.set(key, []);
       const trail = this.trails.get(key);
-      if (!trail?.length) continue;
-      const end = trail[trail.length - 1];
-      const score = between(this, end) + between(end, s) * 0.35;
-      if (!choice || score < choice.score) {
-        choice = { survivor: s, trail, score };
-      }
+      while (trail.length && alive - trail[0].t > keep) trail.shift();
+      const last = trail.at(-1);
+      const step = s.lastScentSpot ? between(s, s.lastScentSpot) : Infinity;
+      if (step < SAMPLE_EVERY) continue;
+      const heading = s.lastScentSpot ? { x: s.x - s.lastScentSpot.x, z: s.z - s.lastScentSpot.z } : null;
+      s.lastScentSpot = { x: s.x, z: s.z };
+      if (s.locker || isWater(level, s) || wiped(s)) continue;
+      const retracing = heading && trail.some((old, i) => {
+        const next = trail[i + 1];
+        return next && alive - old.t > RETRACE_AGE && between(old, s) < RETRACE_RANGE
+          && (next.x - old.x) * heading.x + (next.z - old.z) * heading.z < 0;
+      });
+      if (retracing && last) continue;
+      trail.push({ x: s.x, z: s.z, t: alive });
     }
-    return choice;
+    this.wipeIn = (this.wipeIn ?? 0) - 1;
+    if (this.wipeIn > 0 || !game?.worldEffects) return;
+    this.wipeIn = 10;
+    for (const trail of this.trails.values()) {
+      for (let i = trail.length - 1; i >= 0; i--) if (wiped(trail[i])) trail.splice(i, 1);
+    }
   }
 
-  waypoint(trail, index) {
-    return trail[Math.min(Math.max(0, index), trail.length - 1)];
+  ownerOf(trail, party) {
+    return party.find((s) => this.trails.get(s.id ?? 'self') === trail) ?? null;
   }
 
-  update(dt, player, party = null) {
-    const survivors = (party?.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
-    const focus = survivors[0] ?? player;
-    this.alive += dt;
-    this.stateTime += dt;
-    this.speed = 0;
-
-    this.sampleIn -= dt;
-    if (this.sampleIn <= 0) {
-      this.sampleIn += TRAIL_SAMPLE_EVERY;
-      for (const s of survivors) this.record(s);
-    }
-
-    if (this.state === 'stunned') {
-      if (this.stateTime > this.stunFor) this.enter('roam');
-      this.animate(dt);
-      return;
-    }
-
-    if (this.alive > OPENING_SECONDS && this.trackTarget && !this.trackTarget.locker
-      && this.distanceTo(this.trackTarget) < CATCH_DISTANCE) {
-      if (this.trackTarget.id != null && this.onCatchRemote) this.onCatchRemote(this.trackTarget.id, 'catch');
-      else this.onCatch('catch');
-      return;
-    }
-
-    const choice = this.pickTrail(survivors);
-    if (!choice) {
-      this.trackTarget = null;
-      this.trailIndex = 0;
-      if (!this.goal || this.walkTo(this.goal, SPEED.roam, dt)) {
-        this.goal = this.wanderSpot(focus, this.alive < OPENING_SECONDS);
+  /** The freshest scent it can smell from here. */
+  pickUp(party) {
+    let best = null;
+    for (const s of party) {
+      const trail = this.trails.get(s.id ?? 'self') ?? [];
+      for (const spot of trail) {
+        if (this.distanceTo(spot) < PICK_UP_RANGE && (!best || spot.t > best.spot.t) && this.sees(spot)) best = { trail, spot };
       }
-      if (this.state !== 'roam') this.enter('roam');
-    } else {
-      const { survivor, trail } = choice;
-      this.trackTarget = survivor;
-      if (this.trailIndex < 0 || this.trailIndex >= trail.length) this.trailIndex = Math.max(0, trail.length - 6);
-      const target = this.waypoint(trail, this.trailIndex);
-      const nearWp = this.distanceTo(target) < TRAIL_POINT_GAP;
-      if (nearWp) this.trailIndex = Math.min(trail.length - 1, this.trailIndex + 1);
-
-      const closeToOwner = between(target, survivor) < 4.5 || this.distanceTo(survivor) < 5.5;
-      const moveSpeed = closeToOwner ? SPEED.chase : SPEED.track;
-      const dest = closeToOwner ? survivor : this.waypoint(trail, this.trailIndex);
-      this.enter(closeToOwner ? 'chase' : 'track');
-      this.walkTo(dest, moveSpeed, dt, closeToOwner ? 0.45 : TRAIL_POINT_GAP * 0.85);
     }
+    return best;
+  }
 
-    this.moanIn -= dt;
-    if (this.moanIn <= 0 && (this.state === 'track' || this.state === 'chase')) {
-      this.moanIn = rand(2.2, 4.1);
-      cry(this, 'mournerMoan', this.state === 'chase' ? 1 : 0.65);
-    }
+  // ---------------------------------------------------------------- the hunt
+
+  update(dt, player, survivors) {
+    const party = this.living(player, survivors);
+    this.layScent(party);
+    if (!this.begin(dt)) this.think(dt, party);
     this.animate(dt);
   }
 
-  animate(dt) {
-    const { model } = this;
-    this.pace = this.speed;
-    model.root.position.x = this.x;
-    model.root.position.z = this.z;
-    model.root.rotation.y = this.heading;
-    const near = this.trackTarget ? Math.min(1, 8 / Math.max(1, this.distanceTo(this.trackTarget))) : 0;
-    model.update(dt, {
-      speed: this.speed,
-      reach: near * 0.75,
-      jaw: 0.2 + near * 0.25,
-      stunned: this.state === 'stunned' ? 1 : 0,
-    });
-    model.alignFace?.(this.trackTarget, 0.4);
+  think(dt, party) {
+    if (this.prey && !party.includes(this.prey)) this.lose();
+    switch (this.state) {
+      case 'sniff': this.sniff(party); break;
+      case 'track': this.track(dt, party); break;
+      case 'chase': this.chase(dt); break;
+      case 'search': this.waitAtLocker(); break;
+      default: {
+        this.go('wander');
+        this.wander(dt, WANDER_SPEED, party);
+        if (this.alive > CALM_START && this.pickUp(party)) this.beginSniff();
+      }
+    }
+    if (!['chase', 'search'].includes(this.state) && this.alive > CALM_START) {
+      const close = this.nearest(party.filter((s) => !s.locker && this.distanceTo(s) < CHASE_RANGE && this.sees(s)));
+      if (close && this.state !== 'wander') this.beginChase(close);
+    }
+  }
+
+  beginSniff() {
+    this.enter('sniff');
+    cry(this, 'mournerSniff');
+  }
+
+  sniff(party) {
+    if (this.stateTime < SNIFF_SECONDS) return;
+    const found = this.pickUp(party);
+    if (!found) {
+      this.lose();
+      return;
+    }
+    this.trail = found.trail;
+    this.at = found.spot;
+    this.enter('track');
+  }
+
+  track(dt, party) {
+    const { trail } = this;
+    // The spot it is on may have been wiped, or have faded.
+    const ahead = trail.filter((spot) => spot.t >= this.at.t);
+    const [here, next] = ahead[0] === this.at ? ahead : [this.at, ahead[0]];
+    if (!this.walkTo(here, TRACK_SPEED, dt, 0.5) && !this.blockedFor(dt)) return;
+    if (next && between(here, next) < GAP) {
+      this.at = next;
+      return;
+    }
+    const owner = this.ownerOf(trail, party);
+    if (owner?.locker && between(owner.locker.front, here) < GAP && this.alive - here.t < LOCKER_FRESH) {
+      this.prey = owner;
+      this.enter('search');
+      cry(this, 'mournerSniff', 1.2);
+      this.tell(owner, 'It is smelling the locker door. Get out, or stay and hope.', 2.5);
+      return;
+    }
+    // Nothing more this way. It won't be fooled by the same stretch twice.
+    trail.splice(0, trail.findIndex((spot) => spot.t > here.t) < 0 ? trail.length : trail.findIndex((spot) => spot.t > here.t));
+    cry(this, 'mournerSob');
+    this.beginSniff();
+  }
+
+  waitAtLocker() {
+    const { prey } = this;
+    this.turnTowards(prey.locker ?? prey, 0.1);
+    if (!prey.locker) {
+      this.beginChase(prey);
+      return;
+    }
+    if (this.stateTime < LOCKER_SECONDS) return;
+    this.catchOne(prey, 'locker');
+    this.lose();
+  }
+
+  beginChase(s) {
+    this.prey = s;
+    this.lostFor = 0;
+    this.enter('chase');
+    cry(this, 'mournerSob', 1.2);
+  }
+
+  chase(dt) {
+    const { prey } = this;
+    const seen = !prey.locker && this.sees(prey);
+    this.lostFor = seen ? 0 : this.lostFor + dt;
+    if (this.lostFor > LOSE_SECONDS || this.distanceTo(prey) > LOSE_RANGE) {
+      this.prey = null;
+      this.beginSniff();
+      return;
+    }
+    if (this.canGrab(prey, GRAB)) {
+      this.catchOne(prey, 'found');
+      this.lose();
+      return;
+    }
+    this.walkTo(prey.locker?.front ?? prey, CHASE_SPEED, dt, GRAB * 0.6);
+  }
+
+  lose() {
+    this.prey = null;
+    this.trail = null;
+    this.goal = null;
+    this.enter('wander');
   }
 }
