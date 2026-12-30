@@ -36,6 +36,13 @@ const { MISSIONS, rememberMission } = await import('../src/modes/registry.js');
 const { MODE_ANCHOR_NEEDS, ORIGINAL_ANCHORS, resolveModeAnchors, resolveSafeRoom } = await import('../src/modeAnchors.js');
 const { besideExit, exitApproach, splitsFloor, walkDistances } = await import('../src/modes/placement.js');
 const logic = await import('../src/modes/logic.js');
+const { loadKeys, SURVIVOR_VARIANTS } = await import('../src/models/glbCache.js');
+globalThis.window = globalThis;
+globalThis.self = globalThis;
+if (!globalThis.createImageBitmap) {
+  globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
+}
+await loadKeys(SURVIVOR_VARIANTS);
 
 const ALL_MAPS = { original: null, ...MAPS };
 const KINDS = { listener: Monster, hollow: Hollow, still: StillOne, crawler: Crawler };
@@ -71,6 +78,7 @@ function play(mission, { map = null, kind = 'listener' } = {}) {
   rememberMission(mission);
   const o = game.objectives = new Objectives(game);
   o.reset();
+  o.setupMissionProps();
 
   const run = (seconds, keys = null) => { for (let t = 0; t < seconds && game.mode === 'playing'; t += DT) o.update(DT, keys); };
   const goTo = (thing) => { Object.assign(player, { x: thing.x, z: thing.z }); game.target = thing; };

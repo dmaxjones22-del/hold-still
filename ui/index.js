@@ -29,7 +29,7 @@ export class HoldStillUI {
     this.joinCode = options.room ?? '';
     this.lobby = { code:'----', invite:'', hostId:null, playerId:null, players:[], settings:{...this.selection} };
     this.result = { escaped:false, title:'It caught you', note:'', seconds:0 };
-    this.loading = { progress:0, label:'Going down…', tip:options.freezeTimers ? TIPS[0] : TIPS[Math.floor(Math.random() * TIPS.length)] };
+    this.loading = { progress:0, label:'Going down…', tip:options.freezeTimers ? TIPS[0] : TIPS[Math.floor(Math.random() * TIPS.length)], error:'', failedKeys:[] };
     this.tab = 'graphics';
     this.screen = null;
     this.returnTo = 'menu';
@@ -222,8 +222,30 @@ export class HoldStillUI {
   }
 
   setLoading(patch = {}) {
+    if (patch.progress != null || patch.label != null) {
+      this.loading.error = '';
+      this.loading.failedKeys = [];
+    }
     Object.assign(this.loading, patch);
     if (this.screen !== 'loading') { this.show('loading'); return; }
+    this._paintLoading();
+  }
+
+  setLoadingError({ message = 'Could not load character models.', failedKeys = [] } = {}) {
+    this.loading.error = message;
+    this.loading.failedKeys = failedKeys;
+    this.loading.progress = 0;
+    this.loading.label = 'Load failed';
+    if (this.screen !== 'loading') { this.show('loading'); return; }
+    this._paintLoading();
+  }
+
+  clearLoadingError() {
+    this.loading.error = '';
+    this.loading.failedKeys = [];
+  }
+
+  _paintLoading() {
     const p = Math.round(clamp(this.loading.progress) * 100);
     const bar = this.view.querySelector('.loading-track');
     if (bar) {
@@ -506,11 +528,19 @@ export class HoldStillUI {
   renderLoading() {
     const p = Math.round(clamp(this.loading.progress) * 100);
     const s = this.loading.selection ?? this.selection;
+    const err = this.loading.error;
+    const failed = (this.loading.failedKeys ?? []).filter(Boolean);
+    const errorBlock = err
+      ? '<div role="alert" class="loading-error panel"><p class="lede">' + esc(err) + '</p>'
+        + (failed.length ? '<p class="mono small">Missing: ' + esc(failed.join(', ')) + '</p>' : '')
+        + btn('retry-load', 'Retry', 'primary large', 'data-autofocus') + '</div>'
+      : '';
     return this.header('Loading') + '<div class="loading-main">' + this.logo('loading-logo') +
-      '<div class="eyebrow">Going into</div><h2>' + esc(this.map(s).name) + '</h2><p class="lede">' + esc(this.mission(s).description ?? this.mission(s).blurb ?? '') + '</p></div>' +
+      '<div class="eyebrow">Going into</div><h2>' + esc(this.map(s).name) + '</h2><p class="lede">' + esc(this.mission(s).description ?? this.mission(s).blurb ?? '') + '</p>'
+      + errorBlock + '</div>' +
       '<div class="loading-bottom"><div class="loading-meta"><span data-load-label>' + esc(this.loading.label) + '</span><span data-load-pct class="mono">' + p + '%</span></div>' +
       '<div class="loading-track" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p + '"><i style="width:' + p + '%"></i></div>' +
-      '<div class="loading-tip"><span class="eyebrow">Tip</span><span>' + esc(this.loading.tip || TIPS[0]) + '</span></div></div>';
+      (err ? '' : '<div class="loading-tip"><span class="eyebrow">Tip</span><span>' + esc(this.loading.tip || TIPS[0]) + '</span></div>') + '</div>';
   }
 
   renderPause() {

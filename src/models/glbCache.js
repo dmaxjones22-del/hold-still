@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
 import { skinTexture } from '../textures.js';
+import { WILDCARD_POOL } from '../monsters/wildcard.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
@@ -76,11 +77,39 @@ function assetUrl(file) {
   return isBrowser ? `/assets/models/${file}` : new URL(`../../assets/models/${file}`, import.meta.url);
 }
 
+const LOAD_RETRIES = 3;
+
+export class ModelLoadError extends Error {
+  constructor(failedKeys, causes = {}) {
+    const list = [...failedKeys];
+    super(list.length ? `Could not load models: ${list.join(', ')}` : 'Could not load models');
+    this.name = 'ModelLoadError';
+    this.failedKeys = list;
+    this.causes = causes;
+  }
+}
+
 async function loadFile(file) {
-  if (isBrowser) return loader.loadAsync(assetUrl(file));
-  const { readFile } = await import('node:fs/promises');
-  const data = await readFile(assetUrl(file));
-  return loader.parseAsync(data.buffer, assetUrl(file).pathname);
+  let lastError;
+  for (let attempt = 0; attempt < LOAD_RETRIES; attempt++) {
+    try {
+      if (isBrowser) return await loader.loadAsync(assetUrl(file));
+      const { readFile } = await import('node:fs/promises');
+      const data = await readFile(assetUrl(file));
+      return await loader.parseAsync(data.buffer, assetUrl(file).pathname);
+    } catch (error) {
+      lastError = error;
+      if (attempt < LOAD_RETRIES - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastError;
+}
+
+export function isKeyLoaded(key) {
+  if (key === 'taxidermist-poses') return poseLibraries.has('taxidermist-poses');
+  return templates.has(key);
 }
 
 function meshHeight(object) {
@@ -150,6 +179,7 @@ function registerTemplate(key, gltf, rigged) {
     animations: gltf.animations ?? [],
     rigged: rigged && (gltf.animations?.length > 0),
   });
+  logModelResolution(key);
 }
 
 async function loadGlbForKey(key) {
@@ -167,12 +197,8 @@ async function loadGlbForKey(key) {
     const staticFile = key === 'taxidermist-poses'
       ? 'taxidermist-poses.glb'
       : `${key}.glb`;
-    try {
-      const gltf = await loadFile(staticFile);
-      registerTemplate(key, gltf, false);
-    } catch (error) {
-      console.warn(`[models] failed to load ${key}`, error);
-    }
+    const gltf = await loadFile(staticFile);
+    registerTemplate(key, gltf, false);
   })();
   loadingKeys.set(key, job);
   try {
@@ -184,23 +210,19 @@ async function loadGlbForKey(key) {
 
 async function loadPoseGlb() {
   if (poseLibraries.has('taxidermist-poses')) return;
-  try {
-    const gltf = await loadFile('taxidermist-poses.glb');
-    const poses = {};
-    const visit = (node) => {
-      if (node.isMesh || node.children.some((c) => c.isMesh)) {
-        const name = node.name || `pose_${Object.keys(poses).length}`;
-        const branch = prepareObject3D(node.clone(true));
-        normalizeRoot(branch, 'taxidermist');
-        poses[name] = branch;
-      }
-      node.children.forEach(visit);
-    };
-    visit(gltf.scene);
-    poseLibraries.set('taxidermist-poses', poses);
-  } catch (error) {
-    console.warn('[models] failed to load taxidermist-poses.glb', error);
-  }
+  const gltf = await loadFile('taxidermist-poses.glb');
+  const poses = {};
+  const visit = (node) => {
+    if (node.isMesh || node.children.some((c) => c.isMesh)) {
+      const name = node.name || `pose_${Object.keys(poses).length}`;
+      const branch = prepareObject3D(node.clone(true));
+      normalizeRoot(branch, 'taxidermist');
+      poses[name] = branch;
+    }
+    node.children.forEach(visit);
+  };
+  visit(gltf.scene);
+  poseLibraries.set('taxidermist-poses', poses);
 }
 
 export function hasTemplate(key) {
@@ -250,7 +272,7 @@ export function templateFaceY(key) {
   return box.max.y - box.min.y * 0.08;
 }
 
-export function keysForRun({ monsterId, wildcardIds = [], coop = false }) {
+export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
   const keys = new Set([monsterId]);
   if (monsterId === 'mimic') {
     for (const k of MIMIC_VARIANTS) keys.add(k);
@@ -281,41 +303,76 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false }) {
     if (id === 'swarm') keys.add('swarm-bug');
     if (id === 'tenant') keys.add('tenant-keys');
   }
-  if (coop) for (const k of SURVIVOR_VARIANTS) keys.add(k);
+  if (coop || missionId === 'rescue') for (const k of SURVIVOR_VARIANTS) keys.add(k);
   return [...keys];
 }
 
 export async function loadKeys(keys, onProgress) {
   const list = [...new Set(keys)];
+  if (!list.length) {
+    onProgress?.(1);
+    return;
+  }
   let done = 0;
-  for (const key of list) {
-    if (key === 'taxidermist-poses') await loadPoseGlb();
-    else await loadGlbForKey(key);
+  const bump = () => {
     done += 1;
     onProgress?.(done / list.length);
-  }
+  };
+  const failed = [];
+  const causes = {};
+  await Promise.all(list.map(async (key) => {
+    try {
+      if (key === 'taxidermist-poses') await loadPoseGlb();
+      else await loadGlbForKey(key);
+      if (!isKeyLoaded(key)) failed.push(key);
+      else logModelResolution(key);
+    } catch (error) {
+      failed.push(key);
+      causes[key] = error;
+    } finally {
+      bump();
+    }
+  }));
+  if (failed.length) throw new ModelLoadError(failed, causes);
 }
 
-const RUN_MODEL_LOAD_MS = 8000;
+const resolutionLogged = new Set();
 
+/** Log once per key which asset source won (rigged GLB or static GLB). */
+export function logModelResolution(key) {
+  if (resolutionLogged.has(key)) return;
+  resolutionLogged.add(key);
+  const tpl = templates.get(key);
+  const source = tpl?.rigged ? 'rigged-glb' : 'static-glb';
+  console.info(`[models] ${key}: ${source}`);
+}
+
+/** Read-only snapshot for debug (?debug) and tests. */
+export function getModelDebugSnapshot() {
+  const keys = [...new Set([...templates.keys(), ...poseLibraries.keys()])];
+  const entries = {};
+  for (const key of keys.sort()) {
+    const tpl = templates.get(key);
+    if (tpl) entries[key] = tpl.rigged ? 'rigged-glb' : 'static-glb';
+    else if (poseLibraries.has(key)) entries[key] = 'static-glb';
+  }
+  return { entries };
+}
+
+/** Load every GLB this run needs (parallel). Rejects if any asset is still missing after retries. */
 export async function ensureRunModels(game, onProgress) {
+  let wildcardIds = game.wildcardIds ?? [];
+  // Co-op guests do not roll wildcards locally; preload the pool so host snapshots can spawn any threat.
+  if (game.coop?.active && !game.coop.isHost) {
+    wildcardIds = [...new Set([...wildcardIds, ...WILDCARD_POOL])];
+  }
   const keys = keysForRun({
     monsterId: game.monster?.kind ?? 'watcher',
-    wildcardIds: game.wildcardIds ?? [],
+    wildcardIds,
     coop: Boolean(game.coop?.active),
+    missionId: game.objectives?.mission ?? null,
   });
-  let timedOut = false;
-  const load = loadKeys(keys, onProgress);
-  const timeout = new Promise((resolve) => {
-    setTimeout(() => {
-      timedOut = true;
-      resolve();
-    }, RUN_MODEL_LOAD_MS);
-  });
-  await Promise.race([load, timeout]);
-  if (timedOut) {
-    console.warn('[models] run model load timed out; using procedural fallbacks where needed');
-  }
+  await loadKeys(keys, onProgress);
 }
 
 /** @deprecated Boot no longer preloads everything; use ensureRunModels per match. */

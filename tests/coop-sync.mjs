@@ -53,8 +53,8 @@ async function openClient(browser, name) {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('requestfailed', (r) => errors.push('reqfail: ' + r.url() + ' ' + r.failure()?.errorText));
-  const resp =   await page.goto(`${BASE}/?debug&map=original&monster=watcher&mode=fuses&force=1`, {
-    waitUntil: 'networkidle',
+  const resp = await page.goto(`${BASE}/?debug&map=original&monster=watcher&mode=fuses&force=1`, {
+    waitUntil: 'domcontentloaded',
     timeout: 45000,
   });
   const status = resp?.status();
@@ -71,6 +71,11 @@ async function openClient(browser, name) {
     console.error('openClient failed', name, { status, errors });
     throw new Error('holdStill.coop not ready');
   }
+  await page.waitForFunction(
+    () => window.holdStill?.getModelDebugSnapshot?.()?.entries?.watcher === 'rigged-glb',
+    null,
+    { timeout: 180000 },
+  );
   await page.evaluate((n) => { window.__coopName = n; }, name);
   return { page, errors, name };
 }
@@ -132,7 +137,7 @@ async function joinRoom(client, code) {
 async function startGame(pages) {
   await Promise.all(pages.map(({ page }) => page.evaluate(() => new Promise((resolve, reject) => {
     const { coop, game } = window.holdStill;
-    const t = setTimeout(() => reject(new Error('start timeout')), 10000);
+      const t = setTimeout(() => reject(new Error('start timeout')), 120000);
     const off = coop.net.on('started', () => {
       // Mirror main.js start path for headless (no pointer lock).
       game.coop = coop;
@@ -151,7 +156,7 @@ async function startGame(pages) {
   });
   // Wait until all report playing.
   for (const { page } of pages) {
-    await page.waitForFunction(() => window.holdStill.game.mode === 'playing', null, { timeout: 10000 });
+    await page.waitForFunction(() => window.holdStill.game.mode === 'playing', null, { timeout: 120000 });
   }
 }
 
@@ -217,9 +222,10 @@ await withServer(async () => {
     // Arm start listeners, then host starts.
     const startWaiters = [host, g1, g2].map(({ page }) => page.evaluate(() => new Promise((resolve, reject) => {
       const { coop, game } = window.holdStill;
-      const t = setTimeout(() => reject(new Error('started event timeout')), 12000);
+      const t = setTimeout(() => reject(new Error('co-op start timeout (models or network)')), 300000);
       coop.net.on('started', (msg) => {
         game.coop = coop;
+        coop.active = true;
         coop.roster = msg.players;
         coop.seed = msg.seed ?? null;
         coop.isHost = msg.hostId === coop.playerId;
@@ -227,7 +233,10 @@ await withServer(async () => {
         game.start().then(() => {
           clearTimeout(t);
           resolve({ hostId: msg.hostId, self: coop.playerId, seed: msg.seed });
-        }).catch(reject);
+        }).catch((err) => {
+          clearTimeout(t);
+          reject(err);
+        });
       });
     })));
     await host.page.evaluate(() => window.holdStill.coop.start());
@@ -358,9 +367,14 @@ await withServer(async () => {
       }
       coop._checkTeamWipe('chase');
     });
-    await h2.page.waitForTimeout(500);
-    const lossModes = await Promise.all([h2, a2].map(({ page }) =>
-      page.evaluate(() => window.holdStill.game.mode)));
+    const lossDeadline = Date.now() + 8000;
+    let lossModes = ['playing', 'playing'];
+    while (Date.now() < lossDeadline) {
+      lossModes = await Promise.all([h2, a2].map(({ page }) =>
+        page.evaluate(() => window.holdStill.game.mode)));
+      if (lossModes.every((m) => m === 'over')) break;
+      await h2.page.waitForTimeout(200);
+    }
     check('loss-reached', lossModes.every((m) => m === 'over'), JSON.stringify(lossModes));
 
     const liveErrors = [...h2.errors, ...a2.errors].filter((e) => !/pointer/i.test(e));

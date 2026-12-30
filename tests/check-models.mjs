@@ -1,4 +1,4 @@
-// GLB model preload, variants, and procedural fallback.
+// GLB model preload and rigged factories.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
@@ -75,8 +75,6 @@ assert.ok(isRiggedTemplate('hush'));
 assert.ok(factories.createHushModel().usesGlb);
 assert.ok(factories.createShadowModel().usesGlb);
 assert.ok(factories.createSwarmModel().usesGlb);
-const { TallyModel } = await import('../src/monsters/models.js');
-const procedural = new TallyModel();
-assert.ok(procedural.root && procedural.face);
+assert.ok(isRiggedTemplate('tally'), 'tally rigged');
 
 console.log('Model GLB checks passed.');

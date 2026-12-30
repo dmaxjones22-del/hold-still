@@ -1,7 +1,6 @@
-// Eighteen rigged swarm-bug instances sharing one template; orbit logic matches procedural SwarmModel.
+// Eighteen rigged swarm-bug instances sharing one template.
 import * as THREE from 'three';
 import { cloneInstance, hasTemplate } from './glbCache.js';
-import { SwarmModel } from '../monsters/models.js';
 
 const BUG_COUNT = 18;
 /** Rig origin is body centre; feet sit ~0.097 m below. */
@@ -35,17 +34,11 @@ export function resolveSwarmBugClip(threat) {
 
 export class SwarmRiggedModel {
   constructor() {
+    if (!hasTemplate('swarm-bug')) throw new Error('GLB not loaded: swarm-bug');
     this.root = new THREE.Group();
     this.bugs = [];
     this.time = 0;
     this.boil = 0.4;
-    if (!hasTemplate('swarm-bug')) {
-      this._fallback = new SwarmModel();
-      this.root = this._fallback.root;
-      this.face = this._fallback.face;
-      return;
-    }
-    this._fallback = null;
     for (let i = 0; i < BUG_COUNT; i++) {
       const inst = cloneInstance('swarm-bug');
       if (!inst?.root) continue;
@@ -67,15 +60,30 @@ export class SwarmRiggedModel {
       inst.root.updateMatrixWorld(true);
       this.bugs.push(bug);
     }
-    this.face = this.bugs[0]?.anchor ?? this.root;
+    if (!this.bugs.length) throw new Error('GLB clone failed: swarm-bug');
+    this.face = this.bugs[0].anchor;
   }
 
   get usesGlb() {
-    return Boolean(!this._fallback && this.bugs.length);
+    return this.bugs.length > 0;
+  }
+
+  facePosition() {
+    this.root.updateMatrixWorld(true);
+    return this.face.getWorldPosition(new THREE.Vector3());
+  }
+
+  putFaceAt(point) {
+    this.root.position.add(point.clone().sub(this.facePosition()));
+  }
+
+  alignFace(height, blend = 1) {
+    const { position } = this.root;
+    const target = height === null ? 0 : position.y + height - this.facePosition().y;
+    position.y = THREE.MathUtils.lerp(position.y, target, blend);
   }
 
   update(dt, pose = {}) {
-    if (this._fallback) return this._fallback.update(dt, pose);
     this.time += dt;
     const threat = pose.threat ?? this._animThreat;
     const boil = pose.swarm ? (threat?.state === 'boil' ? 1 : 0.4) : 0.3;
@@ -90,7 +98,7 @@ export class SwarmRiggedModel {
       bug.anchor.position.x = Math.sin(this.time * 4 + i) * boilScale;
       bug.anchor.position.z = Math.cos(this.time * 3.2 + i * 0.7) * boilScale;
       bug.anchor.position.y = yBase + BODY_CENTRE_OFFSET;
-      threat && (threat._bugRate = bug.rate);
+      if (threat) threat._bugRate = bug.rate;
       bug.mixer?.update(dt);
       playBugClip(bug, clip.name, { once: clip.once, speed: clip.speed ?? bug.rate });
     }

@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { Level } from './level.js';
 import { FIDGET_LIMIT, Monster } from './monster.js';
-import { createWatcherModel } from './models/modelFactories.js';
+import { createPlaceholderBody } from './models/placeholderBody.js';
 import { Player } from './player.js';
 import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
-import { setWildcards, clearWildcards, refreshRunModels } from './monsters/index.js';
-import { ensureRunModels } from './models/glbCache.js';
+import { setWildcards, clearWildcards, applyRunModelsLoaded } from './monsters/index.js';
+import { ensureRunModels, isKeyLoaded, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
 import { rollWildcards } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
@@ -61,7 +61,8 @@ export class Game {
       audio,
       onNoise: (x, z, radius) => this.playerNoise(radius),
     });
-    this.monster = new Monster({ level: this.level, model: createWatcherModel(), audio, onCatch: (reason) => this.caught(reason) });
+    this.monster = new Monster({ level: this.level, model: createPlaceholderBody(), audio, onCatch: (reason) => this.caught(reason) });
+    this.monster.kind = 'watcher';
     this.wildcards = [];
     this.wildcardInfos = [];
     this.wildcardIds = [];
@@ -186,17 +187,8 @@ export class Game {
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
-    refreshRunModels(this);
-    this.monster.reset();
-    this.monster.game = this;
-    this.monster.world = this.world;
-    for (const w of this.wildcards ?? []) {
-      w.game = this;
-      w.world = this.world;
-      w.reset?.();
-      if (w.kind === 'collector') w.model?.attachNest?.(this.scene, w.nest);
-      if (w.kind === 'puppeteer') w.model?.attachPerch?.(this.scene, w.knot ?? w.perch);
-    }
+    this.objectives.setupMissionProps();
+    applyRunModelsLoaded(this);
     this.coop?.onRunStart();
     this.setMode('playing');
   }
@@ -225,12 +217,55 @@ export class Game {
       urlChance: urlChanceRaw != null ? Number(urlChanceRaw) : null,
       seed: rollSeed,
     });
-    setWildcards(this, ids);
+    // Store ids for ensureRunModels; spawn after GLBs load (applyRunModelsLoaded).
+    this.wildcardIds = ids;
+    this.wildcards = [];
+    this.wildcard = null;
+    this.wildcardInfo = null;
+    this.wildcardInfos = [];
   }
 
-  applyWildcardIds(ids) {
+  async applyWildcardIds(ids) {
     const list = Array.isArray(ids) ? ids.filter(Boolean) : (ids ? [ids] : []);
+    const cur = this.wildcardIds ?? [];
+    if (list.join() === cur.join()) return;
+    const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
+    const wasPlaying = this.mode === 'playing';
+    const keys = keysForRun({
+      monsterId: this.monster?.kind ?? 'watcher',
+      wildcardIds: list,
+      coop: Boolean(this.coop?.active),
+      missionId: this.objectives?.mission ?? null,
+    });
+    const needLoad = keys.some((key) => !isKeyLoaded(key));
+    this.wildcardIds = list;
+    if (needLoad) {
+      if (wasPlaying) this.setMode('loading');
+      ui?.clearLoadingError?.();
+      ui?.setLoading?.({ progress: 0.2, label: 'Loading figures…' });
+      try {
+        await loadKeys(keys, (p) => ui?.setLoading?.({ progress: 0.2 + p * 0.5, label: 'Loading figures…' }));
+      } catch (error) {
+        if (error instanceof ModelLoadError || error?.name === 'ModelLoadError') {
+          ui?.setLoadingError?.({ message: error.message, failedKeys: error.failedKeys });
+        } else {
+          ui?.setLoadingError?.({ message: 'Could not load character models.' });
+        }
+        if (wasPlaying) this.setMode('playing');
+        return;
+      }
+    }
     setWildcards(this, list);
+    for (const w of this.wildcards ?? []) {
+      w.game = this;
+      w.world = this.world;
+      if (w.kind === 'collector') w.model?.attachNest?.(this.scene, w.nest);
+      if (w.kind === 'puppeteer') w.model?.attachPerch?.(this.scene, w.knot ?? w.perch);
+    }
+    if (wasPlaying) {
+      this.setMode('playing');
+      if (ui?.screen === 'loading') ui.show('hud');
+    }
   }
 
   /** @deprecated Prefer applyWildcardIds. */
