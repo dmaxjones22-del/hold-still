@@ -124,8 +124,9 @@ with sync_playwright() as pw:
                   try:
                       goto_game(page, map_id, monster_id, mode_id)
                       res = page.evaluate("""async () => {
-                        const { game, renderer, post } = window.holdStill;
+                        const { game, renderer, post, menuModelsReady } = window.holdStill;
                         renderer.setAnimationLoop(null);
+                        await menuModelsReady;
                         await game.start();
                         const keys = new Set();
                         const dt = 1 / 30;
@@ -200,8 +201,9 @@ with sync_playwright() as pw:
           try:
               goto_game(page, "original", monster_id, mode_id, wildcard=wild_id)
               res = page.evaluate("""async () => {
-                const { game, renderer } = window.holdStill;
+                const { game, renderer, menuModelsReady } = window.holdStill;
                 renderer.setAnimationLoop(null);
+                await menuModelsReady;
                 await game.start();
                 const keys = new Set();
                 const dt = 1 / 30;
