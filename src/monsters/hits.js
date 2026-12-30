@@ -59,6 +59,24 @@ export function tryHitThreats(game, kind, at) {
   return null;
 }
 
+/** Item stun/deafen — never the flashlight squeal hook some monsters use for `stun()`. */
+export function applyItemStun(threat, seconds) {
+  if (typeof threat.hitStun === 'function') {
+    threat.hitStun(seconds);
+    return;
+  }
+  if (typeof threat.deafen === 'function') {
+    threat.deafen(seconds);
+    return;
+  }
+  if (typeof threat.stun === 'function') {
+    threat.stun(seconds);
+    return;
+  }
+  threat.stunFor = seconds;
+  threat.enter?.('stunned');
+}
+
 export function applyThrownHit(threat, kind, seconds, { at, game, onWall = false } = {}) {
   const now = game?.seconds ?? threat.alive ?? 0;
   threat.hitCooldownUntil = now + STUN_COOLDOWN;
@@ -78,14 +96,11 @@ export function applyThrownHit(threat, kind, seconds, { at, game, onWall = false
     threat.blinkOut = Math.max(threat.blinkOut ?? 0, 1.2);
     threat.visible = false;
     if (threat.model?.root) threat.model.root.visible = false;
-    if (typeof threat.stun === 'function') threat.stun(seconds);
+    applyItemStun(threat, seconds);
   } else if (id === 'crawler' && onWall) {
     threat.knockToFloor?.(seconds);
-  } else if (typeof threat.stun === 'function') {
-    threat.stun(seconds);
   } else {
-    threat.stunFor = seconds;
-    threat.enter?.('stunned');
+    applyItemStun(threat, seconds);
   }
 
   // Item-specific extras (on top of stun).

@@ -95,6 +95,7 @@ export class Crawler extends Walker {
     } else if (this.distanceTo(this.lureSpot) > 14) this.enterVent(0);
   }
 
+  /** Flashlight squeal / scare — ducks back into the vents. */
   stun() {
     if (this.state === 'vent' || this.state === 'stunned') return;
     cry(this, 'grateBurst');
@@ -102,6 +103,19 @@ export class Crawler extends Walker {
     this.away = null;
     this.descendToFloor();
     this.enterVent(rand(5, 7));
+  }
+
+  hitStun(seconds) {
+    if (this.surface !== 'floor') {
+      this.knockToFloor(seconds);
+      return;
+    }
+    const left = this.state === 'stunned' ? this.stunFor - this.stateTime : 0;
+    this.stunFor = Math.max(seconds, left);
+    this.lureSpot = null;
+    this.retreat = false;
+    this.enter('stunned');
+    cry(this, 'hurt');
   }
 
   /** Thrown-item hit while clinging — longer stun on the floor. */

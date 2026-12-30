@@ -46,8 +46,15 @@ export class StillOne extends Walker {
   }
 
 
+  /** Flashlight burst pins it in place. */
   stun() {
     this.pinned = PIN_SECONDS;
+    cry(this, 'stoneLock');
+  }
+
+  hitStun(seconds) {
+    this.pinned = Math.max(this.pinned ?? 0, seconds);
+    this.watched = true;
     cry(this, 'stoneLock');
   }
 
