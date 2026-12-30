@@ -2,7 +2,7 @@
 // Map legend: O bottle, B battery, N music box, A adrenaline.
 // If a map has no N or A markers, those items are spread over its reachable empty floor cells.
 import * as THREE from 'three';
-import { ITEM_NAMES, buildPickup } from './itemModels.js';
+import { ITEM_NAMES, SET_SNARE_SCALE, buildPickup } from './itemModels.js';
 import { CELL, SIDES } from './level.js';
 import {
   ADRENALINE_SECONDS, BATTERY_CHARGE, FLARE_RANGE, FLARE_SECONDS, ITEMS, MIRROR_SECONDS, MUSIC_BOX_LURE,
@@ -221,6 +221,7 @@ export class ActiveItems {
 
   add({ id = this.nextId++, kind, x, y, z, velocity = null }) {
     const mesh = buildPickup(kind, LIT_IN_PLAY.includes(kind) ? { lit: true } : {});
+    if (kind === 'snare') mesh.scale.setScalar(SET_SNARE_SCALE);
     mesh.position.set(x, y, z);
     this.game.scene.add(mesh);
     const item = { id, kind, mesh, velocity: velocity && new THREE.Vector3(...velocity), landed: !velocity, elapsed: 0, rings: 0 };

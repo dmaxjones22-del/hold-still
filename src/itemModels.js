@@ -1,5 +1,5 @@
 // All 20 hand-held items. Sizes are real metres: everything fits in the Survivor's hand.
-//   buildPickup('flare')              the same, slightly enlarged for lying on the floor (see FLOOR_SCALE)
+//   buildPickup('flare')              the same, enlarged for lying on the floor (see WORLD_SCALE)
 // Every model stands on y = 0, is centred on x and z, and faces +Z.
 //   buildItem('flare')                the item as it is picked up
 //   buildItem('flare', { lit: true }) burning; also handwarmer (active), worklamp (on), soulcandle (lit by default)
@@ -831,10 +831,15 @@ export function buildItem(kind, options = {}) {
 }
 
 /**
- * How much bigger an item is drawn while it lies in the world. At true hand size (1) most of them are only a few
- * pixels on a dark floor; at 1.4 a bottle is as tall as it was before this redesign. In the hand, use buildItem.
+ * The one size setting for items in the world; everything below follows it, so items keep their proportions.
+ * The game's props are oversized (a fuse is 0.2 m, a medicine box 0.32 m), so true size (1) looks like litter.
+ * This is the size in a teammate's hand. The first-person hand uses buildItem, at true size.
  */
-export const FLOOR_SCALE = 1.4;
+export const WORLD_SCALE = 1.6;
+/** On the floor, a quarter bigger again, to be found in the dark. At 2 a flare or music box is as big as it was before the redesign. */
+export const FLOOR_SCALE = WORLD_SCALE * 1.25;
+/** A snare that has been set is drawn opened out, because it catches anything within SNARE_RANGE (1 m). */
+export const SET_SNARE_SCALE = FLOOR_SCALE * 2;
 
 export function buildPickup(kind, options) {
   const item = buildItem(kind, options);
