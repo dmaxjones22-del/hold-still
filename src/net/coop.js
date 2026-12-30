@@ -15,6 +15,9 @@ import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { pairedSurvivorClipForKill } from '../models/coopPairedKills.js';
+import { goreKillsForKind } from '../models/goreMapping.js';
+import { GoreKillEffects } from '../models/goreProps.js';
+import { resolveCoopVictimClip } from '../models/coopGoreKills.js';
 import { pickKillClip } from '../models/killClips.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 
@@ -430,15 +433,21 @@ export class CoopSession {
     if (main) this.monsterTarget = state;
     else if (state.kind) this.wildcardTargets.set(state.kind, state);
     if (between(monster, state) > 4) Object.assign(monster, { x: state.x, z: state.z, heading: state.heading });
+    if (!Number.isInteger(state.killI) || state.killI < 0) {
+      if (monster._killClipIndex != null) this.disposeRemoteGoreFx();
+    }
     if (Number.isInteger(state.killI) && state.killI >= 0) {
       const kind = monster.kind ?? 'watcher';
       const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
+      const goreRows = goreKillsForKind(kind);
+      const goreEntry = goreRows[state.killI] ?? null;
       let killName = monster._killClipName;
       if (monster._killClipIndex !== state.killI) {
         const pick = pickKillClip(kind, state.killI, goreOn, monster.model?.actions);
         if (pick) {
           monster._killClipIndex = state.killI;
           monster._killClipName = pick.name;
+          monster._goreKillEntry = pick.goreEntry ?? goreEntry;
           killName = pick.name;
           monster._playKill = true;
           monster.model?.setKillView?.(true, pick.showGore);
@@ -449,17 +458,52 @@ export class CoopSession {
         const victim = this.remotes.get(state.killVictim);
         killName = killName ?? monster._killClipName;
         if (victim) {
-          const paired = pairedSurvivorClipForKill(kind, killName);
+          const entry = monster._goreKillEntry ?? goreEntry;
+          const paired = resolveCoopVictimClip(
+            kind,
+            killName,
+            goreOn,
+            entry,
+            pairedSurvivorClipForKill,
+          );
           victim._pairedKillClip = paired;
+          victim._goreKillClip = goreOn && entry?.survivor_clip === paired;
           victim._playDeath = !paired;
           const yaw = monster.heading ?? monster.model?.root?.rotation?.y ?? victim.yaw;
           victim.x = victim._tx = monster.x;
           victim.z = victim._tz = monster.z;
           victim.yaw = victim._tyaw = yaw;
           victim.downed = false;
+          this._syncVictimGoreFx(victim, monster, entry, goreOn);
         }
       }
     }
+  }
+
+  disposeRemoteGoreFx() {
+    this._remoteGoreFx?.dispose();
+    this._remoteGoreFx = null;
+  }
+
+  _syncVictimGoreFx(victim, monster, entry, goreOn) {
+    this.disposeRemoteGoreFx();
+    if (!goreOn || !entry || !monster.model || victim.id === this.playerId) return;
+    const remoteBody = victim.avatar;
+    if (!remoteBody?.mesh) return;
+    const fx = new GoreKillEffects({
+      entry,
+      model: monster.model,
+      scene: this.game.scene,
+      survivorMesh: remoteBody.mesh,
+      attachRoot: remoteBody.root,
+    });
+    this._remoteGoreFx = fx;
+    void fx.prepare();
+  }
+
+  /** Advance props for a remote victim during co-op kill (host + guests). */
+  tickRemoteGoreFx(killTime) {
+    this._remoteGoreFx?.update(killTime);
   }
 
   /** Host: sync kill clip index for spectators (local victim uses first-person path). */

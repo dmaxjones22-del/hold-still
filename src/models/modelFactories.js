@@ -12,6 +12,7 @@ import {
   pairedKillClipFinished,
   playPairedKillOnAvatar,
 } from './coopPairedKills.js';
+import { playGoreKillOnAvatar } from './coopGoreKills.js';
 
 const CROSSFADE = 0.2;
 
@@ -32,9 +33,11 @@ function playSurvivorClip(avatar, clip) {
   if (!avatar?.mixer || !clip?.name) return;
   if (clip.pairedCoop) {
     if (avatar._clipName !== clip.name) {
-      if (!playPairedKillOnAvatar(avatar, clip.name)) {
-        playSurvivorClip(avatar, { name: 'Death', once: true });
-      }
+      const tryGore = clip.name?.startsWith('Surv Gore');
+      const played = tryGore
+        ? playGoreKillOnAvatar(avatar, clip.name)
+        : playPairedKillOnAvatar(avatar, clip.name);
+      if (!played) playSurvivorClip(avatar, { name: 'Death', once: true });
     }
     return;
   }

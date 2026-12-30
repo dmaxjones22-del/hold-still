@@ -13,7 +13,7 @@ const mapping = new Map();
 /** @type {Map<string, THREE.AnimationClip>} */
 const pairedClips = new Map();
 
-const KIND_TO_CHARACTER = {
+export const KIND_TO_CHARACTER = {
   watcher: 'Watcher',
   still: 'Still One',
   hollow: 'Hollow',

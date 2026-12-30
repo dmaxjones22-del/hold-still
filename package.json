@@ -10,7 +10,7 @@
     "start:coop": "node server/coop.mjs",
     "dev": "node server/index.mjs",
     "build": "node scripts/build.mjs && node scripts/migrate.mjs",
-    "test": "node --test tests/modes.test.mjs tests/perks-slide.test.mjs tests/progression.test.mjs && node tests/check-maps.mjs && node tests/check-models.mjs && node tests/check-monsters.mjs",
+    "test": "node --test tests/modes.test.mjs tests/perks-slide.test.mjs tests/progression.test.mjs && node tests/check-maps.mjs && node tests/gore-kills-unit.mjs && node tests/check-models.mjs && node tests/check-monsters.mjs",
     "test:kill-camera": "node tests/check-kill-camera.mjs",
     "test:server": "node --test tests/server.test.mjs",
     "test:coop": "node tests/coop-sync.mjs",
@@ -18,7 +18,8 @@
     "test:coop-remote": "node tests/coop-remote.mjs",
     "test:ui": "node tests/ui.mjs",
     "test:models-throttled-load": "node tests/models-throttled-load.mjs",
-    "test:all": "npm test && npm run test:kill-camera && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui && npm run test:models-throttled-load"
+    "test:gore-kills": "node tests/check-gore-kills.mjs",
+    "test:all": "npm test && npm run test:kill-camera && npm run test:gore-kills && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui && npm run test:models-throttled-load"
   },
   "engines": {
     "node": ">=20"
