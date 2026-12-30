@@ -82,7 +82,7 @@ function buildHand(kind, turn) {
   if (forearm.y > 0.3) forearm.set(1, -1.1, -0.7);
   forearm.add(ELBOW);
   forearm.normalize().applyQuaternion(turn.clone().invert());
-  const elbow = point(0, 0.09, r + 0.014).addScaledVector(forearm, 0.36);
+  const elbow = point(0, 0.09, r + 0.014).addScaledVector(forearm, 0.22);
   const sleeve = new Shape();
   sleeve.sweep([point(0, 0.08, r + 0.014), point(0, 0.09, r + 0.014), elbow], (i) => [0.033, 0.036, 0.055][i], 8, all, { up });
   return new THREE.Group().add(new THREE.Mesh(skin.geometry(), SKIN), new THREE.Mesh(sleeve.geometry(), SLEEVE));
@@ -174,6 +174,7 @@ export class HeldView {
     // The wrist points back at the player. The hand mirror instead shows them its glass.
     if (isTorch(grip)) root.rotation.z = Math.PI / 2;
     else if (kind === 'mirror') root.rotation.x = Math.PI / 2;
+    else if (grip.wrist.y > 0.3) root.rotation.y = Math.PI;
     root.add(item, buildHand(kind, root.quaternion));
     const middle = new THREE.Box3().setFromObject(item).getCenter(new THREE.Vector3()).applyEuler(root.rotation);
     root.position.copy(middle).negate();
