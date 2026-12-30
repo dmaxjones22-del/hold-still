@@ -15,7 +15,7 @@ export const FUSES_NEEDED = 3;
 const LAMP_COLOUR = 0xd3e4c4;
 const ALARM_COLOUR = 0xff2412;
 const LAMP_INTENSITY = 50;
-/** Lamps this close to the monster (metres) start to fail, which warns the player. */
+/** Lamps this close to The Moth (metres) buzz and fail — its proximity tell. */
 const HAUNT_RANGE = 7;
 
 const [NORTH, SOUTH, , EAST] = SIDES;
@@ -342,7 +342,7 @@ export class World {
 
   // ---------------------------------------------------------------- per frame
 
-  update(dt, time, monster) {
+  update(dt, time, monster, tellFx = null) {
     if (this.water) this.water.offset.set(time * 0.025, time * 0.015);
     if (this.snowParticles) {
       const pos = this.snowParticles.geometry.attributes.position;
@@ -363,7 +363,7 @@ export class World {
         else if (entry.kind === 'sodium') entry.light.intensity = entry.base * (0.85 + Math.sin(time * 2 + entry.light.position.z) * 0.15);
       }
     }
-    this.updateLamps(dt, time, monster);
+    this.updateLamps(dt, time, monster, tellFx);
     this.updateBottles(dt);
     this.updateShards(dt);
 
@@ -385,27 +385,32 @@ export class World {
     exit.daylight.material.color.setRGB(3, 3.2, 3.6).multiplyScalar(exit.openness);
   }
 
-  updateLamps(dt, time, monster) {
+  updateLamps(dt, time, monster, tellFx = null) {
     const alarm = 0.55 + 0.45 * Math.sin(time * 4.5);
     const skyFill = this.level.outdoor ? (this.outdoorSkyFill ?? 0) : 0;
     const nightBoost = this.nightAmbientBoost ?? 0;
     this.ambient.intensity = (this.blackout ? 0.06 : this.powered ? 0.25 + alarm * 0.9 : 0.3) + this.eyeAdjustment * 0.75 + skyFill + nightBoost;
+    // Only The Moth's proximity tell haunts lamps (generic chase haunt was a giveaway).
+    const moth = tellFx?.moth;
+    const mothRange = moth ? HAUNT_RANGE * (0.55 + moth.strength * 0.7) : 0;
     for (const lamp of this.lamps) {
-      const haunted = Math.hypot(monster.x - lamp.x, monster.z - lamp.z) < HAUNT_RANGE;
+      const mothHaunted = moth && Math.hypot(moth.x - lamp.x, moth.z - lamp.z) < mothRange;
+      const haunted = mothHaunted;
       // One extra redraw as it leaves, or its shadow would stay behind.
       if (haunted || lamp.haunted) lamp.light.shadow.needsUpdate = true;
       lamp.haunted = haunted;
 
       lamp.nextFlicker -= dt;
       if (lamp.nextFlicker <= 0) {
-        const failing = Math.random() < (haunted ? 0.5 : 0.12);
+        const failing = Math.random() < (haunted ? 0.55 : 0.12);
         lamp.level = failing ? rand(0.05, 0.4) : rand(0.85, 1);
-        lamp.nextFlicker = failing ? rand(0.05, 0.12) : rand(0.08, haunted ? 0.35 : 1.6);
+        lamp.nextFlicker = failing ? rand(0.04, 0.1) : rand(0.08, haunted ? 0.28 : 1.6);
       }
       const level = this.blackout ? 0 : this.powered ? alarm : lamp.level;
       lamp.light.intensity = LAMP_INTENSITY * level * (this.powered ? 2.5 : 1);
       lamp.tubeMaterial.emissiveIntensity = level * 3;
     }
+    void monster;
   }
 
   throwBottle(origin, direction) {

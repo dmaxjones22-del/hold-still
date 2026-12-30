@@ -201,6 +201,7 @@ export class Player {
     this.stride += travelled;
     if (this.stride >= gait.stride) {
       this.stride = 0;
+      this._lastStepVol = gait.volume;
       this.audio.footstep(gait.volume);
       const noiseMul = this.perkMods?.footstepNoiseMul ?? 1;
       this.onNoise(this.x, this.z, gait.noise * noiseMul);

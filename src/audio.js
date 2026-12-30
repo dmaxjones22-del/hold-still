@@ -37,7 +37,10 @@ export class AudioEngine {
 
     this.buildAmbience();
     this.buildMonsterVoice();
-    this.buildChaseStrings();
+    // Music bus remains for volume settings / residual stings; chase strings were removed
+    // so proximity no longer telegraphs a hunt with non-diegetic music.
+    this.strings = new GainNode(ctx, { gain: 0 });
+    this.strings.connect(this.music);
   }
 
   suspend() { this.ctx?.suspend(); }
@@ -252,24 +255,10 @@ export class AudioEngine {
     chest.connect(new GainNode(ctx, { gain: 0.35 })).connect(this.voiceLevel);
   }
 
-  buildChaseStrings() {
-    const { ctx } = this;
-    this.strings = new GainNode(ctx, { gain: 0 });
-    this.strings.connect(this.music);
-    const tremble = new GainNode(ctx, { gain: 0.6 });
-    this.oscillator('sine', 9.5).connect(new GainNode(ctx, { gain: 0.4 })).connect(tremble.gain);
-    tremble.connect(this.strings);
-    const body = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1300, Q: 0.6 });
-    body.connect(tremble);
-    for (const frequency of [311, 329.6, 349.2, 466.2, 493.9]) {
-      this.oscillator('sawtooth', frequency * rand(0.995, 1.005)).connect(new GainNode(ctx, { gain: 0.16 })).connect(body);
-    }
-  }
-
   // ---------------------------------------------------------------- per frame
 
-  /** `chased` brings in the strings; `siren` is where the generator's alarm sounds from, once it is running. */
-  update(dt, { camera, forward, monster, fear, chased, siren }) {
+  /** `siren` is where the generator's alarm sounds from, once it is running. */
+  update(dt, { camera, forward, monster, fear, siren }) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const { listener } = this.ctx;
@@ -288,7 +277,8 @@ export class AudioEngine {
     const listening = ['listen', 'peek'].includes(monster.state);
     ease(this.voiceLevel.gain, monster.silent ? 0 : (excited ? 2.2 : listening ? 1.6 : 1) * this.reach(monster), 0.2);
     ease(this.rattle.frequency, excited ? 31 : listening ? 9 : 17, 0.2);
-    ease(this.strings.gain, chased ? 0.7 : 0, chased ? 0.3 : 0.9);
+    // Keep leftover string gain silent (chase music removed).
+    if (this.strings) ease(this.strings.gain, 0, 0.4);
 
     if (this._hushRingIn != null) this._hushRingIn -= dt;
 

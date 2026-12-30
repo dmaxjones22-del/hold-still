@@ -18,6 +18,9 @@ const fragmentShader = /* glsl */ `
   uniform float uDistortion;
   uniform float uVignette;
   uniform float uDesaturate;
+  uniform float uTellEdge;
+  uniform vec2 uTellEdgeDir;
+  uniform float uTellEdgeMode;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -51,6 +54,22 @@ const fragmentShader = /* glsl */ `
     // Hush muffling: desaturate toward a cold grey.
     float hushLuma = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = mix(colour, vec3(hushLuma) * vec3(0.85, 0.9, 0.95), uDesaturate);
+
+    // Soft screen-edge tell (Grinner glint / Second Shadow cold rim). Not a precise beacon.
+    if (uTellEdge > 0.001) {
+      vec2 dir = normalize(uTellEdgeDir + vec2(0.0001, 0.0));
+      float along = dot(normalize(fromCentre + vec2(0.0001, 0.0)), dir);
+      float rim = smoothstep(0.15, 0.95, along) * smoothstep(0.05, 0.35, length(fromCentre));
+      float pulse = 0.65 + 0.35 * sin(uTime * 7.0);
+      if (uTellEdgeMode > 0.5) {
+        // cold darken
+        colour *= 1.0 - rim * uTellEdge * 0.35 * pulse;
+      } else {
+        // enamel glint
+        colour += vec3(0.55, 0.52, 0.48) * rim * uTellEdge * 0.22 * pulse;
+      }
+    }
+
     colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.045 + uFear * 0.05) * uGrain;
     colour = floor(colour * 32.0 + bayer4(pixel)) / 32.0;
 
@@ -82,6 +101,9 @@ export class PostProcess {
       uDistortion: { value: 1 },
       uVignette: { value: 1 },
       uDesaturate: { value: 0 },
+      uTellEdge: { value: 0 },
+      uTellEdgeDir: { value: new THREE.Vector2(1, 0) },
+      uTellEdgeMode: { value: 0 },
     };
     this.quad = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -137,6 +159,12 @@ export class PostProcess {
     if (look.shadowMerge > 0) {
       this.uniforms.uVignette.value = Math.min(1.4, (this.uniforms.uVignette.value || 1) + look.shadowMerge * 0.35);
     }
+    const tellEdge = Math.min(1, Math.max(0, look.tellEdge ?? 0));
+    this.uniforms.uTellEdge.value = tellEdge;
+    if (look.tellEdgeDir) {
+      this.uniforms.uTellEdgeDir.value.set(look.tellEdgeDir.x || 0, look.tellEdgeDir.y || 0);
+    }
+    this.uniforms.uTellEdgeMode.value = look.tellEdgeMode === 'cold' ? 1 : 0;
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);
     this.renderer.setRenderTarget(null);

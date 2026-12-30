@@ -16,7 +16,7 @@ const GAME_PATHS = ['/play', '/play/', '/play/index.html'];
 /** Query keys that mean "open the game", including old `/?room=` invite links. */
 const GAME_QUERY_KEYS = new Set([
   'room', 'map', 'monster', 'mode', 'server', 'debug', 'force',
-  'wildcard', 'wildcards', 'wildcardChance', 'seed', 'host',
+  'wildcard', 'wildcards', 'wildcardChance', 'stray', 'strays', 'seed', 'host',
 ]);
 const HEARTBEAT_MS = 15_000;
 const MAX_CONNECTIONS = 1000;

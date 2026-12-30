@@ -29,7 +29,7 @@
   <script>
     // Keep old invite / deep links working: /?room=CODE → /play/?room=CODE
     (function () {
-      var keys = ['room','map','monster','mode','server','debug','force','wildcard','wildcards','wildcardChance','seed','host'];
+      var keys = ['room','map','monster','mode','server','debug','force','wildcard','wildcards','wildcardChance','stray','strays','seed','host'];
       var q = new URLSearchParams(location.search);
       for (var i = 0; i < keys.length; i++) {
         if (q.has(keys[i])) {
@@ -124,7 +124,7 @@
       <div class="section-inner">
         <p class="eyebrow">The roster</p>
         <h2>Ten monsters. Different ways to die.</h2>
-        <p class="support">Sound hunters, vent crawlers, breath counters, things that only move when you look away — plus wildcards that can roll in mid-run.</p>
+        <p class="support">Sound hunters, vent crawlers, breath counters, things that only move when you look away — plus Strays that can roll in mid-run.</p>
         <ul class="monster-list" role="list">
           <li><strong>The Watcher</strong><span>Sees poorly. Listens hard.</span></li>
           <li><strong>The Still One</strong><span>Moves only when nobody is watching.</span></li>
