@@ -60,7 +60,7 @@ export function readGameState(game, run) {
     exhausted:p.exhausted, flashlightOn:p.flashlightOn,
     burstCooldown:p.burstCooldown, adrenaline:p.adrenaline,
     stance, seconds:game.seconds,
-    inventory:{ slots:[...p.inventory.slots], selected:p.inventory.selected },
+    inventory:{ slots:[...p.inventory.slots], uses:[...(p.inventory.charges ?? [])], selected:p.inventory.selected },
     installed:game.installed, carried:p.fuses, needed:3,
     powered:!!game.world.powered, exitUnlocked:!!o.exitUnlocked,
     coop:!!coop, room:coop?.code ?? '',

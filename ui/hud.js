@@ -6,7 +6,7 @@ function initial() {
     battery: 1, stamina: 1, noise: 0, exhausted: false,
     flashlightOn: true, burstCooldown: 0, adrenaline: 0,
     stance: 'still', seconds: 0, prompt: '', holdStill: false, fidget: 0,
-    warning: '', inventory: { slots: [null, null, null], selected: 0 },
+    warning: '', inventory: { slots: [null, null, null], uses: [], selected: 0 },
     mission: 'fuses', map: 'original', monster: 'watcher',
     installed: 0, carried: 0, needed: 3, powered: false,
     hasCard: false, notesFound: 0, code: '', carryingRadio: false, radioPlaced: false,
@@ -229,7 +229,7 @@ export class GameHud {
   setBattery(v) { this.update({ battery: v }); }
   setStamina(v) { this.update({ stamina: v }); }
   setNoise(v) { this.update({ noise: v }); }
-  setInventory(slots, selected = 0) { this.update({ inventory: { slots: [...slots], selected } }); }
+  setInventory(slots, selected = 0, uses = []) { this.update({ inventory: { slots: [...slots], uses: [...uses], selected } }); }
   setTeam(team) { this.update({ team: [...team], coop: team.length > 0 }); }
   setPrompt(prompt = '') { this.update({ prompt }); }
   setTimer(seconds) { this.update({ seconds }); }
@@ -412,13 +412,15 @@ export class GameHud {
     const items = this.ui.catalog.items;
     const known = (kind) => (Object.hasOwn(items, kind ?? '') ? items[kind] : null);
     const current = known(slots[selected]);
+    const uses = (i) => (known(slots[i])?.uses ? s.inventory.uses?.[i] ?? known(slots[i]).uses : null);
     const useKeys = set.values.bindings.throw.filter(Boolean).map((c) => '<kbd>' + esc(keyLabel(c)) + '</kbd>').join(' ');
     this.put('inventory',
       (s.adrenaline > 0 ? '<div class="adrenaline">' + ico('adrenaline') + ' Adrenaline <b>' + (Math.ceil(s.adrenaline * 10) / 10).toFixed(1) + 's</b></div>' : '') +
       '<div class="inventory" aria-label="Inventory">' + Array.from({length:slots.length || 3}, (_,i) => {
         const item = known(slots[i]);
-        return '<div class="slot ' + (i === selected ? 'selected' : '') + ' ' + (item ? '' : 'empty') + '" data-item="' + (item ? slots[i] : '') + '" aria-label="Slot ' + (i+1) + ': ' + (item ? item.label : 'Empty') + '">' +
+        return '<div class="slot ' + (i === selected ? 'selected' : '') + ' ' + (item ? '' : 'empty') + '" data-item="' + (item ? slots[i] : '') + '" aria-label="Slot ' + (i+1) + ': ' + (item ? item.label + (uses(i) ? ', ' + uses(i) + ' left' : '') : 'Empty') + '">' +
           '<span class="slot-key">' + esc(set.label('slot' + i)) + '</span>' + (item ? ico(slots[i]) : '<span class="empty-mark">—</span>') +
+          (item && uses(i) ? '<span class="slot-uses">×' + uses(i) + '</span>' : '') +
           '<span class="slot-label">' + (item ? item.label : 'Empty') + '</span></div>';
       }).join('') + '</div>' +
       (v.showHints ? '<div class="inventory-help">' + (current ? esc(current.description) + ' <span>·</span> ' + useKeys + ' use' : 'Pick up items with ' + k('interact')) + '</div>' : ''));

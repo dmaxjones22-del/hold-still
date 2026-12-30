@@ -35,6 +35,7 @@ const PERK_IDS = new Set([
 const cleanPerk = (value) => (typeof value === 'string' && PERK_IDS.has(value) ? value : null);
 const LOADOUT_IDS = new Set([
   'bottle', 'battery', 'flare', 'soundgrenade', 'snare', 'salts', 'adrenaline', 'mirror', 'musicbox', 'worklamp',
+  'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'walkietalkie', 'sheet', 'ducttape', 'smokebomb', 'bandage',
 ]);
 const cleanLoadout = (value) => {
   if (!Array.isArray(value)) return [];

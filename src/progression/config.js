@@ -50,6 +50,16 @@ export const SHOP_ITEMS = {
   mirror: { marks: 65, level: 6 },
   musicbox: { marks: 75, level: 7 },
   worklamp: { marks: 50, level: 4 },
+  bandage: { marks: 45, level: 2 },
+  salt: { marks: 60, level: 3 },
+  handwarmer: { marks: 60, level: 4 },
+  ducttape: { marks: 65, level: 5 },
+  airfreshener: { marks: 70, level: 6 },
+  walkietalkie: { marks: 70, level: 7 },
+  sheet: { marks: 75, level: 8 },
+  smokebomb: { marks: 80, level: 9 },
+  soulcandle: { marks: 80, level: 9 },
+  crowbar: { marks: 95, level: 11 },
 };
 
 export const LOADOUT_SLOTS_AT_LEVEL = 10;
@@ -77,14 +87,16 @@ export const MULTIPLIERS = {
 
 /** Level-up unlock blurbs (shown on results). */
 export const LEVEL_UNLOCKS = {
-  2: ['Night Eyes perk available in the shop'],
-  3: ['Flare and Adrenaline in the shop'],
-  4: ['Sound Grenade and Work Lamp in the shop'],
-  5: ['Quick Hands perk · Snare traps in the shop'],
-  6: ['Hand Mirror in the shop'],
-  7: ['Music Box in the shop'],
-  8: ['Field Medic perk'],
+  2: ['Night Eyes perk · Bandage in the shop'],
+  3: ['Flare, Adrenaline and Salt in the shop'],
+  4: ['Sound Grenade, Work Lamp and Hand Warmer in the shop'],
+  5: ['Quick Hands perk · Snare traps and Duct Tape in the shop'],
+  6: ['Hand Mirror and Air Freshener in the shop'],
+  7: ['Music Box and Walkie-Talkie in the shop'],
+  8: ['Field Medic perk · Old Sheet in the shop'],
+  9: ['Smoke Bomb and Soul Candle in the shop'],
   10: ['Second Wind perk · second loadout slot'],
+  11: ['Crowbar in the shop'],
   15: ['10% bonus Marks on escapes'],
   20: ['10% bonus XP from objectives'],
 };
