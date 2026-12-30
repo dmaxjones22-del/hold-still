@@ -29,4 +29,10 @@ services:
       # Generate in the Render dashboard (required for register/login and profile sync).
       - key: SESSION_SECRET
         sync: false
-      # Attach Render Postgres in the dashboard, then set DATABASE_URL (runs migrations/003 on deploy).
+      - key: TRUST_PROXY
+        value: '1'
+      # Internal connection to the existing free Postgres database (runs migrations on deploy).
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hold-still-db
+          property: connectionString
