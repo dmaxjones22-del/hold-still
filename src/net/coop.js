@@ -336,6 +336,7 @@ export class CoopSession {
         x: round(player.x),
         z: round(player.z),
         inventory: player.inventory.slots,
+        selected: player.inventory.selected,
         downed: this.downed,
         escaped: this.escaped,
         sliding: player.slideFor > 0,
@@ -347,6 +348,7 @@ export class CoopSession {
         x: round(remote.at.x),
         z: round(remote.at.z),
         inventory: remote.inventory,
+        selected: remote.selected,
         downed: remote.downed,
         escaped: remote.escaped,
         sliding: remote.sliding,
@@ -1106,6 +1108,7 @@ export class CoopSession {
       stamina: round(player.stamina),
       battery: round(player.battery),
       sliding: player.slideFor > 0,
+      selected: player.inventory.selected,
       revivingId: this.reviveTarget?.id ?? null,
       holding: held && { what: held.kind, index: held.index ?? 0 },
     });

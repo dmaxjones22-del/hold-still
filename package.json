@@ -19,9 +19,10 @@
     "test:coop-rules": "node tests/coop-rules.mjs",
     "test:coop-remote": "node tests/coop-remote.mjs",
     "test:ui": "node tests/ui.mjs",
+    "test:items": "node tests/items-smoke.mjs",
     "test:models-throttled-load": "node tests/models-throttled-load.mjs",
     "test:gore-kills": "node tests/check-gore-kills.mjs",
-    "test:all": "npm test && npm run test:kill-camera && npm run test:gore-kills && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui && npm run test:models-throttled-load"
+    "test:all": "npm test && npm run test:kill-camera && npm run test:gore-kills && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui && npm run test:items && npm run test:models-throttled-load"
   },
   "engines": {
     "node": ">=20"

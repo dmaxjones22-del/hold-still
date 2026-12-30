@@ -2,7 +2,7 @@
 // Map legend: O bottle, B battery, N music box, A adrenaline.
 // If a map has no N or A markers, those items are spread over its reachable empty floor cells.
 import * as THREE from 'three';
-import { bake } from './bake.js';
+import { ITEM_NAMES, SET_SNARE_SCALE, buildPickup } from './itemModels.js';
 import { CELL, SIDES } from './level.js';
 import {
   ADRENALINE_SECONDS, BATTERY_CHARGE, FLARE_RANGE, FLARE_SECONDS, ITEMS, MIRROR_SECONDS, MUSIC_BOX_LURE,
@@ -126,140 +126,10 @@ export function extraItemSpawns(level, existing = []) {
   return spawns;
 }
 
-const mat = (color, emissive = 0x000000) => new THREE.MeshStandardMaterial({ color, emissive, roughness: 0.55 });
-function part(group, geometry, material, x, y, z) {
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  group.add(mesh);
-  return mesh;
-}
-
-let adrenalineTemplate;
-
-function buildAdrenaline() {
-  if (!adrenalineTemplate) {
-    const g = new THREE.Group();
-    const liquid = mat(0x3fa6c9, 0x0c455c);
-    const white = mat(0xd9d2c0, 0x292721);
-    const metal = mat(0xaaa9a0, 0x222222);
-    // Lying along X, slightly raised so it sits above shallow water.
-    const tube = (radius, length, material, x) => {
-      const mesh = part(g, new THREE.CylinderGeometry(radius, radius, length, 10), material, x, 0.07, 0);
-      mesh.rotation.z = Math.PI / 2;
-      return mesh;
-    };
-    tube(0.045, 0.22, liquid, 0);
-    tube(0.05, 0.025, white, -0.12);
-    tube(0.05, 0.025, white, 0.12);
-    tube(0.014, 0.11, white, -0.185);
-    tube(0.055, 0.02, white, -0.245);
-    tube(0.009, 0.11, metal, 0.185);
-    adrenalineTemplate = bake(g, []);
-  }
-  return adrenalineTemplate.clone();
-}
-
-const buildSalts = () => copyOf('salts', (g) => {
-  const glass = mat(0xd8e4ec, 0x2a3540);
-  const cork = mat(0x8a6a3a, 0x2a1c08);
-  const salts = mat(0xf2f0e6, 0x5a5848);
-  part(g, new THREE.CylinderGeometry(0.055, 0.06, 0.16, 10), glass, 0, 0.12, 0);
-  part(g, new THREE.CylinderGeometry(0.04, 0.045, 0.04, 8), cork, 0, 0.22, 0);
-  part(g, new THREE.CylinderGeometry(0.045, 0.045, 0.06, 8), salts, 0, 0.08, 0);
-});
-
-const templates = {};
-/** Builds a prop once and hands out copies, which share its geometry and materials. */
-function copyOf(kind, build) {
-  if (!templates[kind]) {
-    const g = new THREE.Group();
-    build(g);
-    templates[kind] = bake(g, []);
-  }
-  return templates[kind].clone();
-}
-
-const buildSoundGrenade = () => copyOf('soundgrenade', (g) => {
-  const body = mat(0x4d6b4a, 0x16240f);
-  const band = mat(0xe0b13a, 0x4a3406);
-  const metal = mat(0x9b9b93, 0x222220);
-  part(g, new THREE.CylinderGeometry(0.075, 0.075, 0.22, 12), body, 0, 0.12, 0);
-  for (const y of [0.07, 0.17]) part(g, new THREE.CylinderGeometry(0.079, 0.079, 0.025, 12), band, 0, y, 0);
-  part(g, new THREE.CylinderGeometry(0.035, 0.05, 0.06, 8), metal, 0, 0.26, 0);
-  part(g, new THREE.BoxGeometry(0.02, 0.15, 0.035), metal, 0.085, 0.21, 0);
-  part(g, new THREE.TorusGeometry(0.035, 0.007, 5, 12), metal, -0.07, 0.27, 0);
-});
-
-const buildMusicBox = () => copyOf('musicbox', (g) => {
-  const wood = mat(0x7a3b2c, 0x2a0f08);
-  const brass = mat(0xc9a24a, 0x40300c);
-  part(g, new THREE.BoxGeometry(0.3, 0.14, 0.2), wood, 0, 0.09, 0);
-  part(g, new THREE.BoxGeometry(0.31, 0.02, 0.21), brass, 0, 0.16, 0);
-  part(g, new THREE.BoxGeometry(0.3, 0.2, 0.02), wood, 0, 0.26, -0.1).rotation.x = -0.25;
-  part(g, new THREE.CylinderGeometry(0.04, 0.04, 0.2, 10), brass, 0, 0.18, 0.02).rotation.z = Math.PI / 2;
-  part(g, new THREE.CylinderGeometry(0.01, 0.01, 0.1, 5), brass, 0.2, 0.1, 0).rotation.z = Math.PI / 2;
-  part(g, new THREE.SphereGeometry(0.022, 6, 5), brass, 0.25, 0.1, 0);
-});
-
-const buildFlare = (lit = false) => copyOf(lit ? 'flare-lit' : 'flare', (g) => {
-  const tip = lit ? new THREE.MeshBasicMaterial({ color: 0xffc9a0 }) : mat(0xd9d2c0, 0x4a4438);
-  part(g, new THREE.CylinderGeometry(0.03, 0.03, 0.32, 8), mat(0xb5281c, 0x4a0c06), 0, 0.06, 0).rotation.z = Math.PI / 2;
-  part(g, new THREE.CylinderGeometry(0.032, 0.032, 0.05, 8), tip, 0.18, 0.06, 0).rotation.z = Math.PI / 2;
-});
-
-const buildSnare = () => copyOf('snare', (g) => {
-  const steel = mat(0x8b8375, 0x26221b);
-  const rust = mat(0x7a4326, 0x24100a);
-  part(g, new THREE.TorusGeometry(0.26, 0.018, 5, 20), steel, 0, 0.035, 0).rotation.x = Math.PI / 2;
-  part(g, new THREE.CylinderGeometry(0.08, 0.08, 0.02, 10), rust, 0, 0.03, 0);
-  part(g, new THREE.BoxGeometry(0.62, 0.02, 0.05), rust, 0, 0.02, 0);
-  for (let i = 0; i < 14; i++) {
-    const angle = (i / 14) * Math.PI * 2;
-    part(g, new THREE.ConeGeometry(0.02, 0.1, 4), steel, Math.cos(angle) * 0.26, 0.09, Math.sin(angle) * 0.26);
-  }
-});
-
-const buildMirror = () => copyOf('mirror', (g) => {
-  const glass = mat(0xc8d4e0, 0x2a3540);
-  const frame = mat(0x6a5a3a, 0x1a1408);
-  part(g, new THREE.CylinderGeometry(0.14, 0.14, 0.03, 16), glass, 0, 0.18, 0).rotation.x = Math.PI / 2;
-  part(g, new THREE.TorusGeometry(0.15, 0.02, 6, 16), frame, 0, 0.18, 0).rotation.x = Math.PI / 2;
-  part(g, new THREE.BoxGeometry(0.04, 0.16, 0.03), frame, 0, 0.02, 0);
-});
-
-const buildWorkLamp = () => copyOf('worklamp', (g) => {
-  const steel = mat(0x6a6e72, 0x1a1c1e);
-  const bulb = mat(0xfff0c0, 0xffcc66);
-  part(g, new THREE.CylinderGeometry(0.12, 0.16, 0.08, 10), steel, 0, 0.04, 0);
-  part(g, new THREE.CylinderGeometry(0.03, 0.03, 0.35, 8), steel, 0, 0.24, 0);
-  part(g, new THREE.SphereGeometry(0.1, 10, 8), bulb, 0, 0.48, 0);
-  part(g, new THREE.CylinderGeometry(0.14, 0.1, 0.08, 10), steel, 0, 0.55, 0);
-});
-
-/** Local builders (not props.js) so Node tests can import this module without a DOM. */
-const buildBottle = () => copyOf('bottle', (g) => {
-  const glass = mat(0x3f7a4c, 0x0d2a14);
-  const outline = [[0, 0], [0.045, 0], [0.045, 0.17], [0.017, 0.23], [0.017, 0.3], [0, 0.3]];
-  const points = outline.map(([r, h]) => new THREE.Vector2(r, h));
-  part(g, new THREE.LatheGeometry(points, 8), glass, 0, 0, 0);
-});
-
-const buildBattery = () => copyOf('battery', (g) => {
-  const body = mat(0xc9a227, 0x3a2c04);
-  for (const x of [-0.05, 0.05]) {
-    const cell = part(g, new THREE.CylinderGeometry(0.04, 0.04, 0.17, 10), body, x, 0.045, 0);
-    cell.rotation.x = Math.PI / 2;
-  }
-});
-
-const BUILDERS = {
-  bottle: buildBottle,
-  battery: buildBattery,
-  adrenaline: buildAdrenaline, soundgrenade: buildSoundGrenade, musicbox: buildMusicBox,
-  flare: buildFlare, snare: buildSnare, salts: buildSalts, mirror: buildMirror, worklamp: buildWorkLamp,
-};
+/** Every item in itemModels.js, including the ones with no pickup marker or use yet. */
+const BUILDERS = Object.fromEntries(Object.keys(ITEM_NAMES).map((kind) => [kind, () => buildPickup(kind)]));
+/** These light up once they are in play. */
+const LIT_IN_PLAY = ['flare', 'worklamp'];
 
 /** Items that stay in play after they are used. The rest take effect at once. */
 export const DEPLOYABLE = ['soundgrenade', 'musicbox', 'flare', 'snare', 'worklamp'];
@@ -350,7 +220,8 @@ export class ActiveItems {
   }
 
   add({ id = this.nextId++, kind, x, y, z, velocity = null }) {
-    const mesh = kind === 'flare' ? buildFlare(true) : BUILDERS[kind]();
+    const mesh = buildPickup(kind, LIT_IN_PLAY.includes(kind) ? { lit: true } : {});
+    if (kind === 'snare') mesh.scale.setScalar(SET_SNARE_SCALE);
     mesh.position.set(x, y, z);
     this.game.scene.add(mesh);
     const item = { id, kind, mesh, velocity: velocity && new THREE.Vector3(...velocity), landed: !velocity, elapsed: 0, rings: 0 };
@@ -567,7 +438,10 @@ export class ActiveItems {
         return item.elapsed >= MUSIC_BOX_SECONDS;
       case 'flare': {
         const left = FLARE_SECONDS - item.elapsed;
-        if (light) light.intensity = (14 + Math.random() * 5) * Math.min(1, left / 2);
+        const flicker = Math.random();
+        if (light) light.intensity = (14 + flicker * 5) * Math.min(1, left / 2);
+        // Never quite 0: a guest keeps drawing it until the host removes it.
+        item.mesh.getObjectByName('flame').scale.setScalar((0.8 + flicker * 0.35) * Math.max(0.01, Math.min(1, left / 2)));
         if (item.elapsed >= item.rings * 0.35) {
           audio.burst({ at, duration: 0.4, freq: 3800, type: 'highpass', gain: 0.35, attack: 0.1, echo: 0.1 });
           item.rings++;

@@ -1,6 +1,7 @@
 // Builds each object in the building. Models face +Z, stand on y = 0 and are centred on x = 0 unless noted.
 import * as THREE from 'three';
 import { bake } from './bake.js';
+import { buildPickup } from './itemModels.js';
 import { WALL_HEIGHT } from './level.js';
 import { clothTexture, metalTexture, signTexture, wallTexture, woodTexture } from './textures.js';
 
@@ -21,7 +22,6 @@ const materials = {
   wood: standard({ map: woodTexture(), roughness: 0.95 }),
   cloth: standard({ map: clothTexture(), roughness: 1 }),
   bottle: standard({ color: 0x3f7a4c, roughness: 0.12, emissive: 0x0d2a14 }),
-  battery: standard({ color: 0xc9a227, roughness: 0.4, emissive: 0x3a2c04 }),
   void: new THREE.MeshBasicMaterial({ color: 0x000000 }),
 };
 
@@ -196,24 +196,10 @@ export function buildLamp() {
   return { group, tubeMaterial };
 }
 
-export function buildBattery() {
-  const group = new THREE.Group();
-  for (const x of [-0.05, 0.05]) {
-    const cell = tube(0.04, 0.17, materials.battery, x, 0.045, 0);
-    cell.rotation.x = Math.PI / 2;
-    group.add(cell);
-  }
-  return bake(group);
-}
+export const buildBattery = () => buildPickup('battery');
+export const buildBottle = () => buildPickup('bottle');
 
-// Shared, because bottles are thrown and broken throughout a run. The outline is [radius, height] pairs from the base up.
-const BOTTLE_OUTLINE = [[0, 0], [0.045, 0], [0.045, 0.17], [0.017, 0.23], [0.017, 0.3], [0, 0.3]];
-const bottleGeometry = new THREE.LatheGeometry(BOTTLE_OUTLINE.map(([r, h]) => new THREE.Vector2(r, h)), 8);
 const shardGeometry = new THREE.TetrahedronGeometry(0.035);
-
-export function buildBottle() {
-  return shape(bottleGeometry, materials.bottle);
-}
 
 /** Loose glass, moved around as instances. */
 export function buildShards(count) {

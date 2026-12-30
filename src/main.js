@@ -151,6 +151,7 @@ async function play() {
   try {
     await game.start();
     grantRunLoadout();
+    post.warmUp(game.heldView);
   } catch (error) {
     if (error instanceof ModelLoadError || error?.name === 'ModelLoadError') {
       ui.setLoadingError({ message: error.message, failedKeys: error.failedKeys });
@@ -203,6 +204,7 @@ function resize() {
   post.resize(window.innerWidth, window.innerHeight);
   game.camera.aspect = window.innerWidth / window.innerHeight;
   game.camera.updateProjectionMatrix();
+  game.heldView.resize(game.camera.aspect);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -543,7 +545,7 @@ renderer.setAnimationLoop((now) => {
     frames = 0;
     countedFrom = now;
   }
-  post.render(game.scene, game.camera, game.time, game.look);
+  post.render(game.scene, game.camera, game.time, game.look, ui.screen === 'hud' && game.heldView.visible ? game.heldView : null);
 });
 
 // A hidden tab gets no animation frames, and its own timers slow to a crawl. A worker's timer keeps its pace, so a
