@@ -91,7 +91,9 @@ export function createGrinnerModel() {
 
 export function createTaxidermistModel() {
   if (!hasTemplate('taxidermist')) return new TaxidermistModel();
-  const body = new GlbBody('taxidermist');
+  const body = isRiggedTemplate('taxidermist')
+    ? new RiggedBody('taxidermist', { kind: 'taxidermist', Procedural: TaxidermistModel })
+    : new GlbBody('taxidermist');
   body.frozen = 1;
   body.setPose = () => {};
   return body;

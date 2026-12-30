@@ -117,7 +117,8 @@ function normalizeRoot(object, key) {
 }
 
 function registerTemplate(key, gltf, rigged) {
-  const scene = prepareObject3D(gltf.scene.clone(true));
+  // A plain clone leaves SkinnedMesh skeletons pointing at the original bones, so skinned scenes need SkeletonUtils.
+  const scene = prepareObject3D(rigged ? skeletonClone(gltf.scene) : gltf.scene.clone(true));
   normalizeRoot(scene, key);
   templates.set(key, {
     scene,

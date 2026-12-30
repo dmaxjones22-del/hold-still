@@ -204,15 +204,18 @@ function wireMonster(monster, game) {
 }
 
 /** Swaps the game's main monster. Wildcard ids fall back to The Watcher. */
-export function setMonster(game, id) {
+export function setMonster(game, id, { force = false } = {}) {
   const entry = rosterEntry(id);
   const previous = game.monster;
-  if (previous?.kind === entry.id && !previous.wildcard) return previous;
+  if (!force && previous?.kind === entry.id && !previous.wildcard) return previous;
   previous?.clearDecoys?.();
   if (previous?.model?.root) game.monsterLift.remove(previous.model.root);
   const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
   monster.kind = entry.id;
   monster.anger = previous?.anger ?? 0;
+  // Keep the co-op hooks main.js put on the old monster (remote catches and cries passed to guests).
+  if (previous?.onCatchRemote) monster.onCatchRemote = previous.onCatchRemote;
+  if (previous?.onCry) monster.onCry = previous.onCry;
   wireMonster(monster, game);
   game.monster = monster;
   game.monsterLift.add(monster.model.root);
@@ -267,7 +270,8 @@ export function setWildcard(game, id) {
 export function refreshRunModels(game) {
   const mainId = game.monster?.kind;
   const wildIds = [...(game.wildcardIds ?? [])];
-  if (mainId) setMonster(game, mainId);
+  // The main monster was built before its GLB loaded, so rebuild it even though the kind is unchanged.
+  if (mainId) setMonster(game, mainId, { force: true });
   if (wildIds.length) setWildcards(game, wildIds);
 }
 
