@@ -58,6 +58,7 @@ export class Rot extends PartyWalker {
       const seed = pick(spots.filter((cell) => ![...this.cells.keys()].some((other) => between(cell, other) < 14))) ?? pick(spots);
       this.cells.set(seed, 0.6);
     }
+    this.seeds = new Set(this.cells.keys());
     this.follow(start);
   }
 
@@ -198,8 +199,12 @@ export class Rot extends PartyWalker {
       game.look.tintAmount = Math.max(game.look.tintAmount, player.infection * 0.55);
     }
     if (typeof document === 'undefined' || !game.scene) return;
-    this.growth ??= new RotGrowth(game.scene, this.level);
-    this.growth.show(this.cells, dt);
+    this.growth ??= new RotGrowth(game);
+    this.growth.markSeeds(this.seeds ?? []);
+    const burnt = new Set([...this.burnt.keys()].filter((cell) => (this.burnt.get(cell) ?? 0) > this.alive));
+    this.growth.show(this.cells, dt, {
+      burnt, grab: player.infection > 0.85, at: player, lit: !!player.flashlightOn,
+    });
   }
 
   clearDecoys() {

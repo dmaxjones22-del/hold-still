@@ -334,5 +334,41 @@
   "clip": "Kill 3 Under the hair",
   "survivor_clip": "Coop Watcher - Kill 3 Under the hair",
   "frames": 169
+ },
+ {
+  "character": "Mourner",
+  "clip": "Kill 1 Under the veil",
+  "survivor_clip": "Coop Mourner - Kill 1 Under the veil",
+  "frames": 168
+ },
+ {
+  "character": "Cold One",
+  "clip": "Kill 1 Frozen solid",
+  "survivor_clip": "Coop Cold One - Kill 1 Frozen solid",
+  "frames": 168
+ },
+ {
+  "character": "Wraith",
+  "clip": "Kill 1 Soul ripped out",
+  "survivor_clip": "Coop Wraith - Kill 1 Soul ripped out",
+  "frames": 168
+ },
+ {
+  "character": "Inquisitor",
+  "clip": "Kill 1 Confession",
+  "survivor_clip": "Coop Inquisitor - Kill 1 Confession",
+  "frames": 168
+ },
+ {
+  "character": "Caller",
+  "clip": "Kill 1 Called to the lair",
+  "survivor_clip": "Coop Caller - Kill 1 Called to the lair",
+  "frames": 168
+ },
+ {
+  "character": "Reflection",
+  "clip": "Kill 1 Out of the mirror",
+  "survivor_clip": "Coop Reflection - Kill 1 Out of the mirror",
+  "frames": 168
  }
 ]

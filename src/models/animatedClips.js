@@ -32,20 +32,20 @@ function move(threat, idle = IDLE, walk = WALK, run = RUN) {
 
 /** Clip for each creature whose GLB has no Stunned clip. Its kill falls back to `attack` until it has kill clips. */
 const BASIC_SETS = {
-  wraith: { attack: 'Lunge', run: 'Fly' },
+  wraith: { attack: 'Lunge', run: 'Fly', walk: 'Drift' },
   mourner: { attack: ATTACK, run: RUN },
   cold: { attack: ATTACK, run: RUN },
   inquisitor: { attack: ATTACK, run: RUN },
   caller: { attack: ATTACK, run: RUN },
   reflection: { attack: ATTACK, run: RUN },
-  sleeper: { attack: ATTACK, run: RUN },
-  illusioner: { attack: ATTACK, run: RUN },
+  sleeper: { attack: ATTACK, run: 'Sprint' },
+  illusioner: { attack: ATTACK, run: 'Rush', walk: 'Glide' },
 };
 
 export const fallbackKillClip = (kind) => BASIC_SETS[kind]?.attack ?? 'kill';
 
 function resolveBasicClip(kind, threat) {
-  const { attack, run } = BASIC_SETS[kind];
+  const { attack, run, walk = WALK, idle = IDLE } = BASIC_SETS[kind];
   const st = threat.state;
   const speed = threat.speed ?? 0;
   if (threat._playKill) return { name: attack, once: true };
@@ -75,14 +75,19 @@ function resolveBasicClip(kind, threat) {
       if (st === 'step-out' || threat.grinning) return speed > WALK_AT ? move(threat) : { name: 'Grin', once: true };
       break;
     case 'sleeper':
-      if (st === 'asleep') return { name: IDLE, speed: 0.4 };
-      if (st === 'stirring') return { name: 'Hears you', once: true };
+      if (st === 'asleep') return { name: 'Asleep' };
+      if (st === 'stirring') return { name: 'Stirring', once: true };
+      if (st === 'rise') return { name: 'Rise', once: true };
+      if (st === 'chase') return speed > 0.4 ? { name: 'Sprint', speed: Math.min(1.4, speed / 5) } : { name: IDLE };
       break;
     case 'illusioner':
       if (st === 'windup') return { name: attack, once: true };
+      if (st === 'haze') return { name: 'Haze drops', once: true };
+      if (st === 'stalk') return speed > 0.3 ? { name: 'Rush' } : { name: IDLE };
+      if (st === 'wander') return speed > 0.2 ? { name: 'Glide' } : { name: IDLE };
       break;
   }
-  return move(threat);
+  return move(threat, idle, walk, run);
 }
 
 export function resolveAnimatedMonsterClip(kind, threat) {

@@ -45,7 +45,7 @@ const MAIN = [
   'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
   'collector', 'puppeteer', 'hunger', 'tenant', 'hostess', 'echo', 'hush', 'shadow', 'swarm',
   ...FACELESS_VARIANTS,
-  'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'caller', 'illusioner', ...REFLECTION_VARIANTS,
+  'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'caller', 'illusioner', 'illusioner-exposed', ...REFLECTION_VARIANTS,
 ];
 for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
   assert.ok(hasTemplate(key), `missing template ${key}`);
@@ -85,11 +85,11 @@ assert.ok(factories.createTenantModel().usesGlb);
 assert.ok(factories.createHushModel().usesGlb);
 assert.ok(factories.createShadowModel().usesGlb);
 
-// Creatures without kill clips: every state must land on a clip that is really in the file.
+// Every state must land on a clip that is really in the file.
 const STATES = {
   wraith: ['wander', 'windup', 'fly', 'lunge'], mourner: ['roam', 'sniff', 'track', 'chase'], cold: ['approach', 'wait'],
-  inquisitor: ['walk', 'pause', 'sprint', 'interrogate'], sleeper: ['asleep', 'stirring', 'chase'],
-  caller: ['lurk', 'call', 'rush'], reflection: ['lurk', 'step-out', 'chase'], illusioner: ['wander', 'lurk'],
+  inquisitor: ['walk', 'pause', 'sprint', 'interrogate'], sleeper: ['asleep', 'stirring', 'rise', 'chase'],
+  caller: ['lurk', 'call', 'rush'], reflection: ['lurk', 'step-out', 'chase'], illusioner: ['wander', 'stalk', 'windup'],
 };
 for (const [kind, states] of Object.entries(STATES)) {
   const { actions } = cloneInstance(kind);
@@ -98,10 +98,13 @@ for (const [kind, states] of Object.entries(STATES)) {
     assert.ok(actions[clip.name], `${kind}/${state}: no clip ${clip.name}`);
   }
   assert.ok(actions[fallbackKillClip(kind)], `${kind}: no fallback kill clip`);
-  assert.equal(pickKillClip(kind, null, true, actions), null, `${kind} has no kill clips yet`);
-  // Dropping a clip in by name is all it takes.
-  const name = EXPECTED_KILL_CLIPS[kind][1];
-  assert.equal(pickKillClip(kind, null, false, { ...actions, [name]: {} }).name, name);
+  if (EXPECTED_KILL_CLIPS[kind]) {
+    assert.equal(pickKillClip(kind, null, true, actions), null, `${kind} has no kill clips yet`);
+    const name = EXPECTED_KILL_CLIPS[kind][1];
+    assert.equal(pickKillClip(kind, null, false, { ...actions, [name]: {} }).name, name);
+  } else {
+    assert.ok(pickKillClip(kind, 0, false, actions)?.name, `${kind} has a kill clip`);
+  }
 }
 const wraithMaterials = [];
 factories.createWraithModel().mesh.traverse((n) => { if (n.isMesh) wraithMaterials.push(...[n.material].flat()); });
@@ -118,5 +121,6 @@ reflection.update(0.03, { threat: { state: 'chase', speed: 4, grinning: true } }
 let grin = 0;
 reflection.mesh.traverse((n) => { grin = Math.max(grin, n.morphTargetInfluences?.[n.morphTargetDictionary?.Grin] ?? 0); });
 assert.equal(grin, 1, 'the Reflection smiles late');
-factories.createSleeperModel().update(0.03, { curled: 1 });
+factories.createSleeperModel().update(0.03, { threat: { state: 'asleep', wake: 0.8 } });
+assert.ok(factories.createIllusionerModel().mesh);
 console.log('Model GLB checks passed.');

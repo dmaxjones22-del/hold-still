@@ -19,9 +19,9 @@ EXTRA FILES
 - Rust, olive and grey: jacket colours for the Survivor, Mimic, Faceless and Reflection.
 - Hunger patches: the small spreading pieces.
 
-NO KILL CLIPS YET
-The Mourner, Cold One, Wraith, Inquisitor, Caller and Reflection have no kill clips, PlayerCamera, Eyelids or Gore.
-The Inquisitor is almost finished. The clip names each one is waiting for are in docs/new-content-spec.md.
+KILLS FOR THE NEWER THREATS
+Wraith, Mourner, Cold One, Inquisitor, Caller and Reflection each have Kill 1 and Gore Kill 1, with PlayerCamera, Eyelids and Gore.
+The Sleeper and Illusioner still have none; names they are waiting for are in docs/new-content-spec.md. The Rot has no body.
 
 SPECIAL PARTS
 - Cold One: 'Frost' (floor patch) and 'Mist' are separate objects. Hide, scale or fade them on their own.
@@ -301,12 +301,16 @@ The Mourner
   Sniff  4.0
   Run  0.7
   Attack  1.3
+  Kill 1 Under the veil  7.0
+  Gore Kill 1 Torn from the veil  7.0
 
 The Cold One
   Idle  4.0
   Walk  2.2
   Run  1.0
   Attack  1.1
+  Kill 1 Frozen solid  7.0
+  Gore Kill 1 Icicle Pierce  7.0
 
 The Wraith
   Idle  5.0
@@ -315,6 +319,8 @@ The Wraith
   Wind-up  1.4
   Fly  0.8
   Lunge  1.2
+  Kill 1 Soul ripped out  7.0
+  Gore Kill 1 Chest Torn Open  7.0
 
 The Inquisitor
   Idle  5.0
@@ -322,6 +328,8 @@ The Inquisitor
   Run  0.6
   Attack  1.2
   Interrogate  5.0
+  Kill 1 Confession  7.0
+  Gore Kill 1 Neck Sever  7.0
 
 The Caller
   Idle  5.0
@@ -329,6 +337,8 @@ The Caller
   Walk  1.4
   Run  0.5
   Attack  1.1
+  Kill 1 Called to the lair  7.0
+  Gore Kill 1 Unhinged Bite  7.0
 
 The Reflection
   Idle  4.0
@@ -336,3 +346,25 @@ The Reflection
   Walk  1.3
   Run  0.7
   Attack  1.5
+  Kill 1 Out of the mirror  7.0
+  Gore Kill 1 Grinning Tear  7.0
+
+The Sleeper
+  Asleep
+  Stirring
+  Rise
+  Idle
+  Walk
+  Sprint
+  Attack
+
+The Illusioner
+  Idle
+  Glide
+  Rush
+  Attack
+  Haze drops
+  (exposed file: Idle, Walk, Run, Attack)
+
+The Rot
+  2 m tiles in rot/: film, growth, thick mass on floor/wall/ceiling, creeping edge, seed, spores, tendril. Burned-back matches.

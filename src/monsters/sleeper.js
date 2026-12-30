@@ -21,7 +21,8 @@ const SETTLES_AFTER = 4;
 const SETTLE_RATE = 0.006;
 const MUSIC_SETTLES = 0.04;
 const MUSIC_RANGE = 14;
-const STIR_SECONDS = 2.5;
+const STIR_SECONDS = 1.6;
+const RISE_SECONDS = 1.4;
 const CHASE_SPEED = 6.8;
 const GRAB = 1.3;
 /** Shoving it wakes it outright. */
@@ -96,6 +97,7 @@ export class Sleeper extends PartyWalker {
     if (!this.begin(dt)) {
       if (this.state === 'asleep') this.sleep(dt, party);
       else if (this.state === 'stirring') this.stir(party);
+      else if (this.state === 'rise') this.rise(party);
       else this.chase(dt, party);
     }
     this.animate(dt);
@@ -128,7 +130,13 @@ export class Sleeper extends PartyWalker {
   stir(party) {
     const near = this.nearest(party);
     if (near) this.turnTowards(near, 0.12);
-    if (this.stateTime > STIR_SECONDS) this.enter('chase');
+    if (this.stateTime > STIR_SECONDS) this.enter('rise');
+  }
+
+  rise(party) {
+    const near = this.nearest(party);
+    if (near) this.turnTowards(near, 0.08);
+    if (this.stateTime > RISE_SECONDS) this.enter('chase');
   }
 
   chase(dt, party) {
@@ -156,6 +164,6 @@ export class Sleeper extends PartyWalker {
   }
 
   animate(dt) {
-    super.animate(dt, { curled: this.state === 'asleep' ? 1 - Math.max(0, this.wake - 0.7) : 0 });
+    super.animate(dt);
   }
 }

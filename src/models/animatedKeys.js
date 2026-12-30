@@ -34,20 +34,48 @@ export const ANIMATED_FILE = {
   wraith: 'animated/wraith.glb',
   mourner: 'animated/mourner.glb',
   cold: 'animated/cold-one.glb',
-  // Swap in the finished Inquisitor by overwriting this one file; clip names are read from it.
   inquisitor: 'animated/inquisitor.glb',
   caller: 'animated/caller.glb',
   reflection: 'animated/reflection.glb',
   'reflection-grey': 'animated/reflection-grey.glb',
   'reflection-olive': 'animated/reflection-olive.glb',
   'reflection-rust': 'animated/reflection-rust.glb',
-  // Stand-ins until these two have models of their own (tinted in glbCache.js).
-  sleeper: 'animated/hollow.glb',
-  illusioner: 'animated/tenant.glb',
+  sleeper: 'animated/sleeper.glb',
+  illusioner: 'animated/illusioner.glb',
+  'illusioner-exposed': 'animated/illusioner-exposed.glb',
+  'rot-floor-1-film': 'animated/rot/rot-floor-1-film.glb',
+  'rot-floor-1-film-dead': 'animated/rot/rot-floor-1-film-dead.glb',
+  'rot-floor-2-growth': 'animated/rot/rot-floor-2-growth.glb',
+  'rot-floor-2-growth-dead': 'animated/rot/rot-floor-2-growth-dead.glb',
+  'rot-floor-3-thick': 'animated/rot/rot-floor-3-thick.glb',
+  'rot-floor-3-thick-dead': 'animated/rot/rot-floor-3-thick-dead.glb',
+  'rot-wall-1-film': 'animated/rot/rot-wall-1-film.glb',
+  'rot-wall-1-film-dead': 'animated/rot/rot-wall-1-film-dead.glb',
+  'rot-wall-2-growth': 'animated/rot/rot-wall-2-growth.glb',
+  'rot-wall-2-growth-dead': 'animated/rot/rot-wall-2-growth-dead.glb',
+  'rot-wall-3-thick': 'animated/rot/rot-wall-3-thick.glb',
+  'rot-wall-3-thick-dead': 'animated/rot/rot-wall-3-thick-dead.glb',
+  'rot-ceiling-1-film': 'animated/rot/rot-ceiling-1-film.glb',
+  'rot-ceiling-1-film-dead': 'animated/rot/rot-ceiling-1-film-dead.glb',
+  'rot-ceiling-2-growth': 'animated/rot/rot-ceiling-2-growth.glb',
+  'rot-ceiling-2-growth-dead': 'animated/rot/rot-ceiling-2-growth-dead.glb',
+  'rot-ceiling-3-thick': 'animated/rot/rot-ceiling-3-thick.glb',
+  'rot-ceiling-3-thick-dead': 'animated/rot/rot-ceiling-3-thick-dead.glb',
+  'rot-edge': 'animated/rot/rot-edge.glb',
+  'rot-edge-dead': 'animated/rot/rot-edge-dead.glb',
+  'rot-seed': 'animated/rot/rot-seed.glb',
+  'rot-seed-dead': 'animated/rot/rot-seed-dead.glb',
+  'rot-spores': 'animated/rot/rot-spores.glb',
+  'rot-tendril': 'animated/rot/rot-tendril.glb',
+  'rot-tendril-dead': 'animated/rot/rot-tendril-dead.glb',
   'hunger-patch-mouths': 'animated/hunger-patch-mouths.glb',
   'hunger-patch-swallowed': 'animated/hunger-patch-swallowed.glb',
   'hunger-patch-tongues': 'animated/hunger-patch-tongues.glb',
 };
+
+export const ROT_KEYS = [
+'rot-floor-1-film', 'rot-floor-1-film-dead', 'rot-floor-2-growth', 'rot-floor-2-growth-dead', 'rot-floor-3-thick', 'rot-floor-3-thick-dead', 'rot-wall-1-film', 'rot-wall-1-film-dead', 'rot-wall-2-growth', 'rot-wall-2-growth-dead', 'rot-wall-3-thick', 'rot-wall-3-thick-dead', 'rot-ceiling-1-film', 'rot-ceiling-1-film-dead', 'rot-ceiling-2-growth', 'rot-ceiling-2-growth-dead', 'rot-ceiling-3-thick', 'rot-ceiling-3-thick-dead', 'rot-edge', 'rot-edge-dead', 'rot-seed', 'rot-seed-dead', 'rot-spores', 'rot-tendril', 'rot-tendril-dead'
+];
 
 export function animatedPathForKey(key) {
   return ANIMATED_FILE[key] ?? null;

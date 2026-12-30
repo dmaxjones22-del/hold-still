@@ -22,6 +22,12 @@ export const CLEAN_KILL_CLIPS = {
   hush: ['Kill 1 Not a sound', 'Kill 2 Swallowed by quiet'],
   shadow: ['Kill 1 Out of light', 'Kill 2 Pulled into the floor', 'Kill 3 Two places at once'],
   swarm: ['Kill 1 They got in', 'Kill 2 All of them at once'],
+  wraith: ['Kill 1 Soul ripped out'],
+  mourner: ['Kill 1 Under the veil'],
+  cold: ['Kill 1 Frozen solid'],
+  inquisitor: ['Kill 1 Confession'],
+  caller: ['Kill 1 Called to the lair'],
+  reflection: ['Kill 1 Out of the mirror'],
 };
 
 /**
@@ -29,13 +35,7 @@ export const CLEAN_KILL_CLIPS = {
  * the creature's GLB; until then its catch plays the generic lunge. See docs/new-content-spec.md for what each needs.
  */
 export const EXPECTED_KILL_CLIPS = {
-  wraith: ['Kill 1 Soul first', 'Kill 2 Through you', 'Kill 3 Cold breath'],
-  mourner: ['Kill 1 Found you', 'Kill 2 Held close', 'Kill 3 Under the veil'],
-  cold: ['Kill 1 Frozen solid', 'Kill 2 Last breath', 'Kill 3 Shatter'],
-  inquisitor: ['Kill 1 Confess', 'Kill 2 The iron', 'Kill 3 Judgement'],
   sleeper: ['Kill 1 Wide awake', 'Kill 2 Do not wake it', 'Kill 3 Dragged under'],
-  caller: ['Kill 1 Come here', 'Kill 2 Your own voice', 'Kill 3 Unhinged'],
-  reflection: ['Kill 1 Smile back', 'Kill 2 Through the glass', 'Kill 3 Your place'],
   illusioner: ['Kill 1 Not a door', 'Kill 2 Nobody there', 'Kill 3 It was never real'],
 };
 

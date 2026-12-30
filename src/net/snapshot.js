@@ -23,7 +23,7 @@ const MONSTER_STATES = new Set([
   'sniff', 'track', // Mourner
   'wait', // Cold One
   'walk', 'pause', 'sprint', 'interrogate', // Inquisitor
-  'asleep', 'stirring', // Sleeper
+  'asleep', 'stirring', 'rise', // Sleeper
   'spread', // Rot
   'lurk', 'call', 'rush', 'return', // Caller
   'step-out', // Reflection

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
-import { animatedPathForKey } from './animatedKeys.js';
+import { animatedPathForKey, ROT_KEYS } from './animatedKeys.js';
 import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.js';
 import { skinTexture } from '../textures.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
@@ -59,9 +59,8 @@ export const FACELESS_VARIANTS = ['faceless', 'faceless-grey', 'faceless-olive',
 export const REFLECTION_VARIANTS = ['reflection', 'reflection-grey', 'reflection-olive', 'reflection-rust'];
 
 /** Models whose own see-through, cut-out and glowing materials are kept. The rest are flattened to opaque. */
-const KEEPS_MATERIALS = new Set(['wraith', 'mourner', 'cold', 'inquisitor', 'caller', ...REFLECTION_VARIANTS]);
-/** Colours a borrowed model so a stand-in doesn't read as the creature it was borrowed from. */
-const STAND_IN_TINT = { sleeper: 0x8f86a8, illusioner: 0x9fc4b4 };
+const KEEPS_MATERIALS = new Set(['wraith', 'mourner', 'cold', 'inquisitor', 'caller', 'sleeper', 'illusioner', 'illusioner-exposed', ...REFLECTION_VARIANTS]);
+const STAND_IN_TINT = {};
 
 export const PROP_KEYS = [
   'collector-nest',
@@ -341,7 +340,11 @@ export function templateFaceY(key) {
 
 export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
   const keys = new Set([monsterId]);
-  if (monsterId === 'rot') keys.delete('rot'); // it grows on the building and has no body to load
+  if (monsterId === 'rot') {
+    keys.delete('rot');
+    for (const k of ROT_KEYS) keys.add(k);
+  }
+  if (monsterId === 'illusioner') keys.add('illusioner-exposed');
   if (monsterId === 'mimic') {
     for (const k of MIMIC_VARIANTS) keys.add(k);
     for (const k of SURVIVOR_VARIANTS) keys.add(k);
@@ -377,7 +380,11 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
       keys.add('swarm-bug');
     }
     if (id === 'tenant') keys.add('tenant-keys');
-    if (id === 'caller' || id === 'illusioner') keys.add(id);
+    if (id === 'caller') keys.add(id);
+    if (id === 'illusioner') {
+      keys.add('illusioner');
+      keys.add('illusioner-exposed');
+    }
     if (id === 'reflection') for (const k of REFLECTION_VARIANTS) keys.add(k);
   }
   if (coop || missionId === 'rescue') {

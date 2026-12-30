@@ -10,37 +10,38 @@ tuning them. Strays are `wildcard` in code.
 | Wraith | `wraith` | Max's `wraith.glb` | `?monster=wraith` |
 | Mourner | `mourner` | Max's `mourner.glb` | `?monster=mourner` |
 | Cold One | `cold` | Max's `cold-one.glb` | `?monster=cold` |
-| Inquisitor | `inquisitor` | Max's `inquisitor.glb` (almost finished) | `?monster=inquisitor` |
-| Sleeper | `sleeper` | **Stand-in**: the Hollow, tinted and curled up | `?monster=sleeper` |
-| Rot | `rot` | None needed. Drawn in code (`src/monsters/rotGrowth.js`) | `?monster=rot` |
+| Inquisitor | `inquisitor` | Max's final `inquisitor.glb` | `?monster=inquisitor` |
+| Sleeper | `sleeper` | Max's `sleeper.glb` | `?monster=sleeper` |
+| Rot | `rot` | Max's 2 m tiles in `assets/models/animated/rot/` | `?monster=rot` |
 | Caller | `caller` | Max's `caller.glb` | `?wildcard=caller` |
 | Reflection | `reflection` | Max's `reflection.glb`, `-grey`, `-olive`, `-rust` | `?wildcard=reflection` |
-| Illusioner | `illusioner` | **Stand-in**: the Tenant, tinted | `?wildcard=illusioner` |
+| Illusioner | `illusioner` | Max's `illusioner.glb` / `illusioner-exposed.glb` | `?wildcard=illusioner` |
 
 All live in `assets/models/animated/`.
 
 ### Replacing a model
 
-- **The Inquisitor, or any of Max's:** overwrite the GLB under the same name. Keep the clip names listed in
-  `assets/models/animated/README.txt`; nothing else needs changing.
-- **A stand-in (Sleeper, Illusioner):** add the GLB, point the id at it in `src/models/animatedKeys.js`, drop the tint in
-  `src/models/modelFactories.js`, and name its clips in `src/models/animatedClips.js`.
+Overwrite the GLB under the same name in `assets/models/animated/`. Clip names are read from the file. The Inquisitor is the
+finished model.
 
-## Kill clips for the animator
+## Kill clips
 
-There are none for the new threats yet. A catch plays the creature's attack up close instead. **Put a clip with exactly one of
-these names in the creature's GLB and it is used from then on**, with no code change. One, two or all three can be there; one of
-those present is picked at random. The list is `EXPECTED_KILL_CLIPS` in `src/models/killClips.js`.
+These are in the GLBs now (clean + gore, plus co-op paired and gore survivor clips). Extra names still work if added later.
+
+| Creature | Clean kill now in the GLB | Gore |
+|---|---|---|
+| Wraith | `Kill 1 Soul ripped out` | `Gore Kill 1 Chest Torn Open` |
+| Mourner | `Kill 1 Under the veil` | `Gore Kill 1 Torn from the veil` |
+| Cold One | `Kill 1 Frozen solid` | `Gore Kill 1 Icicle Pierce` |
+| Inquisitor | `Kill 1 Confession` | `Gore Kill 1 Neck Sever` |
+| Caller | `Kill 1 Called to the lair` | `Gore Kill 1 Unhinged Bite` |
+| Reflection | `Kill 1 Out of the mirror` | `Gore Kill 1 Grinning Tear` |
+
+Still waiting (a name starts being used as soon as that clip is in the file). `EXPECTED_KILL_CLIPS` in `src/models/killClips.js`:
 
 | Creature | Clip 1 | Clip 2 | Clip 3 |
 |---|---|---|---|
-| Wraith | `Kill 1 Soul first` | `Kill 2 Through you` | `Kill 3 Cold breath` |
-| Mourner | `Kill 1 Found you` | `Kill 2 Held close` | `Kill 3 Under the veil` |
-| Cold One | `Kill 1 Frozen solid` | `Kill 2 Last breath` | `Kill 3 Shatter` |
-| Inquisitor | `Kill 1 Confess` | `Kill 2 The iron` | `Kill 3 Judgement` |
 | Sleeper | `Kill 1 Wide awake` | `Kill 2 Do not wake it` | `Kill 3 Dragged under` |
-| Caller | `Kill 1 Come here` | `Kill 2 Your own voice` | `Kill 3 Unhinged` |
-| Reflection | `Kill 1 Smile back` | `Kill 2 Through the glass` | `Kill 3 Your place` |
 | Illusioner | `Kill 1 Not a door` | `Kill 2 Nobody there` | `Kill 3 It was never real` |
 
 The Rot needs none: the camera sinks into the floor.

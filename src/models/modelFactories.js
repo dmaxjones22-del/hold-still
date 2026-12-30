@@ -531,7 +531,51 @@ export function createCallerModel() {
   return new CallerRiggedBody('caller', { kind: 'caller' });
 }
 
-export function createIllusionerModel() { return createBody('illusioner'); }
+/** The Illusioner's see-through copies, mask, and the real face it drops to when found out. */
+export class IllusionerRiggedBody extends RiggedBody {
+  constructor() {
+    super('illusioner', { kind: 'illusioner' });
+    this.exposed = false;
+    this._copies = [];
+    this.mesh.traverse((node) => {
+      if (/^Copy /.test(node.name)) {
+        node.visible = false;
+        this._copies.push(node);
+      }
+    });
+  }
+
+  setExposed() {
+    if (this.exposed || !hasTemplate('illusioner-exposed')) return;
+    this.exposed = true;
+    this.rig.clear();
+    this.assetKey = 'illusioner-exposed';
+    const inst = cloneInstance('illusioner-exposed');
+    this.mesh = inst.root;
+    this.rig.add(this.mesh);
+    this.mixer = inst.mixer;
+    this.actions = inst.actions ?? {};
+    this._playerCamera = inst.root.userData._playerCamera ?? null;
+    this._eyelids = inst.root.userData._eyelids ?? null;
+    this._gore = inst.root.userData._gore ?? null;
+    this._current = null;
+    this._lastClipName = null;
+    this._copies = [];
+  }
+
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    const threat = pose.threat ?? this._animThreat;
+    if (threat?.state === 'haze') this.setExposed();
+    const show = threat?.showFor > 0 || threat?.state === 'haze';
+    for (const copy of this._copies) copy.visible = show;
+  }
+}
+
+export function createIllusionerModel() {
+  requireTemplate('illusioner');
+  return new IllusionerRiggedBody();
+}
 
 /** The Cold One. Its 'Frost' floor patch and 'Mist' are skinned to the body, so they are spread in the shader. */
 export class ColdRiggedBody extends RiggedBody {
@@ -611,21 +655,21 @@ export function createReflectionModel() {
   return new ReflectionRiggedBody();
 }
 
-/** Stand-in Sleeper: lies curled on its side until it stirs, then gets up. */
+/** The Sleeper. Its clips already drive the morphs; Lid twitch is turned up on its own while it is still down. */
 export class SleeperRiggedBody extends RiggedBody {
   constructor() {
     super('sleeper', { kind: 'sleeper' });
-    this._curled = 1;
   }
 
   update(dt, pose = {}) {
     super.update(dt, pose);
-    const target = pose.curled ?? 0;
-    this._curled += (target - this._curled) * (1 - Math.exp(-3.2 * dt));
-    const c = this._curled;
-    this.rig.rotation.z = c * 1.45;
-    this.rig.position.y += c * 0.3;
-    this.rig.scale.set(1, 1 - c * 0.32, 1);
+    const threat = pose.threat ?? this._animThreat;
+    if (threat?.state !== 'asleep') return;
+    const twitch = Math.min(1, (threat.wake ?? 0) * 1.4);
+    this.mesh.traverse((node) => {
+      const index = node.morphTargetDictionary?.['Lid twitch'];
+      if (index != null) node.morphTargetInfluences[index] = twitch;
+    });
   }
 }
 
