@@ -195,11 +195,15 @@ const tests = {
         await page.evaluate(([n, d]) => window.holdStill.ui.show(n, d), [name, data]);
         const end = await page.evaluate(() => {
           const { root } = window.holdStill.ui;
-          const area = root.querySelector('.settings-content') ?? root.querySelector('.content');
+          const area = root.querySelector('.settings-content')
+            ?? root.querySelector('.setup-scroll')
+            ?? root.querySelector('.lobby-scroll')
+            ?? root.querySelector('.content');
           area.scrollTop = area.scrollHeight;
           const texts = [...area.querySelectorAll('*')].filter((el) => el.offsetParent && [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
           const last = texts.map((el) => el.getBoundingClientRect()).reduce((low, r) => (r.bottom > low.bottom ? r : low));
-          const bar = root.querySelector('.bottombar, .settings-foot').getBoundingClientRect();
+          const bar = root.querySelector('.bottombar, .settings-foot, .setup-bottom')?.getBoundingClientRect()
+            ?? root.querySelector('.bottombar').getBoundingClientRect();
           return { x: last.x, y: last.y, width: last.width, height: last.height, gap: bar.top - last.bottom, below: innerHeight - bar.bottom, page: root.querySelector('.page').scrollHeight - innerHeight };
         });
         if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${data?.mode ?? data?.tab ?? 'end'}-${height}.png` });

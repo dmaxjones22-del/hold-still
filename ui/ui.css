@@ -178,9 +178,17 @@ input::placeholder { color:#8d8778; }
 .invite-panel { display:grid; grid-template-columns:auto 1fr; gap:24px; align-items:center; padding:20px; }
 .room-code { display:flex; gap:6px; margin-top:10px; }
 .room-code span { display:grid; place-items:center; width:52px; height:62px; border:1px solid color-mix(in srgb,var(--amber) 45%,transparent); background:color-mix(in srgb,var(--amber) 8%,transparent); color:var(--amber); font:700 43px/1 var(--font-display); }
-.invite-copy { display:grid; gap:9px; min-width:0; }
-.copy-row { display:flex; gap:8px; }
-.copy-row input { height:38px; font-size:12px; font-family:var(--font-mono); }
+.invite-copy { display:grid; gap:9px; min-width:0; overflow:hidden; }
+.copy-row { display:flex; gap:8px; min-width:0; }
+.copy-row input { flex:1; min-width:0; height:38px; font-size:12px; font-family:var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lobby-fields select { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.setup-shell { display:flex; flex-direction:column; min-height:0; height:100%; padding-bottom:0 !important; overflow:hidden; }
+.setup-scroll { flex:1 1 0; min-height:0; overflow:auto; outline:none; scrollbar-color:#494438 transparent; scrollbar-width:thin; padding-bottom:12px; }
+.page-setup > .content.setup-shell {
+  position:absolute !important; inset:76px 0 54px; min-height:0 !important; height:auto;
+  padding:8px var(--pad) 0; box-sizing:border-box; overflow:hidden;
+}
+.page-setup .setup-bottom { flex-shrink:0; margin-top:0; border-radius:var(--radius); }
 .invite-copy small { font-size:12px; }
 .panel-title { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid var(--line); }
 .panel-title h3 { font-size:20px; }

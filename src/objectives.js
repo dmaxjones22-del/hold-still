@@ -308,8 +308,12 @@ export class Objectives {
   /** What the local player is holding [E] on, if it is something that takes holding. */
   heldTarget(keys) {
     const { coop, player, target } = this.game;
-    if (!keys?.has('KeyE') || !target?.holdable || target.taken || player.locker) return null;
-    return coop?.active && (coop.out || coop.reviveCandidate) ? null : target;
+    if (!keys?.has('KeyE') || player.locker) return null;
+    if (coop?.active && (coop.out || coop.reviveCandidate)) return null;
+    if (target?.holdable && !target.taken) return target;
+    if (target && (target.kind === 'collectorNest' || target.kind === 'puppetPerch')) return target;
+    if (target?.kind === 'locker' && target.locker?.locked) return target;
+    return null;
   }
 
   // ------------------------------------------------ keycard & code

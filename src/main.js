@@ -31,7 +31,6 @@ const hud = new LegacyHudBridge(ui);
 const game = new Game({ audio, hud, onEnd: showEnd });
 hud.game = game;
 hud.map = HERE;
-game.monster.kind = 'watcher';
 setMonster(game, chosenMonsterId());
 game.monsterId = () => game.monster.kind;
 

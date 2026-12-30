@@ -564,6 +564,7 @@ export class CoopSession {
     }
     const target = this._findTarget(data);
     if (!target || target.taken || game.objectives.hidesFuseThings(target.kind)) return;
+    if (target.kind === 'collectorNest' || target.kind === 'puppetPerch' || (target.kind === 'locker' && target.locker?.locked)) return;
     const { at } = remote;
     if (between(at, target) > (target.reach ?? REACH) + REACH_SLACK) return;
     if (target.kind !== 'generator' && !game.level.canSee(at.x, at.z, target.x, target.z)) return;
@@ -582,6 +583,8 @@ export class CoopSession {
       game.take(target, at);
     } else if (target.kind === 'generator') game.fitFuses(remote, at);
     else if (target.kind === 'locker') this._hostHide(remote, target.locker);
+    else if (target.kind === 'tenantKeys' && target.threat?.takeKeys()) game.hud.say('Keys. Find the marked door.', 3);
+    else if (target.kind === 'tenantDoor' && target.threat?.useKeysOnPrison()) game.hud.say('Locked in. The latches open.', 3.5);
     else game.objectives.interact(target, { x: at.x, z: at.z, id: remote.id });
   }
 

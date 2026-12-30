@@ -36,9 +36,10 @@ const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/ite
 const { ITEMS, isMissionItem, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
 const { exposeToSalts, tickSaltsThreat } = await import('../src/salts.js');
 const {
-  catchInSnare, SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS,
+  catchInSnare, SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, tickSnarePin,
 } = await import('../src/snareTrap.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
+const { tryHitMonster } = await import('../src/monsters/hits.js');
 const {
   rollWildcards, compatibleWildcards, WILDCARD_POOL, INCOMPATIBLE, AFFINITY, homeChance,
 } = await import('../src/monsters/wildcard.js');
@@ -909,6 +910,46 @@ check('audio: silent beyond range, faded near the edge, muffled behind walls', (
   } finally {
     names.forEach((name, i) => { globalThis[name] = before[i]; });
   }
+});
+
+check('snare: pins wildcard Tenant and Hostess and Collector', () => {
+  for (const kind of ['tenant', 'hostess', 'collector']) {
+    const { monster } = setup(kind, null, WILDCARDS);
+    monster.wildcard = true;
+    putAt(monster, { x: monster.x + 1, z: monster.z });
+    const pinnedX = monster.x;
+    assert.ok(catchInSnare(monster, { x: monster.x, z: monster.z }, SNARE_WILDCARD_HOLD_SECONDS));
+    monster.x = pinnedX + 2;
+    for (let t = 0; t < 0.5; t += DT) tickSnarePin(monster, DT);
+    assert.ok(Math.abs(monster.x - pinnedX) < 0.05, `${kind} should stay pinned`);
+  }
+});
+
+check('banish: hush overload counts once per music-box chime group', () => {
+  const { monster, game, items } = setup('hush', null, WILDCARDS);
+  monster.wildcard = true;
+  game.threats = () => [monster];
+  const item = items.add({ kind: 'musicbox', x: monster.x, z: monster.z });
+  item.landed = true;
+  items.land(item);
+  assert.equal(monster.overloads, 1);
+  // rings=3 without elapsed >= rings*0.42 (which would bump rings before the overload check).
+  item.rings = 3;
+  item.elapsed = 1.2;
+  items.run(item);
+  assert.equal(monster.overloads, 2);
+  for (let i = 0; i < 12; i++) items.run(item);
+  assert.equal(monster.overloads, 2);
+});
+
+check('faceless: shatter banishes even after pass-by bottle stun', () => {
+  const { monster, game } = setup('faceless', null, WILDCARDS);
+  monster.wildcard = true;
+  game.banishWildcard = () => { monster.banished = true; };
+  tryHitMonster(monster, 'bottle', { x: monster.x, z: monster.z, y: 0 }, { game });
+  assert.equal(monster.state, 'stunned');
+  assert.ok(monster.hitByBottle({ x: monster.x, z: monster.z }));
+  assert.ok(monster.banished);
 });
 
 console.log('All monster checks passed.');

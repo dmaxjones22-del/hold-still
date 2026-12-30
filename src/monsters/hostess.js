@@ -43,6 +43,10 @@ export class Hostess extends Walker {
     this.enter('roam');
   }
 
+  applyWildcardScale(scale) {
+    this._undoRate = scale?.undoRate ?? 1;
+  }
+
   /** Flashlight on her while she is mid-reset — flinch, and the third catch banishes her. */
   catchReset(player) {
     if (this.banished || this.state !== 'resetting') return false;
@@ -81,6 +85,11 @@ export class Hostess extends Walker {
 
   update(dt, player, party = null) {
     if (this.banished) return;
+    if ((this.snareHold ?? 0) > 0) {
+      this.speed = 0;
+      this.animate(dt);
+      return;
+    }
     const survivors = (party && party.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
     const focus = survivors[0]
       ? survivors.reduce((best, s) => (this.distanceTo(s) < this.distanceTo(best) ? s : best))
@@ -120,7 +129,7 @@ export class Hostess extends Walker {
 
   roam(dt, player, seen) {
     if (!seen && this.alive > OPENING_SECONDS) {
-      this.undoIn -= dt;
+      this.undoIn -= dt * (this._undoRate ?? 1);
       if (this.undoIn <= 0) {
         this.enter('resetting');
         cry(this, 'hostessHum');

@@ -45,6 +45,11 @@ export class Collector extends Walker {
     this.enter('prowl');
   }
 
+  applyWildcardScale(scale) {
+    this._speedMul = scale?.speed ?? 0.7;
+    this._lingerMul = scale?.linger ?? 1;
+  }
+
   /** Nest of stolen things in a quiet dead-end. */
   placeNest() {
     const start = this.level.find('S')[0];
@@ -115,6 +120,11 @@ export class Collector extends Walker {
 
   update(dt, player, party = null) {
     if (this.banished) return;
+    if ((this.snareHold ?? 0) > 0) {
+      this.speed = 0;
+      this.animate(dt);
+      return;
+    }
     const survivors = (party && party.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
     const focus = survivors[0]
       ? survivors.reduce((best, s) => (this.distanceTo(s) < this.distanceTo(best) ? s : best))
@@ -163,15 +173,18 @@ export class Collector extends Walker {
       return;
     }
     for (const s of survivors) this.lingering(s, dt);
-    if (!this.goal || this.walkTo(this.goal, SPEED.prowl, dt)) this.goal = this.wanderSpot(player, this.alive < OPENING_SECONDS);
+    const speedMul = this._speedMul ?? 1;
+    if (!this.goal || this.walkTo(this.goal, SPEED.prowl * speedMul, dt)) this.goal = this.wanderSpot(player, this.alive < OPENING_SECONDS);
   }
 
   watch(dt, player, survivors) {
     const prey = this.watchTarget && survivors.includes(this.watchTarget) ? this.watchTarget : player;
     this.lingering(prey, dt);
-    this.walkTo(prey, SPEED.watch, dt, 1.6);
+    const speedMul = this._speedMul ?? 1;
+    this.walkTo(prey, SPEED.watch * speedMul, dt, 1.6);
     this.turnTowards(prey, dt * 4);
-    if (this.lingering(prey, 0) >= LINGER_SECONDS && this.distanceTo(prey) < WATCH_RANGE) {
+    const lingerNeed = LINGER_SECONDS * (this._lingerMul ?? 1);
+    if (this.lingering(prey, 0) >= lingerNeed && this.distanceTo(prey) < WATCH_RANGE) {
       this.enter('snatch');
       return;
     }
@@ -188,7 +201,7 @@ export class Collector extends Walker {
       return;
     }
     if (this.distanceTo(prey) > 0.7) {
-      this.walkTo(prey, SPEED.snatch, dt, 0.5);
+      this.walkTo(prey, SPEED.snatch * (this._speedMul ?? 1), dt, 0.5);
       return;
     }
     const stolen = this.stealFrom(prey);

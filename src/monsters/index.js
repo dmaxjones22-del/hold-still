@@ -36,6 +36,7 @@ import { Swarm } from './swarm.js';
 import { Taxidermist } from './taxidermist.js';
 import { Grinner } from './grinner.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
+import { Monster as LegacyMonster } from '../monster.js';
 
 const DEFAULT_ID = 'watcher';
 
@@ -205,7 +206,8 @@ function wireMonster(monster, game) {
 export function setMonster(game, id, { force = false } = {}) {
   const entry = rosterEntry(id);
   const previous = game.monster;
-  if (!force && previous?.kind === entry.id && !previous.wildcard) return previous;
+  const legacyPlaceholder = previous instanceof LegacyMonster && entry.id === 'watcher';
+  if (!force && previous?.kind === entry.id && !previous.wildcard && !legacyPlaceholder) return previous;
   previous?.clearDecoys?.();
   if (previous?.model?.root) game.monsterLift.remove(previous.model.root);
   const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });

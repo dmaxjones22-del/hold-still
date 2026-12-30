@@ -427,7 +427,9 @@ export class ActiveItems {
     else if (item.kind === 'musicbox') {
       // First note + Hush overload on land; run() keeps the lure going.
       if (!this.isGuest) {
-        for (const threat of game.threats?.() ?? [game.monster]) threat?.overload?.(at);
+        for (const threat of game.threats?.() ?? [game.monster]) {
+          if (threat?.overload?.(at)) item._overloadChimed = true;
+        }
         game.makeNoise(at.x, at.z, MUSIC_BOX_LURE);
       }
       game.audio.tone({ at, type: 'triangle', from: TUNE[0], duration: 0.8, gain: 0.5, echo: 0.7 });
@@ -544,7 +546,12 @@ export class ActiveItems {
             if (threat.entrance && threat.distanceTo(at) < MUSIC_BOX_RANGE) {
               threat.entrance(at, Math.max(0, MUSIC_BOX_SECONDS - item.elapsed));
             }
-            if (item.rings > 0 && item.rings % 3 === 0 && threat.overload) threat.overload(at);
+            if (item.rings > 0 && item.rings % 3 === 0 && item.rings !== item._overloadRing && threat.overload) {
+              if (threat.overload(at)) {
+                item._overloadRing = item.rings;
+                item._overloadChimed = true;
+              }
+            }
           }
         }
         return item.elapsed >= MUSIC_BOX_SECONDS;

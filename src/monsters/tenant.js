@@ -184,6 +184,11 @@ export class Tenant extends Walker {
 
   update(dt, player, party = null) {
     if (this.banished) return;
+    if ((this.snareHold ?? 0) > 0) {
+      this.speed = 0;
+      this.animate(dt);
+      return;
+    }
     const survivors = (party?.length ? party : [player]).filter(Boolean);
     const focus = survivors[0] || player;
     this.stateTime += dt;
