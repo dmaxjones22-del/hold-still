@@ -338,7 +338,7 @@ export class HungerRiggedBody extends RiggedBody {
 
 export function createHungerModel() {
   requireTemplate('hunger');
-  if (isRiggedTemplate('hunger')) return new HungerRiggedBody();
+  if (isRiggedTemplate('hunger') || isAnimatedTemplate('hunger')) return new HungerRiggedBody();
   return new GlbBody('hunger');
 }
 
@@ -387,7 +387,7 @@ export class FacelessRiggedBody extends RiggedBody {
 
 export function createFacelessModel() {
   for (const key of FACELESS_VARIANTS) requireTemplate(key);
-  if (isRiggedTemplate('faceless')) return new FacelessRiggedBody();
+  if (isRiggedTemplate('faceless') || isAnimatedTemplate('faceless')) return new FacelessRiggedBody();
   return new GlbBody('faceless');
 }
 
@@ -421,7 +421,7 @@ export class HushRiggedBody extends RiggedBody {
 
 export function createHushModel() {
   requireTemplate('hush');
-  if (isRiggedTemplate('hush')) return new HushRiggedBody();
+  if (isRiggedTemplate('hush') || isAnimatedTemplate('hush')) return new HushRiggedBody();
   return new GlbBody('hush');
 }
 
