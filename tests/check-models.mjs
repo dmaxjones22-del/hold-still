@@ -28,13 +28,16 @@ const { ANIMATED_FILE } = await import('../src/models/animatedKeys.js');
 const { CLEAN_KILL_CLIPS } = await import('../src/models/killClips.js');
 const { resolveAnimatedMonsterClip } = await import('../src/models/animatedClips.js');
 const {
-  preloadCharacterModels, loadKeys, hasTemplate, isAnimatedTemplate,
+  preloadCharacterModels, loadKeys, hasTemplate, isAnimatedTemplate, COOP_PAIRED_KEY,
   SURVIVOR_VARIANTS, MIMIC_VARIANTS, FACELESS_VARIANTS, cloneTemplate, cloneInstance,
 } = await import('../src/models/glbCache.js');
 const factories = await import('../src/models/modelFactories.js');
 
 await preloadCharacterModels();
-await loadKeys([...Object.keys(ANIMATED_FILE), 'tenant-keys', 'collector-nest', 'puppeteer-perch']);
+await loadKeys([...Object.keys(ANIMATED_FILE), COOP_PAIRED_KEY, 'tenant-keys', 'collector-nest', 'puppeteer-perch']);
+const { pairedSurvivorClipForKill, isCoopPairedKillsLoaded } = await import('../src/models/coopPairedKills.js');
+assert.ok(isCoopPairedKillsLoaded());
+assert.ok(pairedSurvivorClipForKill('watcher', CLEAN_KILL_CLIPS.watcher[0]));
 
 const MAIN = [
   'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',

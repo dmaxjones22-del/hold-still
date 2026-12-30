@@ -8,6 +8,10 @@ import {
   isRiggedTemplate, isAnimatedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
 } from './glbCache.js';
 import { SwarmRiggedModel } from './swarmRigged.js';
+import {
+  pairedKillClipFinished,
+  playPairedKillOnAvatar,
+} from './coopPairedKills.js';
 
 const CROSSFADE = 0.2;
 
@@ -25,7 +29,16 @@ function createBody(key, options = {}) {
 }
 
 function playSurvivorClip(avatar, clip) {
-  if (!avatar?.actions || !clip?.name) return;
+  if (!avatar?.mixer || !clip?.name) return;
+  if (clip.pairedCoop) {
+    if (avatar._clipName !== clip.name) {
+      if (!playPairedKillOnAvatar(avatar, clip.name)) {
+        playSurvivorClip(avatar, { name: 'Death', once: true });
+      }
+    }
+    return;
+  }
+  if (!avatar?.actions) return;
   if (avatar._clipName === clip.name) {
     if (clip.speed != null && avatar._current) avatar._current.timeScale = clip.speed;
     return;
@@ -237,6 +250,9 @@ export class GlbRemoteBody {
     this.mixer?.update(dt);
     const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
     playSurvivorClip(this, resolveSurvivorClip(remote, key));
+    if (remote._pairedKillClip && pairedKillClipFinished(this)) {
+      remote._pairedKillClip = null;
+    }
   }
 }
 

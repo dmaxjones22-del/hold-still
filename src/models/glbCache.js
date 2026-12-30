@@ -3,8 +3,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
 import { animatedPathForKey } from './animatedKeys.js';
+import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.js';
 import { skinTexture } from '../textures.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
+
+export const COOP_PAIRED_KEY = 'survivor-paired-kills';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
@@ -110,6 +113,7 @@ async function loadFile(file) {
 }
 
 export function isKeyLoaded(key) {
+  if (key === COOP_PAIRED_KEY) return isCoopPairedKillsLoaded();
   if (key === 'taxidermist-poses') return poseLibraries.has('taxidermist-poses');
   return templates.has(key);
 }
@@ -350,7 +354,10 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
     }
     if (id === 'tenant') keys.add('tenant-keys');
   }
-  if (coop || missionId === 'rescue') for (const k of SURVIVOR_VARIANTS) keys.add(k);
+  if (coop || missionId === 'rescue') {
+    for (const k of SURVIVOR_VARIANTS) keys.add(k);
+    keys.add(COOP_PAIRED_KEY);
+  }
   return [...keys];
 }
 
@@ -369,7 +376,8 @@ export async function loadKeys(keys, onProgress) {
   const causes = {};
   await Promise.all(list.map(async (key) => {
     try {
-      if (key === 'taxidermist-poses') await loadPoseGlb();
+      if (key === COOP_PAIRED_KEY) await loadCoopPairedKills();
+      else if (key === 'taxidermist-poses') await loadPoseGlb();
       else await loadGlbForKey(key);
       if (!isKeyLoaded(key)) failed.push(key);
       else logModelResolution(key);
@@ -400,10 +408,11 @@ export function getModelDebugSnapshot() {
   const entries = {};
   for (const key of keys.sort()) {
     const tpl = templates.get(key);
-    if (tpl) {
+    if (key === COOP_PAIRED_KEY) {
+      if (isCoopPairedKillsLoaded()) entries[key] = 'coop-paired-glb';
+    } else if (tpl) {
       entries[key] = tpl.animated ? 'animated-glb' : tpl.rigged ? 'rigged-glb' : 'static-glb';
-    }
-    else if (poseLibraries.has(key)) entries[key] = 'static-glb';
+    } else if (poseLibraries.has(key)) entries[key] = 'static-glb';
   }
   return { entries };
 }

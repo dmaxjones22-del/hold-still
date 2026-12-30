@@ -87,6 +87,26 @@ await page.evaluate(() => {
 });
 await shot('animated-fp-kill-watcher');
 
+await readyGame('?debug&monster=watcher&mode=fuses');
+await page.evaluate(() => {
+  const { game, renderer } = window.holdStill;
+  const [s] = game.level.find('S');
+  game.monster.x = s.x + 1.2;
+  game.monster.z = s.z;
+  game.monster.model.root.position.set(s.x + 1.2, game.monster.model.root.position.y, s.z);
+  game.player.flashlightOn = true;
+});
+await page.evaluate(async () => {
+  const { game, renderer } = window.holdStill;
+  await window.holdStill.previewCoopPairedKill('watcher', 0);
+  for (let i = 0; i < 45; i++) {
+    game.monster.model.update(0.05, { threat: game.monster });
+    window._pairedPreviewBody?.mixer?.update(0.05);
+    renderer.render(game.scene, game.camera);
+  }
+});
+await shot('animated-coop-paired-kill-watcher');
+
 await readyGame('?debug&monster=watcher&wildcard=hush&mode=fuses&force=1');
 await page.evaluate(() => {
   const { game, renderer } = window.holdStill;

@@ -12,6 +12,7 @@ import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { BURST_SEAL_HINT, SECOND_WIND_START_BATTERY, trySecondWind } from '../perks.js';
 import { RemotePlayer } from './remotePlayer.js';
+import { pairedSurvivorClipForKill } from '../models/coopPairedKills.js';
 import { pickKillClip } from '../models/killClips.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 
@@ -418,11 +419,13 @@ export class CoopSession {
     if (Number.isInteger(state.killI) && state.killI >= 0) {
       const kind = monster.kind ?? 'watcher';
       const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
+      let killName = monster._killClipName;
       if (monster._killClipIndex !== state.killI) {
         const pick = pickKillClip(kind, state.killI, goreOn, monster.model?.actions);
         if (pick) {
           monster._killClipIndex = state.killI;
           monster._killClipName = pick.name;
+          killName = pick.name;
           monster._playKill = true;
           monster.model?.setKillView?.(true, pick.showGore);
           monster.model?.playClip?.(pick.name, { once: true, fade: 0.05 });
@@ -430,7 +433,17 @@ export class CoopSession {
       }
       if (state.killVictim != null) {
         const victim = this.remotes.get(state.killVictim);
-        if (victim) victim._playDeath = true;
+        killName = killName ?? monster._killClipName;
+        if (victim) {
+          const paired = pairedSurvivorClipForKill(kind, killName);
+          victim._pairedKillClip = paired;
+          victim._playDeath = !paired;
+          const yaw = monster.heading ?? monster.model?.root?.rotation?.y ?? victim.yaw;
+          victim.x = victim._tx = monster.x;
+          victim.z = victim._tz = monster.z;
+          victim.yaw = victim._tyaw = yaw;
+          victim.downed = false;
+        }
       }
     }
   }
