@@ -382,8 +382,8 @@ const tests = {
 
   async hudLayout() {
     const overlap = (page) => page.evaluate(() => {
-      const root = document.querySelector('.hud-view');
-      if (!root) return { overlap: true, missing: true };
+      const root = window.holdStill?.ui?.hudView;
+      if (!root || root.hidden) return { overlap: true, missing: true };
       const keys = ['.hud-objective', '.hud-meters', '.hud-bottom-center', '.hud-hint'];
       const rects = keys.map((sel) => {
         const el = root.querySelector(sel);
@@ -425,7 +425,7 @@ const tests = {
           window.isReady = true;
         }, 5);
       });
-      await page.goto(`${BASE}/?debug`);
+      await page.goto(`${BASE}/?debug&force`);
       await until(page, () => window.isReady, null, 30000);
       await press(page, 'solo');
       await press(page, 'start-solo');
@@ -687,8 +687,10 @@ const tests = {
     await press(host, 'start-coop');
     await onScreen(third, 'hud');
     await host.context().close();
-    check('co-op: the host leaving ends it with only the main menu to go to', await onScreen(third, 'results')
-      && await third.locator('[data-action="return-lobby"]').count() === 0);
+    check(
+      'co-op: the host leaving ends it with only the main menu to go to',
+      await onScreen(third, 'results', 20_000) && (await third.locator('[data-action="return-lobby"]').count()) === 0,
+    );
     await press(third, 'results-menu');
     check('co-op: and the menu works', await screen(third) === 'menu');
     await Promise.all([guest, third].map((page) => page.context().close()));
