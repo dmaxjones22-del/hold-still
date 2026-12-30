@@ -4,8 +4,7 @@ services:
   - type: web
     name: hold-still-site
     runtime: static
-    plan: free
-    region: oregon
+    # Static sites are free CDN hosts: no plan or region (unsupported by Blueprint).
     buildCommand: npm ci --omit=dev && node scripts/build.mjs
     staticPublishPath: dist
     autoDeployTrigger: commit
