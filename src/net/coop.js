@@ -11,6 +11,8 @@ import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { BURST_SEAL_HINT, SECOND_WIND_START_BATTERY, trySecondWind } from '../perks.js';
+import { noteRevive } from '../progression/runStats.js';
+import { applyRemoteLoadout } from '../progression/apply.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 
@@ -161,6 +163,7 @@ export class CoopSession {
     this.isHost = msg.hostId === this.playerId;
     this.settings = msg.settings;
     this.roster = msg.players;
+    this.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
     this.seed = msg.seed ?? null;
     this._resetRound();
     this._ensureRemotes(msg.players);
@@ -175,7 +178,8 @@ export class CoopSession {
     this.game.player.secondWindLeft = wind;
     this.game.player.burstSealed = sealBurst;
     if (sealBurst) this.game.player.battery = Math.min(this.game.player.battery, SECOND_WIND_START_BATTERY);
-    this.roster.forEach(({ id }, i) => {
+    const loadouts = this.rosterLoadouts ?? {};
+    this.roster.forEach(({ id, loadout: rosterLoadout }, i) => {
       const { spot, yaw } = this.game.spawnFor(i);
       const remote = this.remotes.get(id);
       remote?.reset(spot, yaw);
@@ -183,6 +187,7 @@ export class CoopSession {
         remote.secondWindLeft = wind;
         remote.burstSealed = sealBurst;
         if (sealBurst) remote.battery = SECOND_WIND_START_BATTERY;
+        applyRemoteLoadout(remote, loadouts[id] ?? rosterLoadout ?? []);
       }
     });
   }
@@ -238,6 +243,15 @@ export class CoopSession {
 
   pickPerk(perkId) {
     this.net.send('pickPerk', { perkId });
+  }
+
+  setLoadout(loadout) {
+    const next = Array.isArray(loadout) ? loadout.filter(Boolean).slice(0, 2) : [];
+    const key = next.join(',');
+    if (this._loadoutKey === key) return;
+    this._loadoutKey = key;
+    this.net.send('setLoadout', { loadout: next });
+    this.pendingLoadout = next;
   }
 
   leave() {
@@ -848,7 +862,12 @@ export class CoopSession {
   }
 
   _revive(id) {
-    for (const [helper, hold] of this.revives) if (hold.targetId === id) this.revives.delete(helper);
+    let helperId = null;
+    for (const [helper, hold] of this.revives) {
+      if (hold.targetId === id) helperId = helper;
+      if (hold.targetId === id) this.revives.delete(helper);
+    }
+    if (helperId) noteRevive(this.game, helperId);
     const place = this._downedPlace(id);
     if (id === this.playerId) {
       this.downed = false;

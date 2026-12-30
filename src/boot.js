@@ -1,6 +1,8 @@
 // Puts the loading screen up first, then loads the game behind it.
 import { createUI } from '/ui/index.js';
 import { ITEMS } from './inventory.js';
+import { ProfileStore } from './progression/profile.js';
+import { restoreSignedInSession } from './progression/accountSession.js';
 import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
 
 const { showSource, sourceUrl } = window.HOLD_STILL_SITE ?? {};
@@ -12,7 +14,11 @@ const ui = createUI({
   sourceUrl: showSource ? sourceUrl : null,
   mapImages: Object.fromEntries(MAP_CHOICES.map(({ id }) => [id, `/assets/maps/${id}.jpg`])),
 });
+const profile = new ProfileStore();
 window.holdStillUI = ui;
+window.holdStillProfile = profile;
+ui.profile = profile;
+await restoreSignedInSession(profile, ui);
 document.body.classList.add('new-ui');
 
 try {

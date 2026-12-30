@@ -122,12 +122,12 @@ const tests = {
     const page = await openPage('/?debug', { reducedMotion: 'reduce' });
     check('highlight: Play solo has it at first, for the keyboard', (await lit(page)).join() === '0', await lit(page));
     await page.hover('[data-action="settings"]');
-    check('highlight: hovering another item takes it from Play solo', (await lit(page)).join() === '3', await lit(page));
+    check('highlight: hovering another item takes it from Play solo', (await lit(page)).join() === '5', await lit(page));
     await page.mouse.move(700, 100);
     check('highlight: Play solo does not get it back when the mouse leaves', (await lit(page)).length === 0, await lit(page));
     await page.hover('[data-action="howto"]');
     await page.keyboard.press('ArrowDown');
-    check('highlight: the arrow keys carry on from the hovered item, and only one is lit', (await lit(page)).join() === '3', await lit(page));
+    check('highlight: the arrow keys carry on from the hovered item, and only one is lit', (await lit(page)).join() === '5', await lit(page));
     await page.keyboard.press('Enter');
     check('highlight: Enter opens the lit item', await screen(page) === 'settings');
     await page.keyboard.press('Escape');
@@ -636,6 +636,34 @@ const tests = {
     await press(third, 'results-menu');
     check('co-op: and the menu works', await screen(third) === 'menu');
     await Promise.all([guest, third].map((page) => page.context().close()));
+  },
+
+  async progression() {
+    const page = await openPage('/?debug');
+    await press(page, 'profile');
+    check('progression: profile screen', await onScreen(page, 'profile'));
+    await page.evaluate(() => {
+      const p = window.holdStillProfile;
+      const d = p.get();
+      d.marks = 500;
+      d.xp = 3500;
+      d.unlockedPerks = ['lightFeet', 'keenEars', 'nightEyes'];
+      p.save(d);
+      window.holdStillUI.render();
+    });
+    await page.click('[data-profile-tab="stash"]');
+    await page.waitForTimeout(80);
+    await page.click('[data-buy-item="bottle"]');
+    await page.waitForTimeout(100);
+    const stash = await page.evaluate(() => window.holdStillProfile.get().stash.bottle);
+    check('progression: bought bottle', stash === 1);
+    await page.selectOption('[data-loadout-slot="0"]', 'bottle');
+    await press(page, 'back');
+    await onScreen(page, 'menu');
+    await goIn(page, { monster: 'watcher' });
+    const inv = await slots(page);
+    check('progression: loadout in run', inv.includes('bottle'), inv);
+    await page.context().close();
   },
 };
 

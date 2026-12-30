@@ -219,6 +219,13 @@ await withServer(async () => {
     }
     check('lobby-three-players', lobbyCounts.every((n) => n === 3), JSON.stringify(lobbyCounts));
 
+    await g1.page.evaluate(() => {
+      const p = window.holdStillProfile;
+      p.save({ ...p.get(), stash: { battery: 1 } });
+      window.holdStillUI.setEquippedLoadout(['battery']);
+      window.holdStill.coop.setLoadout(['battery']);
+    });
+
     // Arm start listeners, then host starts.
     const startWaiters = [host, g1, g2].map(({ page }) => page.evaluate(() => new Promise((resolve, reject) => {
       const { coop, game } = window.holdStill;
@@ -227,10 +234,14 @@ await withServer(async () => {
         game.coop = coop;
         coop.active = true;
         coop.roster = msg.players;
+        coop.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
         coop.seed = msg.seed ?? null;
         coop.isHost = msg.hostId === coop.playerId;
         coop._ensureRemotes(msg.players);
-        game.start().then(() => {
+        game.start().then(async () => {
+          const m = await import('/src/progression/apply.js');
+          const kinds = m.prepareRunLoadout(window.holdStillProfile, window.holdStillUI.equippedLoadout);
+          m.applyStartingLoadout(game, kinds);
           clearTimeout(t);
           resolve({ hostId: msg.hostId, self: coop.playerId, seed: msg.seed });
         }).catch((err) => {
@@ -242,6 +253,12 @@ await withServer(async () => {
     await host.page.evaluate(() => window.holdStill.coop.start());
     const started = await Promise.all(startWaiters);
     check('all-started', started.length === 3, JSON.stringify(started));
+
+    const remoteInv = await host.page.evaluate(() => {
+      const remotes = [...window.holdStill.coop.remotes.values()];
+      return remotes.map((r) => r.inventory);
+    });
+    check('guest-loadout-on-host', remoteInv.some((inv) => inv.includes('battery')), JSON.stringify(remoteInv));
 
     for (const c of [host, g1, g2]) await driveLoop(c.page, true);
     await Promise.all([g1, g2].map(({ page }) => page.evaluate(() => {

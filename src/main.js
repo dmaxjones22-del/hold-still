@@ -13,10 +13,41 @@ import { parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/prot
 import { serverOverride, wakeServer, wsUrl } from './net/server.js';
 import { SurvivorSounds } from './survivor.js';
 import { LegacyHudBridge, applyGameSettings, installCaptions, installInput, resultData } from '/ui/adapter.js';
+import { applyRunRewards, applyStartingLoadout, prepareRunLoadout, applyRemoteLoadout } from './progression/apply.js';
+import {
+  applySignedInSession, guestHasProgress, loginAndLoad, registerAndLoad, signOut,
+} from './progression/accountSession.js';
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
+const profile = window.holdStillProfile;
+
+async function finishSignIn(session, mergeGuest) {
+  try {
+    await applySignedInSession(profile, ui, { ...session, mergeGuest });
+    ui.authError = '';
+    ui.toast(`Signed in as ${session.username}`, 'info');
+    ui.show('menu');
+  } catch (err) {
+    ui.authError = err.message || 'Sign-in failed';
+    ui.render();
+  }
+}
+
+function offerMergeThenSignIn(session) {
+  if (!guestHasProgress(profile)) {
+    void finishSignIn(session, false);
+    return;
+  }
+  ui.confirm({
+    title: 'Merge guest progress?',
+    text: 'This browser has local progress. Merge it into your account (keeps the higher XP, Marks, and stash)? Cancel uses the account profile only.',
+    confirmLabel: 'Merge guest progress',
+    onConfirm: () => { void finishSignIn(session, true); },
+    onCancel: () => { void finishSignIn(session, false); },
+  });
+}
 const HERE = selectedMap?.id ?? DEFAULT_MAP; // the world is built once, so another map needs a reload
 const PENDING_KEY = 'holdStill.ui.pending';
 const CONNECT_MS = 10_000;
@@ -95,6 +126,15 @@ async function capturePointer() {
   }
 }
 
+function grantRunLoadout() {
+  const store = ui.profile ?? window.holdStillProfile;
+  if (!store) return [];
+  const mine = ui.equippedLoadout ?? store.get().equippedLoadout;
+  const kinds = prepareRunLoadout(store, mine);
+  applyStartingLoadout(game, kinds);
+  return kinds;
+}
+
 async function play() {
   audio.init();
   audio.setOcclusion(game.level);
@@ -105,6 +145,7 @@ async function play() {
   ui.clearLoadingError();
   try {
     await game.start();
+    grantRunLoadout();
   } catch (error) {
     if (error instanceof ModelLoadError || error?.name === 'ModelLoadError') {
       ui.setLoadingError({ message: error.message, failedKeys: error.failedKeys });
@@ -132,7 +173,12 @@ function resume() {
 
 function showEnd(result) {
   hud.update(0, { prompt: '', holdStill: false, fidget: 0 }); // the last thing that happened belongs on the end screen
-  ui.showResults(resultData(ui, game, hud.run, result));
+  const store = ui.profile ?? window.holdStillProfile;
+  let progression = null;
+  if (store) {
+    progression = applyRunRewards(store, game, result, { coopPlayerId: coop.playerId });
+  }
+  ui.showResults(resultData(ui, game, hud.run, result, { progression }));
 }
 
 let hadPointerLock = false;
@@ -316,7 +362,7 @@ function playSolo() {
   if (game.coop?.active) return;
   game.coop = null; // the room has gone, so play on alone
   useSelection(ui.selection);
-  game.soloPerks = ui.selection.soloPerks ?? [];
+  game.soloPerks = ui.filteredSoloPerks?.() ?? ui.selection.soloPerks ?? [];
   play();
 }
 
@@ -336,7 +382,39 @@ ui.setHandlers({
   },
   'lobby-settings': (settings) => coop.setSettings(settings),
   'pick-perk': ({ perkId }) => coop.pickPerk(perkId),
-  'start-coop': () => coop.start(),
+  'set-loadout': ({ loadout }) => coop.setLoadout(loadout),
+  'profile-buy-perk': ({ perkId }) => ui.buyPerk?.(perkId),
+  'profile-buy-item': ({ itemId }) => ui.buyItem?.(itemId),
+  'profile-equip': ({ loadout }) => ui.setEquippedLoadout?.(loadout),
+  'reset-progression': () => ui.resetProgression?.(),
+  async 'auth-login'({ username, password }) {
+    try {
+      const session = await loginAndLoad(profile, username, password);
+      offerMergeThenSignIn(session);
+    } catch (err) {
+      ui.authError = err.data?.error || err.message || 'Sign-in failed';
+      ui.render();
+    }
+  },
+  async 'auth-register'({ username, password }) {
+    try {
+      const session = await registerAndLoad(profile, username, password);
+      offerMergeThenSignIn(session);
+    } catch (err) {
+      ui.authError = err.data?.error || err.message || 'Could not create account';
+      ui.render();
+    }
+  },
+  'auth-logout'() {
+    signOut(profile, ui);
+    ui.toast('Signed out', 'info');
+    ui.show('menu');
+  },
+  'start-coop': () => {
+    const loadout = ui.equippedLoadout ?? ui.profile?.get()?.equippedLoadout ?? [];
+    coop.setLoadout(loadout);
+    coop.start();
+  },
   'leave-lobby': toMainMenu,
   pause,
   resume,
@@ -388,6 +466,7 @@ coop.onStarted = (msg) => {
   url.searchParams.set('room', coop.code);
   history.replaceState(null, '', url);
   game.coop = coop;
+  coop.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
   play();
 };
 

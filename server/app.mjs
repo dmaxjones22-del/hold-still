@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { publicPath } from './public-files.mjs';
 import { RoomHub } from './rooms.mjs';
+import { createAuthHandler } from './authHttp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_MESSAGE_BYTES = 16 * 1024;
@@ -71,8 +72,12 @@ function originAllowed(req, allowedOrigins) {
  */
 export function createGameServer({
   trustProxy = false, clientIpHeader = '', allowedOrigins = null, serveFiles = true, renewMs = 0,
+  accountStore = null,
 } = {}) {
   const hub = new RoomHub();
+  const handleAuth = accountStore
+    ? createAuthHandler({ accountStore, allowedOrigins })
+    : null;
 
   async function handle(req, res) {
     const url = new URL(req.url || '/', 'http://localhost');
@@ -84,6 +89,8 @@ export function createGameServer({
       res.end('Bad request');
       return;
     }
+
+    if (handleAuth && await handleAuth(req, res, pathname)) return;
 
     if (pathname === '/health' || !serveFiles) {
       const store = await hub.health();

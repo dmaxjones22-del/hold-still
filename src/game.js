@@ -17,6 +17,7 @@ import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfR
 import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
+import { createRunStats } from './progression/runStats.js';
 import { SLIDE_NOISE } from './slide.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -153,6 +154,7 @@ export class Game {
 
   async start() {
     const seed = this.coop?.seed ?? null;
+    this.runStats = createRunStats();
     this.world.reset(seed);
     stockSpecials(this.world, this.monster.kind);
     this.activeItems.reset();

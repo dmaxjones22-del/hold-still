@@ -26,3 +26,7 @@ services:
       # Set by Render's own edge. The join limit counts players by it.
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
+      # Generate in the Render dashboard (required for register/login and profile sync).
+      - key: SESSION_SECRET
+        sync: false
+      # Attach Render Postgres in the dashboard, then set DATABASE_URL (runs migrations/003 on deploy).

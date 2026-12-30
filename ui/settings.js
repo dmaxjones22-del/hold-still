@@ -81,6 +81,7 @@ export const TABS = [
       range('wildcardMax', 'Max wildcards per round', 1, 0, 3, 1, '', '0 turns them off. Each slot may spawn a quieter second threat. In co-op the host’s values apply.'),
       range('wildcardChance', 'Spawn chance', 35, 0, 100, 1, '%', 'Rolled once per remaining slot after home affinities. 100% with 3 slots is allowed for testing.'),
       { id: 'resetMimicMemory', type: 'action', label: 'Forget what The Mimic learned', description: 'Clears The Mimic’s saved habits from this browser.' },
+      { id: 'resetProgression', type: 'action', label: 'Reset profile & progression', description: 'Clears XP, Marks, unlocks, stash and lifetime stats from this browser.' },
     ]},
   ]},
   { id: 'accessibility', label: 'Accessibility', icon: 'access', groups: [

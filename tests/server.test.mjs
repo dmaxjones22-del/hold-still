@@ -308,6 +308,60 @@ test('lobby perk picks are unique and appear in teamPerks', async (t) => {
   assert.equal(lobbyC.players.find((p) => p.id === host.id).perkId, null);
 });
 
+test('accounts register, login, bad password, and profile GET/PUT', async (t) => {
+  const storePath = `/tmp/hold-still-accounts-${Date.now()}-${Math.random().toString(36).slice(2)}.json`;
+  const server = await startServer(t, {
+    SESSION_SECRET: 'test-session-secret-hold-still',
+    ACCOUNT_STORE_PATH: storePath,
+  });
+  const jsonHeaders = { 'Content-Type': 'application/json' };
+  const register = await fetch(`${server.http}/api/auth/register`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ username: 'survivor1', password: 'password123' }),
+  });
+  assert.equal(register.status, 201);
+  const regBody = await register.json();
+  assert.match(regBody.token, /^[\w.-]+$/);
+  assert.equal(regBody.username, 'survivor1');
+
+  const badLogin = await fetch(`${server.http}/api/auth/login`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ username: 'survivor1', password: 'wrongpass1' }),
+  });
+  assert.equal(badLogin.status, 401);
+
+  const login = await fetch(`${server.http}/api/auth/login`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({ username: 'survivor1', password: 'password123' }),
+  });
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+  const auth = { Authorization: `Bearer ${token}` };
+
+  const loaded = await fetch(`${server.http}/api/profile`, { headers: auth });
+  assert.equal(loaded.status, 200);
+  const loadedBody = await loaded.json();
+  assert.equal(loadedBody.username, 'survivor1');
+  assert.ok(loadedBody.profile);
+
+  const nextProfile = { ...loadedBody.profile, marks: 42, xp: 120 };
+  const saved = await fetch(`${server.http}/api/profile`, {
+    method: 'PUT',
+    headers: { ...jsonHeaders, ...auth },
+    body: JSON.stringify({ profile: nextProfile }),
+  });
+  assert.equal(saved.status, 200);
+  const savedBody = await saved.json();
+  assert.equal(savedBody.profile.marks, 42);
+  assert.equal(savedBody.profile.xp, 120);
+
+  const noAuth = await fetch(`${server.http}/api/profile`);
+  assert.equal(noAuth.status, 401);
+});
+
 test('websocket ping receives pong', async (t) => {
   const server = await startServer(t);
   const client = await Client.open(server);
