@@ -15,7 +15,7 @@ export const RECONNECT_MS = 15_000;
 const MAP_SWITCH_MS = 60_000;
 
 export function roomLink(code) {
-  const url = new URL('/', location.origin);
+  const url = new URL('/play/', location.origin);
   url.searchParams.set('room', code);
   const server = serverOverride();
   if (server) url.searchParams.set('server', server); // the room is only there
