@@ -182,7 +182,7 @@ export function resolveSurvivorClip(remote, variantKey = 'survivor') {
 
 export function resolveRescueSurvivorClip(state, variantKey = 'survivor') {
   if (isAnimatedTemplate(variantKey)) return resolveAnimatedRescueSurvivorClip(state);
-  if (!state.following) return { name: 'crouch_idle' };
+  if (!state.following) return { name: 'downed' };
   if (state.moving) {
     const spd = state.speed ?? 0;
     if (spd > 3.5) return { name: 'run', speed: Math.min(1.8, spd / 4) };

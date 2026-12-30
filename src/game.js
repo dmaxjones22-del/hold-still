@@ -983,8 +983,10 @@ export class Game {
       model.root.rotation.y = face;
       model.update(dt, { threat: monster, jaw: 1, reach: 1 });
       model.applyKillCamera?.(camera);
+      player.light.intensity = 0;
       if (!this._killFillLight) {
-        this._killFillLight = new THREE.PointLight(0xffe8d0, 2.4, 9, 1.2);
+        const fill = player.reduceFlashing ? 2.0 : 2.4;
+        this._killFillLight = new THREE.PointLight(0xffe8d0, fill, 9, 1.2);
         camera.add(this._killFillLight);
         this._killFillLight.position.set(0.15, 0.05, -0.35);
       }

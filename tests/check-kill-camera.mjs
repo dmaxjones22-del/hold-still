@@ -1,9 +1,11 @@
-// Scripted first-person kill: PlayerCamera attach and camera restore.
+// Scripted first-person kill: PlayerCamera attach, kill lighting, and camera restore.
+import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8821';
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
+const SHOT = process.env.KILL_CAM_SHOT || '/opt/cursor/artifacts/kill-camera-mid.png';
 
 const browser = await chromium.launch({
   headless: true,
@@ -17,9 +19,10 @@ page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(`${BASE}/?debug&monster=watcher&mode=fuses&wildcard=off`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.holdStill !== undefined, null, { timeout: 60000 });
 
-const result = await page.evaluate(async () => {
-  const { game, renderer } = window.holdStill;
+const result = await page.evaluate(async (shotPath) => {
+  const { game, renderer, post, menuModelsReady } = window.holdStill;
   renderer.setAnimationLoop(null);
+  await menuModelsReady;
   await game.start();
   const near0 = game.camera.near;
   const fov0 = game.camera.fov;
@@ -30,6 +33,14 @@ const result = await page.evaluate(async () => {
   monster.x = start.x + 0.6;
   monster.z = start.z;
   game.caught('chase');
+  for (let i = 0; i < 120 && game.look.fade > 0.02; i++) game.update(0.033, new Set());
+  for (let i = 0; i < 24 && game.mode === 'caught'; i++) game.update(0.033, new Set());
+  const lightDuring = game.player.light.intensity;
+  post.render(game.scene, game.camera, game.time, game.look);
+  if (shotPath) {
+    // Playwright cannot write from evaluate; return canvas for host save.
+    window.__killShot = renderer.domElement.toDataURL('image/png');
+  }
   for (let i = 0; i < 400 && game.mode === 'caught'; i++) game.update(0.033, new Set());
   const aspect = game.camera.aspect;
   const vFrom82h = (2 * Math.atan(Math.tan((82 * Math.PI) / 180 / 2) / aspect) * 180) / Math.PI;
@@ -43,8 +54,19 @@ const result = await page.evaluate(async () => {
     mode: game.mode,
     lidsDuring: monster.model?._eyelids?.visible,
     killClip: monster._killClipName,
+    lightDuring,
+    fade: game.look.fade,
   };
-});
+}, SHOT);
+
+if (SHOT && result.fpKill) {
+  const dataUrl = await page.evaluate(() => window.__killShot);
+  if (dataUrl) {
+    await mkdir('/opt/cursor/artifacts', { recursive: true });
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(SHOT, Buffer.from(dataUrl.split(',')[1], 'base64'));
+  }
+}
 
 assert.equal(errors.length, 0, errors.join('; '));
 assert.equal(result.mode, 'over');
@@ -53,5 +75,7 @@ assert.ok(
   `clip ${result.killClip}`,
 );
 assert.ok(result.near0 >= 0.04, 'default near');
+assert.ok(result.lightDuring > 2, `kill fill light ${result.lightDuring}`);
+assert.ok(result.fade <= 0.05, `fade cleared before sample ${result.fade}`);
 await browser.close();
 console.log('Kill camera check passed.', result);

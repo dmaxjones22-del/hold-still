@@ -166,7 +166,9 @@ export class Level {
 
   /** Pushes a circle at `body.x`, `body.z` out of anything solid it overlaps. */
   collide(body, radius) {
-    const { row, col } = this.cellAt(body.x, body.z);
+    const here = this.cellAt(body.x, body.z);
+    const row = here?.row ?? Math.floor(body.z / CELL);
+    const col = here?.col ?? Math.floor(body.x / CELL);
     // Flat faces first, so sliding along a wall never catches on the corner of the next cell.
     for (const [dr, dc] of [[0, 0], ...SIDES, ...DIAGONALS]) {
       // Off the map counts as solid, which stops you walking out through the back of the exit.
