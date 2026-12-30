@@ -8,6 +8,8 @@ await mkdir('dist');
 for (const name of [...PUBLIC_FILES, ...PUBLIC_DIRS]) {
   if (existsSync(name)) await cp(name, `dist/${name}`, { recursive: true });
 }
-const blend = 'dist/assets/models/blend';
-if (existsSync(blend)) await rm(blend, { recursive: true, force: true });
+// Source assets the game never loads.
+for (const source of ['dist/assets/models/blend', 'dist/assets/items']) {
+  if (existsSync(source)) await rm(source, { recursive: true, force: true });
+}
 console.log('build: dist ready');

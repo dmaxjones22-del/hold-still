@@ -1,6 +1,7 @@
 // Simple humanoid figure for other survivors: PS1-ish blocks, flashlight cone, name tag.
 import * as THREE from 'three';
 import { INVENTORY_SIZE } from '../inventory.js';
+import { AvatarHand } from '../heldView.js';
 import { CELL } from '../level.js';
 import { survivorVariantIndex } from '../models/glbCache.js';
 import { GlbRemoteBody } from '../models/modelFactories.js';
@@ -52,6 +53,8 @@ export class RemotePlayer {
     this.legL = avatar.legL;
     this.legR = avatar.legR;
 
+    this.hand = new AvatarHand(avatar.mesh);
+
     this.light = new THREE.SpotLight(0xffefd2, 0, 22, 0.55, 0.5, 1.3);
     this.light.castShadow = false;
     this.lightTarget = new THREE.Object3D();
@@ -78,6 +81,7 @@ export class RemotePlayer {
     this.stamina = 1;
     this.battery = 1;
     this.fidget = 0;
+    this.selected = 0; // which pocket is in their hand; the host decides what is in it
     this.isStill = true;
     // The host decides everything below. Nothing a client sends can set it.
     this.downed = false;
@@ -144,6 +148,8 @@ export class RemotePlayer {
     this.battery = state.battery;
     this.downed = !!state.downed;
     this.escaped = !!state.escaped;
+    this.inventory = state.inventory;
+    this.selected = state.selected;
     this.setLocker(lockers, state.locker);
     this.aimCamera();
   }
@@ -165,6 +171,7 @@ export class RemotePlayer {
     this.flashlightOn = pose.flashlightOn === true && !this.hidden;
     this.revivingId = Number.isInteger(pose.revivingId) ? pose.revivingId : null;
     this.sliding = pose.sliding === true;
+    this.selected = Number.isInteger(pose.selected) ? number(pose.selected, 0, INVENTORY_SIZE - 1, 0) : this.selected;
     const { what, index } = pose.holding ?? {};
     this.holding = typeof what === 'string' && Number.isInteger(index) ? { what, index } : null;
     const moved = this.living && !this.hidden ? this.stepTowards(pose, level, elapsed) : 0;
@@ -232,6 +239,8 @@ export class RemotePlayer {
       this.legL.rotation.x = this.sliding ? -0.9 : swing;
       this.legR.rotation.x = this.sliding ? 0.9 : -swing;
     }
+
+    this.hand.update(this.living && !this.hidden && !this._pairedKillClip ? this.inventory[this.selected] : null);
 
     // Both belong to `root`, which already stands where they do and faces their way (-Z).
     const hand = this.eye - 0.15;

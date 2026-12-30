@@ -19,7 +19,7 @@ const ANOMALY_STYLES = [
   { name: 'eye', color: 0xff4444, build: buildEye },
 ];
 
-function buildCamera() {
+export function buildCamera() {
   const g = new THREE.Group();
   g.add(
     mesh(new THREE.BoxGeometry(0.36, 0.22, 0.22), mat({ color: 0x222222, metalness: 0.4 }), 0, 0.14, 0),

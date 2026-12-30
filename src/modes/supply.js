@@ -11,7 +11,7 @@ import { SUPPLY_NEEDED } from './logic.js';
 /** Where the monsters keep the places they are heading for. One inside the safe room would leave them stuck at its door. */
 const GOALS = ['goal', 'prowlGoal', 'chaseGoal', 'lureSpot', 'wanderGoal', 'away', 'grate', 'tune'];
 
-function buildMedicine() {
+export function buildMedicine() {
   const g = new THREE.Group();
   g.add(
     mesh(new THREE.BoxGeometry(0.18, 0.32, 0.12), mat({ color: 0xe8eef5, metalness: 0.1 }), 0, 0.16, 0),
