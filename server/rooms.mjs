@@ -1,5 +1,6 @@
 // Rooms: who is in them, who hosts, and passing messages along. The host player's browser decides the gameplay.
 import { randomBytes, randomInt } from 'node:crypto';
+import { cleanEquippedCosmetics } from '../src/cosmetics.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
 
@@ -91,6 +92,7 @@ function lobbyPayload(room) {
     players: room.players.map((p) => ({
       id: p.id, name: p.name, ready: true, isHost: p.id === room.hostId, perkId: cleanPerk(p.perkId) || null,
       loadout: cleanLoadout(p.loadout), charmIds: cleanCharmList(p.charmIds),
+      cosmetics: cleanEquippedCosmetics(p.cosmetics),
     })),
   };
 }
@@ -101,6 +103,7 @@ const startedPayload = (room) => ({
   hostId: room.hostId,
   players: room.players.map((p) => ({
     id: p.id, name: p.name, perkId: cleanPerk(p.perkId) || null, loadout: cleanLoadout(p.loadout),
+    charmIds: cleanCharmList(p.charmIds), cosmetics: cleanEquippedCosmetics(p.cosmetics),
   })),
 });
 
@@ -496,6 +499,16 @@ export class RoomHub {
         if (!player) return { room, out: [] };
         player.loadout = cleanLoadout(msg.loadout);
         return { room, out: [] };
+      });
+      return undefined;
+    }
+
+    if (msg.type === 'pickCosmetics' && room.phase === 'lobby') {
+      await this.#change(conn.code, (room) => {
+        const player = room.players.find((p) => p.id === conn.playerId);
+        if (!player) return { room, out: [] };
+        player.cosmetics = cleanEquippedCosmetics(msg.cosmetics);
+        return { room, out: [{ msg: lobby(room) }] };
       });
       return undefined;
     }

@@ -17,7 +17,7 @@ export function unlockAllEnabled() {
   return false;
 }
 
-export const PROFILE_VERSION = 2;
+export const PROFILE_VERSION = 3;
 export const PROFILE_STORAGE_KEY = 'holdStill.progression.profile.v1';
 export const MAX_LEVEL = 30;
 export const CHARM_SLOT_LEVEL = 15;
@@ -138,9 +138,9 @@ export const MULTIPLIERS = {
 export const LEVEL_UNLOCKS = {
   2: ['Night Eyes perk · Duct Tape in the shop'],
   3: ['Deep Lungs perk · Flare, Adrenaline, Bandage in the shop'],
-  4: ['Strong Arm perk · Sound Grenade, Work Lamp, Air Freshener'],
+  4: ['Strong Arm perk · Sound Grenade, Work Lamp, Air Freshener · Tan complexion'],
   5: ['Quick Hands perk · Snare, Hand Warmer'],
-  6: ['Pack Rat perk · Circle Salt, Hand Mirror'],
+  6: ['Pack Rat perk · Circle Salt, Hand Mirror · Rust jacket'],
   7: ['Featherweight perk · Music Box, Sheet'],
   8: ['Field Medic perk · Crowbar'],
   9: ['Scentless perk'],

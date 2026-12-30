@@ -10,11 +10,15 @@ import { SHOP_ITEMS, UNLOCK_ALL, unlockAllEnabled } from '../src/progression/con
 import { isPerkSelectable, selectablePerkIds, charmEquipSlots } from '../src/progression/unlocks.js';
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { charmLabel } from '../src/charms.js';
+import { canUnlockCosmetic, purchaseCosmetic } from '../src/progression/purchases.js';
+import { cleanEquippedCosmetics, COSMETICS } from '../src/cosmetics.js';
+import { createStage, createLobbyLineup } from '../src/prepRoom.js';
+import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
-export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','none'];
+export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','none'];
 const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup' };
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
@@ -45,6 +49,12 @@ export class HoldStillUI {
     this.profile = options.profile ?? null;
     this.equippedLoadout = this.profile?.get()?.equippedLoadout ?? [];
     this.equippedCharms = this.profile?.get()?.equippedCharms ?? [];
+    this.equippedCosmetics = this.profile?.get()?.equippedCosmetics ?? {};
+    this.prepPanel = 'look';
+    this._prepStage = null;
+    this._lobbyLineup = null;
+    this._prepCanvas = null;
+    this._lobbyCanvas = null;
     this.screen = null;
     this.returnTo = 'menu';
     this.previous = null;
@@ -201,7 +211,7 @@ export class HoldStillUI {
     this.capturing = null;
     this.closeModal();
     if (this.screen === 'hud' && name !== 'hud') this.hud.closeChat({ silent:true });
-    const sub = ['settings','howto','profile','auth','credits'];
+    const sub = ['settings','howto','profile','auth','credits','prep'];
     if (sub.includes(name) && !sub.includes(this.screen)) this.returnTo = this.screen ?? 'menu';
     if (data.tab) this.tab = data.tab;
     if (data.mode) this.setupMode = data.mode;
@@ -222,7 +232,7 @@ export class HoldStillUI {
   back() {
     if (this.modal.childElementCount) { this.closeModal(); return; }
     switch (this.screen) {
-      case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': this.show(this.returnTo || 'menu'); break;
+      case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
       case 'setup': case 'coop': this.show('menu'); break;
       case 'pause': this.emit('resume', {}); break;
       case 'lobby': this.confirmLeave(); break;
@@ -353,7 +363,7 @@ export class HoldStillUI {
     this.hudView.classList.toggle('behind', name !== 'hud');
     this.hs.dataset.screen = name;
     this.view.hidden = name === 'hud' || name === 'none';
-    if (this.view.hidden) { this.view.replaceChildren(); return; }
+    if (this.view.hidden) { this.view.replaceChildren(); this.teardownStages(); return; }
     const oldScroll = this.view.querySelector('.settings-content')?.scrollTop ?? 0;
     const same = !!this.view.querySelector('.page-' + name);
     const method = 'render' + name[0].toUpperCase() + name.slice(1);
@@ -367,6 +377,7 @@ export class HoldStillUI {
     this.view.querySelector('.content')?.setAttribute('tabindex', '-1'); // it scrolls, so Page Down needs it to take focus
     const log = this.view.querySelector('.lobby-chat-log');
     if (log) log.scrollTop = log.scrollHeight;
+    this.syncStages();
   }
 
   renderMenu() {
@@ -375,11 +386,10 @@ export class HoldStillUI {
     const items = [
       ['solo','Play solo','solo'],
       ['coop','Play co-op','team'],
-      [signed ? 'account' : 'auth', signed ? `Signed in · ${signed}` : 'Sign in / Create account', 'team'],
-      ['profile','Profile / Shop','settings'],
+      ['prep','Prep Room','team'],
       ['howto','How to survive','book'],
       ['settings','Settings','settings'],
-      ['credits','Credits','credits'],
+      ['credits','Profile','credits'],
     ];
     return this.header('Solo / 2–4 player co-op') +
       '<div class="menu-main"><div class="menu-left">' +
@@ -452,6 +462,36 @@ export class HoldStillUI {
     this.render();
   }
 
+  setEquippedCosmetics(equipped) {
+    const next = cleanEquippedCosmetics(equipped);
+    this.equippedCosmetics = next;
+    this.profile?.setEquippedCosmetics?.(next);
+    if (this.screen === 'lobby') this.emit('pick-cosmetics', { cosmetics: next });
+    this.render();
+  }
+
+  chooseCosmetic(id) {
+    const spec = COSMETICS[id];
+    if (!spec) return;
+    const snap = this.profileSnapshot();
+    const check = canUnlockCosmetic({ ...snap, level: snap.level }, id);
+    if (!check.ok) {
+      this.toast(check.reason === 'marks' ? 'Not enough Marks' : check.reason === 'level' ? 'Level too low' : 'Locked', 'danger');
+      return;
+    }
+    if (!check.owned && spec.unlock?.type === 'marks' && check.cost > 0) {
+      const r = purchaseCosmetic(this.profile, id);
+      if (!r.ok) {
+        this.toast('Cannot unlock', 'danger');
+        return;
+      }
+    } else if (!check.owned && spec.unlock?.type !== 'free' && spec.unlock?.type !== 'marks') {
+      this.profile?.unlockCosmetic?.(id);
+    }
+    const next = { ...cleanEquippedCosmetics(this.equippedCosmetics), [spec.slot]: id };
+    this.setEquippedCosmetics(next);
+  }
+
   buyItem(itemId) {
     if (!this.profile) return;
     const r = purchaseItem(this.profile, itemId);
@@ -474,6 +514,7 @@ export class HoldStillUI {
     this.profile?.reset();
     this.equippedLoadout = [];
     this.equippedCharms = [];
+    this.equippedCosmetics = {};
     this.selection.soloPerks = [];
     this.toast('Profile reset', 'info');
     this.render();
@@ -621,7 +662,9 @@ export class HoldStillUI {
       [...String(l.code)].map((c) => '<span>' + esc(c) + '</span>').join('') + '</div></div>' +
       '<div class="invite-copy"><label class="eyebrow" for="hs-invite">Invite link</label><div class="copy-row"><input id="hs-invite" readonly value="' + esc(l.invite) + '">' +
       btn('copy-invite',ico('copy')+' Copy','primary small') + '</div><small class="muted">Share the code or link. Friends can also enter the code under Play co-op.</small></div></section>' +
-      '<section class="panel lobby-players"><div class="panel-title"><h3>Survivors</h3><span class="mono">' + l.players.length + ' / 4</span></div><ul class="player-slots">' + slots + '</ul></section>' +
+      '<section class="panel lobby-players"><div class="panel-title"><h3>Survivors</h3><span class="mono">' + l.players.length + ' / 4</span></div>' +
+      renderLobbyPreviewSlot() +
+      '<ul class="player-slots">' + slots + '</ul></section>' +
       '<section class="panel lobby-chat"><div class="panel-title"><h3>Team messages</h3>' + ico('chat') + '</div><div class="lobby-chat-log" aria-live="polite">' + this.chatHtml() + '</div>' +
       '<form data-form="lobby-chat" class="chat-form"><label class="sr-only" for="hs-lobby-chat">Message your team</label><input id="hs-lobby-chat" maxlength="80" autocomplete="off" placeholder="Ping the team…"><button class="btn small" type="submit" aria-label="Send message">' + ico('send') + '</button></form></section>' +
       '</div><div class="lobby-right"><section class="panel lobby-run"><div class="lobby-map-image">' + this.image(s.map) +
@@ -819,18 +862,52 @@ export class HoldStillUI {
       '</div></div>' + this.footer();
   }
 
+  renderPrep() {
+    const snap = this.profileSnapshot();
+    const equipped = cleanEquippedCosmetics(this.equippedCosmetics ?? snap.equippedCosmetics);
+    const unlocks = {};
+    for (const id of Object.keys(COSMETICS)) {
+      unlocks[id] = canUnlockCosmetic({ ...snap, level: snap.level }, id);
+    }
+    return this.header('Prep Room') + renderPrepRoom({
+      panel: this.prepPanel || 'look',
+      snap,
+      equipped,
+      unlocks,
+      unlockedPerks: this.unlockedPerkSet(),
+      soloPerks: this.filteredSoloPerks(),
+      equippedCharms: this.equippedCharms ?? [],
+      charmSlots: charmEquipSlots(snap.level),
+      ownedCharms: new Set(unlockAllEnabled() ? CHARMS.map((c) => c.id) : (snap.unlockedCharms ?? [])),
+      loadoutHtml: this.loadoutPicker(''),
+      itemLabel: (id) => this.catalog.items[id]?.label ?? id,
+    });
+  }
+
   renderCredits() {
-    const source = this.options.sourceUrl;
-    return this.header('Credits') + '<div class="content credits-content"><div class="credits-logo">' + LOGO_MARK + this.logo() + '</div>' +
-      '<p class="lede">Something down here is blind, and it is listening.</p>' +
-      '<div class="credits-grid">' +
-      '<div><span class="eyebrow">Game</span><b>Hold Still</b><p>A first-person browser horror game.</p></div>' +
-      (source ? '<div><span class="eyebrow">Source</span><b><a href="' + esc(source) + '" target="_blank" rel="noopener noreferrer">Source on GitHub</a></b><p>Released under the ISC License.</p></div>' : '') +
-      '<div><span class="eyebrow">3D engine</span><b>Three.js</b><p>Real-time rendering in the browser.</p></div>' +
-      '<div><span class="eyebrow">Networking</span><b>Node.js &amp; ws</b><p>Online co-op for 2–4 survivors.</p></div>' +
-      '<div><span class="eyebrow">Sound</span><b>Procedural Web Audio</b><p>Sounds synthesized by the game.</p></div>' +
-      '<div><span class="eyebrow">Typography</span><b>Barlow &amp; IBM Plex Mono</b><p>SIL Open Font License.</p></div>' +
-      '</div>' + btn('back',ico('back')+' Back','primary') + '</div>' + this.footer('Version 1.1.0');
+    const snap = this.profileSnapshot();
+    const authHtml = this.renderAuthForms();
+    return this.header('Profile') + renderProfilePage({
+      snap,
+      signedIn: this.signedInUser(),
+      playerName: this.settings.values.playerName ?? '',
+      authHtml,
+      creditsHtml: renderCreditsBlock({ sourceUrl: this.options.sourceUrl, logoHtml: this.logo(), markHtml: LOGO_MARK }),
+    }) + this.footer('Version 1.1.0');
+  }
+
+  renderAuthForms() {
+    const mode = this.authMode;
+    return '<nav class="profile-tabs" aria-label="Auth mode">' +
+      '<button type="button" class="text-link ' + (mode === 'login' ? 'active' : '') + '" data-auth-mode="login">Sign in</button>' +
+      '<button type="button" class="text-link ' + (mode === 'register' ? 'active' : '') + '" data-auth-mode="register">Create account</button></nav>' +
+      '<form class="panel" data-form="' + mode + '">' +
+      '<label class="field"><span>Username</span><input name="username" autocomplete="username" maxlength="20" pattern="[a-zA-Z0-9_]{3,20}" required placeholder="survivor_01"></label>' +
+      '<label class="field"><span>Password</span><input name="password" type="password" autocomplete="' + (mode === 'register' ? 'new-password' : 'current-password') +
+      '" minlength="8" maxlength="128" required></label>' +
+      '<p class="form-error" role="alert">' + esc(this.authError) + '</p>' +
+      '<button class="btn primary wide" type="submit">' + (mode === 'register' ? 'Create account' : 'Sign in') + ico('arrow') + '</button></form>' +
+      '<button type="button" class="btn ghost wide" data-action="guest">Play as guest</button>';
   }
 
   renderResults() {
@@ -956,6 +1033,7 @@ export class HoldStillUI {
       return;
     }
     if (el.dataset.tab) { this.setTab(el.dataset.tab); return; }
+    if (el.dataset.prepPanel) { this.prepPanel = el.dataset.prepPanel; this.render(); return; }
     if (el.dataset.profileTab) { this.profileTab = el.dataset.profileTab; this.render(); return; }
     if (el.dataset.authMode) { this.authMode = el.dataset.authMode; this.authError = ''; this.render(); return; }
     if (el.dataset.buyPerk) { this.emit('profile-buy-perk', { perkId: el.dataset.buyPerk }); return; }
@@ -1017,8 +1095,9 @@ export class HoldStillUI {
       case 'host': this.show('setup',{mode:'host'}); break;
       case 'coop': this.show('coop'); break;
       case 'profile': this.show('profile'); break;
-      case 'auth': this.show('auth'); break;
-      case 'account': this.show('auth'); break;
+      case 'prep': this.show('prep'); break;
+      case 'auth': this.show('credits'); break;
+      case 'account': this.show('credits'); break;
       case 'guest': this.toast('Playing as guest — progress stays on this device.', 'info'); break;
       case 'auth-logout': this.emit('auth-logout', {}); break;
       case 'settings': this.show('settings'); break;
@@ -1085,6 +1164,73 @@ export class HoldStillUI {
     if (!on && ['coop','setup'].includes(this.screen)) this.render();
   }
 
+  ensureCanvas(storeKey, host) {
+    if (!this[storeKey]) {
+      const c = document.createElement('canvas');
+      c.className = storeKey === '_prepCanvas' ? 'prep-canvas' : 'lobby-canvas';
+      this[storeKey] = c;
+    }
+    const canvas = this[storeKey];
+    host.replaceChildren(canvas);
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    return canvas;
+  }
+
+  teardownStages() {
+    this._prepStage?.unmount();
+    this._lobbyLineup?.unmount();
+    this._prepStage = null;
+    this._lobbyLineup = null;
+  }
+
+  currentPrepLook() {
+    return {
+      cosmetics: cleanEquippedCosmetics(this.equippedCosmetics),
+      charmIds: this.equippedCharms ?? [],
+    };
+  }
+
+  lobbyLooks() {
+    return (this.lobby.players ?? []).map((p) => ({
+      name: p.name,
+      cosmetics: p.id === this.lobby.playerId ? this.equippedCosmetics : p.cosmetics,
+      charmIds: p.id === this.lobby.playerId ? this.equippedCharms : (p.charmIds ?? []),
+    }));
+  }
+
+  syncStages() {
+    if (this.screen === 'prep') {
+      this._lobbyLineup?.unmount();
+      this._lobbyLineup = null;
+      const host = this.view.querySelector('[data-prep-stage]');
+      if (!host) return;
+      const canvas = this.ensureCanvas('_prepCanvas', host);
+      const look = this.currentPrepLook();
+      if (!this._prepStage) this._prepStage = createStage();
+      const run = this._prepStage.running()
+        ? this._prepStage.setLook(look)
+        : this._prepStage.mount(canvas, look);
+      Promise.resolve(run).catch(() => {});
+      return;
+    }
+    if (this.screen === 'lobby') {
+      this._prepStage?.unmount();
+      this._prepStage = null;
+      const host = this.view.querySelector('[data-lobby-stage]');
+      if (!host) return;
+      const canvas = this.ensureCanvas('_lobbyCanvas', host);
+      const looks = this.lobbyLooks();
+      if (!this._lobbyLineup) this._lobbyLineup = createLobbyLineup();
+      const run = this._lobbyLineup.running()
+        ? this._lobbyLineup.setPlayers(looks)
+        : this._lobbyLineup.mount(canvas, looks);
+      Promise.resolve(run).catch(() => {});
+      return;
+    }
+    this.teardownStages();
+  }
+
   async copyInvite() {
     const value = this.lobby.invite || '';
     try {
@@ -1145,6 +1291,11 @@ export class HoldStillUI {
       this.lobby.settings=settings;
       this.emit('lobby-settings',settings);
       this.setLobby({settings});
+    }
+    if (el.dataset.cosmetic) { this.chooseCosmetic(el.dataset.cosmetic); return; }
+    if (el.id === 'hs-profile-name') {
+      this.settings.set('playerName', el.value.trim().slice(0, 18));
+      return;
     }
     if (el.dataset.loadoutSlot != null) {
       const slots = loadoutSlotCount(this.profileSnapshot().level);

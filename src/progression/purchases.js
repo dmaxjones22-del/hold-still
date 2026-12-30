@@ -2,6 +2,7 @@ import { PERK_UNLOCKS, SHOP_ITEMS, FREE_PERKS, unlockAllEnabled } from './config
 import { PERKS as PERK_DEFS } from '../perks.js';
 import { SHOP_ITEM_IDS } from './profile.js';
 import { loadoutSlotsForLevel } from './unlocks.js';
+import { COSMETICS, cosmeticUnlockOk } from '../cosmetics.js';
 
 export function loadoutSlotCount(level) {
   return loadoutSlotsForLevel(level);
@@ -70,6 +71,21 @@ export function consumeEquippedForRun(store, equipped, level) {
   if (!ids.length) return [];
   if (!store.consumeLoadout(ids)) return [];
   return ids;
+}
+
+export function canUnlockCosmetic(profile, id) {
+  return cosmeticUnlockOk(profile, id, { unlockAll: unlockAllEnabled() });
+}
+
+export function purchaseCosmetic(store, id) {
+  if (!COSMETICS[id]) return { ok: false, reason: 'unknown' };
+  const profile = { ...store.get(), level: store.level };
+  const check = canUnlockCosmetic(profile, id);
+  if (!check.ok) return check;
+  if (check.owned) return { ok: true };
+  if (!unlockAllEnabled() && check.cost > 0 && !store.spendMarks(check.cost)) return { ok: false, reason: 'marks' };
+  store.unlockCosmetic(id);
+  return { ok: true };
 }
 
 export function filterSelectablePerks(unlockedIds, allIds = Object.keys(PERK_DEFS)) {

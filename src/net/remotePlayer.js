@@ -4,6 +4,8 @@ import { INVENTORY_SIZE } from '../inventory.js';
 import { CELL } from '../level.js';
 import { survivorVariantIndex } from '../models/glbCache.js';
 import { GlbRemoteBody } from '../models/modelFactories.js';
+import { jacketVariantIndex } from '../cosmetics.js';
+import { applySurvivorLook } from '../cosmeticView.js';
 import { POSE_HZ } from './protocol.js';
 
 const EYE_STANDING = 1.65;
@@ -40,11 +42,11 @@ function makeLabel(name) {
 }
 
 export class RemotePlayer {
-  constructor(scene, { id, name }, level, { roster = [] } = {}) {
+  constructor(scene, { id, name, cosmetics, charmIds }, level, { roster = [] } = {}) {
     this.level = level;
     this.id = id;
     this.name = name || 'Survivor';
-    const variant = survivorVariantIndex(roster, id);
+    const variant = cosmetics ? jacketVariantIndex(cosmetics) : survivorVariantIndex(roster, id);
     this.avatar = new GlbRemoteBody(variant);
     const avatar = this.avatar;
     this.root = avatar.root;
@@ -65,8 +67,13 @@ export class RemotePlayer {
     this.flashlightOn = false;
     this.stride = 0;
     this.reset({ x: 0, z: 0 }, 0);
+    this.applyLook({ cosmetics, charmIds });
 
     scene.add(this.root);
+  }
+
+  applyLook({ cosmetics, charmIds } = {}) {
+    applySurvivorLook(this.root, { cosmetics, charmIds });
   }
 
   /** Puts them at the start of a run, with nothing carried. */

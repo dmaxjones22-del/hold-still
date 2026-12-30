@@ -9,7 +9,8 @@ const defaultAuth = {
 
 export function guestHasProgress(profile) {
   const p = profile.get();
-  return p.xp > 0 || p.marks > 0 || p.stats.runs > 0 || Object.keys(p.stash ?? {}).length > 0;
+  return p.xp > 0 || p.marks > 0 || p.stats.runs > 0 || Object.keys(p.stash ?? {}).length > 0
+    || (p.unlockedCosmetics ?? []).length > 0;
 }
 
 function requireCloudProfile(cloud) {
@@ -28,6 +29,7 @@ export async function applySignedInSession(profile, ui, { token, username, remot
   if (ui) {
     ui.equippedLoadout = profile.get().equippedLoadout ?? [];
     ui.equippedCharms = profile.get().equippedCharms ?? [];
+    ui.equippedCosmetics = profile.get().equippedCosmetics ?? {};
   }
   await profile.pushToCloud();
 }
@@ -61,6 +63,7 @@ export async function restoreSignedInSession(profile, ui, auth = defaultAuth) {
     if (ui) {
       ui.equippedLoadout = profile.get().equippedLoadout ?? [];
       ui.equippedCharms = profile.get().equippedCharms ?? [];
+      ui.equippedCosmetics = profile.get().equippedCosmetics ?? {};
     }
     if (localAhead) await profile.pushToCloud().catch(() => {});
     return true;
@@ -78,5 +81,6 @@ export function signOut(profile, ui) {
   if (ui) {
     ui.equippedLoadout = [];
     ui.equippedCharms = [];
+    ui.equippedCosmetics = {};
   }
 }

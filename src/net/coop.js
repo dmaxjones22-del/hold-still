@@ -12,7 +12,6 @@ import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
 import { applyCharmsToPlayer, tryLastBreath } from '../charms.js';
-import { attachDuskCloak } from '../charmWorld.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { RemotePlayer } from './remotePlayer.js';
@@ -197,7 +196,8 @@ export class CoopSession {
         remote.burstSealed = false;
         remote.perkMods = this.game.perkMods;
         applyCharmsToPlayer(remote, charmIds ?? []);
-        if (remote.charmMods?.wornCloak) attachDuskCloak(remote.root);
+        const info = this.roster.find((p) => p.id === id);
+        remote.applyLook?.({ cosmetics: info?.cosmetics, charmIds: charmIds ?? [] });
         applyRemoteLoadout(remote, loadouts[id] ?? rosterLoadout ?? []);
       }
     });
@@ -259,6 +259,10 @@ export class CoopSession {
 
   pickCharms(charmIds) {
     this.net.send('pickCharms', { charmIds: Array.isArray(charmIds) ? charmIds.slice(0, 2) : [] });
+  }
+
+  pickCosmetics(cosmetics) {
+    this.net.send('pickCosmetics', { cosmetics: cosmetics && typeof cosmetics === 'object' ? cosmetics : {} });
   }
 
   setLoadout(loadout) {

@@ -8,6 +8,9 @@ import {
 import { CHARMS, cleanCharmId } from '../charms.js';
 import { CHALLENGES } from './challenges.js';
 import { PERKS } from '../perks.js';
+import {
+  cleanEquippedCosmetics, cleanUnlockedCosmetics, clampEquippedCosmetics, mergeCosmetics,
+} from '../cosmetics.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -26,6 +29,8 @@ function defaultProfile() {
     firstEscapes: {},
     stash: {},
     equippedLoadout: [],
+    unlockedCosmetics: [],
+    equippedCosmetics: {},
     stats: {
       runs: 0,
       escapes: 0,
@@ -91,6 +96,11 @@ export function migrateProfile(raw) {
     p.equippedLoadout.push(id);
     if (p.equippedLoadout.length >= 2) break;
   }
+  p.unlockedCosmetics = cleanUnlockedCosmetics(p.unlockedCosmetics);
+  p.equippedCosmetics = clampEquippedCosmetics(
+    { ...p, level: levelFromTotalXp(p.xp) },
+    cleanEquippedCosmetics(p.equippedCosmetics),
+  );
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -136,6 +146,7 @@ export function mergeProfiles(local, remote) {
     firstEscapes,
     stash,
     equippedLoadout: a.equippedLoadout?.length ? a.equippedLoadout : b.equippedLoadout,
+    ...mergeCosmetics(a, b),
     stats,
   });
 }
@@ -331,6 +342,18 @@ export class ProfileStore {
     }
     this.save(d);
     return true;
+  }
+
+  unlockCosmetic(id) {
+    const d = this.get();
+    if (!d.unlockedCosmetics.includes(id)) d.unlockedCosmetics.push(id);
+    this.save(d);
+  }
+
+  setEquippedCosmetics(equipped) {
+    const d = this.get();
+    d.equippedCosmetics = clampEquippedCosmetics({ ...d, level: this.level }, equipped);
+    this.save(d);
   }
 
   setEquippedLoadout(ids) {

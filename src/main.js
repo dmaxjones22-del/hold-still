@@ -397,6 +397,7 @@ ui.setHandlers({
   'lobby-settings': (settings) => coop.setSettings(settings),
   'pick-perk': ({ perkId }) => coop.pickPerk(perkId),
   'pick-charms': ({ charmIds }) => coop.pickCharms(charmIds),
+  'pick-cosmetics': ({ cosmetics }) => coop.pickCosmetics(cosmetics),
   'set-loadout': ({ loadout }) => coop.setLoadout(loadout),
   'profile-buy-perk': ({ perkId }) => ui.buyPerk?.(perkId),
   'profile-buy-item': ({ itemId }) => ui.buyItem?.(itemId),
@@ -458,6 +459,8 @@ coop.onLobby = (msg) => {
   if (!coop.isHost && msg.settings?.map && ensureMap(msg.settings, msg.code)) return;
   const loadout = ui.equippedLoadout ?? profile.get().equippedLoadout ?? [];
   coop.setLoadout(loadout);
+  coop.pickCharms(ui.equippedCharms ?? profile.get().equippedCharms ?? []);
+  coop.pickCosmetics(ui.equippedCosmetics ?? profile.get().equippedCosmetics ?? {});
   const lobby = {
     code: msg.code, invite: roomLink(msg.code), hostId: msg.hostId, playerId: coop.playerId, players: msg.players, settings: msg.settings,
   };
