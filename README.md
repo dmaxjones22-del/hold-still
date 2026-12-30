@@ -68,7 +68,7 @@ npm run test:coop        # 3 headless clients sync check
 npm run test:coop-rules  # co-op rules and lobby in real browsers
 npm run test:coop-remote # co-op with the co-op server on another origin than the game
 npm run test:ui          # every screen, the HUD, settings and key bindings in real browsers
-npm run test:items       # spawns, picks up and uses every carryable item in a real browser
+npm run test:items       # spawns, picks up, holds and uses every carryable item in a real browser
 npm run test:all         # all of the above
 python3 tests/matrix-smoke.py http://127.0.0.1:8081   # every map x monster x mission; needs a running server and Playwright for Python
 ```

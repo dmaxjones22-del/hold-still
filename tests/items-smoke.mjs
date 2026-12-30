@@ -9,6 +9,8 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const SHOTS = process.env.ITEMS_SHOTS;
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const KINDS = ['bottle', 'battery', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare', 'salts', 'mirror', 'worklamp'];
+const MISSION_KINDS = ['medicine', 'camera', 'fuel', 'carkeys'];
+const GLOWING = ['flare', 'worklamp', 'handwarmer', 'soulcandle'];
 const LASTING = ['musicbox', 'flare', 'snare', 'worklamp'];
 
 const failures = [];
@@ -44,7 +46,7 @@ try {
     Object.assign(game.monster, { update() {}, updateParty: null, x: 1, z: 1 });
     game.monster.model.root.visible = false;
     window.run = (seconds) => { for (let t = 0; t < seconds; t += 0.02) game.update(0.02, new Set()); };
-    window.draw = () => post.render(game.scene, game.camera, game.time, game.look);
+    window.draw = () => post.render(game.scene, game.camera, game.time, game.look, game.heldView.visible ? game.heldView : null);
     run(3);
   });
   const shoot = async (name) => {
@@ -55,7 +57,8 @@ try {
   };
 
   for (const kind of KINDS) {
-    const placed = await page.evaluate((what) => {
+    const placed = await page.evaluate(async (what) => {
+      const { FLOOR_SCALE } = await import('/src/itemModels.js');
       const { game } = window.holdStill;
       const { player, world, level } = game;
       player.inventory.reset();
@@ -70,9 +73,9 @@ try {
       run(0.6);
       const names = [];
       item.object.traverse((part) => { if (part.isMesh) names.push(part.name); });
-      return { mode: game.mode, target: game.target?.kind, visible: item.object.visible, names, scale: item.object.scale.x };
+      return { mode: game.mode, target: game.target?.kind, visible: item.object.visible, names, scale: item.object.scale.x, floorScale: FLOOR_SCALE };
     }, kind);
-    check(`${kind}: spawns with the new model, in reach`, placed?.target === kind && placed.visible && placed.names[0] === 'body' && placed.scale === 1.4, placed);
+    check(`${kind}: spawns with the new model, in reach`, placed?.target === kind && placed.visible && placed.names[0] === 'body' && placed.scale === placed.floorScale, placed);
     await shoot(`floor-${kind}`);
 
     const taken = await page.evaluate(() => {
@@ -97,6 +100,7 @@ try {
       return {
         thrown,
         empty: player.inventory.current === null,
+        held: game.heldView.kind,
         effect: {
           bottle: () => world.flying.length === 0 && world.shards.length > 0,
           battery: () => player.battery > before.battery + 0.3,
@@ -111,6 +115,7 @@ try {
         }[what](),
       };
     }, kind);
+    check(`${kind}: the hand is empty once it is used`, used.held === null, used);
     check(`${kind}: used`, used.thrown === 1 && used.empty && used.effect, used);
 
     if (LASTING.includes(kind)) {
@@ -137,6 +142,62 @@ try {
     }
     await page.evaluate(() => { window.holdStill.game.activeItems.reset(); run(0.5); });
   }
+
+  const everyKind = [...await page.evaluate(async () => Object.keys((await import('/src/itemModels.js')).ITEM_NAMES)), ...MISSION_KINDS];
+  for (const kind of everyKind) {
+    for (const light of ['lit', 'dark']) {
+      const held = await page.evaluate(async ([what, on]) => {
+        const { Box3, Vector3 } = await import('three');
+        const { game } = window.holdStill;
+        const { player, heldView } = game;
+        player.inventory.reset();
+        player.inventory.slots[0] = what;
+        Object.assign(player, { flashlightOn: on, battery: 1, pitch: 0 });
+        run(1);
+        draw(); // places everything
+        const { x, y, z } = new Box3().setFromObject(heldView.model.item).getCenter(new Vector3()).project(heldView.camera);
+        return { kind: heldView.kind, visible: heldView.visible, raised: heldView.raised, glow: heldView.glow.intensity, x, y, z };
+      }, [kind, light === 'lit']);
+      const placed = held.x > 0.1 && held.x < 0.9 && held.y < 0 && held.y > -0.9 && held.z < 1;
+      check(`${kind}: held in the lower right, ${light}`, held.kind === kind && held.visible && held.raised === 1 && placed && (held.glow > 0) === GLOWING.includes(kind), held);
+      await shoot(`held-${light}-${kind}`);
+    }
+  }
+
+  const swap = await page.evaluate(() => {
+    const { game } = window.holdStill;
+    const { player, heldView } = game;
+    player.inventory.reset();
+    player.inventory.slots.splice(0, 2, 'bottle', 'flare');
+    run(1);
+    player.inventory.select(1);
+    run(0.06);
+    const lowering = { kind: heldView.kind, raised: heldView.raised };
+    run(0.6);
+    return { lowering, after: { kind: heldView.kind, raised: heldView.raised } };
+  });
+  check('held: changing slot lowers one item and raises the next', swap.lowering.kind === 'bottle' && swap.lowering.raised < 1
+    && swap.after.kind === 'flare' && swap.after.raised === 1, swap);
+
+  const hidden = await page.evaluate(() => {
+    const { game } = window.holdStill;
+    const { player, heldView } = game;
+    const without = (target, key, value) => {
+      const before = target[key];
+      target[key] = value;
+      const { visible } = heldView;
+      target[key] = before;
+      return !visible;
+    };
+    return {
+      shown: heldView.visible,
+      caught: without(game, 'mode', 'caught'),
+      locker: without(player, 'tuck', 1),
+      out: without(game, 'coop', { out: true }),
+    };
+  });
+  check('held: hidden when caught, in a locker, or out of the run', Object.values(hidden).every(Boolean), hidden);
+
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 } finally {
   await browser?.close();

@@ -51,7 +51,7 @@ const { exposeToSalts, tickSaltsThreat } = await import('../src/salts.js');
 const {
   catchInSnare, SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, tickSnarePin,
 } = await import('../src/snareTrap.js');
-const { GRIPS, ITEM_NAMES, buildPickup } = await import('../src/itemModels.js');
+const { FLOOR_SCALE, GRIPS, ITEM_NAMES, SET_SNARE_SCALE, buildPickup } = await import('../src/itemModels.js');
 const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
 const { tryHitMonster, STUN_DEFAULT, STUN_LOUD } = await import('../src/monsters/hits.js');
 const {
@@ -419,6 +419,13 @@ check('item models: every carryable has a model, a grip and the same name', () =
     const box = new THREE.Box3().setFromObject(buildPickup(kind));
     assert.ok(Math.abs(box.min.y) < 1e-6, `${kind} stands on the floor`);
   }
+});
+
+check('item models: pickups share one scale, and only a snare that is set is drawn bigger', () => {
+  for (const kind of Object.keys(ITEM_NAMES)) assert.equal(buildPickup(kind).scale.x, FLOOR_SCALE, kind);
+  const { items } = setup('watcher');
+  assert.equal(items.add({ kind: 'flare', x: 1, y: 0, z: 1 }).mesh.scale.x, FLOOR_SCALE);
+  assert.equal(items.add({ kind: 'snare', x: 1, y: 0, z: 1 }).mesh.scale.x, SET_SNARE_SCALE);
 });
 
 check('item models: a flare in play has a flame, and a pickup does not', () => {
