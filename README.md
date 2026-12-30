@@ -2,7 +2,7 @@
 
 A first-person browser horror game. Something down here is blind, and it is listening.
 
-The game is at `/`, and invite links are `/?room=CODE`. `/play/` is its old address and serves the same page, so older links still work.
+The marketing site is at `/`. The game is at `/play/`. Invite links may be `/play/?room=CODE` or the older `/?room=CODE` (which redirects to `/play/`).
 
 The client is static HTML + ES modules. Online co-op uses a small Node server that also serves the game locally.
 
@@ -18,7 +18,7 @@ or:
 powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8081
 ```
 
-Then open http://localhost:8081/
+Then open http://localhost:8081/ for the site, or http://localhost:8081/play/ for the game.
 
 ## Co-op (2–4 players)
 
@@ -35,7 +35,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:8081/.
+Open http://localhost:8081/play/.
 
 1. Pick map / monster / mission on the game title screen (map is fixed once the page loads).
 2. **Host co-op** → share the **4-letter code** or invite link.
@@ -76,8 +76,8 @@ If a port is taken, choose another: `SYNC_TEST_PORT` for `test:coop`, `COOP_TEST
 
 `npm start` serves HTTP + WebSockets on `PORT` (default 8081) for any Node host that keeps one long-lived process. Rooms live in memory.
 
-The published app runs differently: `npm run build` copies the public files to `dist/`, and `api/server.mjs` handles `/ws` and `/health` as a function (see `vercel.json`). Several copies of it can run at once, so rooms are shared through Postgres, using `DATABASE_URL` from the host. Tables are created from `migrations/` during the build. `TEST_DATABASE_URL=postgres://… npm run test:server` tests that setup.
+Production hosting is on Render via `render.yaml`: a free static site (`hold-still-site`) serves `dist/` (landing + `/play/` game), and the existing Node co-op service handles WebSockets and accounts. `npm run build` copies public files into `dist/`. `HOLD_STILL_COOP_URL` in `site-config.js` points the game at the co-op server. Steps are in [docs/COOP-HOSTING.md](docs/COOP-HOSTING.md), and every setting is in `.env.example`. To try another server without changing the setting, open `/play/?server=https://…`.
 
-Co-op can also run on a host of its own, for when the site's host doesn't pass WebSockets through: `npm run start:coop` serves only rooms and `/health`, to the sites in `ALLOWED_ORIGINS`. `render.yaml` deploys it to Render, and `HOLD_STILL_COOP_URL` in `site-config.js` points the game at it. Steps are in [docs/COOP-HOSTING.md](docs/COOP-HOSTING.md), and every setting is in `.env.example`. To try another server without changing the setting, open `/?server=https://…`.
+An alternate function-based host still exists (`api/server.mjs`, `vercel.json`) but is not the current setup.
 
 Only the files and folders listed in `server/public-files.mjs` are ever served. Add new public ones there.

@@ -283,7 +283,7 @@ const tests = {
     check('menu: nothing leads to a website any more', await page.locator('[data-action="exit"]').count() === 0);
     await press(page, 'credits');
     const source = await page.getAttribute('.credits-grid a', 'href');
-    check('credits: link to the source', source === 'https://github.com/dmaxjones22-del/hold-still', source);
+    check('credits: link to the source', source === 'https://github.com/maxthedeveloper123/hold-still', source);
     await page.context().close();
   },
 
@@ -570,17 +570,17 @@ const tests = {
     const refused = await until(invited, () => window.holdStill.ui.root.querySelector('.page-coop [data-error]')?.textContent);
     check('links: a wrong code says so', refused && await screen(invited) === 'coop');
     await invited.context().close();
-    const old = await openPage('/play/?debug&room=ABCD&map=mine&mode=radio');
-    const there = await old.evaluate(() => [window.holdStill.ui.screen, window.holdStill.ui.joinCode, window.holdStill.game.level.map?.id, window.holdStill.ui.selection.mission].join());
-    check('links: the old /play/ address keeps working, with everything in it', there === 'coop,ABCD,mine,radio', there);
-    await old.context().close();
+    const play = await openPage('/play/?debug&room=ABCD&map=mine&mode=radio');
+    const there = await play.evaluate(() => [window.holdStill.ui.screen, window.holdStill.ui.joinCode, window.holdStill.game.level.map?.id, window.holdStill.ui.selection.mission].join());
+    check('links: /play/ is the game, with query params intact', there === 'coop,ABCD,mine,radio', there);
+    await play.context().close();
     const hosting = await openPage('/?debug&host=1');
     check('links: ?host=1 opens hosting', await screen(hosting) === 'setup' && await hosting.locator('#hs-host-name').count() === 1);
     await hosting.context().close();
 
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const phone = await context.newPage();
-    await phone.goto(`${BASE}/`);
+    await phone.goto(`${BASE}/play/`);
     check('mobile: "play on desktop" covers everything', await phone.evaluate(() => !!document.elementFromPoint(195, 400)?.closest('#mobile-block')));
     await context.close();
   },
