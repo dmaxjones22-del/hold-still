@@ -10,7 +10,8 @@
     "start:coop": "node server/coop.mjs",
     "dev": "node server/index.mjs",
     "build": "node scripts/build.mjs && node scripts/migrate.mjs",
-    "test": "node --test tests/modes.test.mjs tests/perks-slide.test.mjs tests/progression.test.mjs tests/accountSession.test.mjs tests/loot.test.mjs tests/charms-perks.test.mjs tests/cosmetics.test.mjs tests/cosmetics-v2.test.mjs tests/cosmetic-view.test.mjs tests/kill-save.test.mjs tests/maps-pairing.test.mjs tests/coop-tainted-escape.test.mjs tests/b1-b4-fixes.test.mjs tests/roster-swap.test.mjs && node tests/check-maps.mjs && node tests/gore-kills-unit.mjs && node tests/check-models.mjs && node tests/check-monsters.mjs && node tests/check-new-threats.mjs && node tests/check-folklore.mjs",
+    "test": "node --test tests/modes.test.mjs tests/perks-slide.test.mjs tests/progression.test.mjs tests/accountSession.test.mjs tests/loot.test.mjs tests/charms-perks.test.mjs tests/cosmetics.test.mjs tests/cosmetics-v2.test.mjs tests/cosmetic-view.test.mjs tests/kill-save.test.mjs tests/maps-pairing.test.mjs tests/coop-tainted-escape.test.mjs tests/b1-b4-fixes.test.mjs tests/roster-swap.test.mjs tests/ragdoll.test.mjs && node tests/check-maps.mjs && node tests/gore-kills-unit.mjs && node tests/check-models.mjs && node tests/check-monsters.mjs && node tests/check-new-threats.mjs && node tests/check-folklore.mjs",
+    "test:ragdoll": "node --test tests/ragdoll.test.mjs",
     "test:maps-gen": "node scripts/check-generated-maps.mjs 50",
     "test:loot-smoke": "node tests/loot-smoke.mjs",
     "test:charms-smoke": "node tests/charms-smoke.mjs",
@@ -25,7 +26,7 @@
     "test:models-throttled-load": "node tests/models-throttled-load.mjs",
     "test:gore-kills": "node tests/check-gore-kills.mjs",
     "test:new-kills": "node tests/new-kills-smoke.mjs",
-    "test:all": "npm test && npm run test:kill-camera && npm run test:gore-kills && npm run test:new-kills && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui && npm run test:items && npm run test:models-throttled-load"
+    "test:all": "npm test && npm run test:ragdoll && npm run test:kill-camera && npm run test:gore-kills && npm run test:new-kills && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui && npm run test:items && npm run test:models-throttled-load"
   },
   "engines": {
     "node": ">=20"

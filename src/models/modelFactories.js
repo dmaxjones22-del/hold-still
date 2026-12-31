@@ -28,6 +28,7 @@ function createBody(key, options = {}) {
 }
 
 function playSurvivorClip(avatar, clip) {
+  if (avatar?._ragdollLock) return;
   if (!avatar?.mixer || !clip?.name) return;
   if (clip.pairedPossessed) {
     if (avatar._clipName !== clip.name) playPossessedOnAvatar(avatar, clip.name, { loop: !clip.once });
@@ -253,6 +254,7 @@ export class GlbRemoteBody {
   }
 
   animate(dt, remote) {
+    if (remote?.ragdoll || this._ragdollLock) return;
     this.mixer?.update(dt);
     const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
     playSurvivorClip(this, resolveSurvivorClip(remote, key));
