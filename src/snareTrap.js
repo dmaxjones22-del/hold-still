@@ -72,7 +72,10 @@ export function tickSnarePin(threat, dt) {
 
 export function trySnareThreats(game, at) {
   for (const threat of game.threats?.() ?? []) {
-    if (catchInSnare(threat, at, snareHoldFor(threat))) return threat;
+    if (catchInSnare(threat, at, snareHoldFor(threat))) {
+      game?.coop?.tryKillSaveHit?.(threat, 'snare');
+      return threat;
+    }
   }
   return null;
 }
