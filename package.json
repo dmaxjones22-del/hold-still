@@ -23,7 +23,8 @@
     "test:items": "node tests/items-smoke.mjs",
     "test:models-throttled-load": "node tests/models-throttled-load.mjs",
     "test:gore-kills": "node tests/check-gore-kills.mjs",
-    "test:all": "npm test && npm run test:kill-camera && npm run test:gore-kills && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui && npm run test:items && npm run test:models-throttled-load"
+    "test:new-kills": "node tests/new-kills-smoke.mjs",
+    "test:all": "npm test && npm run test:kill-camera && npm run test:gore-kills && npm run test:new-kills && npm run test:server && npm run test:coop && npm run test:coop-rules && npm run test:coop-remote && npm run test:ui && npm run test:items && npm run test:models-throttled-load"
   },
   "engines": {
     "node": ">=20"
