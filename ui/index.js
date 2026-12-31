@@ -17,7 +17,7 @@ import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
-import { canResumeGauntlet, isGauntletUnlocked } from '../src/gauntlet/run.js';
+import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 
@@ -710,10 +710,15 @@ export class HoldStillUI {
       '<div class="setup-bottom panel" style="margin-top:20px">' +
       (open ? (
         (resume ? btn('resume-gauntlet', 'Continue Gauntlet · night ' + ((snap.gauntletRun.index || 0) + 1), 'primary large', 'data-autofocus') : '') +
-        btn('start-gauntlet', resume ? 'Start a new run' : 'Start a run ' + ico('arrow'), resume ? 'ghost large' : 'primary large', resume ? '' : 'data-autofocus')
+        btn('start-gauntlet', resume ? 'Start a new run' : 'Start a run ' + ico('arrow'), resume ? 'ghost large' : 'primary large', resume ? '' : 'data-autofocus') +
+        (resume ? btn('abandon-gauntlet-save', 'Abandon save', 'ghost large') : '')
       ) : '') +
       btn('boards', 'Leaderboard', 'ghost large') +
-      '</div></div>' + this.footer(open ? 'Resume is allowed between nights.' : 'Beat Find Nell to unlock.');
+      '</div></div>' + this.footer(open
+        ? (resume && (snap.gauntletRun.party?.length || 0) > 1
+          ? 'Co-op Continue needs every saved player back. Nobody new can take a seat. Abandon deletes the save.'
+          : 'Resume is allowed between nights. Abandon deletes the save.')
+        : 'Beat Find Nell to unlock.');
   }
 
   renderWeekly() {
@@ -839,7 +844,12 @@ export class HoldStillUI {
   renderLobby() {
     const l = this.lobby, s = l.settings ?? this.selection;
     const isHost = l.hostId != null ? l.hostId === l.playerId : !!l.isHost;
-    const allReady = (l.players ?? []).length > 0 && (l.players ?? []).every((p) => p.ready);
+    const partySave = this.profileSnapshot()?.gauntletRun;
+    const partyCheck = (!this.selection.freshGauntlet && canResumeGauntlet(partySave))
+      ? gauntletPartyCheck(partySave, l.players ?? [])
+      : { ok: true, solo: true, missing: [], extra: [] };
+    const partyOk = partyCheck.ok;
+    const allReady = (l.players ?? []).length > 0 && (l.players ?? []).every((p) => p.ready) && partyOk;
     const mineReady = !!(l.players ?? []).find((p) => p.id === l.playerId)?.ready;
     const reviveMul = (s.teamPerks ?? l.players.map((p) => p.perkId).filter(Boolean)).includes('fieldMedic') ? 2 : 1;
     const reviveSec = (Math.round((3.2 / reviveMul) * 10) / 10).toFixed(1).replace(/\.0$/, '');
@@ -900,7 +910,12 @@ export class HoldStillUI {
       '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for ' + reviveSec + ' seconds to revive them.</li>' +
       '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
       '</div></div></div>' +
-      '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission. The host cannot start until everyone is ready.' : 'The host chooses the run. Everyone must ready up before the host can start.') + '</span></p>' +
+      '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>' +
+      (!partyCheck.solo && !partyOk
+        ? ('Waiting for ' + (partyCheck.missing.map((p) => esc(p.name)).join(', ') || 'the original party') +
+          (partyCheck.extra.length ? '. Extra players cannot take their place.' : '. Nobody new can take their place.'))
+        : ('The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission. The host cannot start until everyone is ready.' : 'The host chooses the run. Everyone must ready up before the host can start.')))
+      + '</span></p>' +
       btn('lobby-ready', mineReady ? 'Unready' : 'Ready', mineReady ? 'ghost large' : 'primary large') +
       (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large', allReady ? 'data-autofocus' : 'disabled') : '<div class="waiting"><span class="pulse"></span>' + (allReady ? 'Waiting for the host to start' : 'Waiting for everyone to ready up') + '</div>') +
       '</div></div>';
@@ -1400,7 +1415,25 @@ export class HoldStillUI {
       }
       case 'resume-gauntlet': {
         Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: false, campaignChapter: 0 });
-        this.emit('solo', { ...this.selection });
+        const party = this.profile?.get?.()?.gauntletRun?.party ?? [];
+        if (party.length > 1) {
+          this.show('setup', { mode: 'host' });
+          this.toast('Host a lobby. Everyone from the save must rejoin — nobody else can take a seat.', 'info');
+        } else {
+          this.emit('solo', { ...this.selection });
+        }
+        break;
+      }
+      case 'abandon-gauntlet-save': {
+        this.confirm({
+          title: 'Abandon this Gauntlet save?',
+          text: 'The save is deleted. The original party cannot Continue it.',
+          confirmLabel: 'Abandon save',
+          onConfirm: () => {
+            this.profile?.saveGauntletRun?.(null);
+            this.render();
+          },
+        });
         break;
       }
       case 'gauntlet-save-quit': this.emit('gauntlet-save-quit', {}); break;

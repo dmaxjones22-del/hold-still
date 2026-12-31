@@ -8,7 +8,7 @@ import { generateGauntletRun } from '../src/gauntlet/generate.js';
 import {
   isGauntletUnlocked, startGauntletRun, clearGauntletLevel,
   canResumeGauntlet, persistableGauntletSave, remainingGauntletPool,
-  markGauntletCheckpoint, wipeGauntletOnDeath,
+  markGauntletCheckpoint, wipeGauntletOnDeath, gauntletPartyCheck,
 } from '../src/gauntlet/run.js';
 import { weeklyFixedLoadout, weekNumber, weeklyRunPlan, weeklySeed, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 import { awardTop10, compareWeeklyScores, weeklyBadgeId, weeklyTrophyId } from '../src/weekly/leaderboard.js';
@@ -220,5 +220,47 @@ describe('gauntlet save and quit', () => {
     const quit = wipeGauntletOnDeath(run);
     assert.equal(quit.ended, true);
     assert.equal(canResumeGauntlet(quit), false);
+  });
+
+  it('stores the party and blocks Continue until that exact lobby is back', () => {
+    const store = new ProfileStore({ storage: { getItem() { return null; }, setItem() {} } });
+    store.useMemory();
+    let run = startGauntletRun({
+      seed: 9,
+      players: 2,
+      party: [{ id: 11, name: 'Ada' }, { id: 22, name: 'Bo' }],
+    });
+    run = markGauntletCheckpoint(clearGauntletLevel(run, { escaped: true }));
+    const saved = persistableGauntletSave(run);
+    assert.deepEqual(saved.party.map((p) => p.name), ['Ada', 'Bo']);
+    store.saveGauntletRun(saved);
+
+    const solo = gauntletPartyCheck({ party: [{ id: 0, name: 'solo' }] }, []);
+    assert.equal(solo.ok, true);
+    assert.equal(solo.solo, true);
+
+    const incomplete = gauntletPartyCheck(saved, [{ id: 11, name: 'Ada' }]);
+    assert.equal(incomplete.ok, false);
+    assert.equal(incomplete.missing.map((p) => p.name).join(), 'Bo');
+
+    const stranger = gauntletPartyCheck(saved, [
+      { id: 11, name: 'Ada' },
+      { id: 99, name: 'Cy' },
+    ]);
+    assert.equal(stranger.ok, false);
+    assert.ok(stranger.missing.some((p) => p.name === 'Bo'));
+    assert.ok(stranger.extra.some((p) => p.name === 'Cy'));
+
+    const sameIds = gauntletPartyCheck(saved, [
+      { id: 11, name: 'Ada' },
+      { id: 22, name: 'Bo' },
+    ]);
+    assert.equal(sameIds.ok, true);
+
+    const newIdsSameNames = gauntletPartyCheck(saved, [
+      { id: 101, name: 'Ada' },
+      { id: 202, name: 'Bo' },
+    ]);
+    assert.equal(newIdsSameNames.ok, true);
   });
 });

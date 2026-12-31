@@ -36,6 +36,12 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
     });
     next.board = board;
     next.players = players;
+    if (game.coop?.roster?.length) {
+      next.party = game.coop.roster.map((p) => ({ id: p.id, name: p.name || `Player ${p.id}` }));
+      next.players = next.party.length;
+    } else if (!next.party?.length) {
+      next.party = [{ id: 0, name: 'solo' }];
+    }
     if (game.player?.inventory?.slots) {
       next.inventory = game.player.inventory.slots.filter(Boolean);
     }

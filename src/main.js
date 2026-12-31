@@ -19,7 +19,7 @@ import {
 } from './progression/accountSession.js';
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
 import { chapterById } from './campaign/chapters.js';
-import { canResumeGauntlet, currentGauntletLevel, startGauntletRun } from './gauntlet/run.js';
+import { canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck, startGauntletRun } from './gauntlet/run.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
 
 const canvas = document.querySelector('#view');
@@ -441,6 +441,7 @@ function bindGauntletFromSelection() {
       seed: weekly ? weeklySeed(week) : (Date.now() ^ (Math.random() * 1e9)),
       players: coop?.roster?.length || 1,
       weekly,
+      party: coop?.roster?.map((p) => ({ id: p.id, name: p.name })) ?? null,
       modifiers: weekly ? modifiersForWeek(week).map((m) => m.id) : [],
     });
   }
@@ -475,9 +476,14 @@ function hostRoom({ name, map, monster, mission, campaignChapter }) {
   ui.clearChat();
   const wildcardMax = ui.settings.values.wildcardMax ?? 1;
   const wildcardChance = ui.settings.values.wildcardChance ?? 35;
+  const saved = (ui.profile ?? window.holdStillProfile)?.get()?.gauntletRun;
+  const resumeParty = !ui.selection.freshGauntlet && canResumeGauntlet(saved) && (saved.party?.length || 0) > 1
+    ? saved.party
+    : null;
   connect(() => coop.hostGame({
     name, map, monster, mission, wildcardMax, wildcardChance, mapSeed: layoutSeedFor(map),
     campaignChapter: campaignChapter || 0,
+    gauntletParty: resumeParty,
   }));
 }
 
@@ -523,6 +529,15 @@ ui.setHandlers({
     ui.show('menu');
   },
   'start-coop': () => {
+    const saved = (ui.profile ?? window.holdStillProfile)?.get()?.gauntletRun;
+    if (!ui.selection.freshGauntlet && canResumeGauntlet(saved)) {
+      const check = gauntletPartyCheck(saved, ui.lobby?.players ?? coop?.roster ?? []);
+      if (!check.ok) {
+        const names = check.missing.map((p) => p.name).join(', ') || 'the original party';
+        ui.toast('Waiting for ' + names + '. Nobody else can take their place.', 'warn');
+        return;
+      }
+    }
     const loadout = ui.equippedLoadout ?? ui.profile?.get()?.equippedLoadout ?? [];
     coop.setLoadout(loadout);
     coop.start();

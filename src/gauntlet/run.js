@@ -45,19 +45,22 @@ export function recordGauntletDepth(stats, { board, depth, escapedLevel100 }) {
   return next;
 }
 
-export function startGauntletRun({ seed, players = 1, weekly = false, modifiers = [] } = {}) {
+export function startGauntletRun({ seed, players = 1, weekly = false, modifiers = [], party = null } = {}) {
   const plan = generateGauntletRun(seed, { weekly, modifiers });
+  const n = Math.min(4, Math.max(1, Math.floor(Number(players) || 1)));
+  const cleaned = cleanGauntletParty(party);
   return {
     seed: plan.seed,
     weekly: plan.weekly,
     modifiers: plan.modifiers,
-    board: boardForPlayers(players),
-    players,
+    board: boardForPlayers(n),
+    players: n,
     index: 0,
     depth: 0,
     cleanEscapes: 0,
     activeMs: 0,
-    alive: Array.from({ length: players }, (_, i) => i),
+    alive: Array.from({ length: n }, (_, i) => i),
+    party: cleaned.length ? cleaned : (n <= 1 ? [{ id: 0, name: 'solo' }] : []),
     inventory: [],
     battery: 1,
     ended: false,
@@ -128,12 +131,79 @@ export function persistableGauntletSave(run) {
     won: false,
     savedBetweenLevels: true,
     hostOwned: true,
+    party: cleanGauntletParty(run.party),
     levels: run.levels,
   };
 }
 
+export function cleanGauntletParty(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue;
+    const id = Math.floor(Number(row.id));
+    if (!Number.isFinite(id) || seen.has(id)) continue;
+    seen.add(id);
+    const name = String(row.name ?? '').trim().slice(0, 24) || `Player ${id}`;
+    out.push({ id, name });
+  }
+  return out;
+}
+
 export function canResumeGauntlet(run) {
   return persistableGauntletSave(run) != null;
+}
+
+function partyBag(list, keyFn) {
+  const bag = new Map();
+  for (const row of list) {
+    const key = keyFn(row);
+    bag.set(key, (bag.get(key) || 0) + 1);
+  }
+  return bag;
+}
+
+function notCovered(need, have, keyFn) {
+  const bag = partyBag(have, keyFn);
+  const miss = [];
+  for (const row of need) {
+    const key = keyFn(row);
+    const n = bag.get(key) || 0;
+    if (n <= 0) miss.push(row);
+    else bag.set(key, n - 1);
+  }
+  return miss;
+}
+
+/**
+ * Co-op Continue needs the exact saved party in the lobby. Solo (0–1 party ids) is always ok.
+ * Extra people cannot stand in for a missing teammate. IDs match a still-open session;
+ * names match a reassembled lobby after save-and-quit (session ids do not survive a new room).
+ */
+export function gauntletPartyCheck(run, lobbyPlayers = []) {
+  const party = cleanGauntletParty(run?.party);
+  if (party.length <= 1) return { ok: true, solo: true, missing: [], extra: [], party };
+  const lobby = [...(lobbyPlayers ?? [])].map((p) => ({
+    id: Math.floor(Number(p.id)),
+    name: String(p.name ?? '').trim(),
+  }));
+  const byId = (p) => p.id;
+  const byName = (p) => String(p.name || '').trim().toLowerCase();
+  const idMissing = notCovered(party, lobby, byId);
+  const idExtra = notCovered(lobby, party, byId);
+  const nameMissing = notCovered(party, lobby, byName);
+  const nameExtra = notCovered(lobby, party, byName);
+  const idOk = idMissing.length === 0 && idExtra.length === 0 && lobby.length === party.length;
+  const nameOk = nameMissing.length === 0 && nameExtra.length === 0 && lobby.length === party.length;
+  const ok = idOk || nameOk;
+  return {
+    ok,
+    solo: false,
+    missing: ok ? [] : (nameMissing.length ? nameMissing : idMissing),
+    extra: ok ? [] : (nameExtra.length ? nameExtra : idExtra),
+    party,
+  };
 }
 
 /** Mid-level quit or a wipe: the save is gone so a reload cannot undo the death. */
