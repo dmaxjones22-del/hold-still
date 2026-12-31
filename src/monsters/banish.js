@@ -2,7 +2,6 @@
 import { Sounds, cry } from './sounds.js';
 
 export const BANISH_NAMES = {
-  echo: 'The Echo',
   hunger: 'The Hunger',
   faceless: 'The Faceless',
   tenant: 'The Tenant',

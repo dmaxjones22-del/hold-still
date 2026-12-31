@@ -31,6 +31,7 @@ export const MONSTERS = [
   { id: 'inquisitor', name: 'The Inquisitor', description: 'Blind. It feels metal move and runs to where you will be. Hold still, change direction, and don’t carry much iron.' },
   { id: 'sleeper', name: 'The Sleeper', description: 'Asleep until noise, light and items wake it. Then nothing outruns it. A music box settles it.' },
   { id: 'rot', name: 'The Rot', description: 'It doesn’t chase; it spreads, and drags under whoever stands in it. Salt holds a patch back and a flare burns it off for a while.' },
+  { id: 'echo', name: 'The Echo', description: 'A copy of you, a few seconds behind. Do not double back. A stun only freezes it; it cannot be driven off.' },
 ];
 
 export const MISSIONS = [

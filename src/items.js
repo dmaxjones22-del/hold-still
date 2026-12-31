@@ -38,10 +38,10 @@ const SPECIALS = {
   inquisitor: ['soundgrenade', 'snare', 'bottle', 'bandage'],
   sleeper: ['musicbox', 'snare', 'smokebomb', 'crowbar'],
   rot: ['salt', 'flare', 'bandage', 'flare'],
+  echo: ['mirror', 'salts', 'smokebomb', 'adrenaline'],
   // Wildcards / tests
   hunger: ['bottle', 'salts'],
   hostess: ['soundgrenade', 'bottle'],
-  echo: ['mirror', 'salts'],
   collector: ['soundgrenade', 'bottle'],
   tenant: ['soundgrenade', 'bottle'],
   faceless: ['bottle', 'flare'],

@@ -35,7 +35,7 @@ const { Moth } = await import('../src/monsters/moth.js');
 const { Lullaby } = await import('../src/monsters/lullaby.js');
 const { Hunger, feedValue, HUNGER_BANISH_FEED } = await import('../src/monsters/hunger.js');
 const { Hostess, HOSTESS_CATCHES } = await import('../src/monsters/hostess.js');
-const { Echo, ECHO_BANISH_SECONDS } = await import('../src/monsters/echo.js');
+const { Echo } = await import('../src/monsters/echo.js');
 const { Collector, COLLECTOR_SMASH_SECONDS } = await import('../src/monsters/collector.js');
 const { Tenant } = await import('../src/monsters/tenant.js');
 const { Faceless } = await import('../src/monsters/faceless.js');
@@ -81,11 +81,12 @@ const KINDS = {
   mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby,
   taxidermist: Taxidermist, grinner: Grinner,
   wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot,
+  echo: Echo,
 };
 /** Mains with no body to hit, stun or trap. */
 const BODILESS = new Set(['rot']);
 const WILDCARDS = {
-  hunger: Hunger, hostess: Hostess, echo: Echo, collector: Collector, tenant: Tenant, faceless: Faceless,
+  hunger: Hunger, hostess: Hostess, collector: Collector, tenant: Tenant, faceless: Faceless,
   hush: Hush, shadow: SecondShadow, puppeteer: Puppeteer, swarm: Swarm,
   caller: Caller, reflection: Reflection, illusioner: Illusioner,
 };
@@ -187,7 +188,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
       const jump = between(monster, was);
       // Taxidermist swaps between posed decoys; Grinner blink-jumps. Both teleport.
       // The Rot has no body: its place is whichever patch is nearest.
-      if (!['taxidermist', 'grinner', 'rot'].includes(kind)) {
+      if (!['taxidermist', 'grinner', 'rot', 'echo'].includes(kind)) {
         assert(jump < 1.2, `${name}: jumped ${jump.toFixed(2)} m in one frame while in ${monster.state}`);
       }
       was = { x: monster.x, z: monster.z };
@@ -209,7 +210,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
         was = { x: monster.x, z: monster.z };
       }
     });
-    assert(longestStuck < 5, `${name}: walked on the spot for ${longestStuck.toFixed(1)} s`);
+    if (kind !== 'echo') assert(longestStuck < 5, `${name}: walked on the spot for ${longestStuck.toFixed(1)} s`);
     const spawns = extraItemSpawns(level).filter((spawn) => spawn.kind === 'special');
     assert.equal(spawns.length, 4, `${name}: expected 4 special item spots`);
   }
@@ -229,10 +230,10 @@ for (const kind of Object.keys(WILDCARDS)) {
 
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
 
-check('roster is sixteen selectable mains', () => {
+check('roster is seventeen selectable mains', () => {
   assert.deepEqual(ROSTER.map((e) => e.id), [
     'watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
-    'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot',
+    'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'echo',
   ]);
 });
 
@@ -252,7 +253,7 @@ check('legacy and wildcard monster ids fall back', () => {
   assert.equal(resolveMonsterId('caller'), 'watcher');
   assert.equal(resolveMonsterId('hunger'), 'watcher');
   assert.equal(resolveMonsterId('faceless'), 'watcher');
-  assert.equal(resolveMonsterId('echo'), 'watcher');
+  assert.equal(resolveMonsterId('echo'), 'echo');
   assert.equal(resolveMonsterId('watcher'), 'watcher');
 });
 
@@ -278,7 +279,7 @@ check('specials match the monster', () => {
     mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
     taxidermist: ['worklamp'], grinner: ['salts'],
     wraith: ['salt'], mourner: ['airfreshener'], cold: ['handwarmer'], inquisitor: ['soundgrenade'],
-    sleeper: ['musicbox'], rot: ['salt', 'flare'],
+    sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
   };
   for (const [monster, list] of Object.entries(wanted)) {
     stockSpecials(world, monster);
@@ -578,10 +579,11 @@ check('wildcard roll is deterministic and respects max / compatibility', () => {
   assert.ok(many.ids.length <= 3);
   assert.equal(new Set(many.ids).size, many.ids.length);
   assert.ok(!compatibleWildcards('mimic').includes('faceless'));
-  assert.ok(!compatibleWildcards('mimic', ['echo']).includes('faceless'));
+  assert.ok(!compatibleWildcards('echo').includes('faceless'));
+  assert.ok(!compatibleWildcards('echo').includes('mimic'));
+  assert.ok(!WILDCARD_POOL.includes('echo'));
   assert.ok(INCOMPATIBLE.mimic.has('echo'));
   assert.equal(homeChance('faceless', 'original', 'rescue'), 0.5);
-  assert.ok(AFFINITY.echo.homes.length === 0);
 });
 
 check('faceless home chance is about 50% under seed and never above max', () => {
@@ -615,15 +617,14 @@ check('faceless home chance is about 50% under seed and never above max', () => 
   }
 });
 
-check('banish: echo ignore timer', () => {
-  const { monster, game } = setup('echo', null, WILDCARDS);
-  monster.wildcard = true;
+check('echo: a stun only freezes it, and looking away does not send it off', () => {
+  const { monster, game } = setup('echo');
   game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
-  monster.age = 10;
-  // No survivors looking — ignore meter fills.
-  monster.trackIgnore(ECHO_BANISH_SECONDS + 0.5, []);
-  assert.equal(game._banished, 'echo');
-  assert.ok(monster.banishProgress >= 1);
+  monster.stun(1.4);
+  assert.ok(monster.frozen > 1);
+  assert.equal(monster.state, 'stunned');
+  assert.equal(game._banished, undefined);
+  assert.equal(monster.banished, false);
 });
 
 check('banish: hunger feed total', () => {
@@ -761,9 +762,9 @@ check('watcher sight: nothing behind the creature', () => {
   assert.ok(!watcherSeesPlayer(monster, player, level));
 });
 
-check('thirteen wildcards in the pool; sixteen selectable mains', () => {
-  assert.equal(WILDCARD_POOL.length, 13);
-  assert.equal(ROSTER.length, 16);
+check('twelve wildcards in the pool; seventeen selectable mains', () => {
+  assert.equal(WILDCARD_POOL.length, 12);
+  assert.equal(ROSTER.length, 17);
   assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
   assert.equal(homeChance('hush', 'lodge', 'fuses'), 0.4);
   assert.equal(homeChance('shadow', 'mine', 'fuses'), 0.4);

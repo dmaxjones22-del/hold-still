@@ -8,7 +8,7 @@
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 
 export const WILDCARD_POOL = [
-  'hunger', 'faceless', 'tenant', 'collector', 'hostess', 'echo',
+  'hunger', 'faceless', 'tenant', 'collector', 'hostess',
   'hush', 'shadow', 'puppeteer', 'swarm',
   'caller', 'reflection', 'illusioner',
 ];
@@ -70,10 +70,6 @@ export const AFFINITY = {
     homes: [
       { missions: ['fuses', 'radio'], chance: 0.3 },
     ],
-  },
-  echo: {
-    weight: 1,
-    homes: [],
   },
   hush: {
     weight: 1,

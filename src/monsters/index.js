@@ -1,9 +1,9 @@
 // The monster roster and the picker.
 //
 // Selectable (?monster=): watcher | still | hollow | crawler | mimic | tally | moth | lullaby | taxidermist | grinner
-//   | wraith | mourner | cold | inquisitor | sleeper | rot
+//   | wraith | mourner | cold | inquisitor | sleeper | rot | echo
 // Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
-// Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess, echo,
+// Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess,
 //   hush, shadow, puppeteer, swarm, caller, reflection, illusioner
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
@@ -153,6 +153,12 @@ export const ROSTER = [
     blurb: 'It doesn’t chase. It spreads, towards warmth and noise, and drags under whoever stands in it. Salt holds it; flares burn it back.',
     make: (options) => new Rot({ ...options, model: createRotModel() }),
   },
+  {
+    id: 'echo',
+    name: 'The Echo',
+    blurb: 'A copy of you, a few seconds behind. Do not double back. A stun only freezes it; it cannot be driven off.',
+    make: (options) => new Echo({ ...options, model: createEchoModel() }),
+  },
 ];
 
 /** Full definitions for wildcards (and tests). Not shown in the picker. */
@@ -186,12 +192,6 @@ export const WILDCARD_ROSTER = [
     name: 'The Hostess',
     blurb: 'It tidies the dark behind you: doors, lights, progress.',
     make: (options) => new Hostess({ ...options, model: createHostessModel() }),
-  },
-  {
-    id: 'echo',
-    name: 'The Echo',
-    blurb: 'A copy of you, a few seconds behind. Never double back.',
-    make: (options) => new Echo({ ...options, model: createEchoModel() }),
   },
   {
     id: 'hush',

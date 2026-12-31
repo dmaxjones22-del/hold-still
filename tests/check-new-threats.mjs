@@ -29,9 +29,10 @@ const { Rot } = await import('../src/monsters/rot.js');
 const { Caller } = await import('../src/monsters/caller.js');
 const { Reflection, findSurfaces } = await import('../src/monsters/reflection.js');
 const { Illusioner } = await import('../src/monsters/illusioner.js');
+const { Echo } = await import('../src/monsters/echo.js');
 
 const KINDS = {
-  wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot,
+  wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot, echo: Echo,
   caller: Caller, reflection: Reflection, illusioner: Illusioner,
 };
 const STRAYS = new Set(['caller', 'reflection', 'illusioner']);
@@ -439,6 +440,30 @@ check('rot: swallows what is on the floor, never what the mission needs, and giv
     step(0.2);
     assert.equal(flare.taken, false, 'uncovered');
   }
+});
+
+check('echo: lags behind, catches a double-back, and a stun only freezes it', () => {
+  const { monster, player, step, caught } = setup('echo');
+  const origin = player.x;
+  step(10, () => { player.x = origin + Math.min(10, monster.age); });
+  const midDelay = monster.delay();
+  assert.ok(midDelay > 4.5 && midDelay < 8, midDelay);
+  assert.equal(caught.length, 0, 'opening grace');
+  step(6, () => { player.x = origin + Math.max(0, 10 - (monster.age - 10)); });
+  assert.ok(caught.includes('touch'), caught);
+  monster.reset();
+  monster.stun(1.2);
+  assert.ok(monster.frozen > 1);
+  assert.equal(monster.banished, false);
+});
+
+check('echo: in co-op each living player has a trail', () => {
+  const { monster, player, party, step } = setup('echo', { team: 1 });
+  party[1].x = player.x + 6;
+  step(1);
+  assert.equal(monster.shadows.length, 2);
+  assert.equal(monster.shadows[0].owner, player);
+  assert.equal(monster.shadows[1].owner, party[1]);
 });
 
 // ---------------------------------------------------------------- Strays

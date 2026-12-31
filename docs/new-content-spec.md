@@ -13,6 +13,7 @@ tuning them. Strays are `wildcard` in code.
 | Inquisitor | `inquisitor` | Max's final `inquisitor.glb` | `?monster=inquisitor` |
 | Sleeper | `sleeper` | Max's `sleeper.glb` | `?monster=sleeper` |
 | Rot | `rot` | Max's 2 m tiles in `assets/models/animated/rot/` | `?monster=rot` |
+| Echo | `echo` | `echo.glb` / `echo-trail.glb` (main; no longer a Stray) | `?monster=echo` |
 | Caller | `caller` | Max's `caller.glb` | `?wildcard=caller` |
 | Reflection | `reflection` | Max's `reflection.glb`, `-grey`, `-olive`, `-rust` | `?wildcard=reflection` |
 | Illusioner | `illusioner` | Max's `illusioner.glb` / `illusioner-exposed.glb` | `?wildcard=illusioner` |
