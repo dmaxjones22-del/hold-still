@@ -69,15 +69,6 @@ const run = (page) => page.evaluate(() => {
 });
 /** Keeps the monster out of it. */
 const park = (page) => page.evaluate(() => { const { monster } = window.holdStill.game; monster.update = () => {}; monster.updateParty = () => {}; });
-const dismissRewards = async (page) => {
-  for (let i = 0; i < 16; i++) {
-    const open = await page.evaluate(() => !!window.holdStill?.ui?.itemReceivedOpen);
-    if (!open) return true;
-    await page.evaluate(() => window.holdStill.ui.itemReceived.dismiss());
-    await wait(30);
-  }
-  return false;
-};
 
 /** From the main menu into a solo run. */
 async function goIn(page, picks = {}) {
@@ -535,7 +526,6 @@ const tests = {
     await park(page);
     await page.evaluate(() => window.holdStill.game.caught('chase'));
     check('results: being caught', await onScreen(page, 'results', 15000) && await page.locator('.page-results.won').count() === 0);
-    await dismissRewards(page);
     await press(page, 'retry');
     await onScreen(page, 'hud', 20000);
     await until(page, () => window.holdStill.game.mode === 'playing', null, 25000);
@@ -551,7 +541,6 @@ const tests = {
     const out = await onScreen(page, 'results', 15000);
     const text = await page.textContent('.page-results');
     check('results: getting out, with a best time', out && text.includes('You got out') && text.includes('New best time'), text);
-    await dismissRewards(page);
     await press(page, 'change-run');
     check('results: choosing another run', await screen(page) === 'setup');
     await press(page, 'back');
@@ -731,7 +720,6 @@ const tests = {
     const done = await Promise.all([host, guest].map((page) => onScreen(page, 'results')));
     const teams = await Promise.all([host, guest].map((page) => page.textContent('.result-team')));
     check('co-op: both see who escaped', done.every(Boolean) && teams.every((team) => team.match(/Escaped/g)?.length === 2), teams);
-    await Promise.all([dismissRewards(host), dismissRewards(guest)]);
 
     await press(host, 'return-lobby');
     check('co-op: back to the lobby together', await onScreen(host, 'lobby') && await onScreen(guest, 'lobby'));
@@ -754,7 +742,6 @@ const tests = {
       'co-op: the host leaving ends it with only the main menu to go to',
       await onScreen(third, 'results', 20_000) && (await third.locator('[data-action="return-lobby"]').count()) === 0,
     );
-    await dismissRewards(third);
     await press(third, 'results-menu');
     check('co-op: and the menu works', await screen(third) === 'menu');
     await Promise.all([guest, third].map((page) => page.context().close()));
@@ -779,8 +766,6 @@ const tests = {
     await page.waitForTimeout(100);
     const stash = await page.evaluate(() => window.holdStillProfile.get().stash.bottle);
     check('progression: bought bottle', stash === 1);
-    check('progression: stash purchase shows a reveal', await page.evaluate(() => window.holdStill.ui.itemReceivedOpen && !!window.holdStill.ui.root.querySelector('.item-received-reveal')));
-    await dismissRewards(page);
     await page.click('[data-prep-slot="stash:0"]');
     await page.click('[data-loadout-item="bottle"]');
     await press(page, 'back');
@@ -795,76 +780,76 @@ const tests = {
     const page = await openPage('/?debug', { reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1920, height: 1080 });
     await goIn(page);
-    await page.evaluate(() => {
-      window.holdStill.ui.showItemReceived({ id: 'bottle', qty: 1 }, { mode: 'toast' });
+    await use(page, "game.world.items.find((item) => item.kind === 'fuse' && !item.taken)");
+    await wait(80);
+    const midrun = await page.evaluate(() => ({
+      toast: !!window.holdStill.ui.root.querySelector('.item-received-toast, .item-received-reveal, .item-received-layer'),
+      found: window.holdStill.ui.runReceived.list().map((item) => item.id),
+    }));
+    check('item received: a pickup is tracked and does not pop up', !midrun.toast && midrun.found.includes('fuse'), midrun);
+
+    await page.evaluate(() => window.holdStill.game.caught('chase'));
+    await onScreen(page, 'results', 15000);
+    const few = await page.evaluate(() => {
+      const section = window.holdStill.ui.root.querySelector('.items-received');
+      return {
+        text: section?.textContent ?? '',
+        entries: section?.querySelectorAll('.items-received-entry').length ?? 0,
+        groups: [...(section?.querySelectorAll('.items-received-group-label') ?? [])].map((el) => el.textContent),
+        overlay: !!window.holdStill.ui.root.querySelector('.item-received-reveal, .item-received-toast'),
+      };
     });
-    const single = await page.evaluate(() => {
-      const toast = window.holdStill.ui.root.querySelector('.item-received-toast');
-      return toast?.textContent ?? '';
-    });
-    check('item received: in-run toast names the pickup', /Glass Bottle/.test(single), single);
+    check('item received: results list the run without a pop-up', !few.overlay && /Items received/.test(few.text) && /Fuse/.test(few.text) && few.entries >= 2 && few.groups.includes('Found this run'), few);
 
     await page.evaluate(() => {
       const ui = window.holdStill.ui;
-      ui.showItemReceived({ id: 'battery' }, { mode: 'toast' });
-      ui.showItemReceived({ id: 'flare' }, { mode: 'toast' });
-      ui.showItemReceived({ id: 'fuse' }, { mode: 'toast' });
+      ui.result.received = {
+        found: [
+          { id: 'bottle', qty: 2 }, { id: 'battery', qty: 1 }, { id: 'flare', qty: 1 },
+          { id: 'fuse', qty: 3 }, { id: 'keycard', qty: 1 }, { id: 'note', qty: 2 }, { id: 'radio', qty: 1 },
+        ].map((item) => ({ ...item })),
+        rewards: [
+          { id: 'xp', name: 'Experience', qty: 128, type: 'Reward' },
+          { id: 'marks', name: 'Marks', qty: 53, type: 'Reward' },
+          { id: 'rabbitsFoot', name: "Rabbit's Foot", qty: 1, type: 'Charm kept' },
+          { id: 'level', name: 'Level 4', qty: 1, type: 'Unlock' },
+          { id: 'trophy-beaten', name: 'Beaten trophy: The Watcher', qty: 1, type: 'Trophy' },
+          { id: 'chapter', name: 'Chapter cleared', qty: 1, type: 'Campaign' },
+          { id: 'gauntlet_conqueror', name: 'Gauntlet Conqueror', qty: 1, type: 'Badge' },
+        ],
+      };
+      ui.render();
     });
-    const stacked = await page.evaluate(() => window.holdStill.ui.root.querySelectorAll('.item-received-toast').length);
-    check('item received: several pickups stack or queue', stacked >= 3, stacked);
-
-    const clearOfHud = await page.evaluate(() => {
-      const root = window.holdStill.ui.root;
-      const toast = root.querySelector('.item-received-toast')?.getBoundingClientRect();
-      const inventory = root.querySelector('.inventory')?.getBoundingClientRect();
-      const hints = root.querySelector('.hud-hint')?.getBoundingClientRect();
-      if (!toast || !inventory) return false;
-      const overlap = (a, b) => !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
-      return !overlap(toast, inventory) && (!hints || !overlap(toast, hints));
-    });
-    check('item received: toast sits clear of inventory and hints', clearOfHud);
-
-    await page.evaluate(() => window.holdStill.ui.showItemReceived({
-      id: 'bottle', name: 'Glass Bottle', rarity: 'Carryable', qty: 1,
-      description: 'Throw as a noise lure.',
-    }, { mode: 'reveal' }));
-    const reveal = await page.evaluate(() => {
-      const card = window.holdStill.ui.root.querySelector('.item-received-reveal');
+    const many = await page.evaluate(() => {
+      const section = window.holdStill.ui.root.querySelector('.items-received');
+      const grids = [...(section?.querySelectorAll('.items-received-grid') ?? [])];
       return {
-        open: window.holdStill.ui.itemReceivedOpen,
-        text: card?.textContent ?? '',
-        focused: window.holdStill.ui.root.activeElement?.hasAttribute('data-item-received-continue'),
+        entries: section?.querySelectorAll('.items-received-entry').length ?? 0,
+        overflow: grids.some((grid) => grid.classList.contains('is-overflow')),
+        text: section?.textContent ?? '',
       };
     });
-    check('item received: reveal card shows name, type and continue', reveal.open && /Glass Bottle/.test(reveal.text) && /Continue/.test(reveal.text) && reveal.focused, reveal);
-    await page.keyboard.press('Enter');
-    check('item received: Enter dismisses the reveal', await page.evaluate(() => !window.holdStill.ui.itemReceivedOpen));
-
-    await page.evaluate(() => window.holdStill.ui.showItemsReceived([
-      { id: 'xp', name: 'Experience', qty: 120, rarity: 'Reward', description: 'Earned from this run.' },
-      { id: 'marks', name: 'Marks', qty: 48, rarity: 'Reward', description: 'Spend these in the Prep Room.' },
-      { id: 'rabbitsFoot', name: "Rabbit's Foot", rarity: 'Charm', description: 'Kept after escaping.' },
-      { id: 'level', name: 'Level 4', rarity: 'Unlock', description: 'Strong Arm perk.' },
-    ], { mode: 'reveal' }));
-    const summary = await page.evaluate(() => {
-      const card = window.holdStill.ui.root.querySelector('.item-received-reveal');
-      return { summary: card?.classList.contains('is-summary'), rows: card?.querySelectorAll('.item-received-summary-row').length ?? 0, text: card?.textContent ?? '' };
-    });
-    check('item received: several rewards show as a tidy summary', summary.summary && summary.rows === 4 && /Marks/.test(summary.text), summary);
-    await page.keyboard.press('Escape');
-    check('item received: Escape dismisses the summary', await page.evaluate(() => !window.holdStill.ui.itemReceivedOpen));
+    check('item received: many entries use a compact overflow grid', many.entries >= 12 && many.overflow && /Marks/.test(many.text) && /Glass Bottle/.test(many.text), many);
 
     await page.evaluate(() => {
-      window.holdStill.ui.itemReceived.clearToasts();
-      window.holdStill.ui.settings.set('uiScale', 140);
-      window.holdStill.ui.showItemReceived({ id: 'mirror', qty: 1 }, { mode: 'toast' });
+      const ui = window.holdStill.ui;
+      ui.settings.set('uiScale', 140);
+      ui.saferoom = {
+        depth: 3, next: 4, seconds: 60, weekly: false,
+        received: ui.result.received,
+      };
+      ui.show('saferoom');
     });
-    const scaled = await page.evaluate(() => {
-      const toast = window.holdStill.ui.root.querySelector('.item-received-toast');
-      const box = toast?.getBoundingClientRect();
-      return { text: toast?.textContent ?? '', width: box?.width ?? 0, height: box?.height ?? 0 };
+    const safe = await page.evaluate(() => {
+      const section = window.holdStill.ui.root.querySelector('.page-saferoom .items-received');
+      const box = section?.getBoundingClientRect();
+      return {
+        text: section?.textContent ?? '',
+        height: box?.height ?? 0,
+        overlay: !!window.holdStill.ui.root.querySelector('.item-received-reveal, .modal .items-received'),
+      };
     });
-    check('item received: toast stays readable at 140% UI scale', /Hand Mirror/.test(scaled.text) && scaled.height >= 52, scaled);
+    check('item received: Gauntlet safe room lists the same summary at 140%', /Items received/.test(safe.text) && /Next night|Restock/.test(await page.textContent('.page-saferoom')) && safe.height > 40 && !safe.overlay, safe);
     await page.context().close();
   },
 };

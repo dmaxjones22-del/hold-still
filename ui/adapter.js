@@ -109,27 +109,27 @@ const slotCounts = (slots = []) => {
   return counts;
 };
 
-/** Toast newly granted in-run items. Starting loadout is ignored on the first synced frame. */
+/** Record newly granted in-run items. Starting loadout is ignored on the first synced frame. */
 function noticePickups(ui, game, before, next) {
-  if (ui.screen !== 'hud' || !ui.showItemReceived) return;
+  if (ui.screen !== 'hud' || !ui.noteRunPickup) return;
   const prev = slotCounts(before.inventory?.slots);
   const now = slotCounts(next.inventory?.slots);
   for (const [kind, n] of Object.entries(now)) {
     const gained = n - (prev[kind] || 0);
-    if (gained > 0) ui.showItemReceived({ id: kind, qty: gained }, { mode: 'toast' });
+    if (gained > 0) ui.noteRunPickup({ id: kind, qty: gained });
   }
   if ((next.carried || 0) > (before.carried || 0)) {
-    ui.showItemReceived({ id: 'fuse', qty: next.carried - before.carried }, { mode: 'toast' });
+    ui.noteRunPickup({ id: 'fuse', qty: next.carried - before.carried });
   }
-  if (next.hasCard && !before.hasCard) ui.showItemReceived({ id: 'keycard' }, { mode: 'toast' });
+  if (next.hasCard && !before.hasCard) ui.noteRunPickup({ id: 'keycard' });
   if ((next.notesFound || 0) > (before.notesFound || 0)) {
-    ui.showItemReceived({ id: 'note', qty: next.notesFound - before.notesFound }, { mode: 'toast' });
+    ui.noteRunPickup({ id: 'note', qty: next.notesFound - before.notesFound });
   }
-  if (next.carryingRadio && !before.carryingRadio) ui.showItemReceived({ id: 'radio' }, { mode: 'toast' });
+  if (next.carryingRadio && !before.carryingRadio) ui.noteRunPickup({ id: 'radio' });
   const held = game?.player?.runFoundCharms ?? [];
   const seen = ui._seenCharms ?? [];
   for (const id of held) {
-    if (!seen.includes(id)) ui.showItemReceived({ id, type: 'Charm' }, { mode: 'toast' });
+    if (!seen.includes(id)) ui.noteRunPickup({ id, type: 'Charm' });
   }
   ui._seenCharms = [...held];
 }
@@ -147,6 +147,7 @@ export function syncGame(ui, game, run, extra = {}, dt = 0) {
   ui.hud.update(next, dt);
 
   if (!before.seconds || before.seconds > next.seconds) {
+    ui.runReceived?.reset?.();
     ui._seenCharms = [...(game?.player?.runFoundCharms ?? [])];
     return; // the first frame of a run
   }
