@@ -10,7 +10,7 @@ import {
   persistableGauntletSave, startGauntletRun, clearGauntletLevel,
 } from '../src/gauntlet/run.js';
 import { weeklyRunPlan, weekNumber } from '../src/weekly/week.js';
-import { fetchWeeklyBoard, submitWeeklyScore } from '../src/weekly/client.js';
+import { fetchCampaignBoard, fetchWeeklyBoard, submitWeeklyScore } from '../src/weekly/client.js';
 import { scorePayload } from '../src/weekly/leaderboard.js';
 import { DEFAULT_MAP } from '../src/maps.js';
 
@@ -116,6 +116,9 @@ describe('G6 weekly leaderboard client fetches and submits scores', () => {
 
       const board = await fetchWeeklyBoard('solo', weekNumber(), server.base);
       assert.ok(board.rows.some((row) => row.username === 'weeklyqa' && row.depth === 4));
+
+      const campaign = await fetchCampaignBoard('solo', server.base);
+      assert.ok(Array.isArray(campaign.rows));
     } finally {
       server.stop();
     }

@@ -637,7 +637,6 @@ ui.openModePage = (mode) => {
   }
   ui.setSelection(selectionForMode(mode, mode === 'campaign' ? { campaignChapter: ui.selection.campaignChapter || ui.briefingChapter } : {}));
   ensureModePreview();
-  if (loadPickedMap(ui.selection, 'mode')) return;
   ui.show('mode');
   if (mode === 'campaign' || mode === 'challenges' || mode === 'gauntlet') {
     ui.boardSource = mode === 'campaign' ? 'campaign' : mode === 'challenges' ? 'weekly' : 'gauntlet';

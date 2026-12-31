@@ -580,7 +580,7 @@ const tests = {
     const text = await page.textContent('.page-results');
     check('results: getting out, with a best time', out && text.includes('You got out') && text.includes('New best time'), text);
     await press(page, 'change-run');
-    check('results: choosing another run', await screen(page) === 'setup');
+    check('results: choosing another run', await screen(page) === 'mode');
     await press(page, 'back');
     await press(page, 'back');
     check('menu: shows the best time', await screen(page) === 'menu' && /\d:\d\d/.test(await page.textContent('.menu-run')));
@@ -631,7 +631,7 @@ const tests = {
     await press(page, 'start-solo');
     await page.waitForURL(/map=mine/);
     await until(page, () => window.isReady, null, 30000);
-    check('map: another map loads, and setup is waiting there', await onScreen(page, 'setup'));
+    check('map: another map loads, and the mode page is waiting there', await onScreen(page, 'mode'));
     await press(page, 'start-solo');
     await onScreen(page, 'hud');
     check('map: with everything as picked', await run(page) === 'mine,crawler,radio,playing', await run(page));
@@ -654,7 +654,7 @@ const tests = {
     check('links: /play/ is the game, with query params intact', there === 'coop,ABCD,mine,radio', there);
     await play.context().close();
     const hosting = await openPage('/?debug&host=1');
-    check('links: ?host=1 opens hosting', await screen(hosting) === 'setup' && await hosting.locator('#hs-host-name').count() === 1);
+    check('links: ?host=1 opens the free play mode page', await screen(hosting) === 'mode' && await hosting.locator('#hs-host-name').count() === 1);
     await hosting.context().close();
 
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

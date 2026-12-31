@@ -40,8 +40,7 @@ export async function submitGauntletDepth(payload) {
   return authFetch('/api/gauntlet/depth', { method: 'POST', token: auth.token, body: payload });
 }
 
-export async function fetchCampaignBoard(board = 'solo') {
-  const base = authApiBase();
+export async function fetchCampaignBoard(board = 'solo', base = authApiBase()) {
   if (!base) return { board, rows: [] };
   const q = new URLSearchParams({ board });
   const res = await fetch(`${base}/api/campaign/board?${q}`, { cache: 'no-store' });
