@@ -2391,8 +2391,7 @@ export default {
   },
   {
    "id": "trophy_hollow",
-   "monster": "The Lantern Man",
-   "placeholderFrom": "The Hollow",
+   "monster": "The Hollow",
    "kind": "main",
    "triangles": 252,
    "unlocks": "signature_hollow_ribcage",
@@ -2419,7 +2418,8 @@ export default {
   },
   {
    "id": "trophy_tally",
-   "monster": "The Tally",
+   "monster": "The Twins",
+   "placeholderFrom": "The Tally",
    "kind": "main",
    "triangles": 116,
    "unlocks": "signature_tally_lung_pack",
@@ -2455,8 +2455,7 @@ export default {
   },
   {
    "id": "trophy_grinner",
-   "monster": "The Twins",
-   "placeholderFrom": "The Grinner",
+   "monster": "The Grinner",
    "kind": "main",
    "triangles": 188,
    "unlocks": "signature_grinner_mask",
@@ -2474,7 +2473,8 @@ export default {
   },
   {
    "id": "trophy_cold_one",
-   "monster": "The Cold One",
+   "monster": "The Lantern Man",
+   "placeholderFrom": "The Cold One",
    "kind": "main",
    "triangles": 234,
    "unlocks": "signature_cold_one_scarf",

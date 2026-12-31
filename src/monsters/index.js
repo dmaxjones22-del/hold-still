@@ -1,8 +1,8 @@
 // The monster roster and the picker.
 //
-// Selectable (?monster=): watcher | still | lantern | crawler | mimic | tally | moth | lullaby | taxidermist | twins
-//   | understudy | wraith | mourner | cold | inquisitor | sleeper | rot | echo | wendigo | gashadokuro
-// Cut but still loadable: hollow, grinner, shuck.  Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
+// Selectable (?monster=): watcher | still | hollow | crawler | mimic | twins | moth | lullaby | taxidermist | grinner
+//   | wraith | mourner | lantern | inquisitor | sleeper | rot | echo | wendigo | understudy | gashadokuro
+// Cut but still loadable: tally, cold, shuck.  Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
 // Wildcards (not in the picker): hunger, faceless, warden, collector, hostess,
 //   hush, shadow, puppeteer, swarm, caller, reflection, illusioner,
 //   llorona, kuchisake, domovoi, hungryghost, banshee, krasue, jorogumo, kappa
@@ -93,14 +93,7 @@ export const ROSTER = [
     id: 'hollow',
     name: 'The Hollow',
     blurb: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.',
-    disabled: true,
     make: (options) => new Hollow({ ...options, model: createHollowModel() }),
-  },
-  {
-    id: 'lantern',
-    name: 'The Lantern Man',
-    blurb: 'It only sees you in the dark. Flashlight, flares and work lamps hide you — a dead battery does not.',
-    make: (options) => new LanternMan({ ...options, model: createHollowModel() }),
   },
   {
     id: 'crawler',
@@ -118,7 +111,18 @@ export const ROSTER = [
     id: 'tally',
     name: 'The Tally',
     blurb: 'It counts your breaths. Hold your breath to go quiet — but run out and the gasp gives you away.',
+    disabled: true,
     make: (options) => new Tally({ ...options, model: createTallyModel() }),
+  },
+  {
+    id: 'twins',
+    name: 'The Twins',
+    blurb: 'Two bodies, one mind. Keep eyes on the Watcher so it cannot move. The Hunter is blind until the Watcher sees you. A hand mirror or stun on the Watcher blinds the link.',
+    make: (options) => {
+      const twins = new Twins({ ...options, model: createWatcherModel() });
+      twins.attachWatchModel(() => createStillOneModel());
+      return twins;
+    },
   },
   {
     id: 'moth',
@@ -142,24 +146,7 @@ export const ROSTER = [
     id: 'grinner',
     name: 'The Grinner',
     blurb: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.',
-    disabled: true,
     make: (options) => new Grinner({ ...options, model: createGrinnerModel() }),
-  },
-  {
-    id: 'twins',
-    name: 'The Twins',
-    blurb: 'Two bodies, one mind. Keep eyes on the Watcher so it cannot move. The Hunter is blind until the Watcher sees you. A hand mirror or stun on the Watcher blinds the link.',
-    make: (options) => {
-      const twins = new Twins({ ...options, model: createWatcherModel() });
-      twins.attachWatchModel(() => createStillOneModel());
-      return twins;
-    },
-  },
-  {
-    id: 'understudy',
-    name: 'The Understudy',
-    blurb: 'It studies how you hide and the paths you take. Clumsy at first, then waiting on your routes. Change lockers each round.',
-    make: (options) => new Understudy({ ...options, model: createInquisitorModel() }),
   },
   {
     id: 'wraith',
@@ -177,7 +164,14 @@ export const ROSTER = [
     id: 'cold',
     name: 'The Cold One',
     blurb: 'It never stops walking towards you, and it is faster in rooms it has frozen. Keep warm: heat holds it off.',
+    disabled: true,
     make: (options) => new ColdOne({ ...options, model: createColdModel() }),
+  },
+  {
+    id: 'lantern',
+    name: 'The Lantern Man',
+    blurb: 'It only sees you in the dark. Flashlight, flares and work lamps hide you — a dead battery does not.',
+    make: (options) => new LanternMan({ ...options, model: createHollowModel() }),
   },
   {
     id: 'inquisitor',
@@ -215,6 +209,12 @@ export const ROSTER = [
     blurb: 'A huge black dog at the edge of your vision. Each glimpse marks you; enough marks and it hunts you down.',
     disabled: true,
     make: (options) => new BlackShuck({ ...options, model: createBlackShuckModel() }),
+  },
+  {
+    id: 'understudy',
+    name: 'The Understudy',
+    blurb: 'It studies how you hide and the paths you take. Clumsy at first, then waiting on your routes. Change lockers each round.',
+    make: (options) => new Understudy({ ...options, model: createInquisitorModel() }),
   },
   {
     id: 'gashadokuro',

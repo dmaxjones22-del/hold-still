@@ -32,16 +32,19 @@ describe('roster swap', () => {
     assert.equal(resolveMonsterId('lantern'), 'lantern');
     assert.equal(resolveMonsterId('twins'), 'twins');
     assert.equal(resolveMonsterId('understudy'), 'understudy');
-    assert.equal(resolveMonsterId('hollow'), 'hollow');
+    assert.equal(resolveMonsterId('cold'), 'cold');
+    assert.equal(resolveMonsterId('tally'), 'tally');
     assert.equal(resolveMonsterId('warden'), 'watcher');
   });
 
   it('reuses cut trophy slots as placeholders', () => {
-    assert.equal(KIND_TO_TROPHY.lantern, 'trophy_hollow');
-    assert.equal(KIND_TO_TROPHY.twins, 'trophy_grinner');
+    assert.equal(KIND_TO_TROPHY.lantern, 'trophy_cold_one');
+    assert.equal(KIND_TO_TROPHY.twins, 'trophy_tally');
     assert.equal(KIND_TO_TROPHY.understudy, 'trophy_black_shuck');
     assert.equal(KIND_TO_TROPHY.warden, 'trophy_tenant');
-    assert.equal(TROPHY_KIND.trophy_hollow, 'lantern');
+    assert.equal(TROPHY_KIND.trophy_cold_one, 'lantern');
+    assert.equal(TROPHY_KIND.trophy_hollow, 'hollow');
+    assert.equal(TROPHY_KIND.trophy_grinner, 'grinner');
   });
 
   it('has tells, kill clips and a warden counter', () => {
@@ -56,7 +59,7 @@ describe('roster swap', () => {
     assert.ok(INCOMPATIBLE.lantern.has('moth'));
     assert.ok(!compatibleWildcards('twins').includes('echo'));
     assert.ok(INCOMPATIBLE.mimic.has('understudy'));
-    assert.deepEqual(CHAPTER_MONSTER_SWAP, { hollow: 'lantern', grinner: 'twins', shuck: 'understudy' });
+    assert.deepEqual(CHAPTER_MONSTER_SWAP, { cold: 'lantern', tally: 'twins', shuck: 'understudy' });
     assert.deepEqual(DISABLED_STRAYS, ['tenant']);
   });
 });

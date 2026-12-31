@@ -323,13 +323,12 @@ function findWallAndDoor(level, loudness = 18) {
 
 check('roster is twenty selectable mains', () => {
   assert.deepEqual(ACTIVE_ROSTER.map((e) => e.id), [
-    'watcher', 'still', 'lantern', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'twins',
-    'understudy',
-    'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'echo',
-    'wendigo', 'gashadokuro',
+    'watcher', 'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist', 'grinner',
+    'wraith', 'mourner', 'lantern', 'inquisitor', 'sleeper', 'rot', 'echo',
+    'wendigo', 'understudy', 'gashadokuro',
   ]);
-  assert.ok(ROSTER.some((e) => e.id === 'hollow' && e.disabled));
-  assert.ok(ROSTER.some((e) => e.id === 'grinner' && e.disabled));
+  assert.ok(ROSTER.some((e) => e.id === 'tally' && e.disabled));
+  assert.ok(ROSTER.some((e) => e.id === 'cold' && e.disabled));
   assert.ok(ROSTER.some((e) => e.id === 'shuck' && e.disabled));
 });
 
