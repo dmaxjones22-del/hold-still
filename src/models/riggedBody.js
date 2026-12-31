@@ -113,10 +113,16 @@ export class RiggedBody {
   }
 
   killClipFinished() {
-    if (!this._current || !this._onceClip) return false;
-    const dur = this._current.getClip()?.duration ?? 0;
-    if (dur <= 0) return !this._current.isRunning();
-    return this._current.time >= dur - 0.03 || !this._current.isRunning();
+    const act = this._current;
+    if (!act) return false;
+    const once = this._onceClip || act.loop === THREE.LoopOnce;
+    if (!once) return false;
+    const dur = act.getClip()?.duration ?? 0;
+    if (dur <= 0) return !act.isRunning() && act.time > 0;
+    if (act.time >= dur - 0.05) return true;
+    // LoopOnce + clampWhenFinished pauses and may drop the mixer slot before time
+    // sits in the 50ms finish window; still count it if we got through most of the clip.
+    return !act.isRunning() && act.time > dur * 0.5;
   }
 
   playClip(name, { once = false, speed = 1, fade = CROSSFADE, mirror = false } = {}) {
@@ -137,7 +143,8 @@ export class RiggedBody {
     }
     action.play();
     this._current = action;
-    if (once) this._onceClip = name;
+    this._lastClipName = action.getClip()?.name ?? name;
+    this._onceClip = once ? name : null;
   }
 
   blend(dt, pose) {
@@ -171,7 +178,9 @@ export class RiggedBody {
 
   syncAnimation(threat, pose = {}) {
     if (!threat) return;
-    if (threat._playKill && threat._killClipName && this._current?.isRunning?.()) return;
+    // Stay on the kill even after LoopOnce stops running. Otherwise the next
+    // resolve + playClip restarts the clip from 0 and killClipFinished never trips.
+    if (threat._playKill && threat._killClipName) return;
     if (this._onceClip === 'kill' && this._current?.isRunning?.()) return;
     if (this._onceClip === 'reveal_shriek' && this._current?.isRunning?.()) return;
     if (['banished', 'dissolve', 'overload'].includes(this._onceClip) && this._current?.isRunning?.()) return;

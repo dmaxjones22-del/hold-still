@@ -1282,7 +1282,8 @@ export class CoopSession {
     this.stepKill(monster, dt);
     this._wipeT = (this._wipeT ?? 0) + dt;
     const clipDone = typeof model?.killClipFinished !== 'function' || model.killClipFinished();
-    if (!clipDone && this._wipeT < 6) return;
+    const cap = Math.max(6, killClipDuration(monster) + 0.5);
+    if (!clipDone && this._wipeT < cap) return;
     this.teamWipeKill = false;
     game._disposeGoreKillFx?.();
     monster._playKill = false;

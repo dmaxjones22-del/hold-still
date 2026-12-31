@@ -89,6 +89,17 @@ const kill = CLEAN_KILL_CLIPS.watcher[0];
 watcher.playClip(kill, { once: true });
 watcher.setKillView(true, true);
 assert.equal(watcher._eyelids?.visible, true);
+{
+  const killThreat = {
+    kind: 'watcher', state: 'hunt', speed: 3, _playKill: true, _killClipName: kill,
+    stunFor: 0, snareHold: 0, frenzyFor: 0, pinned: 0,
+  };
+  const dur = watcher._current?.getClip()?.duration ?? 0;
+  assert.ok(dur > 1, 'watcher kill clip should have a real duration');
+  for (let t = 0; t < dur + 0.4; t += 0.05) watcher.update(0.05, { threat: killThreat });
+  assert.ok(watcher.killClipFinished(), 'kill clip must report finished without being restarted');
+  assert.ok((watcher._current?.time ?? 0) >= dur - 0.2, 'kill mixer time should remain at the end');
+}
 watcher.setKillView(false, false);
 
 const mimic = factories.createMimicModel();

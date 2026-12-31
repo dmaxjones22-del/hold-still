@@ -365,7 +365,9 @@ await withServer(async () => {
       }
       coop._checkTeamWipe('chase');
     });
-    const lossDeadline = Date.now() + 8000;
+    // Wipe waits on killClipFinished or clip duration + slack; Watcher kills
+    // and headless 50ms ticks can take well past 8s wall time.
+    const lossDeadline = Date.now() + 16000;
     let lossModes = ['playing', 'playing'];
     while (Date.now() < lossDeadline) {
       lossModes = await Promise.all([h2, a2].map(({ page }) =>
