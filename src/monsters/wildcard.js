@@ -279,8 +279,10 @@ export function rollWildcards({
   seed,
   allowedPool = null,
   chanceMul = 1,
+  maxCap = 3,
 }) {
-  const maxSlots = clampInt(urlMax ?? max, 0, 3, 1);
+  const cap = clampInt(maxCap, 1, 24, 3);
+  const maxSlots = clampInt(urlMax ?? max, 0, cap, 1);
   // `chance` is a 0–1 probability. URL `wildcardChance` is 0–100.
   const generalChance = (() => {
     if (urlChance != null && Number.isFinite(Number(urlChance))) {

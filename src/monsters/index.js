@@ -411,9 +411,10 @@ export function setMonster(game, id, { force = false } = {}) {
   return monster;
 }
 
-function spawnWildcardMonster(game, id) {
+function spawnWildcardMonster(game, id, { extraMain = false } = {}) {
   const entry = anyEntry(id);
   if (!entry) return null;
+  if (!extraMain && !WILDCARD_POOL.includes(entry.id)) return null;
   // Those with `ownKill` are shown doing it themselves. The rest leave the kill view to the main monster.
   const monster = entry.make({
     level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason, monster.ownKill ? monster : undefined),
@@ -422,9 +423,10 @@ function spawnWildcardMonster(game, id) {
     if (game.coop?.active && game.coop.isHost) game.coop.downRemote(id, reason, monster.ownKill ? monster : null);
   };
   monster.kind = entry.id;
-  monster.wildcard = true;
+  monster.wildcard = !extraMain;
+  monster.extraMain = extraMain;
   monster.anger = 0;
-  monster.scale = wildcardScale(entry.id);
+  monster.scale = extraMain ? 1 : wildcardScale(entry.id);
   wireMonster(monster, game);
   monster.onCry = (kind, strength) => game.coop?.passOnCry(kind, strength, monster);
   if (typeof monster.applyWildcardScale === 'function') monster.applyWildcardScale(monster.scale);
@@ -452,6 +454,13 @@ export function setWildcards(game, ids = []) {
   game.wildcard = list[0] ?? null;
   game.wildcardInfo = infos[0] ?? null;
   game.wildcardId = list[0]?.kind ?? null;
+  const extras = [];
+  for (const id of game.extraMainIds ?? []) {
+    const spawned = spawnWildcardMonster(game, id, { extraMain: true });
+    if (spawned) extras.push(spawned.monster);
+  }
+  game.extraMains = extras;
+  game.wildcards = [...list, ...extras];
   return list;
 }
 

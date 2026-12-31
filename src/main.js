@@ -19,6 +19,8 @@ import {
 } from './progression/accountSession.js';
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
 import { chapterById } from './campaign/chapters.js';
+import { currentGauntletLevel, startGauntletRun } from './gauntlet/run.js';
+import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -138,6 +140,15 @@ async function capturePointer() {
 function grantRunLoadout() {
   const store = ui.profile ?? window.holdStillProfile;
   if (!store) return [];
+  if (game.weekly) {
+    const kinds = weeklyFixedLoadout().items;
+    applyStartingLoadout(game, kinds);
+    return kinds;
+  }
+  if (game.gauntletRun?.index > 0 && game.gauntletRun.inventory?.length) {
+    applyStartingLoadout(game, game.gauntletRun.inventory);
+    return game.gauntletRun.inventory;
+  }
   const mine = ui.equippedLoadout ?? store.get().equippedLoadout;
   const kinds = prepareRunLoadout(store, mine);
   applyStartingLoadout(game, kinds);
@@ -191,6 +202,12 @@ function showEnd(result) {
   if (store) {
     progression = applyRunRewards(store, game, result, { coopPlayerId: coop.playerId });
   }
+  const g = progression?.summary?.gauntlet;
+  if (g && result.escaped && !g.ended) {
+    ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: 60, weekly: g.weekly };
+    ui.show('saferoom');
+    return;
+  }
   ui.showResults(resultData(ui, game, hud.run, result, { progression }));
 }
 
@@ -242,6 +259,7 @@ function loadPickedMap(selection, action) {
   try {
     sessionStorage.setItem(PENDING_KEY, JSON.stringify({
       action, name: selection.name, campaignChapter: selection.campaignChapter || 0,
+      gauntlet: !!selection.gauntlet, weekly: !!selection.weekly,
     }));
   } catch { /* the menu opens instead */ }
   const url = settingsUrl(selection);
@@ -395,12 +413,50 @@ function toMainMenu() {
   ui.show('menu');
 }
 
+function bindGauntletFromSelection() {
+  const store = ui.profile ?? window.holdStillProfile;
+  const weekly = !!ui.selection.weekly;
+  const gauntlet = !!ui.selection.gauntlet || weekly;
+  game.weekly = weekly;
+  if (!gauntlet) {
+    game.gauntletRun = null;
+    game.gauntletLevel = null;
+    return;
+  }
+  let run = store?.get()?.gauntletRun;
+  if (!run || run.ended || !!run.weekly !== weekly) {
+    const week = weekNumber();
+    run = startGauntletRun({
+      seed: weekly ? weeklySeed(week) : (Date.now() ^ (Math.random() * 1e9)),
+      players: 1,
+      weekly,
+      modifiers: weekly ? modifiersForWeek(week).map((m) => m.id) : [],
+    });
+    store?.saveGauntletRun?.(run);
+  }
+  const level = currentGauntletLevel(run);
+  game.gauntletRun = run;
+  game.gauntletLevel = level;
+  if (level) {
+    ui.setSelection({
+      map: level.mapId,
+      monster: level.monster,
+      mission: level.mission,
+      gauntlet: true,
+      weekly,
+      campaignChapter: 0,
+    });
+  }
+}
+
 function playSolo() {
   if (game.coop?.active) return;
   game.coop = null; // the room has gone, so play on alone
+  bindGauntletFromSelection();
   useSelection(ui.selection);
   game.campaignChapter = Number(ui.selection.campaignChapter) || 0;
-  game.soloPerks = ui.filteredSoloPerks?.() ?? ui.selection.soloPerks ?? [];
+  if (game.weekly) game.soloPerks = weeklyFixedLoadout().perks;
+  else game.soloPerks = ui.filteredSoloPerks?.() ?? ui.selection.soloPerks ?? [];
   play();
 }
 
@@ -468,6 +524,13 @@ ui.setHandlers({
   'retry-load': () => { ui.clearLoadingError(); play(); },
   abandon: toMainMenu,
   'main-menu': toMainMenu,
+  'gauntlet-continue'() {
+    ui.selection.gauntlet = true;
+    ui.selection.weekly = !!game.weekly || !!ui.selection.weekly;
+    if (!loadPickedMap({ ...ui.selection, map: currentGauntletLevel(game.gauntletRun)?.mapId ?? ui.selection.map }, 'solo')) {
+      playSolo();
+    }
+  },
   'change-run'() {
     toMainMenu();
     ui.show('setup', { mode: 'solo' });
@@ -559,6 +622,9 @@ if (saved) {
   if (pending.campaignChapter) {
     const ch = chapterById(pending.campaignChapter);
     if (ch) ui.setSelection({ campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
+  }
+  if (pending.gauntlet || pending.weekly) {
+    ui.setSelection({ gauntlet: !!pending.gauntlet, weekly: !!pending.weekly, campaignChapter: 0 });
   }
   ui.show('setup', { mode: pending.action });
   if (pending.action === 'host') {

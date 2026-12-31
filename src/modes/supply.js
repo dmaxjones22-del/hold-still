@@ -156,7 +156,7 @@ export function interact(o, target, actor) {
         return true;
       }
       o.delivered++;
-      o.checkpoint = true;
+      o.checkpoint = !(o.game.gauntletLevel || o.game.weekly);
       game.audio.installFuse(o.dropThing);
       game.makeNoise(actor.x, actor.z, 8);
       game.announce(o.delivered >= o.medicineNeeded ? 'That is all of it. Unlock the exit.' : `Delivered ${o.delivered}/${o.medicineNeeded}. Checkpoint saved.`, 4);

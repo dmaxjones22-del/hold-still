@@ -462,7 +462,8 @@ export class CoopSession {
       hits: this.hits,
       events: this.events,
       wildcard: game.wildcardId || null,
-      wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 3),
+      wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 24),
+      extraMains: [...(game.extraMainIds ?? [])].slice(0, 8),
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
       mapId: game.level.map?.id ?? 'original',
@@ -490,6 +491,7 @@ export class CoopSession {
       ? state.wildcards
       : (state.wildcard ? [state.wildcard] : []);
     const cur = game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []);
+    if (Array.isArray(state.extraMains)) game.extraMainIds = state.extraMains;
     if (nextWild.join() !== cur.join()) void game.applyWildcardIds(nextWild);
     if (Array.isArray(state.banished)) game.applyBanished(state.banished);
     this._applyThreatBody(game.monster, state.monster, { main: true });

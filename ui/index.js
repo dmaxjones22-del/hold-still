@@ -17,11 +17,14 @@ import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
+import { isGauntletUnlocked } from '../src/gauntlet/run.js';
+import { SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
+import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
-export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','none'];
+export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','gauntlet','weekly','saferoom','boards','none'];
 const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup' };
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
@@ -242,8 +245,9 @@ export class HoldStillUI {
     if (this.modal.childElementCount) { this.closeModal(); return; }
     switch (this.screen) {
       case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
-      case 'setup': case 'coop': case 'campaign': this.show('menu'); break;
+      case 'setup': case 'coop': case 'campaign': case 'gauntlet': case 'weekly': case 'boards': this.show('menu'); break;
       case 'briefing': this.show('campaign'); break;
+      case 'saferoom': this.emit('gauntlet-continue', {}); break;
       case 'pause': this.emit('resume', {}); break;
       case 'lobby': this.confirmLeave(); break;
       default: break;
@@ -396,6 +400,8 @@ export class HoldStillUI {
     const signed = this.signedInUser();
     const items = [
       ['campaign','Campaign','book'],
+      ['gauntlet','Gauntlet','warn'],
+      ['weekly','Weekly','credits'],
       ['solo','Play solo','solo'],
       ['coop','Play co-op','team'],
       ['prep','Prep Room','team'],
@@ -686,6 +692,66 @@ export class HoldStillUI {
       '<p class="lede small-lede">Clear a chapter to unlock its monster, mode and the next night. Fail and retry. Chapters 10, 15 and 20 are boss nights.</p>' +
       '<div class="choice-list chapter-list">' + cards + '</div></div></div>' +
       this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
+  }
+
+  renderGauntlet() {
+    const snap = this.profileSnapshot();
+    const open = isGauntletUnlocked(snap);
+    const depth = snap.gauntlet?.bestDepth?.solo || 0;
+    const resume = snap.gauntletRun && !snap.gauntletRun.ended && !snap.gauntletRun.weekly;
+    return this.header('Gauntlet') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">100 nights · permadeath</div>' +
+      '<h2>The Gauntlet</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      (open
+        ? '<p class="lede">Reach and escape night 100. Items carry. Dead co-op players are out until the run ends.</p>'
+        : '<p class="lede">Unlocks after you clear campaign chapter 20.</p>') +
+      '<section class="panel coop-card"><div class="eyebrow">Best depth</div><p>Solo ' + depth +
+      ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p></section>' +
+      '<div class="setup-bottom panel" style="margin-top:20px">' +
+      (open ? (resume ? btn('resume-gauntlet', 'Resume night ' + ((snap.gauntletRun.index || 0) + 1), 'primary large', 'data-autofocus') : btn('start-gauntlet', 'Start a run ' + ico('arrow'), 'primary large', 'data-autofocus')) : '') +
+      btn('boards', 'Leaderboard', 'ghost large') +
+      '</div></div>' + this.footer(open ? 'Resume is allowed between nights.' : 'Beat Find Nell to unlock.');
+  }
+
+  renderWeekly() {
+    const week = weekNumber();
+    const mods = modifiersForWeek(week);
+    return this.header('Weekly challenge') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Week ' + week + ' · resets Monday UTC</div>' +
+      '<h2>This week’s Gauntlet</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<p class="lede">Same seed, same loadout for everyone: ' + WEEKLY_LOADOUT.items.join(', ') + '. No charms. Profile unlocks do not apply.</p>' +
+      '<section class="panel coop-card"><div class="eyebrow">Modifiers</div>' +
+      mods.map((m) => '<p><b>' + esc(m.name) + '</b> — ' + esc(m.effect) + '</p>').join('') + '</section>' +
+      '<div class="setup-bottom panel" style="margin-top:20px">' +
+      btn('start-weekly', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('boards', 'Leaderboards', 'ghost large') +
+      '</div></div>' + this.footer('Top 10: week badge + trophy. No charm rewards.');
+  }
+
+  renderSaferoom() {
+    const s = this.saferoom ?? { depth: 0, next: 1, seconds: SAFE_ROOM_SECONDS };
+    return this.header('Safe room') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared</div>' +
+      '<h2>Restock</h2></div></div>' +
+      '<p class="lede">You have about a minute. Inventory carries into night ' + s.next + '.</p>' +
+      '<div class="setup-bottom panel">' +
+      btn('gauntlet-continue', 'Next night ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('abandon', 'End the run', 'ghost large') +
+      '</div></div>' + this.footer('Permadeath. Leaving ends the Gauntlet.');
+  }
+
+  renderBoards() {
+    const rows = this.boardRows ?? [];
+    const board = this.boardKind ?? 'solo';
+    return this.header('Boards') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Gauntlet · weekly</div>' +
+      '<h2>Leaderboards</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<div class="choice-list">' +
+      ['solo','duo','squad'].map((b) => btn('board-' + b, b, b === board ? 'primary' : 'ghost')).join('') +
+      '</div>' +
+      '<section class="panel coop-card" style="margin-top:16px">' +
+      (rows.length ? rows.map((r) => '<p>#' + (r.rank || '') + ' ' + esc(r.username || r.accountId) + ' · depth ' + (r.depth || 0) + '</p>').join('') : '<p class="muted">No scores yet.</p>') +
+      '</section></div>' + this.footer('Signed-in scores land on the Render server.');
   }
 
   renderBriefing() {
@@ -1316,6 +1382,30 @@ export class HoldStillUI {
     if (!action) return;
     switch (action) {
       case 'campaign': this.show('campaign'); break;
+      case 'gauntlet': this.show('gauntlet'); break;
+      case 'weekly': this.show('weekly'); break;
+      case 'boards': this.show('boards'); break;
+      case 'board-solo': this.boardKind = 'solo'; this.render(); break;
+      case 'board-duo': this.boardKind = 'duo'; this.render(); break;
+      case 'board-squad': this.boardKind = 'squad'; this.render(); break;
+      case 'start-gauntlet': {
+        this.profile?.saveGauntletRun?.(null);
+        Object.assign(this.selection, { gauntlet: true, weekly: false, campaignChapter: 0 });
+        this.emit('solo', { ...this.selection });
+        break;
+      }
+      case 'resume-gauntlet': {
+        Object.assign(this.selection, { gauntlet: true, weekly: false, campaignChapter: 0 });
+        this.emit('solo', { ...this.selection });
+        break;
+      }
+      case 'start-weekly': {
+        this.profile?.saveGauntletRun?.(null);
+        Object.assign(this.selection, { gauntlet: true, weekly: true, campaignChapter: 0 });
+        this.emit('solo', { ...this.selection });
+        break;
+      }
+      case 'gauntlet-continue': this.emit('gauntlet-continue', {}); break;
       case 'briefing': {
         this.briefingChapter = Number(el.dataset.chapter) || 1;
         this.show('briefing', { chapter: this.briefingChapter });
