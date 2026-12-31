@@ -41,10 +41,14 @@ export function isGoreMappingLoaded() {
   return Boolean(catalog?.kills?.length);
 }
 
-export function goreKillsForKind(kind) {
+export function goreKillsForKind(kind, monsterFile = null) {
   if (!catalog) return [];
   const name = KIND_TO_CHARACTER[kind] ?? kind;
-  return byMonster.get(name) ?? [];
+  const rows = byMonster.get(name) ?? [];
+  if (!monsterFile) return rows;
+  const file = monsterFile.endsWith('.glb') ? monsterFile : `${monsterFile}.glb`;
+  const matched = rows.filter((row) => !row.monster_file || row.monster_file === file);
+  return matched.length ? matched : rows;
 }
 
 /** Map authoring file path to repo kebab-case GLB under animated/gore-props/. */

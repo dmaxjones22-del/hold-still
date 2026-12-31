@@ -473,6 +473,102 @@ const TELLS = {
     },
   },
 
+  wendigo: {
+    blurb: 'A dry branch scrape overhead, then a heavier shift on the rafters.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.8 - strength * 0.7, 3.8 - strength * 1.2)) return;
+      const at = fuzzyAt(threat, 3.2);
+      at.y = (threat.height ?? 2) + 1;
+      softBurst(audio, at, { duration: 0.22, freq: 280, sweepTo: 110, type: 'lowpass', gain: 1.1 * strength, echo: 0.5 });
+    },
+  },
+  shuck: {
+    blurb: 'A far-off hound, only when it is not in front of you.',
+    update(ctx) {
+      const { audio, threat, strength, state, player } = ctx;
+      if (ctx.game?.isInFront?.(threat)) return;
+      if (!tickTimer(state, 'in', ctx.dt, 2 - strength, 4.2 - strength * 1.3)) return;
+      softTone(audio, fuzzyAt(threat, 4), { type: 'triangle', from: 90, to: 55, duration: 0.55, gain: 0.1 * strength, echo: 0.6 });
+      void player;
+    },
+  },
+  gashadokuro: {
+    blurb: 'Teeth chattering, huge and dry, from outside the walls.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 0.7 - strength * 0.2, 1.5 - strength * 0.4)) return;
+      const at = fuzzyAt(threat, 5);
+      for (let i = 0; i < 3; i++) {
+        softBurst(audio, at, { duration: 0.04, freq: 1800 + i * 80, type: 'bandpass', q: 6, gain: 0.8 * strength, echo: 0.2, delay: i * 0.05 });
+      }
+    },
+  },
+  llorona: {
+    blurb: 'A woman weeping, always a room away.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.2 - strength, 4.6 - strength * 1.3)) return;
+      softTone(audio, fuzzyAt(threat, 3.5), { type: 'sine', from: 320, to: 210, duration: 0.7, gain: 0.08 + strength * 0.08, echo: 0.75 });
+    },
+  },
+  kuchisake: {
+    blurb: 'Scissors snicking shut, then a polite question you almost hear.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2 - strength * 0.8, 4 - strength)) return;
+      const at = fuzzyAt(threat, 2.8);
+      softBurst(audio, at, { duration: 0.06, freq: 2400, type: 'bandpass', q: 4, gain: 0.9 * strength, echo: 0.25 });
+    },
+  },
+  domovoi: {
+    blurb: 'A small thing settling by the hearth, like a log taking the flame.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.4 - strength, 5 - strength * 1.4)) return;
+      softBurst(audio, fuzzyAt(threat, 2), { duration: 0.2, freq: 160, sweepTo: 80, type: 'lowpass', gain: 0.9 * strength, echo: 0.45 });
+    },
+  },
+  hungryghost: {
+    blurb: 'A wet inhale that never finishes, and a greenish hush.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.6 - strength * 0.5, 3.2 - strength)) return;
+      softTone(audio, fuzzyAt(threat, 3), { type: 'sawtooth', from: 70, to: 40, duration: 0.8, gain: 0.07 * strength, echo: 0.7 });
+    },
+  },
+  banshee: {
+    blurb: 'A thin wail, far off, that wants a name.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.6 - strength, 5.2 - strength * 1.5)) return;
+      softTone(audio, fuzzyAt(threat, 4), { type: 'sine', from: 680, to: 420, duration: 0.9, gain: 0.06 + strength * 0.07, echo: 0.85 });
+    },
+  },
+  krasue: {
+    blurb: 'Organs dripping, and a hover just above the floor.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.4 - strength * 0.4, 3 - strength * 0.8)) return;
+      softBurst(audio, fuzzyAt(threat, 2.5), { duration: 0.12, freq: 900, sweepTo: 300, type: 'bandpass', gain: 0.8 * strength, echo: 0.4 });
+    },
+  },
+  jorogumo: {
+    blurb: 'Silk stretching in a hallway you have not reached.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2 - strength, 4.2 - strength * 1.2)) return;
+      softTone(audio, fuzzyAt(threat, 3), { type: 'triangle', from: 520, to: 480, duration: 0.4, gain: 0.07 * strength, echo: 0.55 });
+    },
+  },
+  kappa: {
+    blurb: 'Water slopping in a shallow dish, then a frog-wet hop.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 1.8 - strength * 0.6, 3.6 - strength)) return;
+      softBurst(audio, fuzzyAt(threat, 2.8), { duration: 0.15, freq: 700, sweepTo: 220, type: 'bandpass', gain: 0.85 * strength, echo: 0.4 });
+    },
+  },
   illusioner: {
     blurb: 'A faint humming in the air, as from the rim of a wet glass.',
     update(ctx) {

@@ -1078,7 +1078,7 @@ export class Game {
     this._killVictimRemoteId = null;
     this._disposeGoreKillFx?.();
     if (model?.usesAnimated && monsterHasKillClips(kind)) {
-      const pick = pickKillClip(kind, monster._killClipIndex, goreOn, model.actions);
+      const pick = pickKillClip(kind, monster._killClipIndex, goreOn, model.actions, model.assetKey);
       if (pick) {
         monster._playKill = true;
         monster._killClipIndex = pick.index;

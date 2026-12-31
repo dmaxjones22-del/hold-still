@@ -11,6 +11,7 @@ export const WILDCARD_POOL = [
   'hunger', 'faceless', 'tenant', 'collector', 'hostess',
   'hush', 'shadow', 'puppeteer', 'swarm',
   'caller', 'reflection', 'illusioner',
+  'llorona', 'kuchisake', 'domovoi', 'hungryghost', 'banshee', 'krasue', 'jorogumo', 'kappa',
 ];
 
 /** Pairs that are confusing or unfair together. Main id → wildcards to skip. */
@@ -29,6 +30,10 @@ export const INCOMPATIBLE = {
   moth: new Set(['swarm']),
   rot: new Set(['hunger']),
   sleeper: new Set(['swarm']),
+  grinner: new Set(['shuck']),
+  shuck: new Set(['grinner']),
+  lullaby: new Set(['llorona']),
+  llorona: new Set(['lullaby']),
 };
 
 /**
@@ -111,6 +116,54 @@ export const AFFINITY = {
     weight: 1,
     homes: [
       { maps: ['subway', 'school'], chance: 0.35 },
+    ],
+  },
+  llorona: {
+    weight: 1,
+    homes: [
+      { maps: ['flooded'], chance: 0.4 },
+    ],
+  },
+  kuchisake: {
+    weight: 1,
+    homes: [
+      { maps: ['school', 'hospital'], chance: 0.36 },
+    ],
+  },
+  domovoi: {
+    weight: 1,
+    homes: [
+      { maps: ['lodge', 'original'], chance: 0.38 },
+    ],
+  },
+  hungryghost: {
+    weight: 1,
+    homes: [
+      { maps: ['hospital', 'mine'], chance: 0.35 },
+    ],
+  },
+  banshee: {
+    weight: 1,
+    homes: [
+      { maps: ['forest', 'lodge'], chance: 0.38 },
+    ],
+  },
+  krasue: {
+    weight: 1,
+    homes: [
+      { maps: ['hospital', 'farm'], chance: 0.35 },
+    ],
+  },
+  jorogumo: {
+    weight: 1,
+    homes: [
+      { maps: ['school', 'mine'], chance: 0.36 },
+    ],
+  },
+  kappa: {
+    weight: 1,
+    homes: [
+      { maps: ['flooded', 'forest'], chance: 0.4 },
     ],
   },
 };

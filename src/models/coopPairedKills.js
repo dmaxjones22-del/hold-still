@@ -42,6 +42,17 @@ export const KIND_TO_CHARACTER = {
   caller: 'Caller',
   reflection: 'Reflection',
   illusioner: 'Illusioner',
+  wendigo: 'Wendigo',
+  shuck: 'Black Shuck',
+  gashadokuro: 'Gashadokuro',
+  llorona: 'La Llorona',
+  kuchisake: 'Kuchisake-onna',
+  domovoi: 'Domovoi',
+  hungryghost: 'Hungry Ghost',
+  banshee: 'Banshee',
+  krasue: 'Krasue',
+  jorogumo: 'Jorogumo',
+  kappa: 'Kappa',
 };
 
 function assetUrl(file) {
@@ -61,6 +72,7 @@ async function readMapping() {
   }
   for (const row of rows) {
     mapping.set(`${row.character}|${row.clip}`, row.survivor_clip);
+    if (row.monster_file) mapping.set(`${row.character}|${row.clip}|${row.monster_file}`, row.survivor_clip);
   }
 }
 
@@ -86,10 +98,14 @@ export function isCoopPairedKillsLoaded() {
   return Boolean(pairedSourceRoot && pairedClips.size);
 }
 
-export function pairedSurvivorClipForKill(kind, monsterKillClip) {
+export function pairedSurvivorClipForKill(kind, monsterKillClip, monsterFile = null) {
   if (!kind || !monsterKillClip) return null;
   const character = KIND_TO_CHARACTER[kind] ?? kind;
-  const name = mapping.get(`${character}|${monsterKillClip}`);
+  const file = monsterFile
+    ? (monsterFile.endsWith('.glb') ? monsterFile : `${monsterFile}.glb`)
+    : null;
+  const name = (file && mapping.get(`${character}|${monsterKillClip}|${file}`))
+    ?? mapping.get(`${character}|${monsterKillClip}`);
   return name && pairedClips.has(name) ? name : null;
 }
 

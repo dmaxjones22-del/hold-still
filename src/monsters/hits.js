@@ -113,7 +113,9 @@ export function applyThrownHit(threat, kind, seconds, { at, game, onWall = false
       threat.lock = null;
       threat.enter?.('drift');
     }
+    threat.onFlareHit?.();
   }
+  if (kind === 'bottle') threat.onBottleHit?.();
   if (kind === 'musicbox' && threat.kind === 'lullaby') {
     threat.wound = Math.max(threat.wound ?? 0, 0.85);
     threat.calmFromBox = Math.max(threat.calmFromBox ?? 0, 20);

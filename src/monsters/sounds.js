@@ -237,6 +237,81 @@ export const Sounds = {
   illusionReach(audio, monster, weight = 1) {
     audio.tone({ at: at(monster), type: 'triangle', from: 300, to: 780, duration: 0.65, gain: 0.35 * weight, attack: 0.3, echo: 0.8 });
   },
+  wendigoGrow(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 60, to: 40, duration: 0.8, gain: 0.5 * weight, echo: 0.7 });
+  },
+  wendigoClimb(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.4, freq: 240, sweepTo: 90, type: 'lowpass', gain: 3 * weight, echo: 0.6 });
+  },
+  wendigoDrop(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.35, freq: 120, sweepTo: 40, gain: 6 * weight, echo: 0.7 });
+  },
+  shuckMark(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'triangle', from: 110, to: 70, duration: 0.4, gain: 0.35 * weight, echo: 0.5 });
+  },
+  gashaChatter(audio, monster, weight = 1) {
+    for (let i = 0; i < 4; i++) audio.burst({ at: at(monster), duration: 0.04, freq: 1600 + i * 40, type: 'bandpass', q: 5, gain: 2 * weight, delay: i * 0.05, echo: 0.25 });
+  },
+  gashaReach(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.5, freq: 180, sweepTo: 70, gain: 4 * weight, echo: 0.8 });
+  },
+  lloronaWeep(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 340, to: 220, duration: 0.7, gain: 0.28 * weight, echo: 0.8 });
+  },
+  lloronaWail(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 480, to: 200, duration: 1.1, gain: 0.55 * weight, echo: 0.9 });
+  },
+  kuchisakeAsk(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'triangle', from: 280, to: 240, duration: 0.35, gain: 0.3 * weight, echo: 0.5 });
+  },
+  kuchisakeReveal(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.3, freq: 900, sweepTo: 300, gain: 4 * weight, echo: 0.6 });
+  },
+  kuchisakeAdmire(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 520, to: 400, duration: 0.6, gain: 0.25 * weight, echo: 0.6 });
+  },
+  domovoiSalt(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.2, freq: 3200, type: 'highpass', gain: 1.2 * weight, echo: 0.3 });
+  },
+  domovoiGrow(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 80, to: 50, duration: 1, gain: 0.45 * weight, echo: 0.7 });
+  },
+  domovoiStir(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.12, freq: 200, type: 'lowpass', gain: 1.6 * weight, echo: 0.4 });
+  },
+  ghostDrain(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 90, to: 50, duration: 0.8, gain: 0.3 * weight, echo: 0.7 });
+  },
+  ghostCalm(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'triangle', from: 400, to: 260, duration: 0.7, gain: 0.22 * weight, echo: 0.6 });
+  },
+  bansheeWail(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 720, to: 380, duration: 1.2, gain: 0.5 * weight, echo: 1 });
+  },
+  bansheePoint(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.15, freq: 1400, type: 'bandpass', gain: 2.4 * weight, echo: 0.5 });
+  },
+  bansheeWrap(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.4, freq: 500, sweepTo: 180, type: 'lowpass', gain: 2 * weight, echo: 0.5 });
+  },
+  krasueDart(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.12, freq: 1100, sweepTo: 400, gain: 2.2 * weight, echo: 0.4 });
+  },
+  krasueSalt(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.3, freq: 2800, type: 'highpass', gain: 1.5 * weight, echo: 0.4 });
+  },
+  jorogumoRise(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'triangle', from: 140, to: 90, duration: 0.8, gain: 0.4 * weight, echo: 0.6 });
+  },
+  jorogumoBurn(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.9, freq: 900, sweepTo: 200, type: 'bandpass', gain: 3 * weight, echo: 0.5 });
+  },
+  kappaLunge(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.25, freq: 400, sweepTo: 120, gain: 4 * weight, echo: 0.5 });
+  },
+  kappaSpill(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.4, freq: 1200, sweepTo: 400, type: 'bandpass', gain: 2.5 * weight, echo: 0.6 });
+  },
   /** Quiet win sting when a wildcard is banished. */
   banishSting(audio, monster, weight = 1) {
     audio.tone({ at: at(monster), type: 'sine', from: 520, to: 260, duration: 0.35, gain: 0.35 * weight, echo: 0.6 });
@@ -264,6 +339,11 @@ for (const kind of [
   'wraithRise', 'wraithFly', 'wraithLunge', 'wraithRecoil', 'mournerSniff', 'mournerSob', 'iceCreak',
   'chainSettle', 'chainPull', 'interrogate', 'sleeperWake', 'rotSizzle',
   'callerVoice', 'callerUnhinge', 'callerHangUp', 'glassStep', 'glassCrack', 'fakeVanish', 'fakeScream', 'illusionReach',
+  'wendigoGrow', 'wendigoClimb', 'wendigoDrop', 'shuckMark', 'gashaChatter', 'gashaReach',
+  'lloronaWeep', 'lloronaWail', 'kuchisakeAsk', 'kuchisakeReveal', 'kuchisakeAdmire',
+  'domovoiSalt', 'domovoiGrow', 'domovoiStir', 'ghostDrain', 'ghostCalm',
+  'bansheeWail', 'bansheePoint', 'bansheeWrap', 'krasueDart', 'krasueSalt',
+  'jorogumoRise', 'jorogumoBurn', 'kappaLunge', 'kappaSpill',
 ]) {
   CRIES[kind] = (monster, strength) => Sounds[kind](monster.audio, monster, strength);
 }

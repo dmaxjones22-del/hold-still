@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
-import { animatedPathForKey, ROT_KEYS } from './animatedKeys.js';
+import { animatedPathForKey, ROT_KEYS, JOROGUMO_PROP_KEYS } from './animatedKeys.js';
 import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.js';
 import { isCoopPossessedLoaded, loadCoopPossessed } from './coopPossessed.js';
 import { skinTexture } from '../textures.js';
@@ -52,6 +52,22 @@ export const TARGET_HEIGHT = {
   swarm: 1.05,
   'swarm-bug': 0.12,
   'tenant-keys': 0.34,
+  'wendigo-stage-1': 3,
+  'wendigo-stage-2': 3.75,
+  'wendigo-stage-3': 4.5,
+  shuck: 1.55,
+  'shuck-half': 1.55,
+  gashadokuro: 15,
+  llorona: 1.85,
+  'llorona-angry': 1.85,
+  kuchisake: 1.78,
+  domovoi: 0.95,
+  hungryghost: 1.7,
+  banshee: 1.9,
+  krasue: 0.7,
+  'krasue-body': 1.65,
+  jorogumo: 2.05,
+  kappa: 1.25,
 };
 
 export const SURVIVOR_VARIANTS = ['survivor', 'survivor-grey', 'survivor-olive', 'survivor-rust'];
@@ -61,7 +77,12 @@ export const FACELESS_VARIANTS = ['faceless', 'faceless-grey', 'faceless-olive',
 export const REFLECTION_VARIANTS = ['reflection', 'reflection-grey', 'reflection-olive', 'reflection-rust'];
 
 /** Models whose own see-through, cut-out and glowing materials are kept. The rest are flattened to opaque. */
-const KEEPS_MATERIALS = new Set(['wraith', 'mourner', 'cold', 'inquisitor', 'caller', 'sleeper', 'illusioner', 'illusioner-exposed', 'rot', ...REFLECTION_VARIANTS]);
+const KEEPS_MATERIALS = new Set([
+  'wraith', 'mourner', 'cold', 'inquisitor', 'caller', 'sleeper', 'illusioner', 'illusioner-exposed', 'rot',
+  ...REFLECTION_VARIANTS,
+  'shuck-half', 'hungryghost', 'krasue', 'banshee', 'llorona', 'llorona-angry', 'wendigo-stage-1', 'wendigo-stage-2',
+  'wendigo-stage-3', 'gashadokuro', 'jorogumo',
+]);
 const STAND_IN_TINT = {};
 
 export const PROP_KEYS = [
@@ -388,7 +409,7 @@ export function templateFaceY(key) {
 }
 
 export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
-  const keys = new Set([monsterId]);
+  const keys = new Set(monsterId === 'wendigo' ? [] : [monsterId]);
   if (monsterId === 'rot') {
     keys.add('rot');
     for (const k of ROT_KEYS) keys.add(k);
@@ -400,6 +421,15 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
   }
   if (monsterId === 'taxidermist') keys.add('taxidermist-poses');
   if (monsterId === 'echo') keys.add('echo-trail');
+  if (monsterId === 'wendigo') {
+    keys.add('wendigo-stage-1');
+    keys.add('wendigo-stage-2');
+    keys.add('wendigo-stage-3');
+  }
+  if (monsterId === 'shuck') {
+    keys.add('shuck');
+    keys.add('shuck-half');
+  }
   for (const id of wildcardIds) {
     if (id === 'collector') {
       keys.add('collector');
@@ -436,6 +466,19 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
       keys.add('illusioner-exposed');
     }
     if (id === 'reflection') for (const k of REFLECTION_VARIANTS) keys.add(k);
+    if (id === 'llorona') {
+      keys.add('llorona');
+      keys.add('llorona-angry');
+    }
+    if (id === 'krasue') {
+      keys.add('krasue');
+      keys.add('krasue-body');
+    }
+    if (id === 'jorogumo') {
+      keys.add('jorogumo');
+      for (const k of JOROGUMO_PROP_KEYS) keys.add(k);
+    }
+    if (['kuchisake', 'domovoi', 'hungryghost', 'banshee', 'kappa'].includes(id)) keys.add(id);
   }
   if (coop || missionId === 'rescue') {
     for (const k of SURVIVOR_VARIANTS) keys.add(k);
