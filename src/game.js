@@ -470,6 +470,9 @@ export class Game {
       player.update(dt, keys);
       this.heldView.update(dt);
       tickSalts(player, dt);
+      if (coop?.active && coop.isHost) {
+        for (const remote of coop.remotes?.values() ?? []) tickSalts(remote, dt);
+      }
       if (player.mirrorFor > 0) this.updateMirror(dt);
       if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
     }
@@ -841,8 +844,10 @@ export class Game {
       const { selected, current } = player.inventory;
       if (useSelectedItem(this)) {
         this.heldView.use();
-        coop?.reportUse(selected, current);
-        this.noteItemUse(player);
+        if (current !== 'flashlight') {
+          coop?.reportUse(selected, current);
+          this.noteItemUse(player);
+        }
       }
     }
   }
@@ -857,10 +862,11 @@ export class Game {
     const { player } = this;
     if (!player.toggleFlashlight()) {
       this.audio.denied();
-      return;
+      return false;
     }
     this.audio.click();
     this.playerNoise(NOISE.click);
+    return true;
   }
 
   interact() {
