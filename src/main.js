@@ -399,7 +399,8 @@ ui.setHandlers({
   'lobby-settings': (settings) => coop.setSettings(settings),
   'pick-perk': ({ perkId }) => coop.pickPerk(perkId),
   'pick-charms': ({ charmIds }) => coop.pickCharms(charmIds),
-  'pick-cosmetics': ({ cosmetics, colors }) => coop.pickCosmetics(cosmetics, colors),
+  'pick-cosmetics': ({ cosmetics, colors, hungTrophies, cleanEscapes }) =>
+    coop.pickCosmetics(cosmetics, colors, hungTrophies, cleanEscapes),
   'lobby-ready': ({ ready }) => coop.setReady(ready),
   'set-loadout': ({ loadout }) => coop.setLoadout(loadout),
   'profile-buy-perk': ({ perkId }) => ui.buyPerk?.(perkId),
@@ -463,7 +464,12 @@ coop.onLobby = (msg) => {
   const loadout = ui.equippedLoadout ?? profile.get().equippedLoadout ?? [];
   coop.setLoadout(loadout);
   coop.pickCharms(ui.equippedCharms ?? profile.get().equippedCharms ?? []);
-  coop.pickCosmetics(ui.equippedCosmetics ?? profile.get().equippedCosmetics ?? {}, ui.appearanceColors ?? profile.get().appearanceColors ?? {});
+  coop.pickCosmetics(
+    ui.equippedCosmetics ?? profile.get().equippedCosmetics ?? {},
+    ui.appearanceColors ?? profile.get().appearanceColors ?? {},
+    ui.hungTrophies ?? profile.get().hungTrophies,
+    profile.get().cleanEscapes,
+  );
   const lobby = {
     code: msg.code, invite: roomLink(msg.code), hostId: msg.hostId, playerId: coop.playerId, players: msg.players, settings: msg.settings,
   };

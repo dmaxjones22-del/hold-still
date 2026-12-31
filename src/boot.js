@@ -21,6 +21,7 @@ ui.profile = profile;
 // The UI is created before the profile exists, so load the saved look now.
 ui.equippedCosmetics = profile.get().equippedCosmetics ?? {};
 ui.appearanceColors = profile.get().appearanceColors ?? {};
+ui.hungTrophies = profile.get().hungTrophies ?? {};
 ui.equippedCharms = profile.get().equippedCharms ?? [];
 ui.equippedLoadout = profile.get().equippedLoadout ?? [];
 await restoreSignedInSession(profile, ui);

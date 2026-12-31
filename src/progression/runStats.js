@@ -6,6 +6,7 @@ export function createRunStats() {
     revivesByPlayer: new Map(),
     straysRemoved: 0,
     straysPleased: 0,
+    teamTainted: false,
   };
 }
 

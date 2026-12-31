@@ -34,6 +34,7 @@ import { disposeCharmPickups, spawnCharmPickups, tickCharmGlint } from './charmW
 import { setCharmSpotProvider } from './charmSpots.js';
 import { getSenseMul } from './senses.js';
 import { createRunStats, noteStrayRemoved } from './progression/runStats.js';
+import { taintCleanEscape } from './trophies.js';
 import { SLIDE_NOISE } from './slide.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -1065,6 +1066,7 @@ export class Game {
 
   /** `by` is whoever did it, which is a Stray now and then. */
   caught(reason, by = this.monster) {
+    taintCleanEscape(this);
     if (this.objectives.protects(this.player)) return;
     if (trySecondWind(this)) return;
     if (tryLastBreath(this.player, this)) return;

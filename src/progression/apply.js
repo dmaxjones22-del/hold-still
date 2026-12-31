@@ -4,6 +4,7 @@ import { consumeEquippedForRun } from './purchases.js';
 import { isInventoryItem } from '../inventory.js';
 import { evaluateChallenges } from './challenges.js';
 import { charmsKeptOnEscape, charmsLostOnDeath } from '../charms.js';
+import { applyCleanEscapes, isCleanEscape, matchThreatKinds } from '../trophies.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -23,6 +24,14 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   }
 
   const payout = computePayout(summary);
+  if (isCleanEscape(game, summary.escaped)) {
+    const awarded = applyCleanEscapes(store.stored(), matchThreatKinds(game));
+    const d = store.stored();
+    d.cleanEscapes = awarded.cleanEscapes;
+    d.unlockedCosmetics = awarded.unlockedCosmetics;
+    store.save(d, { asStored: true });
+    payout.lines.push(...awarded.lines);
+  }
   const challenges = evaluateChallenges(store.get(), summary);
   const challengeReward = store.completeChallenges(challenges);
   if (challengeReward.marks) {

@@ -15,6 +15,8 @@ import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
 import { applyCharmsToPlayer, tryLastBreath } from '../charms.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
+import { taintCleanEscape, cleanHungTrophies } from '../trophies.js';
+import { setTrophyLod, trophyLodDistance } from '../cosmeticView.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { pairedSurvivorClipForKill } from '../models/coopPairedKills.js';
 import { POSSESSED_CLIPS, POSSESS_ATTACK, POSSESS_FRENZY, POSSESS_GRAB, POSSESS_HUNT, POSSESS_RISE, POSSESS_SPEED } from '../models/coopPossessed.js';
@@ -213,7 +215,10 @@ export class CoopSession {
         remote.perkMods = this.game.perkMods;
         applyCharmsToPlayer(remote, charmIds ?? []);
         const info = this.roster.find((p) => p.id === id);
-        remote.applyLook?.({ cosmetics: info?.cosmetics, charmIds: charmIds ?? [], colors: info?.colors });
+        remote.applyLook?.({
+          cosmetics: info?.cosmetics, charmIds: charmIds ?? [], colors: info?.colors,
+          hungTrophies: info?.hungTrophies, profile: { cleanEscapes: info?.cleanEscapes ?? {} },
+        });
         applyRemoteLoadout(remote, loadouts[id] ?? rosterLoadout ?? []);
       }
     });
@@ -281,10 +286,12 @@ export class CoopSession {
     this._sendPick('pickCharms', { charmIds: Array.isArray(charmIds) ? charmIds.slice(0, 2) : [] });
   }
 
-  pickCosmetics(cosmetics, colors) {
+  pickCosmetics(cosmetics, colors, hungTrophies, cleanEscapes) {
     this._sendPick('pickCosmetics', {
       cosmetics: cosmetics && typeof cosmetics === 'object' ? cosmetics : {},
       colors: colors && typeof colors === 'object' ? colors : {},
+      hungTrophies: cleanHungTrophies(hungTrophies),
+      cleanEscapes: cleanEscapes && typeof cleanEscapes === 'object' ? cleanEscapes : {},
     });
   }
 
@@ -836,6 +843,7 @@ export class CoopSession {
   }
 
   onLocalCaught(reason, by = null) {
+    taintCleanEscape(this.game);
     if (!this.active) return false;
     if (!this.isHost || this.out) return true;
     if (this.grab) return true;
@@ -856,6 +864,7 @@ export class CoopSession {
 
   /** Host marks a remote as downed when the monster catches them. */
   downRemote(id, reason, by = null) {
+    taintCleanEscape(this.game);
     const remote = this.remotes.get(id);
     if (!remote || remote.dead || remote.escaped || this.game.objectives.protects(remote.at)) return;
     if (this.grab?.victimId === id) return;
@@ -1529,6 +1538,8 @@ export class CoopSession {
     for (const remote of this.remotes.values()) {
       const before = { x: remote.x, z: remote.z };
       remote.update(dt);
+      const dist = Math.hypot(remote.x - this.game.player.x, remote.z - this.game.player.z);
+      setTrophyLod(remote.root, dist > trophyLodDistance());
       this._remoteSounds(remote, Math.hypot(remote.x - before.x, remote.z - before.z), dt);
     }
     this.game._coopPrompt = this._updateReviveHold(keys);
