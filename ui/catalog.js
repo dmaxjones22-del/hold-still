@@ -105,6 +105,7 @@ const PATHS = {
 export const ico = (name) => icon(typeof name === 'string' ? (PATHS[name] ?? PATHS.noise) : PATHS.noise);
 
 export const ITEMS = {
+  flashlight: { label: 'Flashlight', description: 'Toggle the beam — F still works from any slot' },
   bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Watcher and the Hollow; spills a Kappa’s head-dish' },
   battery: { label: 'Battery', description: 'Refills the flashlight — keep the light on the Still One' },
   adrenaline: { label: 'Adrenaline', description: 'Sprint burst — also refills your breath against the Tally' },
