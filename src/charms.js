@@ -1,4 +1,5 @@
 import { getSenseMul } from './senses.js';
+import { maxStaminaOf } from './stamina.js';
 import { listCharmSpots, setCharmSpotProvider } from './charmSpots.js';
 
 export { listCharmSpots, setCharmSpotProvider };
@@ -109,6 +110,7 @@ const emptyCharmMods = () => ({
     sight: 1, hearing: 1, scent: 1, soul: 1, cold: 1, physical: 1, deception: 1,
   },
   trailFadeMul: 1,
+  maxStaminaMul: 1,
 });
 
 /** Per-player (not team-merged). */
@@ -161,6 +163,9 @@ export function applyCharmsToPlayer(player, charmIds) {
   player.charmIds = ids;
   player.charmMods = mods;
   player.lastBreathLeft = mods.lastBreath ? 1 : 0;
+  const max = maxStaminaOf(player);
+  if ((player.stamina ?? 0) > max) player.stamina = max;
+  else if (player.stamina == null) player.stamina = max;
   return mods;
 }
 

@@ -8,6 +8,7 @@ import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { tickSwings } from './itemUse.js';
 import { WorldEffects } from './worldEffects.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
+import { fillStamina, staminaRatio } from './stamina.js';
 import { HeldView } from './heldView.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
@@ -243,6 +244,7 @@ export class Game {
         ?? [])
       : (uiForCharms?.equippedCharms ?? []);
     applyCharmsToPlayer(this.player, this.weekly ? [] : equippedCharms);
+    fillStamina(this.player);
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
@@ -576,7 +578,7 @@ export class Game {
           : 'You are down — wait for a revive';
       this.hud.update(dt, {
         battery: player.battery,
-        stamina: player.stamina,
+        stamina: staminaRatio(player),
         noise: this.loudness,
         installed: this.installed,
         carried: player.fuses,
@@ -618,7 +620,7 @@ export class Game {
     const prompt = this._coopPrompt || (inEarshot ? '' : this.promptFor(this.target));
     this.hud.update(dt, {
       battery: player.battery,
-      stamina: player.stamina,
+      stamina: staminaRatio(player),
       noise: this.loudness,
       installed: this.installed,
       carried: player.fuses,
