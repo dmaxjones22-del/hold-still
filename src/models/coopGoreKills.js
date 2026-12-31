@@ -1,7 +1,6 @@
 // Co-op survivor clips for gore kills (survivor-gore-kills.glb).
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
-import { retargetClip } from '../../vendor/utils/SkeletonUtils.js';
 import { playPairedKillOnAvatar } from './coopPairedKills.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
@@ -42,23 +41,12 @@ export function goreSurvivorClipName(clipName) {
   return clipName && goreSurvivorClips.has(clipName) ? clipName : null;
 }
 
-function firstSkinned(root) {
-  let mesh = null;
-  root?.traverse((n) => {
-    if (n.isSkinnedMesh && !mesh) mesh = n;
-  });
-  return mesh;
-}
-
 export function playGoreKillOnAvatar(avatar, survivorClipName) {
   if (!avatar?.mixer || !avatar.mesh || !goreSourceRoot) return false;
   const sourceClip = goreSurvivorClips.get(survivorClipName);
   if (!sourceClip) return false;
-  const skinned = firstSkinned(avatar.mesh);
-  const sourceSkinned = firstSkinned(goreSourceRoot);
-  if (!skinned || !sourceSkinned) return false;
-  const retargeted = retargetClip(skinned, sourceSkinned, sourceClip);
-  const action = avatar.mixer.clipAction(retargeted, skinned);
+  // Every survivor shares this rig, so the clip fits as it is, including where the body is in front of the killer.
+  const action = avatar.mixer.clipAction(sourceClip);
   const prev = avatar._current;
   action.reset();
   action.setLoop(THREE.LoopOnce, 1);
@@ -67,7 +55,6 @@ export function playGoreKillOnAvatar(avatar, survivorClipName) {
   if (prev && prev !== action) action.crossFadeFrom(prev, 0.08, false);
   avatar._current = action;
   avatar._clipName = survivorClipName;
-  avatar._pairedKillActive = true;
   avatar._goreKillActive = true;
   return true;
 }

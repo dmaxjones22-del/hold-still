@@ -93,6 +93,9 @@ export class RemotePlayer {
     // The host decides everything below. Nothing a client sends can set it.
     this.downed = false;
     this.escaped = false;
+    this.killer = null;
+    this._pairedKillClip = null;
+    this._playDeath = false;
     this.locker = null;
     this.lockerIndex = -1;
     this.fuses = 0;
@@ -239,9 +242,13 @@ export class RemotePlayer {
 
     this.root.visible = !this.hidden && !this.escaped;
     const slideDrop = this.sliding ? 0.42 : 0;
-    this.root.position.set(this.x, this.ground + (this.downed ? -0.55 : -slideDrop), this.z);
-    this.root.rotation.y = this.yaw;
-    this.body.rotation.x = this.downed ? Math.PI / 2 : this.sliding ? 0.55 : 0;
+    // Both halves of a kill are drawn from the killer's own spot, so the victim's clip has to start there too.
+    const killer = this._pairedKillClip ? this.killer : null;
+    const lying = this.downed && !killer;
+    if (killer) this.root.position.set(killer.x, this.level.heightAt(killer.x, killer.z), killer.z);
+    else this.root.position.set(this.x, this.ground + (lying ? -0.55 : -slideDrop), this.z);
+    this.root.rotation.y = killer?.heading ?? this.yaw;
+    this.body.rotation.x = lying ? Math.PI / 2 : this.sliding ? 0.55 : 0;
 
     const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
     if (typeof this.avatar?.animate === 'function') {

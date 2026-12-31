@@ -296,7 +296,7 @@ function spawnWildcardMonster(game, id) {
     level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason, monster.ownKill ? monster : undefined),
   });
   monster.onCatchRemote = (id, reason) => {
-    if (game.coop?.active && game.coop.isHost) game.coop.downRemote(id, reason);
+    if (game.coop?.active && game.coop.isHost) game.coop.downRemote(id, reason, monster.ownKill ? monster : null);
   };
   monster.kind = entry.id;
   monster.wildcard = true;

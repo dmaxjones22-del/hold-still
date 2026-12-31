@@ -367,13 +367,6 @@ export class Game {
     if (this.mode === 'title') this.updateTitle(dt);
     else if (this.mode === 'playing') {
       this.updatePlaying(dt, keys);
-      if (this.coop?.active && this.monster?._playKill && this.monster.model?._current) {
-        const { model } = this.monster;
-        model.update(dt, { threat: this.monster, jaw: 1, reach: 1 });
-        const killTime = model._current.time ?? 0;
-        this._goreKillFx?.update(killTime);
-        this.coop.tickRemoteGoreFx(killTime);
-      }
     } else if (this.mode === 'caught') this.updateCaught(dt);
     else if (this.monster?._playKill && this.monster.model?._current) {
       this.coop?.tickRemoteGoreFx?.(this.monster.model._current.time ?? 0);
@@ -456,6 +449,10 @@ export class Game {
         }
         threat.game = this;
         threat.world = this.world;
+        if (coop?.teamWipeKill) { // nobody is left to hunt, and the killer is moved on by the co-op session
+          if (threat !== coop.lastKiller) threat.animate?.(dt);
+          continue;
+        }
         if (tickSnarePin(threat, dt)) {
           threat.animate?.(dt);
           continue;
@@ -494,7 +491,8 @@ export class Game {
           if (threat.kind === 'shadow') look.shadowMerge = threat.banishProgress;
           if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
         }
-        threat.animate?.(dt);
+        if (threat._playKill && threat._killClipName) coop.stepKill(threat, dt);
+        else threat.animate?.(dt);
       }
     }
     // Taxidermist drives flicker blackouts after its update.
@@ -1059,7 +1057,7 @@ export class Game {
     // Smelling salts in a slot: one-shot self-revive.
     if (trySelfRevive(this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.
-    if (this.coop?.active && this.coop.onLocalCaught(reason)) return;
+    if (this.coop?.active && this.coop.onLocalCaught(reason, by === this.monster ? null : by)) return;
     const spot = this.objectives.recover();
     if (spot) {
       this.audio.caught();

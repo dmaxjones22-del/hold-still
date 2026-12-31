@@ -8,10 +8,7 @@ import {
   isRiggedTemplate, isAnimatedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, REFLECTION_VARIANTS, SURVIVOR_VARIANTS,
 } from './glbCache.js';
 import { SwarmRiggedModel } from './swarmRigged.js';
-import {
-  pairedKillClipFinished,
-  playPairedKillOnAvatar,
-} from './coopPairedKills.js';
+import { playPairedKillOnAvatar } from './coopPairedKills.js';
 import { playGoreKillOnAvatar } from './coopGoreKills.js';
 
 const CROSSFADE = 0.2;
@@ -254,9 +251,6 @@ export class GlbRemoteBody {
     this.mixer?.update(dt);
     const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
     playSurvivorClip(this, resolveSurvivorClip(remote, key));
-    if (remote._pairedKillClip && pairedKillClipFinished(this)) {
-      remote._pairedKillClip = null;
-    }
   }
 }
 
@@ -536,13 +530,6 @@ export class IllusionerRiggedBody extends RiggedBody {
   constructor() {
     super('illusioner', { kind: 'illusioner' });
     this.exposed = false;
-    this._copies = [];
-    this.mesh.traverse((node) => {
-      if (/^Copy /.test(node.name)) {
-        node.visible = false;
-        this._copies.push(node);
-      }
-    });
   }
 
   setExposed() {
@@ -560,15 +547,12 @@ export class IllusionerRiggedBody extends RiggedBody {
     this._gore = inst.root.userData._gore ?? null;
     this._current = null;
     this._lastClipName = null;
-    this._copies = [];
   }
 
   update(dt, pose = {}) {
     super.update(dt, pose);
     const threat = pose.threat ?? this._animThreat;
     if (threat?.state === 'haze') this.setExposed();
-    const show = threat?.showFor > 0 || threat?.state === 'haze';
-    for (const copy of this._copies) copy.visible = show;
   }
 }
 

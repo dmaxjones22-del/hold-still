@@ -106,6 +106,8 @@ export class CoopSession {
     this.teamWipeKill = false;
     this._teamWipeReason = 'chase';
     this.lastDownedId = null;
+    this.lastKiller = null; // host: what took them, when it was a Stray with a kill of its own
+    this._stagedKill = null;
   }
 
   _bindNet() {
@@ -488,29 +490,36 @@ export class CoopSession {
         }
       }
       if (state.killVictim != null) {
-        const victim = this.remotes.get(state.killVictim);
-        killName = killName ?? monster._killClipName;
-        if (victim) {
-          const entry = monster._goreKillEntry ?? goreEntry;
-          const paired = resolveCoopVictimClip(
-            kind,
-            killName,
-            goreOn,
-            entry,
-            pairedSurvivorClipForKill,
-          );
-          victim._pairedKillClip = paired;
-          victim._goreKillClip = goreOn && entry?.survivor_clip === paired;
-          victim._playDeath = !paired;
-          const yaw = monster.heading ?? monster.model?.root?.rotation?.y ?? victim.yaw;
-          victim.x = victim._tx = monster.x;
-          victim.z = victim._tz = monster.z;
-          victim.yaw = victim._tyaw = yaw;
-          victim.downed = false;
-          this._syncVictimGoreFx(victim, monster, entry, goreOn);
-        }
+        this._stageVictim(monster, state.killVictim, killName ?? monster._killClipName, monster._goreKillEntry ?? goreEntry, goreOn);
       }
     }
+  }
+
+  /** Puts a teammate's body into the victim's half of the kill. Once per kill, or the clip and the gore would keep restarting. */
+  _stageVictim(monster, victimId, killName, entry, goreOn) {
+    const victim = this.remotes.get(victimId);
+    const key = `${monster.kind}|${killName}|${victimId}`;
+    if (!victim || this._stagedKill === key) return;
+    this._stagedKill = key;
+    const paired = resolveCoopVictimClip(monster.kind ?? 'watcher', killName, goreOn, entry, pairedSurvivorClipForKill);
+    victim._pairedKillClip = paired;
+    victim._goreKillClip = goreOn && entry?.survivor_clip === paired;
+    victim._playDeath = !paired;
+    victim.killer = monster;
+    this._syncVictimGoreFx(victim, monster, entry, goreOn);
+  }
+
+  /** The one place a co-op kill moves on, for the host and for guests, so that it keeps time with the victim's clip. */
+  stepKill(monster, dt) {
+    const { root } = monster.model;
+    root.position.x = monster.x;
+    root.position.z = monster.z;
+    if (monster.wildcard) root.position.y = this.game.level.heightAt(monster.x, monster.z);
+    root.rotation.y = monster.heading;
+    monster.model.update(dt, { threat: monster, jaw: 1, reach: 1 });
+    const killTime = monster.model._current?.time ?? 0;
+    this.game._goreKillFx?.update(killTime);
+    this.tickRemoteGoreFx(killTime);
   }
 
   disposeRemoteGoreFx() {
@@ -540,9 +549,8 @@ export class CoopSession {
   }
 
   /** Host: sync kill clip index for spectators (local victim uses first-person path). */
-  syncKillClip(index, name, showGore, victimId = null) {
+  syncKillClip(index, name, showGore, victimId = null, monster = this.game.monster) {
     if (!this.active || !this.isHost) return;
-    const { monster } = this.game;
     monster._killClipIndex = index;
     monster._killClipName = name;
     monster._playKill = true;
@@ -800,7 +808,7 @@ export class CoopSession {
     return REVIVE_SECONDS / mul;
   }
 
-  onLocalCaught(reason) {
+  onLocalCaught(reason, by = null) {
     if (!this.active) return false;
     if (!this.isHost || this.out) return true;
     if (trySecondWind(this.game)) return true;
@@ -813,13 +821,14 @@ export class CoopSession {
     this._enterDownedLocal();
     this.downed = true;
     this.lastDownedId = this.playerId;
+    this.lastKiller = by;
     this.tellAll(`${this.localName} is down.`, 3);
     this._checkOutcome(reason);
     return true; // suppress solo death cinematic
   }
 
   /** Host marks a remote as downed when the monster catches them. */
-  downRemote(id, reason) {
+  downRemote(id, reason, by = null) {
     const remote = this.remotes.get(id);
     if (!remote || !remote.living || this.game.objectives.protects(remote.at)) return;
     if (remote.secondWindLeft > 0) {
@@ -841,6 +850,7 @@ export class CoopSession {
     remote.downed = true;
     remote.flashlightOn = false;
     this.lastDownedId = id;
+    this.lastKiller = by;
     this._sayToAll(`${remote.name} is down.`, 3);
     this._checkOutcome(reason);
   }
@@ -906,13 +916,14 @@ export class CoopSession {
   _beginTeamWipeKill(reason) {
     if (this.teamWipeKill || this.resolved) return false;
     const { game } = this;
-    const { monster } = game;
+    const monster = this.lastKiller && !this.lastKiller.banished ? this.lastKiller : game.monster;
     const kind = monster.kind ?? 'watcher';
     const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
     const pick = pickKillClip(kind, monster._killClipIndex, goreOn, monster.model?.actions);
     if (!pick?.name) return false;
     const victimId = this.lastDownedId ?? this.playerId;
     this.teamWipeKill = true;
+    this.lastKiller = monster;
     this._teamWipeReason = reason;
     monster._killClipIndex = pick.index;
     monster._killClipName = pick.name;
@@ -921,33 +932,27 @@ export class CoopSession {
     monster.model?.setKillView?.(true, pick.showGore);
     monster.model?.playClip?.(pick.name, { once: true, fade: 0.08 });
     monster._killVictimId = victimId;
+    const at = this.remotes.get(victimId) ?? game.player;
+    monster.heading = Math.atan2(at.x - monster.x, at.z - monster.z);
     game._disposeGoreKillFx?.();
-    if (pick.showGore && pick.goreEntry) {
+    this._stageVictim(monster, victimId, pick.name, pick.goreEntry, goreOn);
+    if (pick.showGore && pick.goreEntry && !this.remotes.has(victimId)) {
       const fx = new GoreKillEffects({
         entry: pick.goreEntry, model: monster.model, scene: game.scene, camera: game.camera, fpsKill: false,
       });
       game._goreKillFx = fx;
       void fx.prepare();
     }
-    this.syncKillClip(pick.index, pick.name, pick.showGore, victimId);
+    this.syncKillClip(pick.index, pick.name, pick.showGore, victimId, monster);
     this.net.state(this.buildSnapshot());
     return true;
   }
 
   _tickTeamWipeKill(dt) {
     if (!this.teamWipeKill || !this.isHost) return;
-    const { game } = this;
-    const { monster } = game;
+    const { game, lastKiller: monster } = this;
     const { model } = monster;
-    const victim = this.remotes.get(monster._killVictimId);
-    const face = victim
-      ? Math.atan2(victim.x - monster.x, victim.z - monster.z)
-      : Math.atan2(game.player.x - monster.x, game.player.z - monster.z);
-    model.root.rotation.y = face;
-    model.update(dt, { threat: monster, jaw: 1, reach: 1 });
-    const killTime = model._current?.time ?? 0;
-    game._goreKillFx?.update(killTime);
-    this.tickRemoteGoreFx(killTime);
+    this.stepKill(monster, dt);
     if (!model.killClipFinished?.()) return;
     this.teamWipeKill = false;
     game._disposeGoreKillFx?.();

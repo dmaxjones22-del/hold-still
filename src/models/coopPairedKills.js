@@ -1,7 +1,6 @@
-// Co-op third-person victim clips (retarget paired kills onto survivor variants).
+// Co-op third-person victim clips (paired kills played on survivor variants).
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
-import { retargetClip } from '../../vendor/utils/SkeletonUtils.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 const loader = new GLTFLoader();
@@ -97,23 +96,12 @@ export function pairedSurvivorClipForKill(kind, monsterKillClip) {
  * Play a paired victim clip on a survivor avatar (GlbRemoteBody / GlbSurvivorModel shape).
  * @returns {boolean} false → caller should fall back to Death
  */
-function firstSkinned(root) {
-  let mesh = null;
-  root?.traverse((n) => {
-    if (n.isSkinnedMesh && !mesh) mesh = n;
-  });
-  return mesh;
-}
-
 export function playPairedKillOnAvatar(avatar, survivorClipName) {
   if (!avatar?.mixer || !avatar.mesh || !pairedSourceRoot) return false;
   const sourceClip = pairedClips.get(survivorClipName);
   if (!sourceClip) return false;
-  const skinned = firstSkinned(avatar.mesh);
-  const sourceSkinned = firstSkinned(pairedSourceRoot);
-  if (!skinned || !sourceSkinned) return false;
-  const retargeted = retargetClip(skinned, sourceSkinned, sourceClip);
-  const action = avatar.mixer.clipAction(retargeted, skinned);
+  // Every survivor shares this rig, so the clip fits as it is, including where the body is in front of the killer.
+  const action = avatar.mixer.clipAction(sourceClip);
   const prev = avatar._current;
   action.reset();
   action.setLoop(THREE.LoopOnce, 1);
@@ -122,17 +110,5 @@ export function playPairedKillOnAvatar(avatar, survivorClipName) {
   if (prev && prev !== action) action.crossFadeFrom(prev, 0.08, false);
   avatar._current = action;
   avatar._clipName = survivorClipName;
-  avatar._pairedKillActive = true;
   return true;
-}
-
-export function pairedKillClipFinished(avatar) {
-  if (!avatar?._pairedKillActive || !avatar._current) return false;
-  const a = avatar._current;
-  if (!a.isRunning()) {
-    avatar._pairedKillActive = false;
-    return true;
-  }
-  const dur = a.getClip()?.duration ?? 0;
-  return dur > 0 && a.time >= dur - 0.03;
 }
