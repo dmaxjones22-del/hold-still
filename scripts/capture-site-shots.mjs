@@ -53,8 +53,9 @@ for (const shot of SHOTS) {
   await page.goto(`${BASE}/play/?${qs}`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
   await page.waitForFunction(() => window.holdStill?.ui?.screen === 'menu', null, { timeout: 60_000 });
 
-  await page.click('[data-action="solo"]');
-  await page.waitForFunction(() => window.holdStill?.ui?.screen === 'setup', null, { timeout: 15_000 });
+  await page.click('[data-action="play"]');
+  await page.click('[data-action="freeplay"]');
+  await page.waitForFunction(() => window.holdStill?.ui?.screen === 'mode', null, { timeout: 15_000 });
   await page.click('[data-action="start-solo"]');
   await page.waitForFunction(() => window.holdStill?.ui?.screen === 'hud', null, { timeout: 180_000 });
   await page.waitForTimeout(500);

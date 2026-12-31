@@ -55,7 +55,8 @@ try {
   await page.goto(`${BASE}/play/?unlockAll&forceCharm=rabbitsFoot&debug`);
   check('boot', await until(page, () => window.isReady));
 
-  await page.click('[data-action="solo"]');
+  await page.click('[data-action="prep"]');
+  await page.click('[data-prep-panel="perks"]');
   await page.click('[data-perk="lightFeet"]');
   await page.click('[data-perk="keenEars"]');
   const perks = await page.evaluate(() => window.holdStill.ui.selection.soloPerks);

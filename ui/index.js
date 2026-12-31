@@ -17,15 +17,16 @@ import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
-import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
+import { canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
-export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','gauntlet','weekly','saferoom','boards','none'];
-const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup' };
+export const SCREENS = ['menu','play','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','gauntlet','weekly','challenges','mode','saferoom','boards','none'];
+const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup', weekly:'challenges', solo:'freeplay', modes:'play', modepage:'mode' };
+const DIFFICULTIES = [['story','Story'],['standard','Standard'],['hard','Hard']];
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
   'A flashlight burst uses a quarter of your battery.',
@@ -42,7 +43,8 @@ export class HoldStillUI {
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
-    this.selection = { map:'original', monster:'watcher', mission:'fuses', soloPerks:[], campaignChapter:0, ...(options.selection ?? {}) };
+    this.selection = { map:'original', monster:'watcher', mission:'fuses', soloPerks:[], campaignChapter:0, difficulty:'standard', ...(options.selection ?? {}) };
+    this.modeKind = 'freeplay';
     this.briefingChapter = 1;
     this.setupMode = 'solo';
     this.joinCode = options.room ?? '';
@@ -68,6 +70,7 @@ export class HoldStillUI {
     this._lobbyCanvas = null;
     this.screen = null;
     this.returnTo = 'menu';
+    this.settingsReturn = 'menu';
     this.previous = null;
     this.capturing = null;
     this.pending = false;
@@ -218,15 +221,26 @@ export class HoldStillUI {
   show(name, data = {}) {
     if (name === 'host') data = { mode:'host', ...data };
     name = ALIASES[name] ?? name;
+    if (name === 'freeplay' || name === 'solo') { this.modeKind = 'freeplay'; name = 'mode'; }
+    if (name === 'gauntlet') { this.modeKind = 'gauntlet'; name = 'mode'; }
     if (!SCREENS.includes(name)) throw new Error('Unknown screen: ' + name);
     this.capturing = null;
     this.closeModal();
     if (this.screen === 'hud' && name !== 'hud') this.hud.closeChat({ silent:true });
     const sub = ['settings','howto','profile','auth','credits','prep'];
     if (sub.includes(name) && !sub.includes(this.screen)) this.returnTo = this.screen ?? 'menu';
+    if (name === 'howto' && this.screen === 'settings') {
+      this.settingsReturn = this.returnTo || 'menu';
+      this.returnTo = 'settings';
+    }
     if (data.tab) this.tab = data.tab;
     if (data.mode) this.setupMode = data.mode;
     if (data.chapter) this.briefingChapter = data.chapter;
+    if (data.modeKind) this.modeKind = data.modeKind;
+    if (name === 'mode' || name === 'boards' || name === 'challenges') {
+      this.boardRows = null;
+      this.loadBoards();
+    }
     if (name === 'menu') this.pending = false;
     this.previous = this.screen;
     this.screen = name;
@@ -244,8 +258,18 @@ export class HoldStillUI {
   back() {
     if (this.modal.childElementCount) { this.closeModal(); return; }
     switch (this.screen) {
-      case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
-      case 'setup': case 'coop': case 'campaign': case 'gauntlet': case 'weekly': case 'boards': this.show('menu'); break;
+      case 'howto': {
+        const dest = this.returnTo || 'menu';
+        this.show(dest);
+        if (dest === 'settings') this.returnTo = this.settingsReturn || 'menu';
+        break;
+      }
+      case 'settings': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
+      case 'play': this.show('menu'); break;
+      case 'setup': this.show(this.setupMode === 'host' ? 'mode' : 'play'); break;
+      case 'coop': case 'campaign': case 'challenges': this.show('play'); break;
+      case 'mode': this.show(this.modeKind === 'campaign' ? 'campaign' : this.modeKind === 'challenges' ? 'challenges' : 'play'); break;
+      case 'boards': this.show(this.previous === 'mode' || this.previous === 'challenges' ? this.previous : 'play'); break;
       case 'briefing': this.show('campaign'); break;
       case 'saferoom': this.emit('gauntlet-save-quit', {}); break;
       case 'pause': this.emit('resume', {}); break;
@@ -256,7 +280,7 @@ export class HoldStillUI {
 
   setSelection(patch) {
     Object.assign(this.selection, patch);
-    if (['menu','setup'].includes(this.screen)) this.render();
+    if (['menu','play','setup'].includes(this.screen)) this.render();
   }
 
   setLoading(patch = {}) {
@@ -395,36 +419,228 @@ export class HoldStillUI {
     this.syncStages();
   }
 
+  menuButton(action, label, meta, icon, cls = '', extra = '') {
+    return '<button type="button" class="menu-btn ' + cls + '" data-action="' + action + '" ' + extra + '>' +
+      '<span class="menu-btn-copy"><span class="menu-btn-label">' + label + '</span>' +
+      (meta ? '<span class="menu-btn-meta">' + meta + '</span>' : '') + '</span>' +
+      '<span class="menu-btn-mark" aria-hidden="true">' + ico(icon) + '</span></button>';
+  }
+
   renderMenu() {
     const snap = this.profileSnapshot();
     const signed = this.signedInUser();
-    const items = [
-      ['campaign','Campaign','book'],
-      ['gauntlet','Gauntlet','warn'],
-      ['weekly','Weekly','credits'],
-      ['solo','Play solo','solo'],
-      ['coop','Play co-op','team'],
-      ['prep','Prep Room','team'],
-      ['howto','How to survive','book'],
-      ['settings','Settings','settings'],
-      ['credits','Profile','credits'],
-    ];
-    return this.header('Solo / 2–4 player co-op') +
+    return this.header('Stay quiet') +
+      '<div class="menu-watch" aria-hidden="true"><span class="menu-watch-ring"></span><span class="menu-watch-iris"></span></div>' +
       '<div class="menu-main"><div class="menu-left">' +
-      '<div class="eyebrow title-kicker"><span></span> First-person survival horror</div>' +
+      '<div class="eyebrow title-kicker"><span></span> Something is listening</div>' +
       '<h1 class="main-title">' + this.logo() + '</h1>' +
-      '<p class="lede">Something down here is blind, and it is listening.<br>Hold still and it can’t find you.</p>' +
-      '<nav class="main-nav" aria-label="Main menu">' +
-      items.map(([a,l,i], n) => '<button type="button" class="nav-item" data-action="' + a + '"' +
-        (n === 0 ? ' data-autofocus' : '') + '><span class="nav-index">0' + (n+1) + '</span><span>' + l + '</span>' + ico(i) + '</button>').join('') +
-      '</nav><p class="guest-menu-note muted">Or <button type="button" class="text-link" data-action="guest">play as guest</button> — progress stays on this device only.</p></div>' +
+      '<p class="lede">Hold still. It cannot find what does not move.</p>' +
+      '<nav class="menu-actions" aria-label="Main menu">' +
+      this.menuButton('play', 'Play', 'Campaign, Gauntlet, Challenges, Free Play', 'play', 'menu-btn-play', 'data-autofocus') +
+      this.menuButton('prep', 'Prep Room', 'Look, perks, charms, and loadout', 'prep') +
+      this.menuButton('credits', 'Profile', signed ? ('Signed in as ' + esc(signed)) : ('Guest · Lv ' + snap.level + ' · ' + snap.marks + ' Marks'), 'profile') +
+      this.menuButton('settings', 'Settings', 'Display, audio, controls, field notes', 'settings') +
+      '</nav></div>' +
       '<aside class="menu-run panel">' +
-      '<div class="run-image">' + this.image(this.selection.map) + '<span class="image-tag">Current run</span></div>' +
+      '<div class="run-image">' + this.image(this.selection.map) + '<span class="image-tag">Last chosen</span></div>' +
       '<div class="run-body"><div class="eyebrow">' + esc(this.mission().name) + '</div><h2>' + esc(this.map().name) + '</h2>' +
       '<dl class="mini-summary"><div><dt>Monster</dt><dd>' + esc(this.monster().name) + '</dd></div><div><dt>Best time</dt><dd>' +
       esc(this.bestTime(this.selection) ?? '—') + '</dd></div><div><dt>Profile</dt><dd>Lv ' + snap.level + ' · ' + snap.marks + ' Marks</dd></div></dl>' +
-      '<button type="button" class="text-link" data-action="solo">Change run ' + ico('arrow') + '</button></div></aside></div>' +
+      '</div></aside></div>' +
       this.footer('<span class="warning">' + ico('warn') + ' Flashing lights and sudden loud noises. Best with headphones.</span>');
+  }
+
+  renderPlay() {
+    const modes = [
+      ['campaign', 'Campaign', 'Find Nell · pick a chapter', 'book'],
+      ['gauntlet', 'Gauntlet', 'Twenty nights · continues a save', 'warn'],
+      ['challenges', 'Challenges', 'This week’s shared run', 'credits'],
+      ['freeplay', 'Free Play', 'Pick the map, monster, and mission', 'solo'],
+    ];
+    return this.header('Play') +
+      '<div class="content play-shell"><div class="page-heading"><div><div class="eyebrow">Choose a mode</div>' +
+      '<h2>Play</h2></div>' + btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
+      '<p class="lede small-lede">Four ways in. Start is one click once you are on the mode page.</p>' +
+      '<nav class="play-modes mode-choice mode-grid" aria-label="Play modes">' +
+      modes.map(([action, label, meta, icon], n) =>
+        '<button type="button" class="play-mode mode-choice-btn mode-card" data-action="' + action + '"' + (n === 0 ? ' data-autofocus' : '') + '>' +
+        '<span class="play-mode-icon">' + ico(icon) + '</span><span class="play-mode-copy"><b>' + label + '</b><small>' + meta + '</small></span>' +
+        ico('arrow') + '</button>').join('') +
+      '</nav></div>' +
+      this.footer('Campaign and Challenges open a level select. Gauntlet goes straight in.');
+  }
+
+  apiBase() {
+    const override = new URLSearchParams(location.search).get('server');
+    if (override) {
+      try { return new URL(override.includes('://') ? override : 'https://' + override).origin; } catch { /* use the page */ }
+    }
+    if (/^(localhost|127(\.\d+){3}|\[::1\])$/.test(location.hostname)) return location.origin;
+    try { return new URL(window.HOLD_STILL_COOP_URL).origin; } catch { return location.origin; }
+  }
+
+  loadBoards() {
+    const board = this.boardKind ?? 'solo';
+    const week = weekNumber();
+    const kind = this.screen === 'mode' ? (this.modeKind || 'challenges') : 'challenges';
+    const key = kind + ':' + week + ':' + board;
+    if (this._boardKey === key && (this._boardLoading || this.boardRows)) return;
+    this._boardKey = key;
+    this._boardLoading = true;
+    const path = kind === 'campaign'
+      ? '/api/campaign/board?board=' + encodeURIComponent(board)
+      : '/api/weekly/board?week=' + week + '&board=' + encodeURIComponent(board);
+    fetch(this.apiBase() + path)
+      .then((res) => res.ok ? res.json() : { rows: [] })
+      .then((data) => {
+        this.boardRows = Array.isArray(data.rows) ? data.rows : [];
+        this._boardLoading = false;
+        if (this.screen === 'mode' || this.screen === 'boards' || this.screen === 'challenges') this.render();
+      })
+      .catch(() => { this._boardLoading = false; this.boardRows = []; });
+  }
+
+  modePreview() {
+    const kind = this.modeKind;
+    if (kind === 'campaign') {
+      const ch = chapterById(this.briefingChapter) ?? CHAPTERS[0];
+      return {
+        map: ch.mapId,
+        monster: this.catalog.monsters.find((m) => m.id === ch.monster)?.name ?? ch.monster,
+        mission: this.catalog.missions.find((m) => m.id === ch.mission)?.name ?? ch.mission,
+        note: 'Chapter ' + ch.id + (ch.boss ? ' · Boss' : ''),
+      };
+    }
+    if (kind === 'gauntlet' || kind === 'challenges') {
+      const snap = this.profileSnapshot();
+      const save = snap.gauntletRun;
+      const weekly = kind === 'challenges';
+      const resume = canResumeGauntlet(save) && !!save.weekly === weekly;
+      const level = resume ? currentGauntletLevel(save) : null;
+      if (level) {
+        return {
+          map: level.mapId,
+          monster: this.catalog.monsters.find((m) => m.id === level.monster)?.name ?? level.monster,
+          mission: this.catalog.missions.find((m) => m.id === level.mission)?.name ?? level.mission,
+          note: 'Night ' + ((save.index || 0) + 1) + ' · saved run',
+        };
+      }
+      return { map: this.selection.map, monster: 'Drawn at the start', mission: 'Full mission each night', note: weekly ? 'Week ' + weekNumber() : GAUNTLET_LEVELS + ' nights' };
+    }
+    return {
+      map: this.selection.map,
+      monster: this.monster().name,
+      mission: this.mission().name,
+      note: 'Free Play · Marks and XP only',
+    };
+  }
+
+  modeBadges(kind) {
+    const snap = this.profileSnapshot();
+    if (kind === 'campaign') {
+      const n = (snap.completedChapters ?? []).length;
+      return n ? [n + ' chapter' + (n === 1 ? '' : 's') + ' cleared'] : ['No campaign badges yet'];
+    }
+    if (kind === 'gauntlet') {
+      const depth = snap.gauntlet?.bestDepth?.solo || 0;
+      const badges = ['Best depth ' + depth];
+      if (snap.gauntlet?.conqueror) badges.push('Gauntlet Conqueror');
+      return badges;
+    }
+    if (kind === 'challenges') {
+      const week = weekNumber();
+      return ['Week ' + week + ' challenge'];
+    }
+    return ['Free Play awards Marks and XP only'];
+  }
+
+  renderMode() {
+    const kind = this.modeKind || 'freeplay';
+    const snap = this.profileSnapshot();
+    const preview = this.modePreview();
+    const map = this.catalog.maps.find((m) => m.id === preview.map) ?? this.map();
+    const difficulty = this.selection.difficulty || 'standard';
+    const titles = { campaign: 'Campaign', gauntlet: 'Gauntlet', challenges: 'Challenges', freeplay: 'Free Play' };
+    const resume = kind === 'gauntlet' && canResumeGauntlet(snap.gauntletRun) && !snap.gauntletRun.weekly
+      || kind === 'challenges' && canResumeGauntlet(snap.gauntletRun) && snap.gauntletRun.weekly;
+    const locked = kind === 'gauntlet' && !isGauntletUnlocked(snap);
+    const startAction = kind === 'campaign' ? 'start-campaign' : kind === 'gauntlet' ? (resume ? 'resume-gauntlet' : 'start-gauntlet')
+      : kind === 'challenges' ? (resume ? 'resume-gauntlet' : 'start-weekly') : 'start-solo';
+    const startLabel = locked ? 'Locked' : resume ? 'Continue' : 'Start';
+    const strayMax = Number(this.settings.values.wildcardMax ?? 1);
+    const strayChance = Number(this.settings.values.wildcardChance ?? 35);
+    const rows = this.boardRows ?? [];
+    const showBoards = kind === 'campaign' || kind === 'challenges';
+    const freeSetup = kind === 'freeplay' ? this.freePlaySetup() : '';
+    const boardLine = (r) => '#' + (r.rank || '') + ' ' + esc(r.username || r.accountId || '') +
+      (r.chapters != null ? ' · ' + r.chapters + ' chapters' : r.depth != null ? ' · night ' + r.depth : '');
+    return this.header(titles[kind] || 'Mode') +
+      '<div class="content mode-shell modepage-shell"><div class="mode-scroll">' +
+      '<div class="page-heading"><div><div class="eyebrow">Mode page</div>' +
+      '<h2>' + esc(titles[kind] || 'Mode') + '</h2></div>' + btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
+      '<div class="mode-page modepage-grid" data-mode="' + esc(kind) + '">' +
+      '<section class="panel mode-preview"><div class="run-image">' + this.image(map.id) + '<span class="image-tag">' + esc(preview.note) + '</span></div>' +
+      '<div class="run-body"><div class="eyebrow">What awaits you</div><h2>' + esc(preview.monster) + '</h2>' +
+      '<dl class="mini-summary"><div><dt>Map</dt><dd>' + esc(map.name) + '</dd></div><div><dt>Monster</dt><dd>' + esc(preview.monster) + '</dd></div>' +
+      '<div><dt>Mission</dt><dd>' + esc(preview.mission) + '</dd></div></dl></div></section>' +
+      '<section class="panel mode-side"><div class="eyebrow">Difficulty</div><div class="mode-difficulty" role="group" aria-label="Difficulty">' +
+      DIFFICULTIES.map(([id, label]) => '<button type="button" class="btn ' + (difficulty === id ? 'primary' : 'ghost') + '" data-difficulty="' + id + '">' + label + '</button>').join('') +
+      '</div>' +
+      '<div class="eyebrow mode-block-label">Party</div>' +
+      '<div class="mode-party"><label class="field"><span>Your name</span><input id="hs-host-name" maxlength="18" autocomplete="off" value="' + esc(this.settings.values.playerName) + '"></label>' +
+      '<div class="row">' + btn('create-room', 'Host room', 'ghost') + btn('coop', 'Join with a code', 'ghost') + '</div>' +
+      '<p class="muted">Host a room to get a code. Friends ready up in the lobby before the run.</p>' +
+      (this.lobby?.players?.length ? '<ul class="mode-party-list player-slots">' + this.lobby.players.map((p) => '<li class="player-slot"><b>' + esc(p.name) + '</b><span>' + (p.ready ? 'Ready' : 'Not ready') + '</span></li>').join('') + '</ul>' : '<p class="muted">No party yet. Start plays solo with the defaults.</p>') +
+      '</div>' +
+      '<div class="eyebrow mode-block-label">Badges</div><ul class="mode-badges">' + this.modeBadges(kind).map((b) => '<li>' + esc(b) + '</li>').join('') + '</ul>' +
+      (showBoards ? '<div class="eyebrow mode-block-label">Leaderboard</div><div class="mode-board">' +
+        (rows.length ? rows.slice(0, 5).map((r) => '<p>' + boardLine(r) + '</p>').join('') : '<p class="muted">' + (this._boardLoading ? 'Loading scores…' : 'No scores yet.') + '</p>') +
+        '</div>' : '') +
+      (kind === 'freeplay' ? '<p class="mode-reward">Free Play rewards only Marks and XP.</p>' : '') +
+      (locked ? '<p class="muted">Gauntlet unlocks after campaign chapter 20.</p>' : '') +
+      '</section></div>' + freeSetup +
+      '</div><div class="mode-start setup-bottom panel">' +
+      btn(startAction, startLabel + ' ' + ico('arrow'), 'primary large', locked ? 'disabled' : 'data-autofocus') +
+      '</div></div>' +
+      this.footer(kind === 'freeplay' ? 'Free Play rewards only Marks and XP.' : 'Start uses the defaults on this page.');
+  }
+
+  freePlaySetup() {
+    const s = this.selection;
+    const snap = this.profileSnapshot();
+    const strayMax = Number(this.settings.values.wildcardMax ?? 1);
+    const strayChance = Number(this.settings.values.wildcardChance ?? 35);
+    const option = (field, entry) => {
+      const on = s[field] === entry.id;
+      const locked = field === 'monster' ? !isMonsterUnlocked(snap, entry.id) : field === 'mission' ? !isMissionUnlocked(snap, entry.id) : false;
+      return '<button type="button" class="choice-card ' + (on ? 'chosen' : '') + (locked ? ' locked' : '') + '" data-pick="' + field + '" data-value="' +
+        esc(entry.id) + '" aria-pressed="' + on + '"' + (locked ? ' disabled' : '') + '><span class="choice-text"><b>' + esc(entry.name) + '</b></span></button>';
+    };
+    return '<section class="mode-setup panel"><div class="eyebrow">Free Play setup</div>' +
+      '<div class="mode-setup-grid"><div><h3>Map</h3><div class="choice-list compact-picks">' +
+      this.catalog.maps.map((m) => '<button type="button" class="choice-card ' + (m.id === s.map ? 'chosen' : '') + '" data-pick="map" data-value="' + esc(m.id) + '"><span class="choice-text"><b>' + esc(m.name) + '</b></span></button>').join('') +
+      '</div></div><div><h3>Monster</h3><div class="choice-list compact-picks">' + this.catalog.monsters.map((m) => option('monster', m)).join('') +
+      '</div></div><div><h3>Mission</h3><div class="choice-list compact-picks">' + this.catalog.missions.map((m) => option('mission', m)).join('') +
+      '</div></div></div>' +
+      '<div class="mode-strays stray-controls"><div class="row"><span>Strays</span>' +
+      '<button type="button" class="btn ' + (strayMax > 0 ? 'primary' : 'ghost') + '" data-strays="on">On</button>' +
+      '<button type="button" class="btn ' + (strayMax > 0 ? 'ghost' : 'primary') + '" data-strays="off">Off</button></div>' +
+      '<label class="field inline-field"><span>Max Strays</span><input id="hs-stray-max" type="range" min="0" max="3" step="1" value="' + strayMax + '" style="--pct:' + (strayMax / 3 * 100) + '%"><output>' + strayMax + '</output></label>' +
+      '<label class="field inline-field"><span>Spawn chance</span><input id="hs-stray-chance" type="range" min="0" max="100" step="1" value="' + strayChance + '" style="--pct:' + strayChance + '%"><output>' + strayChance + '%</output></label>' +
+      '</div></section>';
+  }
+
+  renderChallenges() {
+    const week = weekNumber();
+    const mods = modifiersForWeek(week);
+    return this.header('Challenges') +
+      '<div class="content"><div class="page-heading"><div><div class="eyebrow">Level select · week ' + week + '</div>' +
+      '<h2>Challenges</h2></div>' + btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
+      '<p class="lede small-lede">Same seed and loadout for everyone this week. Pick the challenge, then start from the mode page.</p>' +
+      '<div class="level-select challenge-levels">' +
+      '<button type="button" class="level-card choice-card chosen" data-action="challenge-level" data-autofocus>' +
+      '<span class="choice-text"><b>Week ' + week + ' challenge</b><small>' + mods.map((m) => esc(m.name)).join(' · ') + '</small></span></button>' +
+      '</div></div>' + this.footer('Top 10 earn a week badge and trophy.');
   }
 
   bestKey(s) { return [s.map, s.monster, s.mission, s.coop ? 'coop' : 'solo'].join(':'); }
@@ -682,15 +898,15 @@ export class HoldStillUI {
       const mission = this.catalog.missions.find((m) => m.id === ch.mission);
       const status = !unlocked ? 'Locked' : (done.has(ch.id) ? 'Cleared' : 'Open');
       const boss = ch.boss ? ' · Boss' : '';
-      return '<button type="button" class="choice-card chapter-card ' + (unlocked ? '' : 'locked') + (done.has(ch.id) ? ' chosen' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
-        (unlocked ? '' : 'disabled ') + '><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' +
+      return '<button type="button" class="choice-card chapter-card level-card ' + (unlocked ? '' : 'locked') + (done.has(ch.id) ? ' chosen' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
+        (unlocked ? '' : 'disabled ') + (ch.id === 1 ? ' data-autofocus' : '') + '><span class="choice-text"><b>' +
         ch.id + '. ' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + ' · ' + status + boss + '</small></span></button>';
     }).join('');
     return this.header('Campaign') +
-      '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">Main campaign · 20 chapters</div>' +
+      '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">Level select · 20 chapters</div>' +
       '<h2>Find Nell</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
-      '<p class="lede small-lede">Clear a chapter to unlock its monster, mode and the next night. Fail and retry. Chapters 10, 15 and 20 are boss nights.</p>' +
-      '<div class="choice-list chapter-list">' + cards + '</div></div></div>' +
+      '<p class="lede small-lede">Pick a chapter, then start from the mode page. Chapters 10, 15 and 20 are boss nights.</p>' +
+      '<div class="choice-list chapter-list level-select">' + cards + '</div></div></div>' +
       this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
   }
 
@@ -961,7 +1177,7 @@ export class HoldStillUI {
     const tab = TABS.find((t) => t.id === this.tab) ?? TABS[0];
     return this.header(this.returnTo === 'pause' && this.hud.state.coop ? 'Settings / Co-op still running' : 'Settings') +
       '<div class="content settings-content-wrap"><div class="page-heading"><div><div class="eyebrow">Preferences</div><h2>Settings</h2></div>' +
-      btn('back',ico('back')+' Back','ghost') + '</div>' +
+      '<div class="row">' + btn('howto', ico('book') + ' How to survive', 'ghost') + btn('back',ico('back')+' Back','ghost') + '</div></div>' +
       '<div class="settings-panel panel"><nav class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings categories">' +
       TABS.map((t) => '<button type="button" role="tab" id="hs-tab-' + t.id + '" aria-controls="hs-settings-panel" aria-selected="' + (t.id === tab.id) + '" tabindex="' + (t.id === tab.id ? '0' : '-1') + '" data-tab="' + t.id + '" class="' + (t.id === tab.id ? 'active' : '') + '">' + ico(t.icon) + '<span>' + t.label + '</span></button>').join('') +
       '<div class="settings-side-note">Saved in this browser on this device.</div></nav>' +
@@ -980,7 +1196,7 @@ export class HoldStillUI {
         (unlockAllEnabled() ? '<p class="muted">Testing mode: all perks and shop items are unlocked (?unlockAll).</p>' : '') +
         btn('profile', 'Open profile / shop', 'primary wide') +
         btn('auth-logout', 'Sign out', 'ghost wide') + '</div></div>' +
-        this.footer('Guest play still works from the main menu.');
+        this.footer('Guest play still works from Profile.');
     }
     const mode = this.authMode;
     return this.header('Sign in') + '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Cloud save</div><h2>' +
@@ -1385,6 +1601,16 @@ export class HoldStillUI {
       this.render();
       return;
     }
+    if (el.dataset.difficulty) {
+      this.selection.difficulty = el.dataset.difficulty;
+      this.render();
+      return;
+    }
+    if (el.dataset.strays) {
+      this.settings.set('wildcardMax', el.dataset.strays === 'on' ? Math.max(1, Number(this.settings.values.wildcardMax) || 1) : 0);
+      this.render();
+      return;
+    }
     if (el.dataset.pick) {
       if (Number(this.selection.campaignChapter) > 0) return;
       const field = el.dataset.pick, value = el.dataset.value;
@@ -1400,13 +1626,51 @@ export class HoldStillUI {
     const action = el.dataset.action;
     if (!action) return;
     switch (action) {
-      case 'campaign': this.show('campaign'); break;
-      case 'gauntlet': this.show('gauntlet'); break;
-      case 'weekly': this.show('weekly'); break;
+      case 'play': this.show('play'); break;
+      case 'campaign': case 'mode-campaign': this.show('campaign'); break;
+      case 'gauntlet': case 'mode-gauntlet': this.modeKind = 'gauntlet'; this.show('mode'); break;
+      case 'weekly': case 'challenges': case 'mode-challenges': this.show('challenges'); break;
+      case 'freeplay': case 'solo': case 'mode-freeplay': this.modeKind = 'freeplay'; this.selection.campaignChapter = 0; this.show('mode'); break;
+      case 'challenge-level': this.modeKind = 'challenges'; this.show('mode'); break;
       case 'boards': this.show('boards'); break;
-      case 'board-solo': this.boardKind = 'solo'; this.render(); break;
-      case 'board-duo': this.boardKind = 'duo'; this.render(); break;
-      case 'board-squad': this.boardKind = 'squad'; this.render(); break;
+      case 'board-solo': this.boardKind = 'solo'; this.boardRows = null; this.loadBoards(); this.render(); break;
+      case 'board-duo': this.boardKind = 'duo'; this.boardRows = null; this.loadBoards(); this.render(); break;
+      case 'board-squad': this.boardKind = 'squad'; this.boardRows = null; this.loadBoards(); this.render(); break;
+      case 'mode-start': {
+        const kind = this.modeKind || 'freeplay';
+        const snap = this.profileSnapshot();
+        const resume = (kind === 'gauntlet' && canResumeGauntlet(snap.gauntletRun) && !snap.gauntletRun.weekly)
+          || (kind === 'challenges' && canResumeGauntlet(snap.gauntletRun) && snap.gauntletRun.weekly);
+        if (kind === 'campaign') {
+          const ch = chapterById(this.briefingChapter);
+          if (!ch) break;
+          Object.assign(this.selection, { campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
+          this.emit('solo', { ...this.selection });
+        } else if (kind === 'gauntlet' || kind === 'challenges') {
+          if (resume) {
+            Object.assign(this.selection, { gauntlet: true, weekly: kind === 'challenges', freshGauntlet: false, campaignChapter: 0 });
+            const party = this.profile?.get?.()?.gauntletRun?.party ?? [];
+            if (party.length > 1) {
+              this.show('setup', { mode: 'host' });
+              this.toast('Host a lobby. Everyone from the save must rejoin — nobody else can take a seat.', 'info');
+            } else {
+              this.emit('solo', { ...this.selection });
+            }
+          }
+          else if (kind === 'challenges') {
+            this.profile?.saveGauntletRun?.(null);
+            Object.assign(this.selection, { gauntlet: true, weekly: true, campaignChapter: 0 });
+            this.emit('solo', { ...this.selection });
+          } else {
+            this.profile?.saveGauntletRun?.(null);
+            Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: true, campaignChapter: 0 });
+            this.emit('solo', { ...this.selection });
+          }
+        } else {
+          this.emit('solo', { ...this.selection, campaignChapter: 0 });
+        }
+        break;
+      }
       case 'start-gauntlet': {
         this.profile?.saveGauntletRun?.(null);
         Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: true, campaignChapter: 0 });
@@ -1414,7 +1678,7 @@ export class HoldStillUI {
         break;
       }
       case 'resume-gauntlet': {
-        Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: false, campaignChapter: 0 });
+        Object.assign(this.selection, { gauntlet: true, weekly: this.modeKind === 'challenges', freshGauntlet: false, campaignChapter: 0 });
         const party = this.profile?.get?.()?.gauntletRun?.party ?? [];
         if (party.length > 1) {
           this.show('setup', { mode: 'host' });
@@ -1446,10 +1710,12 @@ export class HoldStillUI {
       case 'gauntlet-continue': this.emit('gauntlet-continue', {}); break;
       case 'briefing': {
         this.briefingChapter = Number(el.dataset.chapter) || 1;
-        this.show('briefing', { chapter: this.briefingChapter });
+        const ch = chapterById(this.briefingChapter);
+        if (ch) Object.assign(this.selection, { campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
+        this.modeKind = 'campaign';
+        this.show('mode');
         break;
       }
-      case 'solo': this.show('setup',{mode:'solo'}); this.selection.campaignChapter = 0; break;
       case 'host': this.show('setup',{mode:'host'}); break;
       case 'coop': this.show('coop'); break;
       case 'profile': this.show('profile'); break;
@@ -1478,6 +1744,7 @@ export class HoldStillUI {
         this.setSelection({ campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
         break;
       }
+      case 'invite-friends':
       case 'create-room': {
         const name = this.view.querySelector('#hs-host-name')?.value.trim() || 'Survivor';
         this.settings.set('playerName',name);
@@ -1663,6 +1930,8 @@ export class HoldStillUI {
       this.joinCode=el.value;
     }
     if(el.matches('input[data-setting]')) this.inputSetting(el);
+    if (el.id === 'hs-stray-max') this.settings.set('wildcardMax', Number(el.value));
+    if (el.id === 'hs-stray-chance') this.settings.set('wildcardChance', Number(el.value));
   }
 
   onChange(e) {

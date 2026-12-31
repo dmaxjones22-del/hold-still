@@ -32,7 +32,8 @@ try {
 
   await page.goto(`${BASE}/play/?debug&monster=watcher&wildcard=off`);
   await page.waitForFunction(() => window.holdStill?.ui.screen === 'menu', null, { timeout: 60_000 });
-  await page.click('[data-action="solo"]');
+  await page.click('[data-action="play"]');
+  await page.click('[data-action="freeplay"]');
   await page.click('[data-action="start-solo"]');
   await page.waitForFunction(() => window.holdStill.ui.screen === 'hud' && window.holdStill.game.mode === 'playing', null, { timeout: 180_000 });
   // The test steps the game itself, so slow software rendering can't change what happens.
