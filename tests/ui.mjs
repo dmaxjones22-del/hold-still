@@ -691,6 +691,11 @@ const tests = {
       const [remote] = coop.remotes.values();
       remote.moveTo(x + 1, z);
       coop.downRemote(remote.id, 'chase');
+      const grab = coop.grab ?? [...(coop.grabs?.values?.() ?? [])][0];
+      if (grab) {
+        grab.t = (grab.contact ?? 0) + 0.05;
+        coop._applyKillSave('downed', grab);
+      }
     }, start);
     check('co-op: going down', await hudShows(guest, 'center', 'You are down') && await hudShows(host, 'team', 'Down') && await hudShows(host, 'prompt', 'Revive Ben'));
     await host.keyboard.down('KeyE');

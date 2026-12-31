@@ -102,7 +102,7 @@ const PATHS = {
   close: '<path d="m5 5 14 14M19 5 5 19"/>',
   door: '<path d="M5 22V2h14v20M2 22h20M15 12h.01"/>',
 };
-export const ico = (name) => icon(PATHS[name] ?? PATHS.noise);
+export const ico = (name) => icon(typeof name === 'string' ? (PATHS[name] ?? PATHS.noise) : PATHS.noise);
 
 export const ITEMS = {
   bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Watcher and the Hollow; spills a Kappa’s head-dish' },

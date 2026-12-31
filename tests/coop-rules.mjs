@@ -107,9 +107,10 @@ async function place(host, page, spot) {
 /** Finish a grab as a post-contact save so the victim is downed (not freed, not dead). */
 const finishDownedSave = (page) => page.evaluate(() => {
   const { coop } = window.holdStill;
-  if (!coop.grab) return false;
-  coop.grab.t = (coop.grab.contact ?? 0) + 0.05;
-  coop._applyKillSave('downed');
+  const grab = coop.grab ?? [...(coop.grabs?.values?.() ?? [])][0];
+  if (!grab) return false;
+  grab.t = (grab.contact ?? 0) + 0.05;
+  coop._applyKillSave('downed', grab);
   return true;
 });
 
@@ -903,6 +904,7 @@ const tests = {
     await place(room.page, room.page, start);
     await place(room.page, guest, start);
     await room.page.evaluate(() => { const { coop } = window.holdStill; coop.downRemote([...coop.remotes.keys()][0], 'chase'); });
+    await finishDownedSave(room.page);
     await wait(500);
     const prompt = await room.page.textContent('[data-h="prompt"]');
     check('xss: the revive prompt shows the name as text', prompt.includes('<img src=x'), prompt);
@@ -963,6 +965,7 @@ const tests = {
     await host.evaluate((id) => {
       const { coop, game } = window.holdStill;
       coop.downRemote(id, 'claim', game.monster);
+      if (coop.grabs.has(id)) coop._markDead(id, 'claim', game.monster);
       if (!coop.possess) return;
       coop.possess.phase = 'hunt';
       coop.possess.t = 0;
@@ -1040,9 +1043,9 @@ const tests = {
 
   /** The last survivor's death is played out for everyone, by whichever creature did it, with the victim's half in time. */
   async teamKills() {
-    const strays = ['caller', 'reflection', 'illusioner'];
-    const cases = ['watcher', 'inquisitor', 'wraith', 'mourner', 'cold', 'sleeper', 'rot', ...strays].map((kind) => ({ kind, last: 'guest' }));
-    cases.push({ kind: 'inquisitor', last: 'host' }, { kind: 'caller', last: 'host' }, { kind: 'wraith', last: 'guest', gore: false });
+    const strays = ['caller', 'reflection', 'illusioner', 'kappa'];
+    const cases = ['watcher', 'inquisitor', 'wraith', 'mourner', 'cold', 'sleeper', 'rot', 'wendigo', ...strays].map((kind) => ({ kind, last: 'guest' }));
+    cases.push({ kind: 'inquisitor', last: 'host' }, { kind: 'caller', last: 'host' }, { kind: 'kappa', last: 'host' }, { kind: 'wraith', last: 'guest', gore: false });
     for (const { kind, last, gore = true } of cases) {
       const { page: host, code } = await hostRoom(strays.includes(kind) ? `&monster=watcher&wildcard=${kind}` : `&monster=${kind}&wildcard=off`);
       const guest = await joinRoom(code);

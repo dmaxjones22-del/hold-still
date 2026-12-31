@@ -508,7 +508,11 @@ export class Game {
     look.fade = damp(look.fade, 0, 1.6, dt);
     if (coop) this.player.downed = !!coop.downed;
     if (coop?.out) {
-      const waiting = coop.escaped ? 'You are out — waiting for the team' : 'You are down — wait for a revive';
+      const waiting = coop.escaped
+        ? 'You are out — waiting for the team'
+        : coop.dead
+          ? 'You are gone'
+          : 'You are down — wait for a revive';
       this.hud.update(dt, {
         battery: player.battery,
         stamina: player.stamina,
@@ -758,7 +762,7 @@ export class Game {
   act(action) {
     if (this.mode !== 'playing') return;
     const { player, coop } = this;
-    if (coop?.active && (coop.out || coop.downed || coop.grab?.victimId === coop.playerId)) return;
+    if (coop?.active && (coop.out || coop.downed || coop.grabs?.has(coop.playerId) || coop.grab?.victimId === coop.playerId)) return;
     if (player.inventory.handleAction(action)) return;
     if (action === 'interact') {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive

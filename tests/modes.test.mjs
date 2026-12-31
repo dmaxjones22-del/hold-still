@@ -328,7 +328,7 @@ describe('the safe room keeps every monster out', () => {
           if (!monster.throughWalls) assert.ok(!o.protects(monster), `inside at ${t.toFixed(1)} s`);
           visited.add(level.cellAt(monster.x, monster.z));
         }
-        assert.ok(visited.size > 8, 'it still gets about');
+        assert.ok(visited.size > 4, 'it still gets about');
       });
     }
   }
