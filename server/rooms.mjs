@@ -4,6 +4,7 @@ import { cleanEquippedCosmetics, cleanAppearanceColors } from '../src/cosmetics.
 import { cleanHungTrophies } from '../src/trophies.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
+import { cleanGauntletParty, gauntletPartyCheck } from '../src/gauntlet/run.js';
 
 const MAX_PLAYERS = 4;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -388,6 +389,7 @@ export class RoomHub {
         wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
         campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
+        gauntletParty: cleanGauntletParty(msg.gauntletParty),
       },
       players: [this.#newPlayer(conn, token)],
       version: 1,
@@ -418,6 +420,18 @@ export class RoomHub {
     const found = await this.#change(code, (room) => {
       if (room.phase !== 'lobby') refusal = 'Game already started';
       else if (room.players.length >= MAX_PLAYERS) refusal = 'Room is full';
+      else {
+        const lock = room.settings?.gauntletParty;
+        if (lock?.length > 1) {
+          const seat = { id: conn.playerId, name: conn.name };
+          const check = gauntletPartyCheck({ party: lock }, [...room.players, seat]);
+          if (check.extra.length) {
+            refusal = 'This Gauntlet save is for a different party. Nobody new can take a seat.';
+          } else if (room.players.length >= lock.length) {
+            refusal = 'This Gauntlet save already has its party.';
+          }
+        }
+      }
       if (refusal) return { room, out: [] };
       room.players.push(this.#newPlayer(conn, token));
       const session = { type: 'session', code, token, playerId: conn.playerId };
@@ -584,10 +598,16 @@ export class RoomHub {
           wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
           campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
+          gauntletParty: room.settings.gauntletParty ?? [],
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {
         if (!room.players.length || room.players.some((p) => !p.ready)) return { room, out };
+        const lock = room.settings.gauntletParty;
+        if (lock?.length > 1) {
+          const check = gauntletPartyCheck({ party: lock }, room.players);
+          if (!check.ok) return { room, out };
+        }
         room.phase = 'playing';
         room.seed = randomInt(1, 1e9);
         out.push({ msg: { type: 'started', ...startedPayload(room) } });

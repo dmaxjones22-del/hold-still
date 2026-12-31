@@ -6,6 +6,8 @@ import { evaluateChallenges } from './challenges.js';
 import { charmsKeptOnEscape, charmsLostOnDeath } from '../charms.js';
 import { applyCleanEscapes, isCleanEscape, matchThreatKinds } from '../trophies.js';
 import { chapterById, shouldUnlockChapterOnResult } from '../campaign/progress.js';
+import { boardForPlayers, GAUNTLET_CONQUEROR } from '../gauntlet/config.js';
+import { clearGauntletLevel, markGauntletCheckpoint, persistableGauntletSave } from '../gauntlet/run.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -23,6 +25,42 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   summary.firstClearChapter = !!(teamWin && chapter && !(profile.completedChapters ?? []).includes(chapter.id));
   if (teamWin && chapter) store.completeCampaignChapter(chapter.id);
 
+  const skipChallengeRewards = !!(game?.gauntletRun || game?.weekly);
+  if (game?.gauntletRun) {
+    const players = game.coop?.roster?.length || game.gauntletRun.players || 1;
+    const board = game.gauntletRun.board || boardForPlayers(players);
+    const next = clearGauntletLevel(game.gauntletRun, {
+      escaped: !!result.escaped,
+      clean: isCleanEscape(game, result.escaped),
+      activeMs: Math.round((result.seconds || 0) * 1000),
+    });
+    next.board = board;
+    next.players = players;
+    if (game.coop?.roster?.length) {
+      next.party = game.coop.roster.map((p) => ({ id: p.id, name: p.name || `Player ${p.id}` }));
+      next.players = next.party.length;
+    } else if (!next.party?.length) {
+      next.party = [{ id: 0, name: 'solo' }];
+    }
+    if (game.player?.inventory?.slots) {
+      next.inventory = game.player.inventory.slots.filter(Boolean);
+    }
+    if (game.player?.battery != null) next.battery = game.player.battery;
+    const checkpointed = next.ended ? next : markGauntletCheckpoint(next);
+    store.saveGauntletRun(next.ended ? null : persistableGauntletSave(checkpointed));
+    store.recordGauntletDepth(board, next.depth, !!next.won);
+    summary.gauntlet = {
+      depth: next.depth,
+      ended: next.ended,
+      won: next.won,
+      weekly: !!next.weekly,
+      board,
+      modifiers: next.modifiers ?? [],
+      conqueror: next.won ? GAUNTLET_CONQUEROR : null,
+    };
+    game.gauntletRun = next.ended ? null : checkpointed;
+  }
+
   if (summary.escaped) {
     store.unlockCharms(charmsKeptOnEscape(player));
   } else {
@@ -38,7 +76,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
     store.save(d, { asStored: true });
     payout.lines.push(...awarded.lines);
   }
-  const challenges = evaluateChallenges(store.get(), summary);
+  const challenges = skipChallengeRewards ? [] : evaluateChallenges(store.get(), summary);
   const challengeReward = store.completeChallenges(challenges);
   if (challengeReward.marks) {
     payout.lines.push({

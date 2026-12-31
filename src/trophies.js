@@ -1,4 +1,5 @@
 import { KIND_TO_TROPHY, TROPHY_CHAINS, TROPHY_DEFS, TROPHY_KIND } from './cosmetics.js';
+import { parseWeeklyTrophyId } from './weekly/leaderboard.js';
 
 export const CHAIN_PLACES = {
   neck: { cap: 7, chainId: 'trophy_chain_neck' },
@@ -23,7 +24,7 @@ export function cleanHungTrophies(raw) {
     const src = Array.isArray(raw[place]) ? raw[place] : [];
     base[place] = Array.from({ length: cap }, (_, i) => {
       const id = typeof src[i] === 'string' ? src[i] : '';
-      if (!TROPHY_DEFS[id] || hung.has(id)) return '';
+      if ((!TROPHY_DEFS[id] && !parseWeeklyTrophyId(id)) || hung.has(id)) return '';
       hung.add(id);
       return id;
     });
@@ -32,16 +33,26 @@ export function cleanHungTrophies(raw) {
 }
 
 export function trophyProgress(profile, trophyId) {
+  if (parseWeeklyTrophyId(trophyId)) {
+    const owned = (profile?.weeklyTrophies ?? []).includes(trophyId);
+    return { n: owned ? 1 : 0, beaten: owned, conquered: owned };
+  }
   const kind = TROPHY_KIND[trophyId];
   const n = kind ? Math.max(0, Number(profile?.cleanEscapes?.[kind]) || 0) : 0;
   return { n, beaten: n >= 1, conquered: n >= 10 };
 }
 
 export function ownedTrophyIds(profile) {
-  return Object.keys(TROPHY_DEFS).filter((id) => trophyProgress(profile, id).beaten);
+  const weekly = (profile?.weeklyTrophies ?? []).filter((id) => parseWeeklyTrophyId(id));
+  return [...Object.keys(TROPHY_DEFS).filter((id) => trophyProgress(profile, id).beaten), ...weekly];
 }
 
 export function trophyFileFor(profile, trophyId) {
+  const weekly = parseWeeklyTrophyId(trophyId);
+  if (weekly) {
+    const any = Object.values(TROPHY_DEFS)[0];
+    return any?.beaten ?? any?.conquered ?? null;
+  }
   const def = TROPHY_DEFS[trophyId];
   if (!def) return null;
   return trophyProgress(profile, trophyId).conquered ? def.conquered : def.beaten;
@@ -58,7 +69,8 @@ export function hangTrophy(hung, place, index, trophyId) {
   for (const p of Object.keys(CHAIN_PLACES)) {
     next[p] = next[p].map((id) => (id === trophyId ? '' : id));
   }
-  next[place][index] = trophyId && TROPHY_DEFS[trophyId] ? trophyId : '';
+  const known = trophyId && (TROPHY_DEFS[trophyId] || parseWeeklyTrophyId(trophyId));
+  next[place][index] = known ? trophyId : '';
   return next;
 }
 

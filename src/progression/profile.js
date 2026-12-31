@@ -21,6 +21,7 @@ import {
 } from '../cosmetics.js';
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
 import { CHAPTER_COUNT, cleanCompletedChapters } from '../campaign/progress.js';
+import { cleanGauntletStats, emptyGauntletStats, recordGauntletDepth } from '../gauntlet/run.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -45,6 +46,10 @@ function defaultProfile() {
     cleanEscapes: {},
     hungTrophies: {},
     completedChapters: [],
+    gauntlet: emptyGauntletStats(),
+    gauntletRun: null,
+    weeklyBadges: [],
+    weeklyTrophies: [],
     stats: {
       runs: 0,
       escapes: 0,
@@ -129,6 +134,10 @@ export function migrateProfile(raw) {
   }
   p.hungTrophies = cleanHungTrophies(p.hungTrophies);
   p.completedChapters = cleanCompletedChapters(p.completedChapters);
+  p.gauntlet = cleanGauntletStats(p.gauntlet);
+  p.gauntletRun = p.gauntletRun && typeof p.gauntletRun === 'object' ? p.gauntletRun : null;
+  p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
+  p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -154,6 +163,7 @@ export function applyMaxedProfile(profile) {
   p.completedChallenges = [...CHALLENGE_ID_SET];
   p.cleanEscapes = maxedCleanEscapes();
   p.completedChapters = cleanCompletedChapters(Array.from({ length: CHAPTER_COUNT }, (_, i) => i + 1));
+  p.gauntlet = cleanGauntletStats({ ...p.gauntlet, conqueror: p.gauntlet?.conqueror });
   p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: MAX_LEVEL }, p.equippedCosmetics);
   p.appearanceColors = cleanAppearanceColors(p.appearanceColors, p.equippedCosmetics);
   return p;
@@ -172,6 +182,9 @@ export function keepStoredProgress(incoming, stored) {
   next.firstEscapes = real.firstEscapes;
   next.cleanEscapes = real.cleanEscapes;
   next.completedChapters = real.completedChapters;
+  next.gauntlet = real.gauntlet;
+  next.weeklyBadges = real.weeklyBadges;
+  next.weeklyTrophies = real.weeklyTrophies;
   return next;
 }
 
@@ -211,6 +224,21 @@ export function mergeProfiles(local, remote) {
     cleanEscapes: mergeCleanEscapes(a.cleanEscapes, b.cleanEscapes),
     hungTrophies: mergeHungTrophies(a.hungTrophies, b.hungTrophies),
     completedChapters: cleanCompletedChapters([...(a.completedChapters ?? []), ...(b.completedChapters ?? [])]),
+    gauntlet: cleanGauntletStats({
+      bestDepth: {
+        solo: Math.max(a.gauntlet?.bestDepth?.solo || 0, b.gauntlet?.bestDepth?.solo || 0),
+        duo: Math.max(a.gauntlet?.bestDepth?.duo || 0, b.gauntlet?.bestDepth?.duo || 0),
+        squad: Math.max(a.gauntlet?.bestDepth?.squad || 0, b.gauntlet?.bestDepth?.squad || 0),
+      },
+      fullClears: {
+        solo: Math.max(a.gauntlet?.fullClears?.solo || 0, b.gauntlet?.fullClears?.solo || 0),
+        duo: Math.max(a.gauntlet?.fullClears?.duo || 0, b.gauntlet?.fullClears?.duo || 0),
+        squad: Math.max(a.gauntlet?.fullClears?.squad || 0, b.gauntlet?.fullClears?.squad || 0),
+      },
+      conqueror: !!(a.gauntlet?.conqueror || b.gauntlet?.conqueror),
+    }),
+    weeklyBadges: [...new Set([...(a.weeklyBadges ?? []), ...(b.weeklyBadges ?? [])])],
+    weeklyTrophies: [...new Set([...(a.weeklyTrophies ?? []), ...(b.weeklyTrophies ?? [])])],
     stats,
   });
 }
@@ -364,6 +392,31 @@ export class ProfileStore {
   completeCampaignChapter(id) {
     const d = this.stored();
     d.completedChapters = cleanCompletedChapters([...(d.completedChapters ?? []), id]);
+    this.save(d, { asStored: true });
+    return this.get();
+  }
+
+  saveGauntletRun(run) {
+    const d = this.stored();
+    d.gauntletRun = run && typeof run === 'object' ? run : null;
+    this.save(d, { asStored: true });
+    return this.get();
+  }
+
+  recordGauntletDepth(board, depth, escapedLevel100) {
+    const d = this.stored();
+    d.gauntlet = recordGauntletDepth(d.gauntlet, { board, depth, escapedLevel100 });
+    if (d.gauntlet.conqueror) {
+      d.weeklyBadges = [...new Set([...(d.weeklyBadges ?? []), 'gauntlet_conqueror'])];
+    }
+    this.save(d, { asStored: true });
+    return this.get();
+  }
+
+  awardWeeklyTop10(badgeId, trophyId) {
+    const d = this.stored();
+    d.weeklyBadges = [...new Set([...(d.weeklyBadges ?? []), String(badgeId)])];
+    d.weeklyTrophies = [...new Set([...(d.weeklyTrophies ?? []), String(trophyId)])];
     this.save(d, { asStored: true });
     return this.get();
   }

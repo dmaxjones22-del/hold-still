@@ -3,6 +3,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { SlidingWindow } from './limits.mjs';
 import { cleanUsername, hashPassword, verifyPassword } from './accounts.mjs';
 import { mergeProfiles, migrateProfile } from '../src/progression/profile.js';
+import { scoreStoreFromAccounts } from './scores.mjs';
+import { weekNumber, weeklyRunPlan, modifiersForWeek } from '../src/weekly/week.js';
+import { awardTop10 } from '../src/weekly/leaderboard.js';
 
 const TOKEN_MS = 30 * 24 * 60 * 60 * 1000;
 const loginLimits = new SlidingWindow(12, 60_000);
@@ -90,7 +93,8 @@ function corsOrigin(req, allowedOrigins) {
   return null;
 }
 
-export function createAuthHandler({ accountStore, allowedOrigins = null, getClientIp = (req) => req.socket?.remoteAddress || 'unknown' }) {
+export function createAuthHandler({ accountStore, allowedOrigins = null, getClientIp = (req) => req.socket?.remoteAddress || 'unknown', scoreStore = null }) {
+  const scores = scoreStore ?? scoreStoreFromAccounts(accountStore);
   return async function handleAuth(req, res, pathname) {
     if (!pathname.startsWith('/api/')) return false;
     const origin = corsOrigin(req, allowedOrigins);
@@ -172,6 +176,66 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
           if (!ok) return sendJson(res, 500, { error: 'Could not save' }, origin);
           return sendJson(res, 200, { username: user.username, profile }, origin);
         }
+      }
+
+      if (pathname === '/api/weekly' && req.method === 'GET') {
+        const week = weekNumber();
+        const plan = weeklyRunPlan(week);
+        return sendJson(res, 200, {
+          week,
+          seed: plan.seed,
+          modifiers: modifiersForWeek(week),
+          levels: plan.levels.length,
+        }, origin);
+      }
+
+      if (pathname === '/api/weekly/board' && req.method === 'GET') {
+        const url = new URL(req.url || '/', 'http://localhost');
+        const week = Math.max(1, Number(url.searchParams.get('week')) || weekNumber());
+        const board = url.searchParams.get('board') || 'solo';
+        const rows = await scores.listWeekly(week, board);
+        return sendJson(res, 200, { week, board, rows, top10: awardTop10(week, rows) }, origin);
+      }
+
+      if (pathname === '/api/weekly/score' && req.method === 'POST') {
+        const token = bearerToken(req);
+        const accountId = verifySessionToken(token);
+        if (!accountId) return sendJson(res, 401, { error: 'Unauthorized' }, origin);
+        const user = await accountStore.findById(accountId);
+        if (!user) return sendJson(res, 401, { error: 'Unauthorized' }, origin);
+        const body = await readJson(req);
+        const result = await scores.submitWeekly({
+          ...body,
+          accountId,
+          username: user.username,
+          week: body.week || weekNumber(),
+        });
+        const rows = await scores.listWeekly(result.kept.week, result.kept.board);
+        return sendJson(res, 200, { ...result, top10: awardTop10(result.kept.week, rows) }, origin);
+      }
+
+      if (pathname === '/api/gauntlet/board' && req.method === 'GET') {
+        const url = new URL(req.url || '/', 'http://localhost');
+        const board = url.searchParams.get('board') || 'solo';
+        const rows = await scores.listGauntlet(board);
+        return sendJson(res, 200, { board, rows }, origin);
+      }
+
+      if (pathname === '/api/gauntlet/depth' && req.method === 'POST') {
+        const token = bearerToken(req);
+        const accountId = verifySessionToken(token);
+        if (!accountId) return sendJson(res, 401, { error: 'Unauthorized' }, origin);
+        const user = await accountStore.findById(accountId);
+        if (!user) return sendJson(res, 401, { error: 'Unauthorized' }, origin);
+        const body = await readJson(req);
+        const result = await scores.submitGauntletDepth({
+          accountId,
+          username: user.username,
+          board: body.board,
+          players: body.players,
+          depth: body.depth,
+        });
+        return sendJson(res, 200, result, origin);
       }
 
       return sendJson(res, 404, { error: 'Not found' }, origin);

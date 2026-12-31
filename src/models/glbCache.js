@@ -570,7 +570,7 @@ export function getModelDebugSnapshot() {
 
 /** Load every GLB this run needs (parallel). Rejects if any asset is still missing after retries. */
 export async function ensureRunModels(game, onProgress) {
-  let wildcardIds = game.wildcardIds ?? [];
+  let wildcardIds = [...(game.wildcardIds ?? []), ...(game.extraMainIds ?? [])];
   // Co-op guests do not roll wildcards locally; preload the pool so host snapshots can spawn any threat.
   if (game.coop?.active && !game.coop.isHost) {
     wildcardIds = [...new Set([...wildcardIds, ...WILDCARD_POOL])];

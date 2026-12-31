@@ -306,18 +306,21 @@ export function readSnapshot(raw) {
       denied: event.denied === true,
     })),
     wildcard: typeof state.wildcard === 'string' && state.wildcard.length <= 24 ? state.wildcard : null,
-    wildcards: list(state.wildcards, 3)
+    wildcards: list(state.wildcards, 24)
       .filter((id) => typeof id === 'string' && id.length <= 24)
-      .slice(0, 3),
+      .slice(0, 24),
     banished: list(state.banished, 6)
       .filter((id) => typeof id === 'string' && id.length <= 24)
       .slice(0, 6),
-    wildcardBodies: list(state.wildcardBodies, 3)
+    wildcardBodies: list(state.wildcardBodies, 24)
       .map((raw) => readWildcardBody(object(raw)))
       .filter((body) => body.kind),
     mapId: text(state.mapId, 24) || null,
     mapSeed: Number.isInteger(state.mapSeed) ? whole(state.mapSeed, 1, 1e9) : 0,
     teamTainted: state.teamTainted === true,
+    extraMains: list(state.extraMains, 8)
+      .filter((id) => typeof id === 'string' && id.length <= 24)
+      .slice(0, 8),
     campaignChapter: whole(state.campaignChapter, 0, 20, 0),
     handicap: isObject(state.handicap) ? {
       players: whole(state.handicap.players, 1, 4, 1),

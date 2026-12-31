@@ -104,6 +104,10 @@ export class Game {
     this.wildcardMax = 1;
     this.wildcardChance = 0.35;
     this.campaignChapter = 0;
+    this.extraMainIds = [];
+    this.gauntletLevel = null;
+    this.gauntletRun = null;
+    this.weekly = false;
     this.handicap = handicapForPlayers(1);
     this.wildcardRevealed = false;
     this.banished = [];
@@ -235,12 +239,21 @@ export class Game {
         ?? uiForCharms?.equippedCharms
         ?? [])
       : (uiForCharms?.equippedCharms ?? []);
-    applyCharmsToPlayer(this.player, equippedCharms);
+    applyCharmsToPlayer(this.player, this.weekly ? [] : equippedCharms);
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
     this.campaignChapter = chapterById(chapterRaw)?.id ?? 0;
     this.handicap = handicapForPlayers(startingPlayerCount(this));
+    if (this.gauntletLevel?.difficulty) {
+      const d = this.gauntletLevel.difficulty;
+      this.handicap = {
+        ...this.handicap,
+        speedMul: Math.min(1.25, this.handicap.speedMul * d.speedMul),
+        senseMul: this.handicap.senseMul * d.senseMul,
+        lootMul: this.handicap.lootMul * d.lootMul,
+      };
+    }
     applyHandicapToGame(this, this.handicap);
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
@@ -290,6 +303,16 @@ export class Game {
     const urlChanceRaw = params?.get('wildcardChance');
     const coopSettings = this.coop?.active ? this.coop.settings : null;
     const campaign = this.campaignChapter ? strayPolicyForChapter(this.campaignChapter) : null;
+    const gLevel = this.gauntletLevel;
+    if (gLevel && Array.isArray(gLevel.strays)) {
+      this.wildcardIds = [...gLevel.strays];
+      this.extraMainIds = [...(gLevel.extraMains ?? [])];
+      this.wildcards = [];
+      this.wildcard = null;
+      this.wildcardInfo = null;
+      this.wildcardInfos = [];
+      return;
+    }
     const max = campaign
       ? campaign.max
       : (coopSettings?.wildcardMax ?? this.wildcardMax ?? 1);
@@ -312,9 +335,11 @@ export class Game {
       seed: rollSeed,
       allowedPool: campaign?.pool ?? null,
       chanceMul: strayMul,
+      maxCap: gLevel ? (gLevel.strayCap ?? 3) : 3,
     });
     // Store ids for ensureRunModels; spawn after GLBs load (applyRunModelsLoaded).
     this.wildcardIds = ids;
+    this.extraMainIds = gLevel ? [...(gLevel.extraMains ?? [])] : [];
     this.wildcards = [];
     this.wildcard = null;
     this.wildcardInfo = null;

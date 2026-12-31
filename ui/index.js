@@ -17,11 +17,14 @@ import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
+import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
+import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
+import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
-export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','none'];
+export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','gauntlet','weekly','saferoom','boards','none'];
 const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup' };
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
@@ -242,8 +245,9 @@ export class HoldStillUI {
     if (this.modal.childElementCount) { this.closeModal(); return; }
     switch (this.screen) {
       case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
-      case 'setup': case 'coop': case 'campaign': this.show('menu'); break;
+      case 'setup': case 'coop': case 'campaign': case 'gauntlet': case 'weekly': case 'boards': this.show('menu'); break;
       case 'briefing': this.show('campaign'); break;
+      case 'saferoom': this.emit('gauntlet-save-quit', {}); break;
       case 'pause': this.emit('resume', {}); break;
       case 'lobby': this.confirmLeave(); break;
       default: break;
@@ -396,6 +400,8 @@ export class HoldStillUI {
     const signed = this.signedInUser();
     const items = [
       ['campaign','Campaign','book'],
+      ['gauntlet','Gauntlet','warn'],
+      ['weekly','Weekly','credits'],
       ['solo','Play solo','solo'],
       ['coop','Play co-op','team'],
       ['prep','Prep Room','team'],
@@ -688,6 +694,75 @@ export class HoldStillUI {
       this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
   }
 
+  renderGauntlet() {
+    const snap = this.profileSnapshot();
+    const open = isGauntletUnlocked(snap);
+    const depth = snap.gauntlet?.bestDepth?.solo || 0;
+    const resume = canResumeGauntlet(snap.gauntletRun) && !snap.gauntletRun.weekly;
+    return this.header('Gauntlet') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">' + GAUNTLET_LEVELS + ' nights · permadeath</div>' +
+      '<h2>The Gauntlet</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      (open
+        ? '<p class="lede">Reach and escape night ' + GAUNTLET_LEVELS + '. Full missions. Items carry. Dead co-op players are out until the run ends. Challenges grant no extra items.</p>'
+        : '<p class="lede">Unlocks after you clear campaign chapter 20.</p>') +
+      '<section class="panel coop-card"><div class="eyebrow">Best depth</div><p>Solo ' + depth +
+      ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p></section>' +
+      '<div class="setup-bottom panel" style="margin-top:20px">' +
+      (open ? (
+        (resume ? btn('resume-gauntlet', 'Continue Gauntlet · night ' + ((snap.gauntletRun.index || 0) + 1), 'primary large', 'data-autofocus') : '') +
+        btn('start-gauntlet', resume ? 'Start a new run' : 'Start a run ' + ico('arrow'), resume ? 'ghost large' : 'primary large', resume ? '' : 'data-autofocus') +
+        (resume ? btn('abandon-gauntlet-save', 'Abandon save', 'ghost large') : '')
+      ) : '') +
+      btn('boards', 'Leaderboard', 'ghost large') +
+      '</div></div>' + this.footer(open
+        ? (resume && (snap.gauntletRun.party?.length || 0) > 1
+          ? 'Co-op Continue needs every saved player back. Nobody new can take a seat. Abandon deletes the save.'
+          : 'Resume is allowed between nights. Abandon deletes the save.')
+        : 'Beat Find Nell to unlock.');
+  }
+
+  renderWeekly() {
+    const week = weekNumber();
+    const mods = modifiersForWeek(week);
+    return this.header('Weekly challenge') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Week ' + week + ' · resets Monday UTC</div>' +
+      '<h2>This week’s Gauntlet</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<p class="lede">Same seed, same loadout for everyone: ' + WEEKLY_LOADOUT.items.join(', ') + '. No charms. Profile unlocks do not apply.</p>' +
+      '<section class="panel coop-card"><div class="eyebrow">Modifiers</div>' +
+      mods.map((m) => '<p><b>' + esc(m.name) + '</b> — ' + esc(m.effect) + '</p>').join('') + '</section>' +
+      '<div class="setup-bottom panel" style="margin-top:20px">' +
+      btn('start-weekly', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('boards', 'Leaderboards', 'ghost large') +
+      '</div></div>' + this.footer('Top 10: week badge + trophy. No charm rewards.');
+  }
+
+  renderSaferoom() {
+    const s = this.saferoom ?? { depth: 0, next: 1, seconds: SAFE_ROOM_SECONDS };
+    return this.header('Safe room') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared</div>' +
+      '<h2>Restock</h2></div></div>' +
+      '<p class="lede">Inventory carries into night ' + s.next + '. Save and quit only here — quitting mid-night counts as a death.</p>' +
+      '<div class="setup-bottom panel">' +
+      btn('gauntlet-continue', 'Next night ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('gauntlet-save-quit', 'Save and quit', 'ghost large') +
+      btn('abandon', 'End the run', 'ghost large') +
+      '</div></div>' + this.footer('One save per profile. A death or a new run deletes it.');
+  }
+
+  renderBoards() {
+    const rows = this.boardRows ?? [];
+    const board = this.boardKind ?? 'solo';
+    return this.header('Boards') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Gauntlet · weekly</div>' +
+      '<h2>Leaderboards</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<div class="choice-list">' +
+      ['solo','duo','squad'].map((b) => btn('board-' + b, b, b === board ? 'primary' : 'ghost')).join('') +
+      '</div>' +
+      '<section class="panel coop-card" style="margin-top:16px">' +
+      (rows.length ? rows.map((r) => '<p>#' + (r.rank || '') + ' ' + esc(r.username || r.accountId) + ' · depth ' + (r.depth || 0) + '</p>').join('') : '<p class="muted">No scores yet.</p>') +
+      '</section></div>' + this.footer('Signed-in scores land on the Render server.');
+  }
+
   renderBriefing() {
     const ch = chapterById(this.briefingChapter) ?? CHAPTERS[0];
     const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
@@ -769,7 +844,12 @@ export class HoldStillUI {
   renderLobby() {
     const l = this.lobby, s = l.settings ?? this.selection;
     const isHost = l.hostId != null ? l.hostId === l.playerId : !!l.isHost;
-    const allReady = (l.players ?? []).length > 0 && (l.players ?? []).every((p) => p.ready);
+    const partySave = this.profileSnapshot()?.gauntletRun;
+    const partyCheck = (!this.selection.freshGauntlet && canResumeGauntlet(partySave))
+      ? gauntletPartyCheck(partySave, l.players ?? [])
+      : { ok: true, solo: true, missing: [], extra: [] };
+    const partyOk = partyCheck.ok;
+    const allReady = (l.players ?? []).length > 0 && (l.players ?? []).every((p) => p.ready) && partyOk;
     const mineReady = !!(l.players ?? []).find((p) => p.id === l.playerId)?.ready;
     const reviveMul = (s.teamPerks ?? l.players.map((p) => p.perkId).filter(Boolean)).includes('fieldMedic') ? 2 : 1;
     const reviveSec = (Math.round((3.2 / reviveMul) * 10) / 10).toFixed(1).replace(/\.0$/, '');
@@ -830,7 +910,12 @@ export class HoldStillUI {
       '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for ' + reviveSec + ' seconds to revive them.</li>' +
       '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
       '</div></div></div>' +
-      '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission. The host cannot start until everyone is ready.' : 'The host chooses the run. Everyone must ready up before the host can start.') + '</span></p>' +
+      '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>' +
+      (!partyCheck.solo && !partyOk
+        ? ('Waiting for ' + (partyCheck.missing.map((p) => esc(p.name)).join(', ') || 'the original party') +
+          (partyCheck.extra.length ? '. Extra players cannot take their place.' : '. Nobody new can take their place.'))
+        : ('The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission. The host cannot start until everyone is ready.' : 'The host chooses the run. Everyone must ready up before the host can start.')))
+      + '</span></p>' +
       btn('lobby-ready', mineReady ? 'Unready' : 'Ready', mineReady ? 'ghost large' : 'primary large') +
       (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large', allReady ? 'data-autofocus' : 'disabled') : '<div class="waiting"><span class="pulse"></span>' + (allReady ? 'Waiting for the host to start' : 'Waiting for everyone to ready up') + '</div>') +
       '</div></div>';
@@ -1316,6 +1401,49 @@ export class HoldStillUI {
     if (!action) return;
     switch (action) {
       case 'campaign': this.show('campaign'); break;
+      case 'gauntlet': this.show('gauntlet'); break;
+      case 'weekly': this.show('weekly'); break;
+      case 'boards': this.show('boards'); break;
+      case 'board-solo': this.boardKind = 'solo'; this.render(); break;
+      case 'board-duo': this.boardKind = 'duo'; this.render(); break;
+      case 'board-squad': this.boardKind = 'squad'; this.render(); break;
+      case 'start-gauntlet': {
+        this.profile?.saveGauntletRun?.(null);
+        Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: true, campaignChapter: 0 });
+        this.emit('solo', { ...this.selection });
+        break;
+      }
+      case 'resume-gauntlet': {
+        Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: false, campaignChapter: 0 });
+        const party = this.profile?.get?.()?.gauntletRun?.party ?? [];
+        if (party.length > 1) {
+          this.show('setup', { mode: 'host' });
+          this.toast('Host a lobby. Everyone from the save must rejoin — nobody else can take a seat.', 'info');
+        } else {
+          this.emit('solo', { ...this.selection });
+        }
+        break;
+      }
+      case 'abandon-gauntlet-save': {
+        this.confirm({
+          title: 'Abandon this Gauntlet save?',
+          text: 'The save is deleted. The original party cannot Continue it.',
+          confirmLabel: 'Abandon save',
+          onConfirm: () => {
+            this.profile?.saveGauntletRun?.(null);
+            this.render();
+          },
+        });
+        break;
+      }
+      case 'gauntlet-save-quit': this.emit('gauntlet-save-quit', {}); break;
+      case 'start-weekly': {
+        this.profile?.saveGauntletRun?.(null);
+        Object.assign(this.selection, { gauntlet: true, weekly: true, campaignChapter: 0 });
+        this.emit('solo', { ...this.selection });
+        break;
+      }
+      case 'gauntlet-continue': this.emit('gauntlet-continue', {}); break;
       case 'briefing': {
         this.briefingChapter = Number(el.dataset.chapter) || 1;
         this.show('briefing', { chapter: this.briefingChapter });
