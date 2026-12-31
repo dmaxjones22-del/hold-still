@@ -1,10 +1,9 @@
 // Plays the co-op rules in real browsers through the real menus: who owns what, revives, both ways to win, and the UI.
 // Rendering is switched off and the game is stepped by a timer, because headless WebGL is far slower than real time.
-import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const PORT = Number(process.env.COOP_TEST_PORT) || 18090;
-const BASE = `http://127.0.0.1:${PORT}`;
+const { port: PORT, base: BASE, stop: stopServer } = await startGameServer({ port: envPort('COOP_TEST_PORT') });
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const ONLY = process.argv[2];
 
@@ -365,11 +364,12 @@ const tests = {
 
     await place(host, guest, { x: start.x + 1, z: start.z });
     await hold(guest, true);
+    await until(host, () => window.holdStill.coop.revives.size > 0);
     await wait(2000);
     await place(host, guest, { x: start.x + 3.2, z: start.z });
-    await wait(300);
+    await until(host, () => window.holdStill.coop.revives.size === 0, null, 4000);
     await place(host, guest, { x: start.x + 1, z: start.z });
-    const restarted = await timeUntilUp(host, 6000);
+    const restarted = await timeUntilUp(host, 8000);
     check('revive: walking off starts it again', restarted !== null && restarted > 2.6 && restarted < 4.2, restarted);
     await hold(guest, false);
 
@@ -1022,11 +1022,12 @@ const tests = {
     const room = await hostRoom('&map=school');
     await room.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     const guest = await joinRoom(room.code); // starts on another map, and only clicks Join once
-    const joined = await until(guest, () => window.ends && window.holdStill.coop.players.length === 2
+    const joined = await until(guest, () => window.holdStill?.coop?.players?.length === 2
+      && window.holdStill.ui.screen === 'lobby', null, 30000);
+    const hostSees = await until(room.page, () => window.holdStill.coop.players.length === 2
       && window.holdStill.ui.screen === 'lobby', null, 30000);
     check('map switch: a joiner lands in the lobby by themselves', joined && guest.url().includes('map=school'), guest.url());
-    await wait(500);
-    check('map switch: and appears once in it', await room.page.evaluate(() => window.holdStill.coop.players.length) === 2);
+    check('map switch: and appears once in it', hostSees && await room.page.evaluate(() => window.holdStill.coop.players.length) === 2);
     const repaints = await room.page.evaluate(async () => {
       const { coop } = window.holdStill;
       const { onLobby } = coop;
@@ -1067,9 +1068,6 @@ const tests = {
   },
 };
 
-const server = spawn(process.execPath, ['server/index.mjs'], {
-  env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: ['ignore', 'ignore', 'inherit'],
-});
 try {
   for (let i = 0; i < 100 && !(await fetch(`${BASE}/health`).then((r) => r.ok, () => false)); i++) await wait(100);
   browser = await chromium.launch({
@@ -1097,7 +1095,7 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 } finally {
   await browser?.close();
-  server.kill();
+  stopServer();
 }
 console.log(failures.length ? `\n${failures.length} failed` : '\nAll co-op rules hold.');
 process.exit(failures.length ? 1 : 0);

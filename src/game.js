@@ -593,8 +593,10 @@ export class Game {
     if (player.locker) return { kind: 'leave' };
     let best = null;
     let bestScore = 0.45;
+    const pickup = (thing) => isInventoryItem(thing?.kind);
     for (const thing of this.allInteractables()) {
       if (this.objectives.hidesFuseThings(thing.kind)) continue;
+      if (thing.pendingSearch) continue;
       const dx = thing.x - player.x;
       const dz = thing.z - player.z;
       const distance = Math.hypot(dx, dz);
@@ -603,8 +605,9 @@ export class Game {
       // Ignores pitch, so things on the floor don't need aiming at.
       const facing = distance < 0.5 ? 1 : (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / distance;
       const score = facing - distance * 0.12;
-      if (score < bestScore) continue;
       if (thing.kind !== 'generator' && !level.canSee(player.x, player.z, thing.x, thing.z)) continue;
+      const betterPickup = pickup(thing) && !pickup(best) && score > 0.12;
+      if (!betterPickup && score < bestScore) continue;
       best = thing;
       bestScore = score;
     }

@@ -1,11 +1,10 @@
 // Spawns, picks up and uses every carryable item in a real browser, on the real renderer.
 // Usage: node tests/items-smoke.mjs   (ITEMS_SHOTS=folder also saves screenshots; ITEMS_TEST_PORT changes the port)
-import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const PORT = Number(process.env.ITEMS_TEST_PORT) || 18095;
-const BASE = `http://127.0.0.1:${PORT}`;
+const { port: PORT, base: BASE, stop: stopServer } = await startGameServer({ port: envPort('ITEMS_TEST_PORT') });
 const SHOTS = process.env.ITEMS_SHOTS;
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const KINDS = ['bottle', 'battery', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare', 'salts', 'mirror', 'worklamp'];
@@ -19,10 +18,8 @@ function check(name, ok, detail) {
   if (!ok) failures.push(name);
 }
 
-const server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: 'ignore' });
 let browser;
 try {
-  for (let i = 0; i < 50 && !(await fetch(`${BASE}/health`).then((r) => r.ok, () => false)); i++) await new Promise((done) => setTimeout(done, 100));
   browser = await chromium.launch({
     headless: true,
     executablePath: CHROME,
@@ -95,7 +92,7 @@ try {
       const before = { battery: player.battery };
       game.act('use');
       const thrown = what === 'bottle' ? world.flying.length : activeItems.active.filter((item) => item.kind === what).length;
-      const [item] = activeItems.active;
+      const item = activeItems.active.find((entry) => entry.kind === what);
       run(1);
       return {
         thrown,
@@ -105,13 +102,13 @@ try {
           bottle: () => world.flying.length === 0 && world.shards.length > 0,
           battery: () => player.battery > before.battery + 0.3,
           adrenaline: () => player.adrenaline > 0,
-          soundgrenade: () => item.landed && !activeItems.active.includes(item),
-          musicbox: () => item.landed && item.rings > 0,
-          flare: () => item.landed && activeItems.lightOf(item).intensity > 10 && item.mesh.getObjectByName('flame').scale.x > 0.5,
-          snare: () => item.landed && !item.sprung && Math.abs(item.mesh.getObjectByName('jawFront').rotation.x) < 1e-6,
+          soundgrenade: () => item?.landed && !activeItems.active.includes(item),
+          musicbox: () => item?.landed && item.rings > 0,
+          flare: () => item?.landed && activeItems.lightOf(item).intensity > 10 && item.mesh.getObjectByName('flame').scale.x > 0.5,
+          snare: () => item?.landed && !item.sprung && Math.abs(item.mesh.getObjectByName('jawFront').rotation.x) < 1e-6,
           salts: () => player.saltsFor > 0,
           mirror: () => player.mirrorFor > 0,
-          worklamp: () => item.landed && activeItems.lightOf(item).intensity > 10,
+          worklamp: () => item?.landed && activeItems.lightOf(item).intensity > 10,
         }[what](),
       };
     }, kind);
@@ -201,7 +198,7 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 } finally {
   await browser?.close();
-  server.kill();
+  stopServer();
 }
 console.log(failures.length ? `${failures.length} item check(s) failed` : 'Item smoke checks passed.');
 process.exit(failures.length ? 1 : 0);

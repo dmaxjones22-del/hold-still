@@ -504,6 +504,7 @@ export class ActiveItems {
     const { game } = this;
     if (game.mode !== 'playing') return;
     for (const item of [...this.active]) {
+      if (!item?.mesh) continue;
       const { mesh, velocity } = item;
       if (!item.landed) {
         if (this.isGuest) continue; // the host moves it

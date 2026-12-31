@@ -64,8 +64,10 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     shoes:      { target: 0.25, distance: 1.95, center: 0.422 },
     backpack:   { target: 1.15, distance: 2.75, center: 0.422 },
   };
+  const APPEARANCE = new Set(['look', 'head', 'hair', 'hat', 'glasses', 'jacket', 'pants', 'shoes', 'backpack']);
   const normalizeShot = (name) => {
-    if (['hair', 'hat', 'glasses'].includes(name)) return 'head';
+    // Appearance always uses the full-body look shot. Cosmetic mesh bounds must not reframe the camera.
+    if (APPEARANCE.has(name)) return 'look';
     return SHOTS[name] ? name : 'overview';
   };
   let shotName = 'overview';
