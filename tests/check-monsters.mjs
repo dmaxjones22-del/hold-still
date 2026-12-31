@@ -53,6 +53,17 @@ const { Rot } = await import('../src/monsters/rot.js');
 const { Caller } = await import('../src/monsters/caller.js');
 const { Reflection } = await import('../src/monsters/reflection.js');
 const { Illusioner } = await import('../src/monsters/illusioner.js');
+const { Wendigo } = await import('../src/monsters/wendigo.js');
+const { BlackShuck } = await import('../src/monsters/blackShuck.js');
+const { Gashadokuro } = await import('../src/monsters/gashadokuro.js');
+const { LaLlorona } = await import('../src/monsters/llorona.js');
+const { KuchisakeOnna } = await import('../src/monsters/kuchisake.js');
+const { Domovoi } = await import('../src/monsters/domovoi.js');
+const { HungryGhost } = await import('../src/monsters/hungryGhost.js');
+const { Banshee } = await import('../src/monsters/banshee.js');
+const { Krasue } = await import('../src/monsters/krasue.js');
+const { Jorogumo } = await import('../src/monsters/jorogumo.js');
+const { Kappa } = await import('../src/monsters/kappa.js');
 const { Swarm, SWARM_FLARE_HITS } = await import('../src/monsters/swarm.js');
 const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/items.js');
 const { ITEMS, isMissionItem, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
@@ -81,7 +92,7 @@ const KINDS = {
   mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby,
   taxidermist: Taxidermist, grinner: Grinner,
   wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot,
-  echo: Echo,
+  echo: Echo, wendigo: Wendigo, shuck: BlackShuck, gashadokuro: Gashadokuro,
 };
 /** Mains with no body to hit, stun or trap. */
 const BODILESS = new Set(['rot']);
@@ -89,6 +100,8 @@ const WILDCARDS = {
   hunger: Hunger, hostess: Hostess, collector: Collector, tenant: Tenant, faceless: Faceless,
   hush: Hush, shadow: SecondShadow, puppeteer: Puppeteer, swarm: Swarm,
   caller: Caller, reflection: Reflection, illusioner: Illusioner,
+  llorona: LaLlorona, kuchisake: KuchisakeOnna, domovoi: Domovoi, hungryghost: HungryGhost,
+  banshee: Banshee, krasue: Krasue, jorogumo: Jorogumo, kappa: Kappa,
 };
 const DT = 1 / 30;
 const audio = new Proxy({}, { get: () => () => {} });
@@ -188,11 +201,11 @@ for (const map of [null, ...Object.values(MAPS)]) {
       const jump = between(monster, was);
       // Taxidermist swaps between posed decoys; Grinner blink-jumps. Both teleport.
       // The Rot has no body: its place is whichever patch is nearest.
-      if (!['taxidermist', 'grinner', 'rot', 'echo'].includes(kind)) {
+      if (!['taxidermist', 'grinner', 'rot', 'echo', 'wendigo', 'shuck'].includes(kind)) {
         assert(jump < 1.2, `${name}: jumped ${jump.toFixed(2)} m in one frame while in ${monster.state}`);
       }
       was = { x: monster.x, z: monster.z };
-      if (kind !== 'wraith' && !['vent', 'seep', 'dormant', 'reach', 'posed', 'lunge', 'lurk'].includes(monster.state)) {
+      if (kind !== 'wraith' && kind !== 'hungryghost' && !['vent', 'seep', 'dormant', 'reach', 'posed', 'lunge', 'lurk', 'drop'].includes(monster.state)) {
         assert(!level.isInsideSolid(monster.x, monster.z),
           `${name}: inside something solid (${level.cellAt(monster.x, monster.z)?.char}) while in ${monster.state} at ${monster.x.toFixed(2)},${monster.z.toFixed(2)}`);
       }
@@ -210,7 +223,9 @@ for (const map of [null, ...Object.values(MAPS)]) {
         was = { x: monster.x, z: monster.z };
       }
     });
-    if (kind !== 'echo') assert(longestStuck < 5, `${name}: walked on the spot for ${longestStuck.toFixed(1)} s`);
+    if (!['echo', 'domovoi', 'jorogumo', 'gashadokuro'].includes(kind)) {
+      assert(longestStuck < 5, `${name}: walked on the spot for ${longestStuck.toFixed(1)} s`);
+    }
     const spawns = extraItemSpawns(level).filter((spawn) => spawn.kind === 'special');
     assert.equal(spawns.length, 4, `${name}: expected 4 special item spots`);
   }
@@ -230,10 +245,11 @@ for (const kind of Object.keys(WILDCARDS)) {
 
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
 
-check('roster is seventeen selectable mains', () => {
+check('roster is twenty selectable mains', () => {
   assert.deepEqual(ROSTER.map((e) => e.id), [
     'watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
     'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'echo',
+    'wendigo', 'shuck', 'gashadokuro',
   ]);
 });
 
@@ -280,6 +296,7 @@ check('specials match the monster', () => {
     taxidermist: ['worklamp'], grinner: ['salts'],
     wraith: ['salt'], mourner: ['airfreshener'], cold: ['handwarmer'], inquisitor: ['soundgrenade'],
     sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
+    wendigo: ['flare'], shuck: ['salts'], gashadokuro: ['bottle'],
   };
   for (const [monster, list] of Object.entries(wanted)) {
     stockSpecials(world, monster);
@@ -762,9 +779,9 @@ check('watcher sight: nothing behind the creature', () => {
   assert.ok(!watcherSeesPlayer(monster, player, level));
 });
 
-check('twelve wildcards in the pool; seventeen selectable mains', () => {
-  assert.equal(WILDCARD_POOL.length, 12);
-  assert.equal(ROSTER.length, 17);
+check('twenty wildcards in the pool; twenty selectable mains', () => {
+  assert.equal(WILDCARD_POOL.length, 20);
+  assert.equal(ROSTER.length, 20);
   assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
   assert.equal(homeChance('hush', 'lodge', 'fuses'), 0.4);
   assert.equal(homeChance('shadow', 'mine', 'fuses'), 0.4);

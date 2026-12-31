@@ -1,10 +1,11 @@
 // The monster roster and the picker.
 //
 // Selectable (?monster=): watcher | still | hollow | crawler | mimic | tally | moth | lullaby | taxidermist | grinner
-//   | wraith | mourner | cold | inquisitor | sleeper | rot | echo
+//   | wraith | mourner | cold | inquisitor | sleeper | rot | echo | wendigo | shuck | gashadokuro
 // Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
 // Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess,
-//   hush, shadow, puppeteer, swarm, caller, reflection, illusioner
+//   hush, shadow, puppeteer, swarm, caller, reflection, illusioner,
+//   llorona, kuchisake, domovoi, hungryghost, banshee, krasue, jorogumo, kappa
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
 import { StillOne } from './stillOne.js';
@@ -20,6 +21,9 @@ import {
   createHushModel, createShadowModel, createSwarmModel,
   createWraithModel, createMournerModel, createColdModel, createInquisitorModel, createSleeperModel, createRotModel,
   createCallerModel, createReflectionModel, createIllusionerModel,
+  createWendigoModel, createBlackShuckModel, createGashadokuroModel,
+  createLaLloronaModel, createKuchisakeModel, createDomovoiModel, createHungryGhostModel,
+  createBansheeModel, createKrasueModel, createJorogumoModel, createKappaModel,
 } from '../models/modelFactories.js';
 import { ensureRunModels } from '../models/glbCache.js';
 import { Mimic } from './mimic.js';
@@ -47,6 +51,17 @@ import { Rot } from './rot.js';
 import { Caller } from './caller.js';
 import { Reflection } from './reflection.js';
 import { Illusioner } from './illusioner.js';
+import { Wendigo } from './wendigo.js';
+import { BlackShuck } from './blackShuck.js';
+import { Gashadokuro } from './gashadokuro.js';
+import { LaLlorona } from './llorona.js';
+import { KuchisakeOnna } from './kuchisake.js';
+import { Domovoi } from './domovoi.js';
+import { HungryGhost } from './hungryGhost.js';
+import { Banshee } from './banshee.js';
+import { Krasue } from './krasue.js';
+import { Jorogumo } from './jorogumo.js';
+import { Kappa } from './kappa.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
 import { Monster as LegacyMonster } from '../monster.js';
 
@@ -159,6 +174,24 @@ export const ROSTER = [
     blurb: 'A copy of you, a few seconds behind. Do not double back. A stun only freezes it; it cannot be driven off.',
     make: (options) => new Echo({ ...options, model: createEchoModel() }),
   },
+  {
+    id: 'wendigo',
+    name: 'The Wendigo',
+    blurb: 'It grows as it feeds, and it hunts from above. Do not stand under its perch.',
+    make: (options) => new Wendigo({ ...options, model: createWendigoModel() }),
+  },
+  {
+    id: 'shuck',
+    name: 'Black Shuck',
+    blurb: 'A huge black dog at the edge of your vision. Each glimpse marks you; enough marks and it hunts you down.',
+    make: (options) => new BlackShuck({ ...options, model: createBlackShuckModel() }),
+  },
+  {
+    id: 'gashadokuro',
+    name: 'The Gashadokuro',
+    blurb: 'A giant skeleton, too big to come indoors. It reaches in through windows and roofs. Listen for the teeth.',
+    make: (options) => new Gashadokuro({ ...options, model: createGashadokuroModel() }),
+  },
 ];
 
 /** Full definitions for wildcards (and tests). Not shown in the picker. */
@@ -234,6 +267,54 @@ export const WILDCARD_ROSTER = [
     name: 'The Illusioner',
     blurb: 'It fills the dark with things that aren’t there. A hand mirror shows what is real; mirror or salt finds it out.',
     make: (options) => new Illusioner({ ...options, model: createIllusionerModel() }),
+  },
+  {
+    id: 'llorona',
+    name: 'La Llorona',
+    blurb: 'She weeps as she wanders. A music box pleases her. Ignore her and she comes angry.',
+    make: (options) => new LaLlorona({ ...options, model: createLaLloronaModel() }),
+  },
+  {
+    id: 'kuchisake',
+    name: 'Kuchisake-onna',
+    blurb: 'She asks if she is pretty. Show her a hand mirror and she leaves. The wrong answer is fatal.',
+    make: (options) => new KuchisakeOnna({ ...options, model: createKuchisakeModel() }),
+  },
+  {
+    id: 'domovoi',
+    name: 'The Domovoi',
+    blurb: 'A house spirit by the hearth. Offer salt. Neglect it and it grows and smothers.',
+    make: (options) => new Domovoi({ ...options, model: createDomovoiModel() }),
+  },
+  {
+    id: 'hungryghost',
+    name: 'The Hungry Ghost',
+    blurb: 'It drifts and drains. A soul candle calms it.',
+    make: (options) => new HungryGhost({ ...options, model: createHungryGhostModel() }),
+  },
+  {
+    id: 'banshee',
+    name: 'The Banshee',
+    blurb: 'It wails and points at someone. Give it the old sheet, or the one it marked is next.',
+    make: (options) => new Banshee({ ...options, model: createBansheeModel() }),
+  },
+  {
+    id: 'krasue',
+    name: 'The Krasue',
+    blurb: 'A flying head. Its headless body hides on the map — salt that body to end her.',
+    make: (options) => new Krasue({ ...options, model: createKrasueModel() }),
+  },
+  {
+    id: 'jorogumo',
+    name: 'The Jorogumo',
+    blurb: 'Disguised until she rises. Webs slow you. Burn the nest with a flare.',
+    make: (options) => new Jorogumo({ ...options, model: createJorogumoModel() }),
+  },
+  {
+    id: 'kappa',
+    name: 'The Kappa',
+    blurb: 'It lurks by water and drags you under. Throw a glass bottle to spill the dish on its head.',
+    make: (options) => new Kappa({ ...options, model: createKappaModel() }),
   },
 ];
 
@@ -357,6 +438,7 @@ export function applyRunModelsLoaded(game) {
     w.reset?.();
     if (w.kind === 'collector') w.model?.attachNest?.(game.scene, w.nest);
     if (w.kind === 'puppeteer') w.model?.attachPerch?.(game.scene, w.knot ?? w.perch);
+    if (w.kind === 'jorogumo') w.animate?.(0);
   }
 }
 

@@ -40,6 +40,17 @@ const BASIC_SETS = {
   reflection: { attack: ATTACK, run: RUN },
   sleeper: { attack: ATTACK, run: 'Sprint' },
   illusioner: { attack: ATTACK, run: 'Rush', walk: 'Glide' },
+  wendigo: { attack: ATTACK, run: 'Sprint' },
+  shuck: { attack: 'Lunge', run: 'Run', walk: 'Prowl', idle: 'Watch' },
+  gashadokuro: { attack: 'Grab', run: 'Walk', walk: 'Walk' },
+  llorona: { attack: 'Attack', run: 'Rush', walk: 'Drift', idle: 'Weeping idle' },
+  kuchisake: { attack: ATTACK, run: 'Stalk', walk: 'Stalk' },
+  domovoi: { attack: 'Smother', run: 'Angry walk', walk: 'Scurry' },
+  hungryghost: { attack: 'Reach and drain', run: 'Drift', walk: 'Drift', idle: 'Floating idle' },
+  banshee: { attack: 'Wail', run: 'Drift', walk: 'Drift', idle: 'Drifting idle' },
+  krasue: { attack: ATTACK, run: 'Dart', walk: 'Dart', idle: 'Hovering idle' },
+  jorogumo: { attack: ATTACK, run: 'Scuttle', walk: 'Scuttle', idle: IDLE },
+  kappa: { attack: 'Lunge and grab', run: 'Walk', walk: 'Walk' },
 };
 
 export const fallbackKillClip = (kind) => BASIC_SETS[kind]?.attack ?? 'kill';
@@ -85,6 +96,62 @@ function resolveBasicClip(kind, threat) {
       if (st === 'haze') return { name: 'Haze drops', once: true };
       if (st === 'stalk') return speed > 0.3 ? { name: 'Rush' } : { name: IDLE };
       if (st === 'wander') return speed > 0.2 ? { name: 'Glide' } : { name: IDLE };
+      break;
+    case 'wendigo':
+      if (st === 'perch') return { name: 'Perch' };
+      if (st === 'climb') return { name: 'Climb' };
+      if (st === 'drop' || st === 'hunt') return speed > 2 ? { name: 'Sprint' } : { name: ATTACK, once: st === 'drop' };
+      break;
+    case 'shuck':
+      if (st === 'hunt') return { name: 'Run' };
+      if (st === 'prowl') return speed > 0.3 ? { name: 'Prowl' } : { name: 'Watch' };
+      return { name: 'Watch' };
+    case 'gashadokuro':
+      if (st === 'loom') return { name: 'Loom' };
+      if (st === 'peer') return { name: 'Peer' };
+      if (st === 'reach' || st === 'grab') return { name: 'Reach in' };
+      break;
+    case 'llorona':
+      if (st === 'pleased') return { name: 'Pleased' };
+      if (threat.angry || st === 'rush' || st === 'angry') return speed > 0.4 ? { name: 'Rush' } : { name: 'Angry idle' };
+      if (st === 'weep') return speed > 0.2 ? { name: 'Drift' } : { name: 'Weeping idle' };
+      break;
+    case 'kuchisake':
+      if (st === 'ask') return { name: 'Asks her question', once: true };
+      if (st === 'reveal') return { name: 'Reveal', once: true };
+      if (st === 'admire') return { name: 'Admires herself' };
+      if (st === 'stalk') return { name: 'Stalk' };
+      break;
+    case 'domovoi':
+      if (st === 'sit') return { name: 'Sits by the hearth' };
+      if (st === 'accepts') return { name: 'Accepts the salt', once: true };
+      if (st === 'grows') return { name: 'Grows angry', once: true };
+      if (st === 'angry') return speed > 0.3 ? { name: 'Angry walk' } : { name: 'Angry idle' };
+      break;
+    case 'hungryghost':
+      if (st === 'calmed') return { name: 'Calmed by the candle' };
+      if (st === 'drain') return { name: 'Reach and drain' };
+      return speed > 0.2 ? { name: 'Drift' } : { name: 'Floating idle' };
+    case 'banshee':
+      if (st === 'wail') return { name: 'Wail', once: true };
+      if (st === 'point') return { name: 'Points at you', once: true };
+      if (st === 'wrap') return { name: 'Wraps in the sheet', once: true };
+      return speed > 0.2 ? { name: 'Drift' } : { name: 'Drifting idle' };
+    case 'krasue':
+      if (st === 'dart') return { name: 'Dart' };
+      if (st === 'feed') return { name: 'Feeding' };
+      return { name: 'Hovering idle' };
+    case 'jorogumo':
+      if (st === 'disguise') return { name: 'Disguised' };
+      if (st === 'rise') return { name: 'Rises up', once: true };
+      if (st === 'dying') return { name: 'Dies as the nest burns', once: true };
+      if (st === 'scuttle') return { name: 'Scuttle' };
+      break;
+    case 'kappa':
+      if (st === 'lurk') return { name: 'Lurking' };
+      if (st === 'lunge') return { name: 'Lunge and grab', once: true };
+      if (st === 'spill') return { name: 'Dish spills', once: true };
+      if (st === 'retreat') return { name: 'Retreat', once: true };
       break;
   }
   return move(threat, idle, walk, run);

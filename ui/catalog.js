@@ -32,6 +32,9 @@ export const MONSTERS = [
   { id: 'sleeper', name: 'The Sleeper', description: 'Asleep until noise, light and items wake it. Then nothing outruns it. A music box settles it.' },
   { id: 'rot', name: 'The Rot', description: 'It doesn’t chase; it spreads, and drags under whoever stands in it. Salt holds a patch back and a flare burns it off for a while.' },
   { id: 'echo', name: 'The Echo', description: 'A copy of you, a few seconds behind. Do not double back. A stun only freezes it; it cannot be driven off.' },
+  { id: 'wendigo', name: 'The Wendigo', description: 'Grows taller and faster as it feeds. Hunts from a perch and drops on you.' },
+  { id: 'shuck', name: 'Black Shuck', description: 'A huge black dog at the edge of vision. Each glimpse marks you; enough marks and it hunts you down.' },
+  { id: 'gashadokuro', name: 'The Gashadokuro', description: 'A giant skeleton that cannot come indoors. It reaches through windows and roofs. Listen for the teeth.' },
 ];
 
 export const MISSIONS = [
@@ -102,23 +105,23 @@ const PATHS = {
 export const ico = (name) => icon(PATHS[name] ?? PATHS.noise);
 
 export const ITEMS = {
-  bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Watcher and the Hollow' },
+  bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Watcher and the Hollow; spills a Kappa’s head-dish' },
   battery: { label: 'Battery', description: 'Refills the flashlight — keep the light on the Still One' },
   adrenaline: { label: 'Adrenaline', description: 'Sprint burst — also refills your breath against the Tally' },
   soundgrenade: { label: 'Sound Grenade', description: 'Big burst — stuns the Watcher and the Hollow' },
-  musicbox: { label: 'Music Box', description: 'Lures noise-seekers; keeps the Lullaby calm' },
-  flare: { label: 'Flare', description: 'Freezes the Still One; thrown, decoys the Moth' },
+  musicbox: { label: 'Music Box', description: 'Lures noise-seekers; keeps the Lullaby calm; pleases La Llorona' },
+  flare: { label: 'Flare', description: 'Freezes the Still One; thrown, decoys the Moth; burns the Jorogumo nest' },
   snare: { label: 'Snare', description: 'Floor jaws — holds any monster that steps on them' },
   salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — or throw a stun-then-frenzy cloud' },
-  mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic' },
+  mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic; answers Kuchisake-onna' },
   worklamp: { label: 'Work Lamp', description: 'Steadies lights — stops the Taxidermist; baits the Moth' },
-  salt: { label: 'Salt', uses: 3, description: 'Pour a line spirits can’t cross; keeps the Rot back' },
+  salt: { label: 'Salt', uses: 3, description: 'Pour a line spirits can’t cross; offering for the Domovoi; salts the Krasue’s body' },
   crowbar: { label: 'Crowbar', uses: 4, description: 'Swing just before it grabs you; pries locks, wedges doors, breaks glass' },
-  soulcandle: { label: 'Soul Candle', uses: 2, description: 'Warm light that keeps the cold off and draws the Wraith to it' },
+  soulcandle: { label: 'Soul Candle', uses: 2, description: 'Warm light that keeps the cold off, draws the Wraith, and calms the Hungry Ghost' },
   handwarmer: { label: 'Hand Warmer', uses: 3, description: 'Keeps you warm on the move — but the Rot likes warmth too' },
   airfreshener: { label: 'Air Freshener', uses: 3, description: 'Wipes your scent trail and confuses anything that walks in' },
   walkietalkie: { label: 'Walkie-Talkie', uses: 4, description: 'Check on your team, or listen for how close it is; exposes the Caller' },
-  sheet: { label: 'Old Sheet', uses: 3, description: 'Cover a mirror, or hide under it while you hold still' },
+  sheet: { label: 'Old Sheet', uses: 3, description: 'Cover a mirror, hide under it while still, or please the Banshee' },
   ducttape: { label: 'Duct Tape', uses: 4, description: 'Tapes a doorway shut, seals a vent, patches worn gear' },
   smokebomb: { label: 'Smoke Bomb', uses: 2, description: 'Thrown smoke hides you, wipes scent and confuses' },
   bandage: { label: 'Bandage', uses: 2, description: 'Gets a downed teammate straight up; steadies you and clears the Rot' },

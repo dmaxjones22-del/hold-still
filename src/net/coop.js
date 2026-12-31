@@ -498,11 +498,11 @@ export class CoopSession {
     if (Number.isInteger(state.killI) && state.killI >= 0) {
       const kind = monster.kind ?? 'watcher';
       const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
-      const goreRows = goreKillsForKind(kind);
+      const goreRows = goreKillsForKind(kind, monster.model?.assetKey);
       const goreEntry = goreRows[state.killI] ?? null;
       let killName = monster._killClipName;
       if (monster._killClipIndex !== state.killI) {
-        const pick = pickKillClip(kind, state.killI, goreOn, monster.model?.actions);
+        const pick = pickKillClip(kind, state.killI, goreOn, monster.model?.actions, monster.model?.assetKey);
         if (pick) {
           monster._killClipIndex = state.killI;
           monster._killClipName = pick.name;
@@ -1171,7 +1171,7 @@ export class CoopSession {
     const monster = this.lastKiller && !this.lastKiller.banished ? this.lastKiller : game.monster;
     const kind = monster.kind ?? 'watcher';
     const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
-    const pick = pickKillClip(kind, monster._killClipIndex, goreOn, monster.model?.actions);
+    const pick = pickKillClip(kind, monster._killClipIndex, goreOn, monster.model?.actions, monster.model?.assetKey);
     if (!pick?.name) return false;
     const victimId = this.lastDownedId ?? this.playerId;
     this.teamWipeKill = true;

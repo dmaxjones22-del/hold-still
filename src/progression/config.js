@@ -147,6 +147,9 @@ export const MONSTER_DIFFICULTY = {
   sleeper: 1.16,
   rot: 1.14,
   echo: 1.13,
+  wendigo: 1.26,
+  shuck: 1.22,
+  gashadokuro: 1.18,
 };
 
 /** Multipliers applied to XP and Marks together. */

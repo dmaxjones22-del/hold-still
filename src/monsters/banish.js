@@ -14,6 +14,14 @@ export const BANISH_NAMES = {
   caller: 'The Caller',
   reflection: 'The Reflection',
   illusioner: 'The Illusioner',
+  llorona: 'La Llorona',
+  kuchisake: 'Kuchisake-onna',
+  domovoi: 'The Domovoi',
+  hungryghost: 'The Hungry Ghost',
+  banshee: 'The Banshee',
+  krasue: 'The Krasue',
+  jorogumo: 'The Jorogumo',
+  kappa: 'The Kappa',
 };
 
 /** Short sting + HUD line. Co-op host also queues a snapshot event. */

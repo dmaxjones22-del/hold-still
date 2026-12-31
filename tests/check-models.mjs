@@ -46,6 +46,9 @@ const MAIN = [
   'collector', 'puppeteer', 'hunger', 'tenant', 'hostess', 'echo', 'hush', 'shadow', 'swarm',
   ...FACELESS_VARIANTS,
   'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'caller', 'illusioner', 'illusioner-exposed', ...REFLECTION_VARIANTS,
+  'wendigo-stage-1', 'wendigo-stage-2', 'wendigo-stage-3', 'shuck', 'shuck-half', 'gashadokuro',
+  'llorona', 'llorona-angry', 'kuchisake', 'domovoi', 'hungryghost', 'banshee', 'krasue', 'krasue-body',
+  'jorogumo', 'kappa',
 ];
 for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
   assert.ok(hasTemplate(key), `missing template ${key}`);
@@ -60,14 +63,16 @@ for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
 assert.ok(factories.createTaxidermyDummy(1).root, 'taxidermy pose dummy');
 
 for (const [kind, kills] of Object.entries(CLEAN_KILL_CLIPS)) {
-  if (!isAnimatedTemplate(kind)) continue;
-  const inst = cloneInstance(kind);
+  const asset = kind === 'llorona' ? 'llorona-angry' : kind === 'wendigo' ? 'wendigo-stage-1' : kind;
+  if (!isAnimatedTemplate(asset)) continue;
+  const inst = cloneInstance(asset);
   for (const name of kills) assert.ok(inst.actions[name], `${kind} missing ${name}`);
   if (kind === 'rot') continue; // kill-only tendril; tiles are the play body
-  const threat = { kind, state: 'patrol', speed: 0, stunFor: 0, snareHold: 0, frenzyFor: 0 };
+  const threat = { kind, state: 'patrol', speed: 0, stunFor: 0, snareHold: 0, frenzyFor: 0, angry: kind === 'llorona' };
   const mapped = resolveAnimatedMonsterClip(kind, threat);
   assert.ok(inst.actions[mapped.name], `${kind} missing mapped ${mapped.name}`);
 }
+assert.ok(pairedSurvivorClipForKill('wendigo', 'Kill 1 Drop from above', 'wendigo-stage-2') === 'Coop Wendigo - Kill 1 Drop from above Stage 2');
 assert.ok(pairedSurvivorClipForKill('inquisitor', 'Interrogate') === 'Coop Inquisitor - Interrogate');
 const { isCoopPossessedLoaded } = await import('../src/models/coopPossessed.js');
 assert.ok(isCoopPossessedLoaded());

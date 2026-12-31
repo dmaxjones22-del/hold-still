@@ -36,6 +36,8 @@ export const OCCLUSION = {
     hollow: 1.55,
     watcher: 1.05,
     crawler: 1.08,
+    gashadokuro: 1.12,
+    banshee: 1.08,
   },
   PIERCE_CAP: 0.92,
   // Player-side mapping from transmission → filter / gain.

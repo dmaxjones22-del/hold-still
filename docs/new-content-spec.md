@@ -1,7 +1,7 @@
 # New content spec
 
-Six main monsters, three Strays and ten items. This page is for whoever makes the models and animations next, and for anyone
-tuning them. Strays are `wildcard` in code.
+Main monsters, Strays and items. This page is for whoever makes the models and animations next, and for anyone
+tuning them. Strays are `wildcard` in code. Roster target: 20 mains / 20 Strays.
 
 ## Models
 
@@ -17,6 +17,17 @@ tuning them. Strays are `wildcard` in code.
 | Caller | `caller` | Max's `caller.glb` | `?wildcard=caller` |
 | Reflection | `reflection` | Max's `reflection.glb`, `-grey`, `-olive`, `-rust` | `?wildcard=reflection` |
 | Illusioner | `illusioner` | Max's `illusioner.glb` / `illusioner-exposed.glb` | `?wildcard=illusioner` |
+| Wendigo | `wendigo` | `wendigo-stage-1/2/3.glb` (~3 / 3.75 / 4.5 m) | `?monster=wendigo` |
+| Black Shuck | `shuck` | `black-shuck.glb` / `black-shuck-half-seen.glb` | `?monster=shuck` |
+| Gashadokuro | `gashadokuro` | `gashadokuro.glb` (~15 m) | `?monster=gashadokuro` |
+| La Llorona | `llorona` | `la-llorona.glb` / `la-llorona-angry.glb` | `?wildcard=llorona` |
+| Kuchisake-onna | `kuchisake` | `kuchisake-onna.glb` | `?wildcard=kuchisake` |
+| Domovoi | `domovoi` | `domovoi.glb` | `?wildcard=domovoi` |
+| Hungry Ghost | `hungryghost` | `hungry-ghost.glb` | `?wildcard=hungryghost` |
+| Banshee | `banshee` | `banshee.glb` | `?wildcard=banshee` |
+| Krasue | `krasue` | `krasue.glb` / `krasue-body.glb` | `?wildcard=krasue` |
+| Jorogumo | `jorogumo` | `jorogumo.glb` plus web/nest GLBs | `?wildcard=jorogumo` |
+| Kappa | `kappa` | `kappa.glb` | `?wildcard=kappa` |
 
 All live in `assets/models/animated/`.
 
@@ -78,6 +89,9 @@ They can't be removed.
 | **Sleeper** | Asleep until noise, light and items used near it fill its meter. Then always | Keep quiet; a Music Box settles it. Awake: 6.8 m/s and it never stops. Tape, wedges, snares and stuns buy time | Slow breathing that quickens as it wakes |
 | **Rot** | Grows towards noise and warmth, over at most 45% of the floor | Salt holds a patch for 40 s, a Flare burns it for about 14 s, a Bandage clears infection | Wet creaking, spores in the flashlight beam |
 | **Echo** | Your own path, a few seconds behind (one trail per living player in co-op) | Do not double back. A stun only freezes it; it cannot be banished | Your own footstep returning a beat late from the wrong place |
+| **Wendigo** | Sight, then a drop from a perch. Grows stage 1→3 over the match and with kills | Keep off the perch line; stuns freeze it; it cannot be removed | Dry scrape overhead |
+| **Black Shuck** | Peripheral sight; three marks and it hunts | Look straight at it; do not linger it in the corner of your eye | A far-off hound when it is not in front of you |
+| **Gashadokuro** | Too big indoors; reaches through openings | Stay off windows, doorways and the roof line | Chattering teeth |
 
 In co-op, after a kill the Inquisitor learns where one other living player is for six seconds. That player is **not told**.
 
@@ -88,6 +102,14 @@ In co-op, after a kill the Inquisitor learns where one other living player is fo
 | **Caller** | One person, alone, at its lair | Catch it out twice: key the Walkie-Talkie within 6 s of a call, come to it as a pair, or hit it while it is calling or rushing | Murmuring that repeats. Its calls say everything twice and want you alone |
 | **Reflection** | To step out of glass you aren't watching and take your place | Three strikes: cover glass (Old Sheet), break it (Crowbar), or hold a Hand Mirror on it while it is out. Fewer than three places left also does it | A fingertip dragging down glass; a shape gathering in the pane |
 | **Illusioner** | To waste your items and lead you into the main monster | Hold a Hand Mirror on it for 1.5 s, or pour Salt within 3.5 m of it | Humming like a wet glass. Fakes shimmer at the edges |
+| **La Llorona** | An answer to her weeping | Music Box | Weeping a room away |
+| **Kuchisake-onna** | An answer to her question | Hand Mirror (she admires herself and leaves) | Scissors snicking |
+| **Domovoi** | An offering at the hearth | Salt | A small thing settling by the fire |
+| **Hungry Ghost** | To drain the living | Soul Candle | A wet inhale that never finishes |
+| **Banshee** | To name someone for death | Old Sheet | A thin wail that wants a name |
+| **Krasue** | To feed | Salt the hidden headless body | Organs dripping |
+| **Jorogumo** | To take prey from the nest | Flare on the nest | Silk stretching in a hallway |
+| **Kappa** | To drag you under | Thrown Glass Bottle spills its head-dish | Water slopping in a dish |
 
 The Illusioner's fakes: items, fuses or whatever the mission needs, doorways, vents, exits, and in co-op a teammate waving. It
 also paints real openings over as wall, which you can still walk through.

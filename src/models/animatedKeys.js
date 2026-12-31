@@ -73,7 +73,34 @@ export const ANIMATED_FILE = {
   'hunger-patch-mouths': 'animated/hunger-patch-mouths.glb',
   'hunger-patch-swallowed': 'animated/hunger-patch-swallowed.glb',
   'hunger-patch-tongues': 'animated/hunger-patch-tongues.glb',
+  'wendigo-stage-1': 'animated/wendigo-stage-1.glb',
+  'wendigo-stage-2': 'animated/wendigo-stage-2.glb',
+  'wendigo-stage-3': 'animated/wendigo-stage-3.glb',
+  shuck: 'animated/black-shuck.glb',
+  'shuck-half': 'animated/black-shuck-half-seen.glb',
+  gashadokuro: 'animated/gashadokuro.glb',
+  llorona: 'animated/la-llorona.glb',
+  'llorona-angry': 'animated/la-llorona-angry.glb',
+  kuchisake: 'animated/kuchisake-onna.glb',
+  domovoi: 'animated/domovoi.glb',
+  hungryghost: 'animated/hungry-ghost.glb',
+  banshee: 'animated/banshee.glb',
+  krasue: 'animated/krasue.glb',
+  'krasue-body': 'animated/krasue-body.glb',
+  jorogumo: 'animated/jorogumo.glb',
+  kappa: 'animated/kappa.glb',
+  'jorogumo-web-hallway': 'animated/jorogumo/web-hallway.glb',
+  'jorogumo-web-hallway-torn': 'animated/jorogumo/web-hallway-torn.glb',
+  'jorogumo-web-corner': 'animated/jorogumo/web-corner.glb',
+  'jorogumo-web-strands': 'animated/jorogumo/web-strands.glb',
+  'jorogumo-nest': 'animated/jorogumo/nest.glb',
+  'jorogumo-nest-burnt': 'animated/jorogumo/nest-burnt.glb',
 };
+
+export const JOROGUMO_PROP_KEYS = [
+  'jorogumo-web-hallway', 'jorogumo-web-hallway-torn', 'jorogumo-web-corner',
+  'jorogumo-web-strands', 'jorogumo-nest', 'jorogumo-nest-burnt',
+];
 
 export const ROT_KEYS = [
 'rot-floor-1-film', 'rot-floor-1-film-dead', 'rot-floor-2-growth', 'rot-floor-2-growth-dead', 'rot-floor-3-thick', 'rot-floor-3-thick-dead', 'rot-wall-1-film', 'rot-wall-1-film-dead', 'rot-wall-2-growth', 'rot-wall-2-growth-dead', 'rot-wall-3-thick', 'rot-wall-3-thick-dead', 'rot-ceiling-1-film', 'rot-ceiling-1-film-dead', 'rot-ceiling-2-growth', 'rot-ceiling-2-growth-dead', 'rot-ceiling-3-thick', 'rot-ceiling-3-thick-dead', 'rot-edge', 'rot-edge-dead', 'rot-seed', 'rot-seed-dead', 'rot-spores', 'rot-tendril', 'rot-tendril-dead'

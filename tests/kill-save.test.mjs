@@ -30,6 +30,10 @@ const CLEAN_KILL_NAMES = [
   'Kill 1 Soul ripped out', 'Kill 1 Under the veil', 'Kill 1 Frozen solid',
   'Kill 1 Confession', 'Kill 1 Called to the lair', 'Kill 1 Out of the mirror',
   'Kill 1 Woken hunger', 'Kill 1 Haze falls', 'Kill 1 Pulled under',
+  'Kill 1 Drop from above', 'Kill 1 Pounce and maul', 'Kill 1 Lifted to the jaw',
+  'Kill 1 Why did you not answer', 'Kill 1 The wrong answer', 'Kill 1 No salt for the house',
+  'Kill 1 The feast denied', 'Kill 1 Wail of the sheet', 'Kill 1 Latched on',
+  'Kill 1 Out of the shroud', 'Kill 1 Dragged under',
 ];
 
 describe('kill-save items', () => {

@@ -27,6 +27,10 @@ const MONSTER_STATES = new Set([
   'spread', // Rot
   'lurk', 'call', 'rush', 'return', // Caller
   'step-out', // Reflection
+  'perch', 'climb', 'drop', 'prowl', 'roam', 'loom', 'peer', 'reach', 'grab',
+  'weep', 'pleased', 'angry', 'ask', 'reveal', 'admire', 'sit', 'accepts', 'grows',
+  'calmed', 'point', 'wrap', 'hover', 'dart', 'feed', 'disguise', 'rise', 'scuttle', 'dying',
+  'lurk', 'spill', 'retreat',
 ]);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -52,6 +56,23 @@ function readNet(raw) {
       id: prop.id, kind: text(prop.kind, 12), item: text(prop.item, 18) || undefined, ...place(prop), yaw: number(prop.yaw, -10, 10),
     }));
   }
+  if ('stage' in raw) net.stage = whole(raw.stage, 1, 3, 1);
+  if ('height' in raw) net.height = number(raw.height, 0, 20);
+  if ('glow' in raw) net.glow = number(raw.glow, 0, 3);
+  if ('faint' in raw) net.faint = raw.faint === true;
+  if ('body' in raw && isObject(raw.body)) net.body = place(raw.body);
+  if ('nest' in raw && isObject(raw.nest)) net.nest = place(raw.nest);
+  if ('webs' in raw) {
+    net.webs = list(raw.webs, 12).filter((w) => isObject(w)).map((w) => ({
+      id: whole(w.id, 0, 20), kind: text(w.kind, 16), ...place(w), yaw: number(w.yaw, -10, 10),
+    }));
+  }
+  if ('marks' in raw) {
+    net.marks = list(raw.marks, 8).filter((row) => isObject(row)).map((row) => ({
+      id: text(String(row.id), 12), n: whole(row.n, 0, 9),
+    }));
+  }
+  if ('marked' in raw) net.marked = text(String(raw.marked), 12);
   if ('glitch' in raw) net.glitch = number(raw.glitch, 0, 1);
   if ('shadows' in raw) {
     net.shadows = list(raw.shadows, 8).filter(isObject).map((shadow) => ({

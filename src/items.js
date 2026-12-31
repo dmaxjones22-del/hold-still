@@ -39,6 +39,9 @@ const SPECIALS = {
   sleeper: ['musicbox', 'snare', 'smokebomb', 'crowbar'],
   rot: ['salt', 'flare', 'bandage', 'flare'],
   echo: ['mirror', 'salts', 'smokebomb', 'adrenaline'],
+  wendigo: ['flare', 'snare', 'bottle', 'adrenaline'],
+  shuck: ['salts', 'mirror', 'flare', 'smokebomb'],
+  gashadokuro: ['bottle', 'snare', 'crowbar', 'smokebomb'],
   // Wildcards / tests
   hunger: ['bottle', 'salts'],
   hostess: ['soundgrenade', 'bottle'],
@@ -52,7 +55,11 @@ const SPECIALS = {
 };
 const SPECIAL_SPOTS = 4;
 /** What gets rid of a Stray that needs a particular item is always somewhere in the building. */
-export const STRAY_COUNTERS = { caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt' };
+export const STRAY_COUNTERS = {
+  caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt',
+  llorona: 'musicbox', kuchisake: 'mirror', domovoi: 'salt', hungryghost: 'soulcandle',
+  banshee: 'sheet', krasue: 'salt', jorogumo: 'flare', kappa: 'bottle',
+};
 /** A missed or misused grenade is as loud as breaking glass. */
 const GRENADE_NOISE = 45;
 

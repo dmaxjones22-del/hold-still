@@ -394,5 +394,185 @@
   "clip": "Kill 1 Pulled under",
   "survivor_clip": "Coop Rot - Kill 1 Pulled under",
   "frames": 168
+ },
+ {
+  "character": "Wendigo",
+  "clip": "Kill 1 Drop from above",
+  "survivor_clip": "Coop Wendigo - Kill 1 Drop from above",
+  "frames": 168,
+  "monster_file": "wendigo-stage-1.glb",
+  "survivor_file": "coop/survivor-paired-kills.glb",
+  "gore": false,
+  "player_dead_on_start": true,
+  "stage": 1
+ },
+ {
+  "character": "Wendigo",
+  "clip": "Gore Kill 1 Plunged and torn",
+  "survivor_clip": "Surv Gore Plunged and torn",
+  "frames": 168,
+  "monster_file": "wendigo-stage-1.glb",
+  "survivor_file": "coop/survivor-gore-kills.glb",
+  "gore": true,
+  "player_dead_on_start": true,
+  "gore_off_fallback": "Kill 1 Drop from above",
+  "stage": 1
+ },
+ {
+  "character": "Wendigo",
+  "clip": "Kill 1 Drop from above",
+  "survivor_clip": "Coop Wendigo - Kill 1 Drop from above Stage 2",
+  "frames": 168,
+  "monster_file": "wendigo-stage-2.glb",
+  "survivor_file": "coop/survivor-paired-kills.glb",
+  "gore": false,
+  "player_dead_on_start": true,
+  "stage": 2
+ },
+ {
+  "character": "Wendigo",
+  "clip": "Gore Kill 1 Plunged and torn",
+  "survivor_clip": "Surv Gore Plunged and torn Stage 2",
+  "frames": 168,
+  "monster_file": "wendigo-stage-2.glb",
+  "survivor_file": "coop/survivor-gore-kills.glb",
+  "gore": true,
+  "player_dead_on_start": true,
+  "gore_off_fallback": "Kill 1 Drop from above",
+  "stage": 2
+ },
+ {
+  "character": "Wendigo",
+  "clip": "Kill 1 Drop from above",
+  "survivor_clip": "Coop Wendigo - Kill 1 Drop from above Stage 3",
+  "frames": 168,
+  "monster_file": "wendigo-stage-3.glb",
+  "survivor_file": "coop/survivor-paired-kills.glb",
+  "gore": false,
+  "player_dead_on_start": true,
+  "stage": 3
+ },
+ {
+  "character": "Wendigo",
+  "clip": "Gore Kill 1 Plunged and torn",
+  "survivor_clip": "Surv Gore Plunged and torn Stage 3",
+  "frames": 168,
+  "monster_file": "wendigo-stage-3.glb",
+  "survivor_file": "coop/survivor-gore-kills.glb",
+  "gore": true,
+  "player_dead_on_start": true,
+  "gore_off_fallback": "Kill 1 Drop from above",
+  "stage": 3
+ },
+ {
+  "character": "Black Shuck",
+  "clip": "Kill 1 Pounce and maul",
+  "survivor_clip": "Coop Black Shuck - Kill 1 Pounce and maul",
+  "frames": 168,
+  "monster_file": "black-shuck.glb",
+  "survivor_file": "coop/survivor-paired-kills.glb",
+  "gore": false,
+  "player_dead_on_start": true
+ },
+ {
+  "character": "Black Shuck",
+  "clip": "Gore Kill 1 Mauled apart",
+  "survivor_clip": "Surv Gore Mauled apart",
+  "frames": 168,
+  "monster_file": "black-shuck.glb",
+  "survivor_file": "coop/survivor-gore-kills.glb",
+  "gore": true,
+  "player_dead_on_start": true,
+  "gore_off_fallback": "Kill 1 Pounce and maul"
+ },
+ {
+  "character": "Gashadokuro",
+  "clip": "Kill 1 Lifted to the jaw",
+  "survivor_clip": "Coop Gashadokuro - Kill 1 Lifted to the jaw",
+  "frames": 168,
+  "monster_file": "gashadokuro.glb",
+  "survivor_file": "coop/survivor-paired-kills.glb",
+  "gore": false,
+  "player_dead_on_start": true
+ },
+ {
+  "character": "Gashadokuro",
+  "clip": "Gore Kill 1 Bitten in two",
+  "survivor_clip": "Surv Gore Bitten in two",
+  "frames": 168,
+  "monster_file": "gashadokuro.glb",
+  "survivor_file": "coop/survivor-gore-kills.glb",
+  "gore": true,
+  "player_dead_on_start": true,
+  "gore_off_fallback": "Kill 1 Lifted to the jaw"
+ },
+ {
+  "character": "Black Shuck",
+  "clip": "Kill 1 Pounce and maul",
+  "survivor_clip": "Coop Black Shuck - Kill 1 Pounce and maul",
+  "frames": 168,
+  "monster_file": "black-shuck-half-seen.glb",
+  "survivor_file": "coop/survivor-paired-kills.glb",
+  "gore": false,
+  "player_dead_on_start": true
+ },
+ {
+  "character": "Black Shuck",
+  "clip": "Gore Kill 1 Mauled apart",
+  "survivor_clip": "Surv Gore Mauled apart",
+  "frames": 168,
+  "monster_file": "black-shuck-half-seen.glb",
+  "survivor_file": "coop/survivor-gore-kills.glb",
+  "gore": true,
+  "player_dead_on_start": true,
+  "gore_off_fallback": "Kill 1 Pounce and maul"
+ },
+ {
+  "character": "La Llorona",
+  "clip": "Kill 1 Why did you not answer",
+  "survivor_clip": "Coop La Llorona - Kill 1 Why did you not answer",
+  "frames": 168
+ },
+ {
+  "character": "Kuchisake-onna",
+  "clip": "Kill 1 The wrong answer",
+  "survivor_clip": "Coop Kuchisake-onna - Kill 1 The wrong answer",
+  "frames": 168
+ },
+ {
+  "character": "Domovoi",
+  "clip": "Kill 1 No salt for the house",
+  "survivor_clip": "Coop Domovoi - Kill 1 No salt for the house",
+  "frames": 168
+ },
+ {
+  "character": "Hungry Ghost",
+  "clip": "Kill 1 The feast denied",
+  "survivor_clip": "Coop Hungry Ghost - Kill 1 The feast denied",
+  "frames": 168
+ },
+ {
+  "character": "Banshee",
+  "clip": "Kill 1 Wail of the sheet",
+  "survivor_clip": "Coop Banshee - Kill 1 Wail of the sheet",
+  "frames": 168
+ },
+ {
+  "character": "Krasue",
+  "clip": "Kill 1 Latched on",
+  "survivor_clip": "Coop Krasue - Kill 1 Latched on",
+  "frames": 168
+ },
+ {
+  "character": "Jorogumo",
+  "clip": "Kill 1 Out of the shroud",
+  "survivor_clip": "Coop Jorogumo - Kill 1 Out of the shroud",
+  "frames": 168
+ },
+ {
+  "character": "Kappa",
+  "clip": "Kill 1 Dragged under",
+  "survivor_clip": "Coop Kappa - Kill 1 Dragged under",
+  "frames": 168
  }
 ]

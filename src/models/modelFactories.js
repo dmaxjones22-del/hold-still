@@ -812,6 +812,116 @@ export class RotKillBody extends RiggedBody {
   }
 }
 
+function swapRigged(body, key) {
+  if (!hasTemplate(key) || body.assetKey === key) return;
+  body.rig.clear();
+  body.assetKey = key;
+  const inst = cloneInstance(key);
+  body.mesh = inst.root;
+  body.rig.add(body.mesh);
+  body.mixer = inst.mixer;
+  body.actions = inst.actions ?? {};
+  body._playerCamera = inst.root.userData._playerCamera ?? null;
+  body._eyelids = inst.root.userData._eyelids ?? null;
+  body._gore = inst.root.userData._gore ?? null;
+  body._current = null;
+  body._lastClipName = null;
+}
+
+export class WendigoRiggedBody extends RiggedBody {
+  constructor() {
+    super('wendigo-stage-1', { kind: 'wendigo' });
+    this.stage = 1;
+  }
+  setStage(stage) {
+    const next = Math.min(3, Math.max(1, stage | 0));
+    if (next === this.stage) return;
+    this.stage = next;
+    swapRigged(this, `wendigo-stage-${next}`);
+  }
+}
+
+export function createWendigoModel() {
+  requireTemplate('wendigo-stage-1');
+  return new WendigoRiggedBody();
+}
+
+export class BlackShuckRiggedBody extends RiggedBody {
+  constructor() {
+    super('shuck-half', { kind: 'shuck' });
+    this.faint = true;
+  }
+  setFaint(faint) {
+    const next = !!faint;
+    if (next === this.faint) return;
+    this.faint = next;
+    swapRigged(this, next ? 'shuck-half' : 'shuck');
+  }
+  setGlow(amount) {
+    this.mesh?.traverse((node) => {
+      if (!node.isMesh || !node.material) return;
+      const name = node.material.name ?? node.name ?? '';
+      if (/glow|eye/i.test(name)) {
+        node.material.emissive ??= new THREE.Color(0x220000);
+        node.material.emissiveIntensity = 0.4 + amount * 2.2;
+      }
+    });
+  }
+}
+
+export function createBlackShuckModel() {
+  requireTemplate('shuck-half');
+  return new BlackShuckRiggedBody();
+}
+
+export function createGashadokuroModel() { return createBody('gashadokuro', { kind: 'gashadokuro' }); }
+
+export class LaLloronaRiggedBody extends RiggedBody {
+  constructor() {
+    super('llorona', { kind: 'llorona' });
+    this.angry = false;
+  }
+  update(dt, pose = {}) {
+    const angry = !!(pose.threat ?? this._animThreat)?.angry;
+    if (angry !== this.angry && hasTemplate('llorona-angry')) {
+      this.angry = angry;
+      swapRigged(this, angry ? 'llorona-angry' : 'llorona');
+    }
+    super.update(dt, pose);
+  }
+}
+
+export function createLaLloronaModel() {
+  requireTemplate('llorona');
+  return new LaLloronaRiggedBody();
+}
+
+export function createKuchisakeModel() { return createBody('kuchisake', { kind: 'kuchisake' }); }
+export function createDomovoiModel() { return createBody('domovoi', { kind: 'domovoi' }); }
+export function createHungryGhostModel() { return createBody('hungryghost', { kind: 'hungryghost' }); }
+export function createBansheeModel() { return createBody('banshee', { kind: 'banshee' }); }
+
+export class KrasueRiggedBody extends RiggedBody {
+  constructor() {
+    super('krasue', { kind: 'krasue', hover: true });
+    this.bodyMesh = hasTemplate('krasue-body') ? cloneTemplate('krasue-body') : null;
+    if (this.bodyMesh) this.root.parent; // attached in setBody
+  }
+  setBody(spot) {
+    if (!this.bodyMesh || !spot) return;
+    if (!this.bodyMesh.parent) this.root.parent?.add(this.bodyMesh) ?? this.root.add(this.bodyMesh);
+    this.bodyMesh.position.set(spot.x, 0, spot.z);
+  }
+}
+
+export function createKrasueModel() {
+  requireTemplate('krasue');
+  return new KrasueRiggedBody();
+}
+
+export function createJorogumoModel() { return createBody('jorogumo', { kind: 'jorogumo' }); }
+export function createKappaModel() { return createBody('kappa', { kind: 'kappa' }); }
+
 export function createRotModel() {
   if (hasTemplate('rot') && (isRiggedTemplate('rot') || isAnimatedTemplate('rot'))) {
     return new RotKillBody();

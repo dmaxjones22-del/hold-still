@@ -31,6 +31,17 @@ export const CLEAN_KILL_CLIPS = {
   sleeper: ['Kill 1 Woken hunger'],
   illusioner: ['Kill 1 Haze falls'],
   rot: ['Kill 1 Pulled under'],
+  wendigo: ['Kill 1 Drop from above'],
+  shuck: ['Kill 1 Pounce and maul'],
+  gashadokuro: ['Kill 1 Lifted to the jaw'],
+  llorona: ['Kill 1 Why did you not answer'],
+  kuchisake: ['Kill 1 The wrong answer'],
+  domovoi: ['Kill 1 No salt for the house'],
+  hungryghost: ['Kill 1 The feast denied'],
+  banshee: ['Kill 1 Wail of the sheet'],
+  krasue: ['Kill 1 Latched on'],
+  jorogumo: ['Kill 1 Out of the shroud'],
+  kappa: ['Kill 1 Dragged under'],
 };
 
 export function monsterHasKillClips(kind) {
@@ -47,8 +58,8 @@ export async function ensureKillClipCatalog() {
  * @param {Record<string, unknown>} actions GLB clip actions
  * @returns {{ name: string, index: number, showGore: boolean, goreEntry?: object } | null}
  */
-export function pickKillClip(kind, index, goreOn, actions = {}) {
-  const goreRows = goreKillsForKind(kind);
+export function pickKillClip(kind, index, goreOn, actions = {}, monsterFile = null) {
+  const goreRows = goreKillsForKind(kind, monsterFile);
   if (goreRows.length) {
     const pick = Number.isInteger(index) && index >= 0 && index < goreRows.length
       ? index
