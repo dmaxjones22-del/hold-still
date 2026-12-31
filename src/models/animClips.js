@@ -1,5 +1,6 @@
 // Maps threat / survivor state to rigged clip names (fallbacks handled in riggedBody).
 import { isAnimatedTemplate } from './glbCache.js';
+import { animatedPathForKey, KIND_ANIMATED_KEY } from './animatedKeys.js';
 import {
   resolveAnimatedMonsterClip,
   resolveAnimatedSurvivorClip,
@@ -28,7 +29,10 @@ function locomotion(threat, idle = 'idle', walk = 'walk', run = 'run') {
 }
 
 export function resolveMonsterClip(kind, threat) {
-  if (isAnimatedTemplate(kind)) return resolveAnimatedMonsterClip(kind, threat);
+  const animatedKey = KIND_ANIMATED_KEY[kind] ?? kind;
+  if (isAnimatedTemplate(kind) || isAnimatedTemplate(animatedKey) || animatedPathForKey(kind) || animatedPathForKey(animatedKey)) {
+    return resolveAnimatedMonsterClip(kind, threat);
+  }
   if (threat._playKill) return { name: 'kill', once: true, speed: 1, duration: 1.3 };
   if (kind === 'faceless' && threat._playReveal) {
     return { name: 'reveal_shriek', once: true, speed: 1 };

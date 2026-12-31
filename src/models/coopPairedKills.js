@@ -16,7 +16,7 @@ export const KIND_TO_CHARACTER = {
   watcher: 'Watcher',
   still: 'Still One',
   hollow: 'Hollow',
-  lantern: 'Hollow',
+  lantern: 'Lantern Man',
   crawler: 'Crawler',
   mimic: 'Mimic',
   tally: 'Tally',
@@ -24,13 +24,14 @@ export const KIND_TO_CHARACTER = {
   lullaby: 'Lullaby',
   taxidermist: 'Taxidermist',
   grinner: 'Grinner',
-  twins: 'Watcher',
+  twins: 'Twin Hunter',
+  'twins-watch': 'Twins',
   collector: 'Collector',
   puppeteer: 'Puppeteer',
   hunger: 'Hunger',
   faceless: 'Faceless',
   tenant: 'Tenant',
-  warden: 'Tenant',
+  warden: 'Warden',
   hostess: 'Hostess',
   echo: 'Echo',
   hush: 'Hush',
@@ -40,7 +41,7 @@ export const KIND_TO_CHARACTER = {
   mourner: 'Mourner',
   cold: 'Cold One',
   inquisitor: 'Inquisitor',
-  understudy: 'Inquisitor',
+  understudy: 'Understudy',
   sleeper: 'Sleeper',
   rot: 'Rot',
   caller: 'Caller',
@@ -108,8 +109,17 @@ export function pairedSurvivorClipForKill(kind, monsterKillClip, monsterFile = n
   const file = monsterFile
     ? (monsterFile.endsWith('.glb') ? monsterFile : `${monsterFile}.glb`)
     : null;
-  const name = (file && mapping.get(`${character}|${monsterKillClip}|${file}`))
-    ?? mapping.get(`${character}|${monsterKillClip}`);
+  const lookup = (who, clip, glb) => (glb && mapping.get(`${who}|${clip}|${glb}`))
+    ?? mapping.get(`${who}|${clip}`);
+  let name = lookup(character, monsterKillClip, file);
+  if (!name && kind === 'twins') {
+    const alias = monsterKillClip === 'Kill 2 Both ends of the cord'
+      ? 'Kill 1 Both ends of the cord'
+      : monsterKillClip === 'Gore Kill 2 Torn between them'
+        ? 'Gore Kill 1 Torn between them'
+        : monsterKillClip;
+    name = lookup('Twins', alias, 'twins-watcher.glb');
+  }
   return name && pairedClips.has(name) ? name : null;
 }
 

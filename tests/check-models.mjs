@@ -36,7 +36,7 @@ const factories = await import('../src/models/modelFactories.js');
 const { loadGoreMapping } = await import('../src/models/goreMapping.js');
 await loadGoreMapping();
 await preloadCharacterModels();
-await loadKeys([...Object.keys(ANIMATED_FILE), COOP_PAIRED_KEY, COOP_POSSESSED_KEY, 'tenant-keys', 'collector-nest', 'puppeteer-perch']);
+await loadKeys([...Object.keys(ANIMATED_FILE), COOP_PAIRED_KEY, COOP_POSSESSED_KEY, 'tenant-keys', 'warden-keyring', 'collector-nest', 'puppeteer-perch']);
 const { pairedSurvivorClipForKill, isCoopPairedKillsLoaded } = await import('../src/models/coopPairedKills.js');
 assert.ok(isCoopPairedKillsLoaded());
 assert.ok(pairedSurvivorClipForKill('watcher', CLEAN_KILL_CLIPS.watcher[0]));
@@ -49,6 +49,7 @@ const MAIN = [
   'wendigo-stage-1', 'wendigo-stage-2', 'wendigo-stage-3', 'shuck', 'shuck-half', 'gashadokuro',
   'llorona', 'llorona-angry', 'kuchisake', 'domovoi', 'hungryghost', 'banshee', 'krasue', 'krasue-body',
   'jorogumo', 'kappa',
+  'lantern-man', 'twins-hunter', 'twins-watcher', 'twins-cord', 'understudy', 'warden', 'warden-keyring',
 ];
 for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
   assert.ok(hasTemplate(key), `missing template ${key}`);
@@ -63,7 +64,11 @@ for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
 assert.ok(factories.createTaxidermyDummy(1).root, 'taxidermy pose dummy');
 
 for (const [kind, kills] of Object.entries(CLEAN_KILL_CLIPS)) {
-  const asset = kind === 'llorona' ? 'llorona-angry' : kind === 'wendigo' ? 'wendigo-stage-1' : kind;
+  const asset = kind === 'llorona' ? 'llorona-angry'
+    : kind === 'wendigo' ? 'wendigo-stage-1'
+    : kind === 'lantern' ? 'lantern-man'
+    : kind === 'twins' ? 'twins-hunter'
+    : kind;
   if (!isAnimatedTemplate(asset)) continue;
   const inst = cloneInstance(asset);
   for (const name of kills) assert.ok(inst.actions[name], `${kind} missing ${name}`);
@@ -115,9 +120,11 @@ const STATES = {
   wraith: ['wander', 'windup', 'fly', 'lunge'], mourner: ['roam', 'sniff', 'track', 'chase'], cold: ['approach', 'wait'],
   inquisitor: ['walk', 'pause', 'sprint', 'interrogate'], sleeper: ['asleep', 'stirring', 'rise', 'chase'],
   caller: ['lurk', 'call', 'rush'], reflection: ['lurk', 'step-out', 'chase'], illusioner: ['wander', 'stalk', 'windup', 'haze'],
+  lantern: ['lost', 'hunt'], twins: ['hunt', 'stunned'], understudy: ['study', 'ambush'], warden: ['roam', 'hunt'],
 };
 for (const [kind, states] of Object.entries(STATES)) {
-  const { actions } = cloneInstance(kind);
+    const asset = kind === 'lantern' ? 'lantern-man' : kind === 'twins' ? 'twins-hunter' : kind;
+    const { actions } = cloneInstance(asset);
   for (const state of [...states, 'stunned', 'hunt']) for (const speed of [0, 1, 5]) {
     const clip = resolveAnimatedMonsterClip(kind, { kind, state, speed });
     assert.ok(actions[clip.name], `${kind}/${state}: no clip ${clip.name}`);

@@ -53,6 +53,19 @@ export class Twins extends Walker {
     this.syncWatchModel();
   }
 
+  attachCord(factory) {
+    this._cordFactory = factory;
+    this.syncCord();
+  }
+
+  syncCord() {
+    if (!this.cord && this.model?.root?.parent && this._cordFactory) {
+      this.cord = this._cordFactory();
+      this.model.root.parent.add(this.cord.root);
+    }
+    this.cord?.follow(this.watchModel?.root, this.model?.root);
+  }
+
   stun(seconds = STUN) {
     this.stunFor = seconds;
     this.linkBlind = Math.max(this.linkBlind, LINK_BLIND);
@@ -126,7 +139,25 @@ export class Twins extends Walker {
       this.goal = this.wanderSpot(player, true);
     }
     this.syncWatchModel();
-    this.watchModel?.update?.(dt, { speed: 0, frozen: this.watchedTwin ? 1 : 0 });
+    const watchKill = this._playKill && {
+      'Kill 2 Both ends of the cord': 'Kill 1 Both ends of the cord',
+      'Gore Kill 2 Torn between them': 'Gore Kill 1 Torn between them',
+    }[this._killClipName];
+    if (watchKill && this.watchModel?.playClip && this.watchModel._lastClipName !== watchKill) {
+      this.watchModel.playClip(watchKill, { once: true });
+    }
+    this.watchModel?.update?.(dt, {
+      speed: 0,
+      frozen: this.watchedTwin ? 1 : 0,
+      threat: {
+        kind: 'twins-watch',
+        state: this.watchedTwin ? 'idle' : 'look',
+        speed: 0,
+        _playKill: Boolean(watchKill),
+        _killClipName: watchKill || undefined,
+      },
+    });
+    this.syncCord();
     this.animate(dt);
   }
 

@@ -89,6 +89,13 @@ export const ANIMATED_FILE = {
   'krasue-body': 'animated/krasue-body.glb',
   jorogumo: 'animated/jorogumo.glb',
   kappa: 'animated/kappa.glb',
+  'lantern-man': 'animated/lantern-man.glb',
+  'twins-hunter': 'animated/twins-hunter.glb',
+  'twins-watcher': 'animated/twins-watcher.glb',
+  'twins-cord': 'animated/twins-cord.glb',
+  understudy: 'animated/understudy.glb',
+  warden: 'animated/warden.glb',
+  'warden-keyring': 'animated/warden-keyring.glb',
   'jorogumo-web-hallway': 'animated/jorogumo/web-hallway.glb',
   'jorogumo-web-hallway-torn': 'animated/jorogumo/web-hallway-torn.glb',
   'jorogumo-web-corner': 'animated/jorogumo/web-corner.glb',
@@ -109,3 +116,10 @@ export const ROT_KEYS = [
 export function animatedPathForKey(key) {
   return ANIMATED_FILE[key] ?? null;
 }
+
+/** Roster kinds whose GLB cache key is not the kind id. */
+export const KIND_ANIMATED_KEY = {
+  lantern: 'lantern-man',
+  twins: 'twins-hunter',
+  'twins-watch': 'twins-watcher',
+};

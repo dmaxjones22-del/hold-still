@@ -1,7 +1,7 @@
 // The Warden. Locks doors, blocks vents and kills lights in random rooms so the map shrinks.
 // Unlike the Rot it does not grow from one spot. Crowbar pries, duct tape wedges. Smash its key ring with the crowbar.
 import { Walker, pick, rand, between } from './common.js';
-import { createTenantKeysPickup } from '../models/modelFactories.js';
+import { createWardenKeyringPickup } from '../models/modelFactories.js';
 import { cry } from './sounds.js';
 import { announceBanish, silenceWildcard } from './banish.js';
 
@@ -35,6 +35,8 @@ export class Warden extends Walker {
     this.banished = false;
     this.sealed = [];
     this.keys = null;
+    this._sealClip = null;
+    this._sealUntil = 0;
     this.placeKeys();
     this.syncKeys(0);
     this.enter('roam');
@@ -54,7 +56,7 @@ export class Warden extends Walker {
       return;
     }
     if (!this._keysPickup) {
-      this._keysPickup = createTenantKeysPickup();
+      this._keysPickup = createWardenKeyringPickup();
       if (this._keysPickup.children.length) scene.add(this._keysPickup);
       else this._keysPickup = null;
     }
@@ -111,6 +113,8 @@ export class Warden extends Walker {
       locker.locked = true;
       locker.open = false;
       this.sealed.push({ type: 'door', locker });
+      this._sealClip = 'Lock_Door';
+      this._sealUntil = 1.6;
     }
     const lamps = (this.world?.lamps ?? []).filter((l) => !l._wardenDim);
     const lamp = pick(lamps);
@@ -119,6 +123,10 @@ export class Warden extends Walker {
       lamp.level = 0;
       lamp._wardenDim = true;
       this.sealed.push({ type: 'lamp', lamp });
+      if (!this._sealClip) {
+        this._sealClip = 'Snuff_Light';
+        this._sealUntil = 1.6;
+      }
     }
     const vents = this.level.find?.('V') ?? [];
     const vent = pick(vents);
@@ -147,6 +155,10 @@ export class Warden extends Walker {
     this.stateTime += dt;
     this.speed = 0;
     this.sealIn -= dt;
+    if (this._sealUntil > 0) {
+      this._sealUntil -= dt;
+      if (this._sealUntil <= 0) this._sealClip = null;
+    }
     if (this.sealIn <= 0 && this.state !== 'stunned') {
       this.sealRoom();
       this.sealIn = rand(...SEAL_EVERY);

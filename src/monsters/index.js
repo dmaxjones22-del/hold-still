@@ -25,6 +25,7 @@ import {
   createFacelessModel, createTenantModel, createHostessModel, createEchoModel,
   createHushModel, createShadowModel, createSwarmModel,
   createWraithModel, createMournerModel, createColdModel, createInquisitorModel, createSleeperModel, createRotModel,
+  createLanternManModel, createTwinsHunterModel, createTwinsWatcherModel, createTwinsCord, createUnderstudyModel, createWardenModel,
   createCallerModel, createReflectionModel, createIllusionerModel,
   createWendigoModel, createBlackShuckModel, createGashadokuroModel,
   createLaLloronaModel, createKuchisakeModel, createDomovoiModel, createHungryGhostModel,
@@ -119,8 +120,9 @@ export const ROSTER = [
     name: 'The Twins',
     blurb: 'Two bodies, one mind. Keep eyes on the Watcher so it cannot move. The Hunter is blind until the Watcher sees you. A hand mirror or stun on the Watcher blinds the link.',
     make: (options) => {
-      const twins = new Twins({ ...options, model: createWatcherModel() });
-      twins.attachWatchModel(() => createStillOneModel());
+      const twins = new Twins({ ...options, model: createTwinsHunterModel() });
+      twins.attachWatchModel(() => createTwinsWatcherModel());
+      twins.attachCord(() => createTwinsCord());
       return twins;
     },
   },
@@ -171,7 +173,7 @@ export const ROSTER = [
     id: 'lantern',
     name: 'The Lantern Man',
     blurb: 'It only sees you in the dark. Flashlight, flares and work lamps hide you — a dead battery does not.',
-    make: (options) => new LanternMan({ ...options, model: createHollowModel() }),
+    make: (options) => new LanternMan({ ...options, model: createLanternManModel() }),
   },
   {
     id: 'inquisitor',
@@ -214,7 +216,7 @@ export const ROSTER = [
     id: 'understudy',
     name: 'The Understudy',
     blurb: 'It studies how you hide and the paths you take. Clumsy at first, then waiting on your routes. Change lockers each round.',
-    make: (options) => new Understudy({ ...options, model: createInquisitorModel() }),
+    make: (options) => new Understudy({ ...options, model: createUnderstudyModel() }),
   },
   {
     id: 'gashadokuro',
@@ -249,7 +251,7 @@ export const WILDCARD_ROSTER = [
     id: 'warden',
     name: 'The Warden',
     blurb: 'It seals rooms: doors, vents, lights. Pry with the crowbar, wedge with tape. Smash its key ring with the crowbar to banish it.',
-    make: (options) => new Warden({ ...options, model: createTenantModel() }),
+    make: (options) => new Warden({ ...options, model: createWardenModel() }),
   },
   {
     id: 'collector',
