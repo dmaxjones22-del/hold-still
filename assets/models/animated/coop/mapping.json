@@ -360,6 +360,12 @@
   "frames": 168
  },
  {
+  "character": "Inquisitor",
+  "clip": "Interrogate",
+  "survivor_clip": "Coop Inquisitor - Interrogate",
+  "frames": 121
+ },
+ {
   "character": "Caller",
   "clip": "Kill 1 Called to the lair",
   "survivor_clip": "Coop Caller - Kill 1 Called to the lair",
