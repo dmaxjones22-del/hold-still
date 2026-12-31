@@ -245,6 +245,7 @@ async function tryThreat(kind) {
   const reason = await page.evaluate(() => window.holdStill.game.reason);
   check(`${kind}: catches someone who does nothing to stop it`, mode === 'caught' || mode === 'over', { mode, reason });
   let inView = { ahead: false };
+  const lowest = kind === 'sleeper' ? 0.8 : 0.6; // its clip looks up past the open mouth, so the face sits low in the frame
   if (kind !== 'rot') {
     // Animator kill cameras take a beat to settle on the head, and the Sleeper only bites after 6 s; sample through the clip.
     for (let i = 0; i < 46; i++) {
@@ -256,9 +257,9 @@ async function tryThreat(kind) {
         const at = head.getWorldPosition(head.position.clone()).project(camera);
         return { x: at.x, y: at.y, ahead: at.z < 1 };
       });
-      if (inView.ahead && Math.abs(inView.x) < 0.5 && Math.abs(inView.y) < 0.6) break;
+      if (inView.ahead && Math.abs(inView.x) < 0.5 && Math.abs(inView.y) < lowest) break;
     }
-    check(`${kind}: you see its face`, inView.ahead && Math.abs(inView.x) < 0.5 && Math.abs(inView.y) < 0.6, inView);
+    check(`${kind}: you see its face`, inView.ahead && Math.abs(inView.x) < 0.5 && Math.abs(inView.y) < lowest, inView);
   } else {
     await play(0.3);
   }
