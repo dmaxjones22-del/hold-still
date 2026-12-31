@@ -38,6 +38,7 @@ const CHARM_IDS = new Set([
   'rabbitsFoot', 'owlFeather', 'driedLavender', 'crackedLens', 'emberStone',
   'leadCoin', 'veiledLocket', 'duskCloak', 'lastBreath',
 ]);
+// Valid ids only — no owned/level lock (TEST_MAXED_PROFILE is a client read overlay).
 const cleanPerk = (value) => (typeof value === 'string' && PERK_IDS.has(value) ? value : null);
 const cleanCharmList = (value) => {
   if (!Array.isArray(value)) return [];

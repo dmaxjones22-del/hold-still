@@ -75,8 +75,8 @@ export class RemotePlayer {
     scene.add(this.root);
   }
 
-  applyLook({ cosmetics, charmIds } = {}) {
-    applySurvivorLook(this.root, { cosmetics, charmIds });
+  applyLook({ cosmetics, charmIds, colors } = {}) {
+    applySurvivorLook(this.root, { cosmetics, charmIds, colors });
   }
 
   /** Puts them at the start of a run, with nothing carried. */

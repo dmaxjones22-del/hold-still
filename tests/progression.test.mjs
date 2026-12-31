@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  levelFromTotalXp, totalXpForLevel, MAX_LEVEL, levelUpMarks, PERK_SLOT_UNLOCK_LEVELS,
+  levelFromTotalXp, totalXpForLevel, MAX_LEVEL, MAXED_PROFILE_MARKS,
+  levelUpMarks, PERK_SLOT_UNLOCK_LEVELS,
 } from '../src/progression/config.js';
 import { computePayout, xpProgress } from '../src/progression/payouts.js';
-import { ProfileStore } from '../src/progression/profile.js';
+import { ProfileStore, applyMaxedProfile, keepStoredProgress } from '../src/progression/profile.js';
 import { UNLOCK_ALL, unlockAllEnabled } from '../src/progression/config.js';
 import {
   canBuyItem, canUnlockPerk, consumeEquippedForRun, loadoutSlotCount, purchaseItem, purchasePerk,
 } from '../src/progression/purchases.js';
-import { perkEquipSlots } from '../src/progression/unlocks.js';
+import { perkEquipSlots, charmEquipSlots } from '../src/progression/unlocks.js';
+import { CHARMS } from '../src/charms.js';
+import { PERKS } from '../src/perks.js';
 
 describe('progression math', () => {
   it('maps XP to levels 1–50 and keeps old totals valid', () => {
@@ -127,6 +130,29 @@ describe('profile xp progress', () => {
     const p = xpProgress(totalXpForLevel(5) + 25);
     assert.equal(p.level, 5);
     assert.ok(p.current >= 0);
+  });
+
+  it('maxed-profile overlay unlocks everything without keeping it on disk', () => {
+    const stored = {
+      xp: 10,
+      marks: 4,
+      unlockedPerks: ['lightFeet'],
+      unlockedCharms: [],
+      unlockedCosmetics: [],
+    };
+    const view = applyMaxedProfile(stored);
+    assert.equal(levelFromTotalXp(view.xp), MAX_LEVEL);
+    assert.ok(view.marks >= MAXED_PROFILE_MARKS);
+    assert.equal(view.unlockedPerks.length, Object.keys(PERKS).length);
+    assert.equal(view.unlockedCharms.length, Object.keys(CHARMS).length);
+    assert.ok(view.unlockedCosmetics.includes('jacket_olive'));
+    assert.ok(view.unlockedCosmetics.includes('hat_cap'));
+    assert.equal(perkEquipSlots(levelFromTotalXp(view.xp)), 3);
+    assert.equal(charmEquipSlots(levelFromTotalXp(view.xp)), 2);
+    const written = keepStoredProgress(view, stored);
+    assert.equal(written.xp, 10);
+    assert.equal(written.marks, 4);
+    assert.deepEqual(written.unlockedPerks.sort(), ['keenEars', 'lightFeet'].sort());
   });
 
   it('lets a former max-30 save keep earning and pays Marks at 31', () => {
