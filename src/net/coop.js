@@ -653,6 +653,7 @@ export class CoopSession {
       this.downed = state.downed;
       player.downed = !!state.downed;
       this.dead = false;
+      if (!state.downed && between(player, state) > 3) game.wakeAt(state);
     }
     if (state.escaped && !this.escaped) this._enterEscapedLocal();
     this.escaped = state.escaped;
@@ -1333,6 +1334,7 @@ export class CoopSession {
       if (victim) {
         victim._pairedKillClip = null;
         victim._possessedClip = POSSESSED_CLIPS.rise;
+        victim.downed = true;
       }
       this.possess = { id: victimId, phase: 'rise', t: 0, x: at.x, z: at.z, yaw: monster.heading };
       return true;
@@ -1365,6 +1367,10 @@ export class CoopSession {
       this.possess = null;
       return;
     }
+    if (this.possess.id === this.playerId) {
+      this.downed = true;
+      this.game.player.downed = true;
+    } else body.downed = true;
     if (this.possess.phase === 'kill') {
       this.stepKill(monster, dt);
       if (!monster.model?.killClipFinished?.()) return;
@@ -1476,6 +1482,7 @@ export class CoopSession {
         hunt: POSSESSED_CLIPS.walk,
         attack: POSSESSED_CLIPS.attack,
       }[this.possess.phase] ?? null;
+      remote.downed = true;
     }
   }
 
@@ -1490,8 +1497,9 @@ export class CoopSession {
     for (const remote of this.remotes.values()) {
       remote.downed = false;
       remote.dead = false;
-      remote.moveTo(spot.x, spot.z);
+      remote.moveTo(spot.x, spot.z, { holdPose: true });
     }
+    this.net.state(this.buildSnapshot());
   }
 
   _checkTeamWipe(reason) {

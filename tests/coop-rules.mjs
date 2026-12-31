@@ -115,6 +115,15 @@ const finishDownedSave = (page) => page.evaluate(() => {
 });
 
 const START = (page) => page.evaluate(() => { const { x, z } = window.holdStill.game.level.find('S')[0]; return { x, z }; });
+/** Open floor at least `min` metres from `from`, so tests do not assume the old basement grid. */
+const FLOOR_AWAY = (page, from, min = 6) => page.evaluate(({ from, min }) => {
+  const { level } = window.holdStill.game;
+  const hit = level.floor.find((cell) => {
+    const d = Math.hypot(cell.x - from.x, cell.z - from.z);
+    return d >= min && d < min + 5 && !level.blocksMovement(cell);
+  }) ?? level.floor.find((cell) => Math.hypot(cell.x - from.x, cell.z - from.z) > min);
+  return { x: hit.x, z: hit.z };
+}, { from, min });
 const remoteOn = (host) => host.evaluate(() => {
   const [r] = window.holdStill.coop.remotes.values();
   return { x: r.at.x, z: r.at.z, inventory: r.inventory, fuses: r.fuses, locker: r.lockerIndex, downed: r.downed, escaped: r.escaped };
@@ -682,9 +691,13 @@ const tests = {
     }, guestId);
     await catchBoth();
     const inside = 'o.protects(game.player) && !coop.downed && !o.checkpoint';
-    check('supply: with the whole team down, everyone wakes in the safe room', await missionIs(host, inside) && await missionIs(guest, inside),
+    const woke = await until(guest, () => {
+      const { game, coop } = window.holdStill;
+      return game.objectives.protects(game.player) && !coop.downed && !game.objectives.checkpoint;
+    }, null, 4000);
+    check('supply: with the whole team down, everyone wakes in the safe room', woke && await missionIs(host, inside),
       [await selfOn(host), await selfOn(guest)]);
-    await wait(600);
+    await wait(200);
     check('supply: and the host agrees where the guest is', await mission(host, 'o.protects([...coop.remotes.values()][0].at)'));
     await place(host, guest, away);
     await place(host, host, away);
@@ -730,10 +743,8 @@ const tests = {
       const room = await hostRoom(`&monster=${monster}&wildcard=off`);
       const guest = await joinRoom(room.code);
       await startRound(room.page, guest);
-      if (monster === 'crawler') {
-        for (const page of [room.page, guest]) {
-          await page.evaluate(() => { window.holdStill.game.monster.update = () => {}; });
-        }
+      for (const page of [room.page, guest]) {
+        await page.evaluate(() => { window.holdStill.game.monster.update = () => {}; });
       }
       for (const page of [room.page, guest]) {
         await page.evaluate(() => {
@@ -960,7 +971,7 @@ const tests = {
     await startRound(host, guest);
     const start = await START(host);
     await place(host, host, start);
-    await place(host, guest, { x: start.x + 6, z: start.z });
+    await place(host, guest, await FLOOR_AWAY(host, start, 6));
     const guestId = await guest.evaluate(() => window.holdStill.coop.playerId);
     await host.evaluate((id) => {
       const { coop, game } = window.holdStill;

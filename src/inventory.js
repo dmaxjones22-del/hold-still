@@ -328,7 +328,7 @@ export class InventoryHud {
     this.last = '';
 
     const old = document.getElementById('bottles');
-    if (old) old.closest('.item').classList.add('hidden');
+    old?.closest('.item')?.classList.add('hidden');
 
     const list = document.querySelector('#screen-title .controls');
     if (list && !list.querySelector('[data-inventory-control]')) {
