@@ -221,19 +221,25 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
 
   function setCamera(name) {
     const next = normalizeShot(name);
-    if (next === shotName && initializedCamera) return;
     shotName = next;
+    const dest = { ...SHOTS[next] };
     if (!initializedCamera) {
-      cam = { ...SHOTS[next] };
+      cam = { ...dest };
       initializedCamera = true;
     }
     camFrom = { ...cam };
     camStart = null;
+    // Re-apply the look shot whenever appearance is picked so a leftover close-up cannot stay.
+    if (next === 'look') {
+      camFrom = { ...dest };
+      cam = { ...dest };
+    }
     if (next === 'backpack') desiredYaw = Math.PI - 0.35;
-    else if (['head', 'jacket', 'pants', 'shoes', 'charms', 'perks'].includes(next)) desiredYaw = 0.15;
+    else if (['charms', 'perks'].includes(next)) desiredYaw = 0.15;
+    else desiredYaw = null;
   }
 
-  return { mount, setLook, setCamera, unmount, running, resize };
+  return { mount, setLook, setCamera, unmount, running, resize, get shotName() { return shotName; }, get cam() { return cam; } };
 }
 
 /** Cheap lobby lineup: one renderer, up to four idle figures. */

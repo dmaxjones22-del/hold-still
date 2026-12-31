@@ -1105,10 +1105,11 @@ export class CoopSession {
         const nx = body.x + (dx / dist) * POSSESS_SPEED * dt;
         const nz = body.z + (dz / dist) * POSSESS_SPEED * dt;
         if (game.level.cellAt(nx, nz) && !game.level.isInsideSolid(nx, nz)) {
-          body.x = nx;
-          body.z = nz;
+          if (typeof body.moveTo === 'function') body.moveTo(nx, nz);
+          else { body.x = nx; body.z = nz; }
         }
         body.yaw = Math.atan2(dx, dz);
+        if (body._tyaw != null) body._tyaw = body.yaw;
         this.possess.x = body.x;
         this.possess.z = body.z;
         this.possess.yaw = body.yaw;
@@ -1149,9 +1150,13 @@ export class CoopSession {
         if (remote._possessedClip) remote._possessedClip = null;
         continue;
       }
-      remote.x = this.possess.x;
-      remote.z = this.possess.z;
+      if (typeof remote.moveTo === 'function') remote.moveTo(this.possess.x, this.possess.z);
+      else {
+        remote.x = this.possess.x;
+        remote.z = this.possess.z;
+      }
       remote.yaw = this.possess.yaw;
+      if (remote._tyaw != null) remote._tyaw = this.possess.yaw;
       remote._possessedClip = {
         rise: POSSESSED_CLIPS.rise,
         hunt: POSSESSED_CLIPS.walk,

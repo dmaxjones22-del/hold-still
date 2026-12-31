@@ -918,6 +918,51 @@ const tests = {
     await Promise.all([room.page, guest].map((page) => page.context().close()));
   },
 
+  async wraithPossess() {
+    const { page: host, code } = await hostRoom('&monster=wraith&wildcard=off');
+    const guest = await joinRoom(code);
+    await startRound(host, guest);
+    const start = await START(host);
+    await place(host, host, start);
+    await place(host, guest, { x: start.x + 6, z: start.z });
+    const guestId = await guest.evaluate(() => window.holdStill.coop.playerId);
+    await host.evaluate((id) => {
+      const { coop, game } = window.holdStill;
+      coop.downRemote(id, 'claim', game.monster);
+      if (!coop.possess) return;
+      coop.possess.phase = 'hunt';
+      coop.possess.t = 0;
+      const victim = coop.remotes.get(id);
+      if (victim) victim._possessedClip = 'Possessed Walk';
+      game.monster.possessHidden = true;
+    }, guestId);
+    const before = await host.evaluate((id) => {
+      const r = window.holdStill.coop.remotes.get(id);
+      r.update(0.016);
+      return { x: r.x, z: r.z, tx: r.at.x, tz: r.at.z, lie: r.body.rotation.x, y: r.root.position.y, clip: r._possessedClip, downed: r.downed };
+    }, guestId);
+    for (let i = 0; i < 90; i++) {
+      await host.evaluate(() => window.holdStill.game.update(0.05, new Set()));
+    }
+    const after = await host.evaluate((id) => {
+      const r = window.holdStill.coop.remotes.get(id);
+      r.update(0.016);
+      const hostP = window.holdStill.game.player;
+      return {
+        x: r.x, z: r.z, tx: r.at.x, tz: r.at.z, lie: r.body.rotation.x, y: r.root.position.y,
+        clip: r._possessedClip, downed: r.downed, visible: r.root.visible,
+        dist: Math.hypot(r.x - hostP.x, r.z - hostP.z),
+        targetDist: Math.hypot(r.at.x - hostP.x, r.at.z - hostP.z),
+      };
+    }, guestId);
+    check('wraith possess: the risen body walks toward the living survivor',
+      after.downed && /^Possessed (Walk|Attack)$/.test(after.clip)
+      && after.lie === 0 && after.visible
+      && after.dist < 5.2 && after.targetDist < 5.2
+      && Math.hypot(after.x - before.x, after.z - before.z) > 0.8, { before, after });
+    await Promise.all([host, guest].map((page) => page.context().close()));
+  },
+
   async wildcardSync() {
     const room = await hostRoom('&wildcard=hush');
     const guest = await joinRoom(room.code);

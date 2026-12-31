@@ -464,6 +464,12 @@ check('echo: in co-op each living player has a trail', () => {
   assert.equal(monster.shadows.length, 2);
   assert.equal(monster.shadows[0].owner, player);
   assert.equal(monster.shadows[1].owner, party[1]);
+  const net = monster.netState();
+  assert.equal(net.shadows.length, 2);
+  monster.applyNet({ shadows: [] });
+  assert.equal(monster.shadows.length, 0);
+  monster.applyNet(net);
+  assert.equal(monster.shadows.length, 2);
 });
 
 // ---------------------------------------------------------------- Strays

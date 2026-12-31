@@ -33,6 +33,7 @@ export class Echo extends Walker {
     this.sampleIn = 0;
     this.trails = new Map();
     this.shadows = [];
+    this._netShadows = null;
     this.frozen = 0;
     this.stunFor = STUN_SECONDS;
     this.delayBonus = 0;
@@ -72,8 +73,43 @@ export class Echo extends Walker {
     return DELAY_START + (this.delayBonus || 0) + (DELAY_END - DELAY_START) * t;
   }
 
+  netState() {
+    return {
+      glitch: Math.round((this.model?.glitch ?? 0) * 100) / 100,
+      shadows: (this.shadows ?? []).map((shadow) => ({
+        id: shadow.id ?? 0,
+        x: Math.round(shadow.x * 100) / 100,
+        z: Math.round(shadow.z * 100) / 100,
+        yaw: Math.round((shadow.yaw ?? 0) * 100) / 100,
+        speed: Math.round((shadow.speed ?? 0) * 100) / 100,
+        near: !!shadow.near,
+      })),
+    };
+  }
+
+  applyNet(net = {}) {
+    if (net.glitch != null && this.model) this.model.glitch = net.glitch;
+    if (!Array.isArray(net.shadows)) return;
+    this._netShadows = net.shadows;
+    this.shadows = net.shadows.map((shadow) => ({ ...shadow, owner: null }));
+  }
+
   update(dt, player, party = null) {
     if (this.banished) return;
+    if (this._netShadows?.length) {
+      this.age += dt;
+      this.frozen = Math.max(0, this.frozen - dt);
+      this.shadows = this._netShadows.map((shadow) => ({ ...shadow, owner: null }));
+      const body = this.shadows[0];
+      if (body && this.frozen <= 0) {
+        this.x = body.x;
+        this.z = body.z;
+        this.heading = body.yaw;
+        this.speed = body.speed;
+      }
+      this.animate(dt);
+      return;
+    }
     const survivors = (party && party.length ? party : [player]).filter((s) => s && !s.downed && !s.escaped);
     const focus = survivors[0] ?? player;
     this.age += dt;
@@ -159,7 +195,9 @@ export class Echo extends Walker {
     model.root.position.x = this.x;
     model.root.position.z = this.z;
     model.root.rotation.y = this.heading;
-    const closeness = this.shadows.reduce((best, shadow) => Math.min(best, between(shadow, shadow.owner)), 20);
+    const closeness = this.shadows.reduce((best, shadow) => (
+      shadow.owner ? Math.min(best, between(shadow, shadow.owner)) : best
+    ), 20);
     model.glitch = Math.min(1, 0.25 + (1 - Math.min(1, closeness / 10)) * 0.75 + (this.frozen > 0 ? 0.4 : 0));
     model.update(dt, {
       threat: this,

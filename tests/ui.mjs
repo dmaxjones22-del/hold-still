@@ -299,6 +299,30 @@ const tests = {
     await press(page, 'back');
     await press(page, 'prep');
     check('menu: prep room opens', await screen(page) === 'prep' && (await page.textContent('.page-prep')).includes('Prep Room'));
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await press(page, 'credits');
+    await onScreen(page, 'credits');
+    const owned = await page.evaluate(() => {
+      const pageEl = window.holdStill.ui.root.querySelector('.page-credits');
+      const head = [...pageEl.querySelectorAll('h3, .hpr-head h3, .hpr-head')].find((el) => /owned charms/i.test(el.textContent));
+      if (!head) return { found: false };
+      head.scrollIntoView({ block: 'center' });
+      const r = head.getBoundingClientRect();
+      const view = pageEl.getBoundingClientRect();
+      return { found: true, top: r.top, bottom: r.bottom, viewBottom: view.bottom, viewTop: view.top, overflow: getComputedStyle(pageEl).overflowY };
+    });
+    check('profile: owned charms fit or scroll at 1024x600', owned.found && owned.bottom <= owned.viewBottom + 2 && owned.top >= owned.viewTop - 2, owned);
+    await press(page, 'back');
+    await press(page, 'prep');
+    await page.click('[data-prep-panel="look"]');
+    await page.click('[data-hpr-category="shoes"]');
+    const shoesCam = await page.evaluate(() => {
+      const stage = window.holdStill.ui._prepStage;
+      const cam = stage?.cam ?? null;
+      return { shot: stage?.shotName, target: cam?.target, distance: cam?.distance };
+    });
+    check('prep: shoes keep the full-body look shot', (shoesCam.shot === 'look' || shoesCam.target == null || shoesCam.target > 0.7)
+      && (shoesCam.distance == null || shoesCam.distance > 3), shoesCam);
     await page.context().close();
   },
 

@@ -52,6 +52,16 @@ function readNet(raw) {
       id: prop.id, kind: text(prop.kind, 12), item: text(prop.item, 18) || undefined, ...place(prop), yaw: number(prop.yaw, -10, 10),
     }));
   }
+  if ('glitch' in raw) net.glitch = number(raw.glitch, 0, 1);
+  if ('shadows' in raw) {
+    net.shadows = list(raw.shadows, 8).filter(isObject).map((shadow) => ({
+      id: whole(shadow.id, 0, 2 ** 31),
+      ...place(shadow),
+      yaw: number(shadow.yaw, -10, 10),
+      speed: number(shadow.speed, 0, 20),
+      near: shadow.near === true,
+    }));
+  }
   return net;
 }
 

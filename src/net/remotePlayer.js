@@ -245,7 +245,8 @@ export class RemotePlayer {
     const slideDrop = this.sliding ? 0.42 : 0;
     // Both halves of a kill are drawn from the killer's own spot, so the victim's clip has to start there too.
     const killer = this._pairedKillClip ? this.killer : null;
-    const lying = this.downed && !killer;
+    const possessed = !!this._possessedClip;
+    const lying = this.downed && !killer && !possessed;
     if (killer) this.root.position.set(killer.x, this.level.heightAt(killer.x, killer.z), killer.z);
     else this.root.position.set(this.x, this.ground + (lying ? -0.55 : -slideDrop), this.z);
     this.root.rotation.y = killer?.heading ?? this.yaw;
