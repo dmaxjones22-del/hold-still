@@ -9,7 +9,7 @@ register('data:text/javascript,' + encodeURIComponent(
 
 const { ACTIVE_ROSTER, ROSTER, WILDCARD_ROSTER, resolveMonsterId } = await import('../src/monsters/index.js');
 const { DISABLED_MAINS, DISABLED_STRAYS, CHAPTER_MONSTER_SWAP } = await import('../src/monsters/disabledRoster.js');
-const { WILDCARD_POOL, compatibleWildcards, INCOMPATIBLE } = await import('../src/monsters/wildcard.js');
+const { WILDCARD_POOL, compatibleWildcards, INCOMPATIBLE, rollWildcards } = await import('../src/monsters/wildcard.js');
 const { KIND_TO_TROPHY, TROPHY_KIND } = await import('../src/cosmetics.js');
 const { CLEAN_KILL_CLIPS } = await import('../src/models/killClips.js');
 const { tellBlurb } = await import('../src/monsters/tells.js');
@@ -35,6 +35,7 @@ describe('roster swap', () => {
     assert.equal(resolveMonsterId('cold'), 'cold');
     assert.equal(resolveMonsterId('tally'), 'tally');
     assert.equal(resolveMonsterId('warden'), 'watcher');
+    assert.deepEqual(rollWildcards({ mainId: 'watcher', urlOverride: 'tenant', seed: 1 }).ids, ['tenant']);
   });
 
   it('reuses cut trophy slots as placeholders', () => {

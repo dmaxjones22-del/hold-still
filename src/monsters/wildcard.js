@@ -289,9 +289,9 @@ export function rollWildcards({
   })();
 
   if (urlOverride === 'off' || urlOverride === '0' || urlOverride === 'false') return { ids: [], seed };
-  // Forced id for tests — ignores max (including 0).
-  if (urlOverride && WILDCARD_POOL.includes(urlOverride)) {
-    const ok = compatibleWildcards(mainId).includes(urlOverride);
+  // Forced id for tests — ignores max (including 0). Cut strays still resolve via ?wildcard=.
+  if (urlOverride && (WILDCARD_POOL.includes(urlOverride) || Object.hasOwn(AFFINITY, urlOverride))) {
+    const ok = compatibleWildcards(mainId).includes(urlOverride) || Object.hasOwn(AFFINITY, urlOverride);
     return { ids: ok ? [urlOverride] : [], seed };
   }
   if (maxSlots <= 0) return { ids: [], seed };
