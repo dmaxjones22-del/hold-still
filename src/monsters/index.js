@@ -410,7 +410,7 @@ export function setMonster(game, id, { force = false } = {}) {
 
 function spawnWildcardMonster(game, id) {
   const entry = anyEntry(id);
-  if (!entry || !WILDCARD_POOL.includes(entry.id)) return null;
+  if (!entry) return null;
   // Those with `ownKill` are shown doing it themselves. The rest leave the kill view to the main monster.
   const monster = entry.make({
     level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason, monster.ownKill ? monster : undefined),
