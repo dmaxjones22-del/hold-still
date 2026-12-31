@@ -109,9 +109,14 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
   for (let n = 1; n <= total; n++) {
     const prev = levels[n - 2];
     const after80 = n > (tables?.fairAfterLevel ?? 80);
-    const mission = n <= 20 ? firstModes[n - 1] : pickMission(rand, prev?.mission);
+    let mission = n <= 20 ? firstModes[n - 1] : pickMission(rand, prev?.mission);
     const mapId = pickMap(rand, prev?.mapId);
     const primary = n <= 20 ? firstMains[n - 1] : pickAvoiding(MAIN_IDS, rand, prev?.mains?.[0]);
+    if (!after80 && !isFairCombo([primary], [], mission, { after80 })) {
+      const avoid = new Set([mission, prev?.mission].filter(Boolean));
+      const fair = MISSION_IDS.filter((id) => !avoid.has(id) && isFairCombo([primary], [], id, { after80 }));
+      if (fair.length) mission = fair[Math.floor(rand() * fair.length)];
+    }
     const extras = pickExtraMains(primary, n, rand, prev?.mains, after80, mission, rollExtra);
     const chance = strayChance(n);
     const max = strayCap(n);
