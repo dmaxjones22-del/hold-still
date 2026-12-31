@@ -94,6 +94,10 @@ export class ModelLoadError extends Error {
   }
 }
 
+export async function loadModelFile(file) {
+  return loadFile(file);
+}
+
 async function loadFile(file) {
   let lastError;
   for (let attempt = 0; attempt < LOAD_RETRIES; attempt++) {
@@ -151,12 +155,20 @@ function prepareObject3D(object, { skinMap = isBrowser } = {}) {
     const mats = Array.isArray(src) ? src : [src];
     node.material = mats.map((m) => {
       const colour = m.color?.clone?.() ?? new THREE.Color(0x888888);
+      const named = Boolean(m.name);
       return new THREE.MeshStandardMaterial({
+        name: m.name || '',
         color: colour,
-        map: m.map ?? map,
-        roughness: 0.82,
+        map: m.map ?? (named ? null : map),
+        roughness: m.roughness ?? 0.82,
         metalness: m.metalness ?? 0.08,
-        flatShading: true,
+        emissive: m.emissive?.clone?.() ?? new THREE.Color(0x000000),
+        emissiveIntensity: m.emissiveIntensity ?? 1,
+        transparent: Boolean(m.transparent),
+        opacity: m.opacity ?? 1,
+        side: m.side ?? THREE.FrontSide,
+        vertexColors: Boolean(m.vertexColors),
+        flatShading: !named,
       });
     });
     if (!Array.isArray(src)) node.material = node.material[0];
@@ -209,8 +221,42 @@ function registerTemplate(key, gltf, rigged, { animated = false } = {}) {
   logModelResolution(key);
 }
 
+const SURVIVOR_BODY_JOB = 'survivor-body';
+
+async function loadSharedSurvivorBody() {
+  if (templates.has('survivor')) {
+    const tpl = templates.get('survivor');
+    for (const k of SURVIVOR_VARIANTS) {
+      if (!templates.has(k)) templates.set(k, tpl);
+    }
+    return;
+  }
+  if (loadingKeys.has(SURVIVOR_BODY_JOB)) {
+    await loadingKeys.get(SURVIVOR_BODY_JOB);
+    return;
+  }
+  const job = (async () => {
+    const gltf = await loadFile(animatedPathForKey('survivor'));
+    registerTemplate('survivor', gltf, true, { animated: true });
+    const tpl = templates.get('survivor');
+    for (const k of SURVIVOR_VARIANTS) {
+      if (k !== 'survivor') templates.set(k, tpl);
+    }
+  })();
+  loadingKeys.set(SURVIVOR_BODY_JOB, job);
+  try {
+    await job;
+  } finally {
+    loadingKeys.delete(SURVIVOR_BODY_JOB);
+  }
+}
+
 async function loadGlbForKey(key) {
   if (templates.has(key)) return;
+  if (SURVIVOR_VARIANTS.includes(key)) {
+    await loadSharedSurvivorBody();
+    return;
+  }
   if (loadingKeys.has(key)) {
     await loadingKeys.get(key);
     return;
