@@ -1,6 +1,7 @@
 // On-screen info. Only touches the DOM when a value actually changes.
 import { FUSES_NEEDED } from './world.js';
 import { InventoryHud } from './inventory.js';
+import { staminaRatio } from './stamina.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -49,7 +50,8 @@ export class Hud {
       $('#battery').style.width = `${value}%`;
       $('#battery').classList.toggle('low', value < 30);
     });
-    this.set('stamina', Math.ceil(stamina * 50), (value) => { $('#stamina').style.width = `${value * 2}%`; });
+    const staminaFill = player ? staminaRatio(player) : stamina;
+    this.set('stamina', Math.ceil(staminaFill * 50), (value) => { $('#stamina').style.width = `${value * 2}%`; });
     this.set('noise', Math.ceil(noise * 50), (value) => { $('#noise').style.width = `${value * 2}%`; });
     this.set('fuses', `${installed}/${carried}`, () => {
       const pips = Array.from({ length: FUSES_NEEDED }, (_, i) => (i < installed ? 'fitted' : i < installed + carried ? 'carried' : ''));

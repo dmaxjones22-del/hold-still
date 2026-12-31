@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { flashlightCookie } from './textures.js';
 import { INVENTORY_SIZE, Inventory } from './inventory.js';
+import {
+  BASE_MAX_STAMINA, RECOVERY_SECONDS, STAMINA_SECONDS, maxStaminaOf,
+} from './stamina.js';
 import { canStartSlide, SLIDE_EYE, SLIDE_SPEED_MUL, SLIDE_TILT, startSlide, tickSlide } from './slide.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -19,9 +22,6 @@ export const GAITS = {
   sprint: { speed: 5.2, stride: 2.2, noise: 35, volume: 0.55 },
 };
 const ADRENALINE_GAIT = { ...GAITS.sprint, speed: 6.4 };
-const STAMINA_SECONDS = 4.5;
-const RECOVERY_SECONDS = 7;
-
 const BATTERY_SECONDS = 180;
 const BEAM_INTENSITY = 95;
 const BEAM_ANGLE = 0.62;
@@ -72,7 +72,7 @@ export class Player {
     this.sway = 0;
     this.stride = 0;
     this.crouching = false;
-    this.stamina = 1;
+    this.stamina = BASE_MAX_STAMINA;
     this.exhausted = false;
     this.lungs = 1; // hold-breath meter for The Tally
     this.holdingBreath = false;
@@ -161,7 +161,7 @@ export class Player {
       const crash = this.perkMods?.stimCrashMul ?? 1;
       if (crash > 1.05) {
         this.stamina = Math.max(0, this.stamina - 0.45 * (crash - 1));
-        this.exhausted = this.stamina < 0.2;
+        this.exhausted = this.stamina < maxStaminaOf(this) * 0.2;
       }
     }
     this.burst = Math.max(0, this.burst - dt * 2.6);
@@ -261,8 +261,8 @@ export class Player {
   }
 
   recover(dt) {
-    this.stamina = Math.min(1, this.stamina + dt / RECOVERY_SECONDS);
-    if (this.stamina > 0.35) this.exhausted = false;
+    this.stamina = Math.min(maxStaminaOf(this), this.stamina + dt / RECOVERY_SECONDS);
+    if (this.stamina > maxStaminaOf(this) * 0.35) this.exhausted = false;
   }
 
   toggleCrouch() {

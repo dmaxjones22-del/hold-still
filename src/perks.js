@@ -2,6 +2,7 @@
 // Charms are separate (src/charms.js) and never merge.
 
 import { getSenseMul } from './senses.js';
+import { fillStamina, maxStaminaOf } from './stamina.js';
 
 export const BURST_SEAL_HINT = 'Not enough charge to flash: find a battery';
 
@@ -138,6 +139,7 @@ const emptyMods = () => ({
   lungRefillMul: 1,
   breathNoiseMul: 1,
   staminaDrainMul: 1,
+  maxStaminaMul: 1,
   throwSpeedMul: 1,
   throwSpread: 0,
   stunMul: 1,
@@ -317,6 +319,7 @@ export function applyPerksToGame(game, perkIds) {
   player.limp = false;
   player.bloodTrail = false;
   resizeInventory(player, mods.inventorySlots);
+  fillStamina(player);
   return mods;
 }
 
@@ -327,7 +330,7 @@ export function trySecondWind(game) {
   const { player } = game;
   player.fidget = 0;
   player.velocity = { x: 0, z: 0 };
-  player.stamina = Math.max(player.stamina, 0.35);
+  player.stamina = Math.max(player.stamina, maxStaminaOf(player) * 0.35);
   player.exhausted = false;
   player.limp = true;
   player.bloodTrail = true;

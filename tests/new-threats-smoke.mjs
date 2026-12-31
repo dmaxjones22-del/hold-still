@@ -336,7 +336,7 @@ async function tryItems() {
         handwarmer: player.handWarmFor > 20,
         walkietalkie: true,
         sheet: player.sheetFor > 5,
-        bandage: player.infection === 0 && player.stamina > 0.9,
+        bandage: player.infection === 0 && player.stamina > 1.3,
       }[kind];
       const result = { works, left: player.inventory.charges[0], held: player.inventory.slots[0], gap: far(player, monster), stunned: window.stunned };
       monster.model.root.visible = false;
