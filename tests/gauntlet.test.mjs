@@ -5,7 +5,11 @@ import {
 } from '../src/gauntlet/config.js';
 import { isFairCombo, unfairReasons } from '../src/gauntlet/fairness.js';
 import { generateGauntletRun } from '../src/gauntlet/generate.js';
-import { isGauntletUnlocked, startGauntletRun, clearGauntletLevel } from '../src/gauntlet/run.js';
+import {
+  isGauntletUnlocked, startGauntletRun, clearGauntletLevel,
+  canResumeGauntlet, persistableGauntletSave, remainingGauntletPool,
+  markGauntletCheckpoint, wipeGauntletOnDeath,
+} from '../src/gauntlet/run.js';
 import { weeklyFixedLoadout, weekNumber, weeklyRunPlan, weeklySeed, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 import { awardTop10, compareWeeklyScores, weeklyBadgeId, weeklyTrophyId } from '../src/weekly/leaderboard.js';
 import { MemoryScoreStore } from '../src/weekly/boardStore.js';
@@ -162,5 +166,59 @@ describe('gauntlet run rewards', () => {
     run = clearGauntletLevel(run, { escaped: false });
     assert.equal(run.ended, true);
     assert.equal(run.won, false);
+  });
+});
+
+describe('gauntlet save and quit', () => {
+  it('saves only between levels and resumes the same seed and remaining pool', () => {
+    const store = new ProfileStore({ storage: { getItem() { return null; }, setItem() {} } });
+    store.useMemory();
+    let run = startGauntletRun({ seed: 7, players: 1 });
+    assert.equal(canResumeGauntlet(run), false);
+    assert.equal(persistableGauntletSave(run), null);
+
+    const game = {
+      gauntletRun: run,
+      monster: { kind: run.levels[0].monster },
+      player: { inventory: { slots: ['salt', 'flare'] }, battery: 0.6 },
+      wildcardIds: [],
+    };
+    applyRunRewards(store, game, { escaped: true, seconds: 40 });
+    const saved = store.stored().gauntletRun;
+    assert.equal(canResumeGauntlet(saved), true);
+    assert.equal(saved.seed, run.seed);
+    assert.equal(saved.index, 1);
+    assert.equal(saved.depth, 1);
+    assert.deepEqual(saved.inventory, ['salt', 'flare']);
+    assert.equal(saved.battery, 0.6);
+    const pool = remainingGauntletPool(saved);
+    assert.equal(pool.length, GAUNTLET_LEVELS - 1);
+    assert.equal(pool[0].monster, run.levels[1].monster);
+    assert.notEqual(pool[0].monster, run.levels[0].monster);
+  });
+
+  it('deletes the save on a wipe and a mid-level quit cannot be reloaded', () => {
+    const store = new ProfileStore({ storage: { getItem() { return null; }, setItem() {} } });
+    store.useMemory();
+    let run = startGauntletRun({ seed: 8, players: 1 });
+    run = markGauntletCheckpoint(clearGauntletLevel(run, { escaped: true }));
+    store.saveGauntletRun(persistableGauntletSave(run));
+    assert.equal(canResumeGauntlet(store.stored().gauntletRun), true);
+
+    const game = {
+      gauntletRun: store.stored().gauntletRun,
+      monster: { kind: 'watcher' },
+      player: { inventory: { slots: ['salt'] } },
+      wildcardIds: [],
+    };
+    applyRunRewards(store, game, { escaped: false, seconds: 12 });
+    assert.equal(store.stored().gauntletRun, null);
+
+    store.saveGauntletRun(persistableGauntletSave(run));
+    store.saveGauntletRun(null);
+    assert.equal(canResumeGauntlet(store.stored().gauntletRun), false);
+    const quit = wipeGauntletOnDeath(run);
+    assert.equal(quit.ended, true);
+    assert.equal(canResumeGauntlet(quit), false);
   });
 });

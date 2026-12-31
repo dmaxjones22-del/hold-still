@@ -17,7 +17,7 @@ import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
-import { isGauntletUnlocked } from '../src/gauntlet/run.js';
+import { canResumeGauntlet, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 
@@ -247,7 +247,7 @@ export class HoldStillUI {
       case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
       case 'setup': case 'coop': case 'campaign': case 'gauntlet': case 'weekly': case 'boards': this.show('menu'); break;
       case 'briefing': this.show('campaign'); break;
-      case 'saferoom': this.emit('gauntlet-continue', {}); break;
+      case 'saferoom': this.emit('gauntlet-save-quit', {}); break;
       case 'pause': this.emit('resume', {}); break;
       case 'lobby': this.confirmLeave(); break;
       default: break;
@@ -698,7 +698,7 @@ export class HoldStillUI {
     const snap = this.profileSnapshot();
     const open = isGauntletUnlocked(snap);
     const depth = snap.gauntlet?.bestDepth?.solo || 0;
-    const resume = snap.gauntletRun && !snap.gauntletRun.ended && !snap.gauntletRun.weekly;
+    const resume = canResumeGauntlet(snap.gauntletRun) && !snap.gauntletRun.weekly;
     return this.header('Gauntlet') +
       '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">' + GAUNTLET_LEVELS + ' nights · permadeath</div>' +
       '<h2>The Gauntlet</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
@@ -708,7 +708,10 @@ export class HoldStillUI {
       '<section class="panel coop-card"><div class="eyebrow">Best depth</div><p>Solo ' + depth +
       ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p></section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
-      (open ? (resume ? btn('resume-gauntlet', 'Resume night ' + ((snap.gauntletRun.index || 0) + 1), 'primary large', 'data-autofocus') : btn('start-gauntlet', 'Start a run ' + ico('arrow'), 'primary large', 'data-autofocus')) : '') +
+      (open ? (
+        (resume ? btn('resume-gauntlet', 'Continue Gauntlet · night ' + ((snap.gauntletRun.index || 0) + 1), 'primary large', 'data-autofocus') : '') +
+        btn('start-gauntlet', resume ? 'Start a new run' : 'Start a run ' + ico('arrow'), resume ? 'ghost large' : 'primary large', resume ? '' : 'data-autofocus')
+      ) : '') +
       btn('boards', 'Leaderboard', 'ghost large') +
       '</div></div>' + this.footer(open ? 'Resume is allowed between nights.' : 'Beat Find Nell to unlock.');
   }
@@ -733,11 +736,12 @@ export class HoldStillUI {
     return this.header('Safe room') +
       '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared</div>' +
       '<h2>Restock</h2></div></div>' +
-      '<p class="lede">You have about a minute. Inventory carries into night ' + s.next + '.</p>' +
+      '<p class="lede">Inventory carries into night ' + s.next + '. Save and quit only here — quitting mid-night counts as a death.</p>' +
       '<div class="setup-bottom panel">' +
       btn('gauntlet-continue', 'Next night ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('gauntlet-save-quit', 'Save and quit', 'ghost large') +
       btn('abandon', 'End the run', 'ghost large') +
-      '</div></div>' + this.footer('Permadeath. Leaving ends the Gauntlet.');
+      '</div></div>' + this.footer('One save per profile. A death or a new run deletes it.');
   }
 
   renderBoards() {
@@ -1390,15 +1394,16 @@ export class HoldStillUI {
       case 'board-squad': this.boardKind = 'squad'; this.render(); break;
       case 'start-gauntlet': {
         this.profile?.saveGauntletRun?.(null);
-        Object.assign(this.selection, { gauntlet: true, weekly: false, campaignChapter: 0 });
+        Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: true, campaignChapter: 0 });
         this.emit('solo', { ...this.selection });
         break;
       }
       case 'resume-gauntlet': {
-        Object.assign(this.selection, { gauntlet: true, weekly: false, campaignChapter: 0 });
+        Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: false, campaignChapter: 0 });
         this.emit('solo', { ...this.selection });
         break;
       }
+      case 'gauntlet-save-quit': this.emit('gauntlet-save-quit', {}); break;
       case 'start-weekly': {
         this.profile?.saveGauntletRun?.(null);
         Object.assign(this.selection, { gauntlet: true, weekly: true, campaignChapter: 0 });

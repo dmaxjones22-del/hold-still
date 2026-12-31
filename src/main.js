@@ -19,7 +19,7 @@ import {
 } from './progression/accountSession.js';
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
 import { chapterById } from './campaign/chapters.js';
-import { currentGauntletLevel, startGauntletRun } from './gauntlet/run.js';
+import { canResumeGauntlet, currentGauntletLevel, startGauntletRun } from './gauntlet/run.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
 
 const canvas = document.querySelector('#view');
@@ -399,6 +399,12 @@ function persistCoopSession() {
   saveSession({ ...coop.net.session, code: coop.code, name: coop.localName }, { inRound });
 }
 
+function wipeGauntletSave() {
+  const store = ui.profile ?? window.holdStillProfile;
+  store?.saveGauntletRun?.(null);
+  if (game.gauntletRun) game.gauntletRun = { ...game.gauntletRun, ended: true, savedBetweenLevels: false };
+}
+
 function toMainMenu() {
   if (coop.active) coop.leave();
   clearSession();
@@ -423,16 +429,20 @@ function bindGauntletFromSelection() {
     game.gauntletLevel = null;
     return;
   }
-  let run = store?.get()?.gauntletRun;
-  if (!run || run.ended || !!run.weekly !== weekly) {
+  const saved = store?.get()?.gauntletRun;
+  const resume = !ui.selection.freshGauntlet && canResumeGauntlet(saved) && !!saved.weekly === weekly;
+  let run;
+  if (resume) {
+    run = saved;
+  } else {
+    store?.saveGauntletRun?.(null);
     const week = weekNumber();
     run = startGauntletRun({
       seed: weekly ? weeklySeed(week) : (Date.now() ^ (Math.random() * 1e9)),
-      players: 1,
+      players: coop?.roster?.length || 1,
       weekly,
       modifiers: weekly ? modifiersForWeek(week).map((m) => m.id) : [],
     });
-    store?.saveGauntletRun?.(run);
   }
   const level = currentGauntletLevel(run);
   game.gauntletRun = run;
@@ -461,6 +471,7 @@ function playSolo() {
 }
 
 function hostRoom({ name, map, monster, mission, campaignChapter }) {
+  bindGauntletFromSelection();
   ui.clearChat();
   const wildcardMax = ui.settings.values.wildcardMax ?? 1;
   const wildcardChance = ui.settings.values.wildcardChance ?? 35;
@@ -519,17 +530,27 @@ ui.setHandlers({
   'leave-lobby': toMainMenu,
   pause,
   resume,
-  restart: playSolo,
+  restart() {
+    wipeGauntletSave();
+    playSolo();
+  },
   retry: playSolo,
   'retry-load': () => { ui.clearLoadingError(); play(); },
-  abandon: toMainMenu,
+  abandon() {
+    wipeGauntletSave();
+    toMainMenu();
+  },
   'main-menu': toMainMenu,
   'gauntlet-continue'() {
     ui.selection.gauntlet = true;
+    ui.selection.freshGauntlet = false;
     ui.selection.weekly = !!game.weekly || !!ui.selection.weekly;
     if (!loadPickedMap({ ...ui.selection, map: currentGauntletLevel(game.gauntletRun)?.mapId ?? ui.selection.map }, 'solo')) {
       playSolo();
     }
+  },
+  'gauntlet-save-quit'() {
+    toMainMenu();
   },
   'change-run'() {
     toMainMenu();

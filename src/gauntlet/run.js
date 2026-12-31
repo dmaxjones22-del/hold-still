@@ -93,5 +93,51 @@ export function clearGauntletLevel(run, { escaped = true, clean = false, deadIds
 }
 
 export function abandonGauntlet(run) {
-  return { ...run, ended: true, won: false, abandoned: true };
+  return { ...run, ended: true, won: false, abandoned: true, savedBetweenLevels: false };
+}
+
+/** Remaining nights in the seeded no-repeat plan (from the next index onward). */
+export function remainingGauntletPool(run) {
+  if (!run?.levels) return [];
+  return run.levels.slice(Math.max(0, run.index || 0));
+}
+
+export function markGauntletCheckpoint(run) {
+  if (!run || run.ended) return run;
+  return { ...run, savedBetweenLevels: true };
+}
+
+/** One slot per profile. Only valid after a cleared night, never mid-level. */
+export function persistableGauntletSave(run) {
+  if (!run || run.ended || !run.savedBetweenLevels) return null;
+  if ((run.index || 0) <= 0 || (run.depth || 0) <= 0) return null;
+  return {
+    seed: run.seed,
+    weekly: !!run.weekly,
+    modifiers: [...(run.modifiers ?? [])],
+    board: run.board,
+    players: run.players,
+    index: run.index,
+    depth: run.depth,
+    cleanEscapes: run.cleanEscapes || 0,
+    activeMs: run.activeMs || 0,
+    alive: [...(run.alive ?? [])],
+    inventory: [...(run.inventory ?? [])],
+    battery: Number.isFinite(run.battery) ? run.battery : 1,
+    ended: false,
+    won: false,
+    savedBetweenLevels: true,
+    hostOwned: true,
+    levels: run.levels,
+  };
+}
+
+export function canResumeGauntlet(run) {
+  return persistableGauntletSave(run) != null;
+}
+
+/** Mid-level quit or a wipe: the save is gone so a reload cannot undo the death. */
+export function wipeGauntletOnDeath(run) {
+  if (!run) return { ended: true, won: false, midLevelQuit: true, savedBetweenLevels: false };
+  return { ...run, ended: true, won: false, midLevelQuit: true, savedBetweenLevels: false };
 }

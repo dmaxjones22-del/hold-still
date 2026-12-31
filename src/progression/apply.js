@@ -7,7 +7,7 @@ import { charmsKeptOnEscape, charmsLostOnDeath } from '../charms.js';
 import { applyCleanEscapes, isCleanEscape, matchThreatKinds } from '../trophies.js';
 import { chapterById, shouldUnlockChapterOnResult } from '../campaign/progress.js';
 import { boardForPlayers, GAUNTLET_CONQUEROR } from '../gauntlet/config.js';
-import { clearGauntletLevel } from '../gauntlet/run.js';
+import { clearGauntletLevel, markGauntletCheckpoint, persistableGauntletSave } from '../gauntlet/run.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -39,7 +39,9 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
     if (game.player?.inventory?.slots) {
       next.inventory = game.player.inventory.slots.filter(Boolean);
     }
-    store.saveGauntletRun(next.ended ? null : next);
+    if (game.player?.battery != null) next.battery = game.player.battery;
+    const checkpointed = next.ended ? next : markGauntletCheckpoint(next);
+    store.saveGauntletRun(next.ended ? null : persistableGauntletSave(checkpointed));
     store.recordGauntletDepth(board, next.depth, !!next.won);
     summary.gauntlet = {
       depth: next.depth,
@@ -50,7 +52,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
       modifiers: next.modifiers ?? [],
       conqueror: next.won ? GAUNTLET_CONQUEROR : null,
     };
-    game.gauntletRun = next.ended ? null : next;
+    game.gauntletRun = next.ended ? null : checkpointed;
   }
 
   if (summary.escaped) {
