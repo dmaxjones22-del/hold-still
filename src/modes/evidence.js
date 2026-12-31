@@ -1,6 +1,7 @@
 // Evidence: find the camera, photograph the anomalies (every flash is noise and light), then get the proof out.
 import * as THREE from 'three';
 import { resolveModeAnchors } from '../modeAnchors.js';
+import { gauntletAnchorOpts } from '../gauntlet/quick.js';
 import { applyTaken, mat, mesh, pickUp, returnLost } from './common.js';
 import { between } from './placement.js';
 import {
@@ -85,7 +86,7 @@ function buildEye() {
 export function setup(o) {
   o.photosNeeded = o.game.handicap?.evidenceNeeded ?? EVIDENCE_NEEDED;
   const anchors = resolveModeAnchors(o.game.level, 'evidence', {
-    avoid: o.itemSpots(),
+    ...gauntletAnchorOpts(o.game, o.itemSpots()),
     extraCounts: { anomalies: o.photosNeeded },
   });
   o.flashes = 0;

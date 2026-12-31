@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   extraMainSlotsForLevel, GAUNTLET_LEVELS, MAIN_IDS, rollExtraMainCount, strayCapForLevel,
+  SAFE_ROOM_SECONDS,
 } from '../src/gauntlet/config.js';
 import { isFairCombo, unfairReasons } from '../src/gauntlet/fairness.js';
 import { generateGauntletRun } from '../src/gauntlet/generate.js';
@@ -12,56 +13,51 @@ import { MemoryScoreStore } from '../src/weekly/boardStore.js';
 import { applyMaxedProfile, ProfileStore } from '../src/progression/profile.js';
 import { applyRunRewards } from '../src/progression/apply.js';
 import { PROFILE_VERSION } from '../src/progression/config.js';
+import { estimateGauntletRun } from '../src/gauntlet/timing.js';
+import { applyGauntletQuick, fusesNeededFor, GAUNTLET_DAWN_SECONDS } from '../src/gauntlet/quick.js';
+import { clampDawnDuration } from '../src/modes/logic.js';
 
 describe('gauntlet stray band caps', () => {
-  it('matches the owner table after level 20', () => {
+  it('rises from 21 after unique mains 1–20', () => {
+    assert.equal(GAUNTLET_LEVELS, 50);
+    assert.equal(SAFE_ROOM_SECONDS, 15);
     assert.equal(strayCapForLevel(1), 1);
-    assert.equal(strayCapForLevel(12), 1);
-    assert.equal(strayCapForLevel(13), 2);
     assert.equal(strayCapForLevel(20), 2);
-    assert.equal(strayCapForLevel(21), 5);
-    assert.equal(strayCapForLevel(30), 5);
-    assert.equal(strayCapForLevel(31), 7);
-    assert.equal(strayCapForLevel(40), 7);
-    assert.equal(strayCapForLevel(41), 9);
-    assert.equal(strayCapForLevel(50), 9);
-    assert.equal(strayCapForLevel(51), 11);
-    assert.equal(strayCapForLevel(60), 11);
-    assert.equal(strayCapForLevel(61), 13);
-    assert.equal(strayCapForLevel(100), 19);
+    assert.equal(strayCapForLevel(21), 3);
+    assert.equal(strayCapForLevel(30), 3);
+    assert.equal(strayCapForLevel(31), 4);
+    assert.equal(strayCapForLevel(40), 4);
+    assert.equal(strayCapForLevel(41), 5);
+    assert.equal(strayCapForLevel(50), 5);
   });
 });
 
 describe('extra main count chances', () => {
-  it('unlocks 2nd/3rd/4th/5th mains at 25/50/75/100 with ramping chance', () => {
+  it('unlocks 2nd from 25 and 3rd from about 40', () => {
     assert.equal(extraMainSlotsForLevel(24).slots, 0);
     assert.equal(extraMainSlotsForLevel(25).slots, 1);
-    assert.ok(extraMainSlotsForLevel(25).chance < extraMainSlotsForLevel(49).chance);
+    assert.ok(extraMainSlotsForLevel(25).chance < extraMainSlotsForLevel(39).chance);
+    assert.equal(extraMainSlotsForLevel(40).slots, 2);
     assert.equal(extraMainSlotsForLevel(50).slots, 2);
-    assert.equal(extraMainSlotsForLevel(75).slots, 3);
-    assert.equal(extraMainSlotsForLevel(100).slots, 4);
-    assert.equal(extraMainSlotsForLevel(100).chance, 1);
-    assert.equal(rollExtraMainCount(100, [1, 1, 1, 1]), 4);
     assert.equal(rollExtraMainCount(24, [0, 0, 0, 0]), 0);
+    assert.equal(rollExtraMainCount(25, [0, 0, 0, 0]), 1);
+    assert.equal(rollExtraMainCount(40, [0, 0, 0, 0]), 2);
   });
 });
 
 describe('fairness table', () => {
-  it('blocks contradicting sight rules, moth+darkness, and sole-counter strays before 80', () => {
+  it('blocks contradicting sight rules, moth+darkness, and sole-counter strays', () => {
     assert.ok(unfairReasons(['still', 'grinner'], []).includes('sight-conflict'));
     assert.equal(isFairCombo(['still', 'grinner'], [], 'fuses', { after80: false }), false);
     assert.ok(unfairReasons(['moth'], ['sleeper']).includes('moth-darkness'));
     assert.ok(unfairReasons(['still'], ['collector']).includes('stray-counters-sole-item'));
-    assert.equal(isFairCombo(['still', 'grinner', 'shuck'], ['collector'], 'fuses', { after80: true }), true);
-    assert.equal(isFairCombo(['echo', 'sleeper', 'wraith'], [], 'supply', { after80: true }), true);
   });
 
-  it('generated runs stay fair through 80 and may break after', () => {
+  it('generated 50-night runs stay fair throughout', () => {
     const plan = generateGauntletRun('fair-check-seed');
+    assert.equal(plan.levels.length, 50);
     for (const lv of plan.levels) {
-      if (lv.level <= 80) {
-        assert.equal(isFairCombo(lv.mains, lv.strays, lv.mission, { after80: false }), true, 'level ' + lv.level);
-      }
+      assert.equal(isFairCombo(lv.mains, lv.strays, lv.mission, { after80: false }), true, 'level ' + lv.level);
       assert.ok(lv.strays.length <= lv.strayCap);
     }
   });
@@ -81,8 +77,9 @@ describe('gauntlet generation', () => {
       assert.notEqual(a.levels[i].mapId, a.levels[i - 1].mapId);
       assert.notEqual(a.levels[i].mission, a.levels[i - 1].mission);
     }
-    const lv100 = a.levels[99];
-    assert.equal(lv100.mains.length, 5);
+    const lv50 = a.levels[49];
+    assert.ok(lv50.mains.length <= 3);
+    assert.ok(lv50.mains.length >= 1);
   });
 
   it('unlocks only after campaign 20', () => {
@@ -90,6 +87,25 @@ describe('gauntlet generation', () => {
     assert.equal(isGauntletUnlocked({ completedChapters: [20] }, { unlockAll: false, maxed: false }), true);
     const done = Array.from({ length: 20 }, (_, i) => i + 1);
     assert.equal(isGauntletUnlocked({ completedChapters: done }, { unlockAll: false, maxed: false }), true);
+  });
+});
+
+describe('gauntlet quick missions', () => {
+  it('cuts counts and allows a 90s dawn', () => {
+    const game = { gauntletLevel: { level: 1 }, handicap: {} };
+    applyGauntletQuick(game);
+    assert.equal(fusesNeededFor(game), 1);
+    assert.equal(game.handicap.dawnSeconds, GAUNTLET_DAWN_SECONDS);
+    assert.equal(clampDawnDuration(GAUNTLET_DAWN_SECONDS, { allowShort: true }), GAUNTLET_DAWN_SECONDS);
+    assert.ok(clampDawnDuration(GAUNTLET_DAWN_SECONDS) >= 360);
+  });
+});
+
+describe('gauntlet timing', () => {
+  it('slow full run stays under 2 hours', () => {
+    const est = estimateGauntletRun();
+    assert.ok(est.slow.totalSeconds < 2 * 3600, String(est.slow.totalSeconds));
+    assert.ok(est.slow.totalMinutes < 120);
   });
 });
 
@@ -145,12 +161,12 @@ describe('weekly leaderboard top 10', () => {
 });
 
 describe('gauntlet run rewards', () => {
-  it('records depth and conqueror placeholder on level 100 escape', () => {
+  it('records depth and conqueror placeholder on level 50 escape', () => {
     const store = new ProfileStore({ storage: { getItem() { return null; }, setItem() {} } });
     store.useMemory();
     let run = startGauntletRun({ seed: 1, players: 1 });
-    run.index = 99;
-    run.depth = 99;
+    run.index = 49;
+    run.depth = 49;
     const game = {
       gauntletRun: run,
       monster: { kind: 'watcher' },
@@ -158,7 +174,7 @@ describe('gauntlet run rewards', () => {
       wildcardIds: [],
     };
     const out = applyRunRewards(store, game, { escaped: true, seconds: 20 });
-    assert.equal(out.summary.gauntlet.depth, 100);
+    assert.equal(out.summary.gauntlet.depth, 50);
     assert.equal(out.summary.gauntlet.won, true);
     assert.equal(out.summary.gauntlet.conqueror.badgeId, 'gauntlet_conqueror');
     assert.equal(store.stored().gauntlet.conqueror, true);

@@ -1,6 +1,7 @@
 // Getaway: fuel and keys into a vehicle by the exit, a loud hold of [E] to start it, then out.
 import * as THREE from 'three';
 import { resolveModeAnchors } from '../modeAnchors.js';
+import { gauntletAnchorOpts } from '../gauntlet/quick.js';
 import { HoldAction, applyTaken, inventoryFor, mat, mesh, openSide, pickUp, returnLost, takeFromInventory } from './common.js';
 import { GETAWAY_FUEL_NEEDED, GETAWAY_START_HOLD, GETAWAY_START_NOISE } from './logic.js';
 
@@ -41,13 +42,14 @@ function buildVehicle() {
 
 export function setup(o) {
   const { level } = o.game;
-  const anchors = resolveModeAnchors(level, 'getaway', { avoid: o.itemSpots() });
-  o.fuelNeeded = GETAWAY_FUEL_NEEDED;
+  const anchors = resolveModeAnchors(level, 'getaway', gauntletAnchorOpts(o.game, o.itemSpots()));
+  o.fuelNeeded = o.game.handicap?.getawayFuel ?? GETAWAY_FUEL_NEEDED;
   o.fuelLoaded = 0;
   o.keysLoaded = false;
   o.vehicleStarted = false;
   const objMul = o.game.handicap?.objectiveMul ?? 1;
-  o.startHold = new HoldAction(GETAWAY_START_HOLD * objMul, GETAWAY_START_NOISE);
+  const hold = o.game.handicap?.getawayHold ?? GETAWAY_START_HOLD;
+  o.startHold = new HoldAction(hold * objMul, GETAWAY_START_NOISE);
   o.crankIn = 0;
 
   o.fuelThings = anchors.fuel.map((cell, index) => o.addThing({

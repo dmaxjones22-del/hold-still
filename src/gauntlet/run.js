@@ -33,12 +33,12 @@ export function cleanGauntletStats(raw) {
   return base;
 }
 
-export function recordGauntletDepth(stats, { board, depth, escapedLevel100 }) {
+export function recordGauntletDepth(stats, { board, depth, escapedLevel100, escapedFinal } = {}) {
   const next = cleanGauntletStats(stats);
   const b = ['solo', 'duo', 'squad'].includes(board) ? board : 'solo';
   const d = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(depth) || 0)));
   if (d > next.bestDepth[b]) next.bestDepth[b] = d;
-  if (escapedLevel100 || d >= GAUNTLET_LEVELS) {
+  if (escapedFinal || escapedLevel100 || d >= GAUNTLET_LEVELS) {
     next.fullClears[b] += 1;
     next.conqueror = true;
   }

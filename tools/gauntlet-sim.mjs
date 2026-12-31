@@ -6,17 +6,16 @@
  * fairness through 80, maps/missions). Survival chance is a skilled-player
  * model — Hold Still has no headless night bot, so levels are not played.
  *
- * Assumptions (skilled, campaign-cleared, 3-slot kit, 60s safe room):
- *  - Campaign night vs one main ≈ 97%. A Gauntlet specialist who already
- *    beat chapter 20 is modelled at 99.2% vs one main (routes, kit, repeats).
- *    Independent 97% nights cannot land in the 0.5–2% full-clear band at 100
- *    levels (0.97^100 ≈ 4.8% with zero extras).
- *  - Extra mains: ×0.97 / 0.955 / 0.94 / 0.93 for the 2nd–5th.
- *  - Each stray ×0.996; stealers ×0.99 extra.
+ * Assumptions (skilled, campaign-cleared, 3-slot kit, 15s skippable restock):
+ *  - Live table is 50 nights, fair throughout. Target ~1–2% skilled solo
+ *    full-clear (near-impossible but beatable). 0.97^50 ≈ 21.8% with one
+ *    main and no extras, so extras + strays + ramped speed have to do the
+ *    rest of the work.
+ *  - Extra mains: ×0.88 / 0.84 for the 2nd–3rd.
+ *  - Each stray ×0.985; stealers ×0.97 extra.
  *  - Speed/sense/loot from gauntletDifficulty; co-op handicapForPlayers
  *    already scales those. Squad fail chance is shared-map (not 4 independent).
- *  - Kit carries between nights; lootMul and SAFE_ROOM_SECONDS (60) refill it.
- *  - After 80, unfair pairings are allowed and cost extra.
+ *  - Kit carries between nights; lootMul and SAFE_ROOM_SECONDS refill it.
  *
  * Run: node tools/gauntlet-sim.mjs
  */
@@ -35,10 +34,10 @@ import {
 } from '../src/modes/logic.js';
 import { ITEM_STEALING_STRAYS, INSTANT_PRESSURE, UNREMOVABLE } from '../src/gauntlet/fairness.js';
 
-const BASE_SOLO = 0.997;
-const EXTRA_MAIN_MUL = [0.97, 0.955, 0.94, 0.93];
-const STRAY_MUL = 0.996;
-const STEAL_MUL = 0.99;
+const BASE_SOLO = 0.985;
+const EXTRA_MAIN_MUL = [0.92, 0.88, 0.86, 0.84];
+const STRAY_MUL = 0.992;
+const STEAL_MUL = 0.98;
 const UNFAIR_MUL = 0.92;
 const SQUAD_FAIL_EXP = 0.22;
 const SEEDS = 48;
@@ -82,7 +81,7 @@ export function survivalForLevel(levelPlan, { players = 1, kit = 0.55 } = {}) {
   const speedMul = diff.speedMul * handicap.speedMul;
   const senseMul = diff.senseMul * handicap.senseMul;
   const lootMul = diff.lootMul * handicap.lootMul;
-  const after80 = (levelPlan.level ?? 0) > 80;
+  const after80 = (levelPlan.level ?? 0) > GAUNTLET_LEVELS;
   const reasons = unfairReasons(mains, strays, levelPlan.mission);
 
   let p = BASE_SOLO;
@@ -346,26 +345,28 @@ function report(rep) {
 
 const args = new Set(process.argv.slice(2));
 if (!args.has('--quiet-import')) {
-  const variants = ['live', 'A', 'B'];
   const playerSets = [1, 4];
   console.log('Gauntlet beatability model (not a played bot).');
   console.log(`MAIN_IDS ${MAIN_IDS.length}  WILDCARD_POOL ${WILDCARD_POOL.length}  SAFE_ROOM ${SAFE_ROOM_SECONDS}s  inventory 3 slots.`);
   console.log('No headless night runner exists; calibration is the 97% one-main skilled baseline.\n');
 
   console.log('### Live stray caps');
-  console.log(printCapTable(strayCapForLevel, 100));
+  console.log(printCapTable(strayCapForLevel, GAUNTLET_LEVELS));
   console.log('### Live extra-main slots');
-  console.log(printMainTable(extraMainSlotsForLevel, 100));
+  console.log(printMainTable(extraMainSlotsForLevel, GAUNTLET_LEVELS));
 
-  console.log('\n### Option A stray caps');
-  console.log(printCapTable(TABLES.A.strayCapForLevel, 100));
-  console.log('### Option A extra-main slots');
-  console.log(printMainTable(TABLES.A.extraMainSlotsForLevel, 100));
-
-  console.log('\n### Option B stray caps');
-  console.log(printCapTable(TABLES.B.strayCapForLevel, 75));
-  console.log('### Option B extra-main slots');
-  console.log(printMainTable(TABLES.B.extraMainSlotsForLevel, 75));
+  const wantAll = args.has('--all');
+  const variants = wantAll ? ['live', 'A', 'B'] : ['live'];
+  if (wantAll) {
+    console.log('\n### Option A stray caps');
+    console.log(printCapTable(TABLES.A.strayCapForLevel, 100));
+    console.log('### Option A extra-main slots');
+    console.log(printMainTable(TABLES.A.extraMainSlotsForLevel, 100));
+    console.log('\n### Option B stray caps');
+    console.log(printCapTable(TABLES.B.strayCapForLevel, 75));
+    console.log('### Option B extra-main slots');
+    console.log(printMainTable(TABLES.B.extraMainSlotsForLevel, 75));
+  }
 
   for (const players of playerSets) {
     for (const key of variants) console.log(report(runVariant(key, players)));

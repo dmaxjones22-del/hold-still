@@ -9,7 +9,11 @@ const OMENS = [[0.5, 'It is getting restless.'], [0.8, 'The sky is turning grey.
 
 export function setup(o) {
   const handicapDawn = Number(o.game.handicap?.dawnSeconds);
-  o.dawnDuration = clampDawnDuration(Number.isFinite(handicapDawn) && handicapDawn > 0 ? handicapDawn : DAWN_SECONDS_DEFAULT);
+  const allowShort = Number.isFinite(handicapDawn) && handicapDawn > 0 && handicapDawn < DAWN_SECONDS_DEFAULT;
+  o.dawnDuration = clampDawnDuration(
+    Number.isFinite(handicapDawn) && handicapDawn > 0 ? handicapDawn : DAWN_SECONDS_DEFAULT,
+    { allowShort },
+  );
   o.dawnElapsed = 0;
   o.dawnWon = false;
   o.restlessIn = dawnRestlessEvery(0);

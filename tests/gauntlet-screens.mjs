@@ -54,7 +54,7 @@ try {
   await page.screenshot({ path: `${SHOTS}/gauntlet-boards.png` });
 
   await page.evaluate(() => {
-    window.holdStill.ui.saferoom = { depth: 20, next: 21, seconds: 60, weekly: false };
+    window.holdStill.ui.saferoom = { depth: 20, next: 21, seconds: 15, weekly: false };
     window.holdStill.ui.show('saferoom');
   });
   await wait(200);

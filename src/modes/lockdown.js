@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CELL } from '../level.js';
 import { resolveModeAnchors } from '../modeAnchors.js';
+import { gauntletAnchorOpts } from '../gauntlet/quick.js';
 import { HoldAction, mat, mesh, openSide } from './common.js';
 import { exitApproach } from './placement.js';
 import { LOCKDOWN_BLAST_HOLD, LOCKDOWN_BLAST_NOISE, LOCKDOWN_BREAKERS, LOCKDOWN_SWITCHES, lockdownToggleSwitch } from './logic.js';
@@ -10,11 +11,11 @@ const SWITCH_GAP = 0.45;
 const DOOR_LIFT = 2.7;
 const ALARM_EVERY = 0.7;
 
-function buildBreaker() {
+function buildBreaker(switchCount = LOCKDOWN_SWITCHES) {
   const group = new THREE.Group();
   group.add(mesh(new THREE.BoxGeometry(1.5, 1.3, 0.2), mat({ color: 0x3a3a3a, metalness: 0.4 }), 0, 0.95, -0.3));
-  group.userData.switches = Array.from({ length: LOCKDOWN_SWITCHES }, (_, i) => {
-    const x = (i - (LOCKDOWN_SWITCHES - 1) / 2) * SWITCH_GAP;
+  group.userData.switches = Array.from({ length: switchCount }, (_, i) => {
+    const x = (i - (switchCount - 1) / 2) * SWITCH_GAP;
     const lever = mesh(new THREE.BoxGeometry(0.14, 0.34, 0.12), mat({ color: 0x222222, emissive: 0x331100 }), x, 1.1, -0.16);
     // One, two or three dots under each switch, so they can be told apart.
     for (let dot = 0; dot <= i; dot++) {
@@ -49,24 +50,25 @@ function shuffledOrder(n) {
 
 export function setup(o) {
   const { level } = o.game;
-  const anchors = resolveModeAnchors(level, 'lockdown', { avoid: o.itemSpots() });
-  o.breakersNeeded = LOCKDOWN_BREAKERS;
+  const anchors = resolveModeAnchors(level, 'lockdown', gauntletAnchorOpts(o.game, o.itemSpots()));
+  o.breakersNeeded = o.game.handicap?.lockdownBreakers ?? LOCKDOWN_BREAKERS;
+  o.switchCount = o.game.handicap?.lockdownSwitches ?? LOCKDOWN_SWITCHES;
   o.doorOpen = false;
-  o.blastHold = new HoldAction(LOCKDOWN_BLAST_HOLD * (o.game.handicap?.objectiveMul ?? 1), LOCKDOWN_BLAST_NOISE);
+  o.blastHold = new HoldAction((o.game.handicap?.lockdownBlast ?? LOCKDOWN_BLAST_HOLD) * (o.game.handicap?.objectiveMul ?? 1), LOCKDOWN_BLAST_NOISE);
   o.alarmIn = 0;
 
   o.breakers = anchors.breakers.map((cell, index) => {
     const [dx, dz] = openSide(level, cell);
-    const panel = o.placeProp(buildBreaker(), cell);
+    const panel = o.placeProp(buildBreaker(o.switchCount), cell);
     panel.rotation.y = Math.atan2(dx, dz);
-    for (let i = 0; i < LOCKDOWN_SWITCHES; i++) {
-      const side = (i - (LOCKDOWN_SWITCHES - 1) / 2) * SWITCH_GAP;
+    for (let i = 0; i < o.switchCount; i++) {
+      const side = (i - (o.switchCount - 1) / 2) * SWITCH_GAP;
       o.addThing({
         kind: 'breakerSwitch', index: index * LOCKDOWN_SWITCHES + i, breaker: index, number: i,
         x: cell.x - dx * 0.16 + dz * side, z: cell.z - dz * 0.16 - dx * side, reach: 2.2,
       });
     }
-    return { panel, light: o.glow(cell, 0xffaa44, 1.2), order: shuffledOrder(LOCKDOWN_SWITCHES), progress: 0, solved: false, revealed: false };
+    return { panel, light: o.glow(cell, 0xffaa44, 1.2), order: shuffledOrder(o.switchCount), progress: 0, solved: false, revealed: false };
   });
 
   // By default it stands right in front of the exit; a declared spot gets it in the middle of that cell.
@@ -80,7 +82,9 @@ export function setup(o) {
   o.blastDoor.rotation.y = Math.atan2(dx, dz);
   o.blastThing = o.addThing({ kind: 'blastDoor', ...place, reach: 2.8, holdable: true });
   o.glow(cell, 0xff4422, 1.0);
-  o.game.hud.say('The power is out. Set both breaker panels, then force the blast door at the exit.', 8);
+  o.game.hud.say(o.breakersNeeded === 1
+    ? 'The power is out. Set the breaker panel, then force the blast door at the exit.'
+    : 'The power is out. Set both breaker panels, then force the blast door at the exit.', 8);
 }
 
 const solvedCount = (o) => o.breakers.filter((breaker) => breaker.solved).length;
@@ -122,7 +126,7 @@ export function prompt(o, target) {
     case 'breakerSwitch': {
       const breaker = o.breakers[target.breaker];
       if (!breaker.revealed) return '[E] Read the switch order';
-      return `[E] Switch ${target.number + 1} (${breaker.progress}/${LOCKDOWN_SWITCHES} set)`;
+      return `[E] Switch ${target.number + 1} (${breaker.progress}/${o.switchCount} set)`;
     }
     case 'blastDoor':
       if (!powered(o)) return `No power: breaker panels ${solvedCount(o)}/${o.breakersNeeded}`;
@@ -134,7 +138,7 @@ export function prompt(o, target) {
 export function interact(o, target, actor) {
   const { game } = o;
   if (target.kind === 'blastDoor') {
-    if (!powered(o)) o.tell(actor, 'It has no power. Set both breaker panels.', 2.5, true);
+      if (!powered(o)) o.tell(actor, o.breakersNeeded === 1 ? 'It has no power. Set the breaker panel.' : 'It has no power. Set both breaker panels.', 2.5, true);
     return true;
   }
   if (target.kind !== 'breakerSwitch') return false;

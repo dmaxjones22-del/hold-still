@@ -40,7 +40,7 @@ export class Hud {
     apply(value);
   }
 
-  update(dt, { battery, stamina, noise, installed, carried, bottles, prompt, holdStill, fidget, player }) {
+  update(dt, { battery, stamina, noise, installed, carried, fusesNeeded, bottles, prompt, holdStill, fidget, player }) {
     if (player) this.inventory.update(player);
     this.messageLeft -= dt;
     this.set('messageOn', this.messageLeft > 0 && !holdStill, (on) => $('#message').classList.toggle('show', on));
@@ -52,7 +52,8 @@ export class Hud {
     this.set('stamina', Math.ceil(stamina * 50), (value) => { $('#stamina').style.width = `${value * 2}%`; });
     this.set('noise', Math.ceil(noise * 50), (value) => { $('#noise').style.width = `${value * 2}%`; });
     this.set('fuses', `${installed}/${carried}`, () => {
-      const pips = Array.from({ length: FUSES_NEEDED }, (_, i) => (i < installed ? 'fitted' : i < installed + carried ? 'carried' : ''));
+      const need = Number.isFinite(fusesNeeded) ? fusesNeeded : FUSES_NEEDED;
+      const pips = Array.from({ length: need }, (_, i) => (i < installed ? 'fitted' : i < installed + carried ? 'carried' : ''));
       $('#fuses').innerHTML = pips.map((state) => `<i class="${state}"></i>`).join('');
     });
     this.set('bottles', bottles, (value) => { $('#bottles').textContent = value; });

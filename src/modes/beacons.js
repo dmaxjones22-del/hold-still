@@ -1,6 +1,7 @@
 // Beacons: light three signal fires, then either last until the helicopter comes or get to the extraction point.
 import * as THREE from 'three';
 import { resolveModeAnchors } from '../modeAnchors.js';
+import { gauntletAnchorOpts } from '../gauntlet/quick.js';
 import { HoldAction, everyoneOut, mat, mesh } from './common.js';
 import { between, clock } from './placement.js';
 import { BEACONS_EXTRACT_RANGE, BEACONS_HOLD, BEACONS_HOLD_NOISE, BEACONS_NEEDED, BEACONS_RESCUE_WAIT } from './logic.js';
@@ -37,9 +38,9 @@ function buildExtract() {
 }
 
 export function setup(o) {
-  const anchors = resolveModeAnchors(o.game.level, 'beacons', { avoid: o.itemSpots() });
-  o.beaconsNeeded = BEACONS_NEEDED;
-  o.waitLeft = BEACONS_RESCUE_WAIT;
+  const anchors = resolveModeAnchors(o.game.level, 'beacons', gauntletAnchorOpts(o.game, o.itemSpots()));
+  o.beaconsNeeded = o.game.handicap?.beaconsNeeded ?? BEACONS_NEEDED;
+  o.waitLeft = o.game.handicap?.beaconWait ?? BEACONS_RESCUE_WAIT;
   o.waitStarted = false;
   o.rescueArrived = false;
 
@@ -49,14 +50,16 @@ export function setup(o) {
     light.distance = FIRE_RANGE;
     return o.addThing({
       kind: 'beacon', index, x: cell.x, z: cell.z, reach: 2.4, holdable: true,
-      fire: o.placeProp(buildBeacon(), cell), fireLight: light, hold: new HoldAction(BEACONS_HOLD * (o.game.handicap?.objectiveMul ?? 1), BEACONS_HOLD_NOISE),
+      fire: o.placeProp(buildBeacon(), cell), fireLight: light, hold: new HoldAction((o.game.handicap?.beaconHold ?? BEACONS_HOLD) * (o.game.handicap?.objectiveMul ?? 1), BEACONS_HOLD_NOISE),
     });
   });
   const { extract } = anchors;
   o.placeProp(buildExtract(), extract);
   o.extractThing = o.addThing({ kind: 'extract', x: extract.x, z: extract.z, reach: 2.6 });
   o.extractLight = o.glow(extract, 0x6dff8a, 0.6);
-  o.game.hud.say('Light the three signal fires. Then hold out for the helicopter, or reach extraction by the exit.', 8);
+  o.game.hud.say(o.beaconsNeeded === 1
+    ? 'Light the signal fire. Then hold out for the helicopter, or reach extraction by the exit.'
+    : 'Light the three signal fires. Then hold out for the helicopter, or get to extraction by the exit.', 8);
 }
 
 const litCount = (o) => o.beaconThings.filter((beacon) => beacon.taken).length;
@@ -69,7 +72,7 @@ export function update(o, dt, keys) {
       beacon.taken = true;
       game.makeNoise(beacon.x, beacon.z, BEACONS_HOLD_NOISE * 1.3);
       o.waitStarted = litCount(o) >= o.beaconsNeeded;
-      game.announce(o.waitStarted ? 'All three are burning. Hold out for the helicopter, or get to extraction.' : `Signal fire ${litCount(o)}/${o.beaconsNeeded} lit.`, 5);
+      game.announce(o.waitStarted ? 'The fires are burning. Hold out for the helicopter, or get to extraction.' : `Signal fire ${litCount(o)}/${o.beaconsNeeded} lit.`, 5);
     }
     return;
   }
