@@ -93,7 +93,7 @@ export function wallTexture() {
     floorShadow.addColorStop(1, rgba(GRIME, 0.8));
     ctx.fillStyle = floorShadow;
     ctx.fillRect(0, h - 34, w, 34);
-    grain(ctx, 11);
+    grain(ctx, 6);
   });
 }
 
@@ -110,7 +110,7 @@ export function floorTexture() {
     }
     for (let i = 0; i < 4; i++) crack(ctx, rand(0, w), rand(0, h), 5);
     blotches(ctx, { count: 12, colour: GRIME, alpha: 0.65, min: 8, max: 34 });
-    grain(ctx, 10);
+    grain(ctx, 5);
   });
 }
 
@@ -126,7 +126,7 @@ export function ceilingTexture() {
     // A missing panel here and there.
     if (Math.random() < 0.5) ctx.fillRect(66, 66, 62, 62);
     blotches(ctx, { count: 6, colour: [66, 48, 26], alpha: 0.6, min: 10, max: 36 });
-    grain(ctx, 9);
+    grain(ctx, 5);
   });
 }
 
@@ -137,7 +137,7 @@ export function metalTexture([r, g, b], rust = 6) {
     blotches(ctx, { count: 8, colour: GRIME, alpha: 0.5, min: 8, max: 30 });
     blotches(ctx, { count: rust, colour: RUST, alpha: 0.75, min: 3, max: 13 });
     for (let i = 0; i < rust; i++) drip(ctx, rand(0, w), rand(0, h * 0.7), 1, rand(12, 44), RUST, 0.6);
-    grain(ctx, 9);
+    grain(ctx, 5);
   });
 }
 
@@ -154,7 +154,7 @@ export function woodTexture() {
     ctx.fillRect(0, 0, 8, h);
     ctx.fillRect(w - 8, 0, 8, h);
     blotches(ctx, { count: 7, colour: GRIME, alpha: 0.55, min: 5, max: 22 });
-    grain(ctx, 12);
+    grain(ctx, 6);
   });
 }
 
@@ -164,7 +164,7 @@ export function clothTexture() {
     ctx.fillRect(0, 0, w, h);
     blotches(ctx, { count: 7, colour: [92, 74, 44], alpha: 0.55, min: 8, max: 26 });
     blotches(ctx, { count: 4, colour: DRIED_BLOOD, alpha: 0.85, min: 5, max: 20 });
-    grain(ctx, 11);
+    grain(ctx, 6);
   });
 }
 
@@ -189,7 +189,7 @@ export function skinTexture(rotten = false) {
       ctx.bezierCurveTo(rand(0, w), rand(0, h), rand(0, w), rand(0, h), rand(0, w), rand(0, h));
       ctx.stroke();
     }
-    grain(ctx, 12);
+    grain(ctx, 6);
   });
 }
 
