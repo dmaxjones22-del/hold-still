@@ -167,6 +167,7 @@ function readPlayer(raw) {
     flashlightOn: raw.flashlightOn === true,
     isStill: raw.isStill === true,
     downed: raw.downed === true,
+    dead: raw.dead === true,
     escaped: raw.escaped === true,
     locker: whole(raw.locker, -1, FAR, -1),
     fuses: whole(raw.fuses, 0, 20),

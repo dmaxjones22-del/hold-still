@@ -101,7 +101,7 @@ export class Player {
     this.lightBeforeHiding = false;
     this.stillFor = 0; // seconds since the last movement
     this.fidget = 0; // recent mouse movement, in pixels
-    this.heldFor = 0; // Puppeteer string snatch
+    this.heldFor = 0; // Puppeteer string snatch / co-op grab lock
     this.mirrorFor = 0; // Hand Mirror raised
     this.mirrorWatch = null; // Still One held in the mirror while walking away
     this.saltsFor = 0; // Smelling Salts buff
@@ -123,6 +123,7 @@ export class Player {
     this.lastBreathLeft = 0;
     this.burstSealed = false;
     this.limp = false;
+    this.downed = false;
     this.bloodTrail = false;
     this.scentTrail = [];
     this._adrenalineWas = 0;
@@ -192,12 +193,18 @@ export class Player {
     const forward = keys.has('KeyW') - keys.has('KeyS');
     const right = keys.has('KeyD') - keys.has('KeyA');
     const length = Math.hypot(forward, right) || 1;
-    const boosted = this.adrenaline > 0 && !this.crouching && (forward !== 0 || right !== 0);
-    const sprinting = boosted || (keys.has('ShiftLeft') && forward > 0 && !this.exhausted);
+    if (this.downed) {
+      this.crouching = true;
+      this.adrenaline = 0;
+    }
+    const boosted = !this.downed && this.adrenaline > 0 && !this.crouching && (forward !== 0 || right !== 0);
+    const sprinting = !this.downed && (boosted || (keys.has('ShiftLeft') && forward > 0 && !this.exhausted));
     const sliding = this.slideFor > 0;
     if (sprinting && !sliding) this.crouching = false;
     if (sliding) this.crouching = true;
-    let gait = boosted ? ADRENALINE_GAIT : sprinting ? GAITS.sprint : this.crouching ? GAITS.crouch : GAITS.walk;
+    let gait = this.downed
+      ? { speed: 0.55, stride: 0.7, noise: 6, volume: 0.12 }
+      : boosted ? ADRENALINE_GAIT : sprinting ? GAITS.sprint : this.crouching ? GAITS.crouch : GAITS.walk;
     const full = this.inventory?.full;
     const limpMul = this.limp ? 0.78 : 1;
     const loadMul = full ? (this.perkMods?.fullLoadSpeedMul ?? 1) : 1;

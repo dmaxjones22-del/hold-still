@@ -6,7 +6,7 @@ import { isInventoryItem, isMissionItem } from '../inventory.js';
 import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { isNewItem, useNewItemFor } from '../itemUse.js';
 import { GRACE_SECONDS } from '../monster.js';
-import { applyHitEvent } from '../monsters/hits.js';
+import { applyHitEvent, applyItemStun } from '../monsters/hits.js';
 import { playCry } from '../monsters/sounds.js';
 import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
@@ -22,6 +22,10 @@ import { goreKillsForKind } from '../models/goreMapping.js';
 import { GoreKillEffects } from '../models/goreProps.js';
 import { resolveCoopVictimClip } from '../models/coopGoreKills.js';
 import { pickKillClip } from '../models/killClips.js';
+import {
+  BLEED_SECONDS, SAVE_STUN_SECONDS, contactTime, downedNoiseRadius, killClipDuration,
+  knockKillerBack, reviveDuration, rollKillSave,
+} from '../killSave.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
 
@@ -77,11 +81,12 @@ export class CoopSession {
     this._bindNet();
   }
 
-  /** Downed or escaped: out of the round for now, and watching the others. */
-  get out() { return this.downed || this.escaped; }
+  /** Dead or escaped: watching the others. Downed players still crawl. */
+  get out() { return this.dead || this.escaped; }
 
   _resetRound() {
     this.downed = false;
+    this.dead = false;
     this.escaped = false;
     this.resolved = false;
     this.latestState = null;
@@ -110,6 +115,10 @@ export class CoopSession {
     this.lastKiller = null; // host: what took them, when it was a Stray with a kill of its own
     this._stagedKill = null;
     this.possess = null;
+    this.grab = null;
+    this.downCounts = new Map();
+    this.bleed = new Map();
+    this._bleedPulseAt = 0;
   }
 
   _bindNet() {
@@ -328,8 +337,10 @@ export class CoopSession {
   }
 
   livingSurvivors() {
-    const remotes = [...this.remotes.values()].filter((remote) => remote.living);
-    return this.out ? remotes : [this.game.player, ...remotes];
+    const grabbed = this.grab?.victimId;
+    const remotes = [...this.remotes.values()].filter((remote) => remote.living && remote.id !== grabbed);
+    if (this.out || this.downed || this.playerId === grabbed) return remotes;
+    return [this.game.player, ...remotes];
   }
 
   allMemberStates() {
@@ -361,6 +372,7 @@ export class CoopSession {
         charges: player.inventory.charges,
         selected: player.inventory.selected,
         downed: this.downed,
+        dead: this.dead,
         escaped: this.escaped,
         sliding: player.slideFor > 0,
         reviving: reviving(this.playerId),
@@ -374,6 +386,7 @@ export class CoopSession {
         charges: remote.charges,
         selected: remote.selected,
         downed: remote.downed,
+        dead: remote.dead,
         escaped: remote.escaped,
         sliding: remote.sliding,
         ack: remote.ack,
@@ -578,6 +591,8 @@ export class CoopSession {
       if (between(player, state) > 1) game.wakeAt(state); // not revived on the spot, but sent back to a checkpoint
     }
     this.downed = state.downed;
+    player.downed = !!state.downed;
+    this.dead = !!state.dead;
     if (state.escaped && !this.escaped) this._enterEscapedLocal();
     this.escaped = state.escaped;
     this.reviveProgress = state.reviving?.p ?? 0;
@@ -674,7 +689,7 @@ export class CoopSession {
     const remote = this.remotes.get(fromId);
     if (!remote || this.game.mode !== 'playing') return;
     if (Number.isInteger(data.seq)) remote.ack = Math.max(remote.ack, data.seq);
-    if (!remote.living) return;
+    if (!remote.living || this.grab?.victimId === fromId) return;
     const now = performance.now();
     if (action === 'interact') this._hostInteract(remote, data);
     else if (action === 'use') this._hostUse(remote, data);
@@ -814,14 +829,16 @@ export class CoopSession {
   // ---------------------------------------------------------------- downed, revived, escaped
 
   /** Called from Game when the local player would be caught. */
-  reviveSeconds() {
+  reviveSeconds(targetId = this.reviveTarget?.id) {
     const mul = this.game.perkMods?.reviveSpeedMul ?? 1;
-    return REVIVE_SECONDS / mul;
+    const downs = Math.max(0, (this.downCounts.get(targetId) ?? 1) - 1);
+    return reviveDuration(REVIVE_SECONDS, downs, mul);
   }
 
   onLocalCaught(reason, by = null) {
     if (!this.active) return false;
     if (!this.isHost || this.out) return true;
+    if (this.grab) return true;
     if (trySecondWind(this.game)) return true;
     if (tryLastBreath(this.game.player, this.game)) return true;
     if (reason === 'survivor') {
@@ -829,22 +846,24 @@ export class CoopSession {
       this._finish({ escaped: false, reason, title, note });
       return true;
     }
-    this._enterDownedLocal();
-    this.downed = true;
-    this.lastDownedId = this.playerId;
-    this.lastKiller = by;
-    this.tellAll(`${this.localName} is down.`, 3);
-    this._checkOutcome(reason);
-    if (this.active && this.game.mode === 'playing' && by?.kind === 'wraith') {
-      this._beginWraithPossess(this.playerId, by);
+    if (this.downed) {
+      this._markDead(this.playerId, reason, by);
+      return true;
     }
-    return true; // suppress solo death cinematic
+    this._beginKillGrab(this.playerId, reason, by);
+    return true;
   }
 
   /** Host marks a remote as downed when the monster catches them. */
   downRemote(id, reason, by = null) {
     const remote = this.remotes.get(id);
-    if (!remote || !remote.living || this.game.objectives.protects(remote.at)) return;
+    if (!remote || remote.dead || remote.escaped || this.game.objectives.protects(remote.at)) return;
+    if (this.grab?.victimId === id) return;
+    if (remote.downed) {
+      this._markDead(id, reason, by);
+      return;
+    }
+    if (!remote.living) return;
     if (remote.secondWindLeft > 0) {
       remote.secondWindLeft -= 1;
       remote.fidget = 0;
@@ -861,14 +880,217 @@ export class CoopSession {
       this.game.lockerNoise(remote.locker);
       remote.setLocker(this.game.level.lockers, -1);
     }
-    remote.downed = true;
-    remote.flashlightOn = false;
+    this._beginKillGrab(id, reason, by);
+  }
+
+  _beginKillGrab(victimId, reason, by = null) {
+    if (this.grab && this.grab.victimId !== victimId) {
+      this._skipWipeKill = true;
+      this._markDead(this.grab.victimId, this.grab.reason, this.lastKiller, { possess: false });
+    }
+    const { game } = this;
+    const monster = by && !by.banished ? by : game.monster;
+    const kind = monster.kind ?? 'watcher';
+    const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
+    const pick = pickKillClip(kind, monster._killClipIndex, goreOn, monster.model?.actions);
+    const name = pick?.name ?? monster._killClipName ?? 'kill';
+    if (pick) {
+      monster._killClipIndex = pick.index;
+      monster._killClipName = pick.name;
+      monster._goreKillEntry = pick.goreEntry ?? null;
+    }
+    monster._playKill = true;
+    monster._killVictimId = victimId;
+    monster.model?.setKillView?.(true, !!pick?.showGore);
+    if (name) monster.model?.playClip?.(name, { once: true, fade: 0.08 });
+    const duration = killClipDuration(monster);
+    const clipName = monster._killClipName ?? name;
+    const at = this._victimPlace(victimId);
+    if (at) monster.heading = Math.atan2(at.x - monster.x, at.z - monster.z);
+    this.lastKiller = monster;
+    this.grab = {
+      victimId,
+      reason: reason || 'chase',
+      t: 0,
+      duration,
+      clipName,
+      contact: contactTime(clipName, duration),
+      saved: false,
+      stray: !!monster.wildcard,
+    };
+    this._lockVictim(victimId, true);
+    if (victimId !== this.playerId) {
+      this._stageVictim(monster, victimId, clipName, monster._goreKillEntry, goreOn);
+    }
+    this.syncKillClip(monster._killClipIndex ?? 0, clipName, !!pick?.showGore, victimId, monster);
+    this.net.state(this.buildSnapshot());
+    this._sayToAll('It has someone.', 2.2);
+  }
+
+  _lockVictim(id, on) {
+    if (id === this.playerId) {
+      const { player } = this.game;
+      player.heldFor = on ? 99 : 0;
+      player.velocity = { x: 0, z: 0 };
+      if (on && player.locker) {
+        player.locker.open = true;
+        player.leaveLocker();
+      }
+      return;
+    }
+    const remote = this.remotes.get(id);
+    if (remote) remote.flashlightOn = on ? false : remote.flashlightOn;
+  }
+
+  _victimPlace(id) {
+    if (id === this.playerId) return this.game.player;
+    return this.remotes.get(id)?.at ?? null;
+  }
+
+  tryKillSaveHit(threat, kind, rng = Math.random) {
+    const grab = this.grab;
+    if (!this.isHost || !grab || grab.saved || threat !== this.lastKiller) return false;
+    const result = rollKillSave({
+      kind,
+      elapsed: grab.t,
+      duration: grab.duration,
+      clipName: grab.clipName,
+      contact: grab.contact,
+      stray: grab.stray,
+      alreadySaved: grab.saved,
+      rng,
+    });
+    if (!result.ok) return false;
+    this._applyKillSave(result.tier);
+    return true;
+  }
+
+  _applyKillSave(tier) {
+    const grab = this.grab;
+    if (!grab || grab.saved) return;
+    grab.saved = true;
+    const monster = this.lastKiller;
+    const victimId = grab.victimId;
+    const at = this._victimPlace(victimId);
+    this._stopKillVisuals(monster);
+    if (monster && at) {
+      knockKillerBack(monster, at);
+      const cell = this.game.level.nearestFloor?.(monster.x, monster.z);
+      if (cell) { monster.x = cell.x; monster.z = cell.z; }
+      applyItemStun(monster, SAVE_STUN_SECONDS);
+    }
+    this._lockVictim(victimId, false);
+    this.grab = null;
+    if (tier === 'downed') this._putDowned(victimId, grab.reason, monster);
+    else this._freeVictim(victimId);
+  }
+
+  _stopKillVisuals(monster) {
+    if (!monster) return;
+    monster._playKill = false;
+    monster._killVictimId = undefined;
+    monster._goreKillEntry = null;
+    monster.model?.setKillView?.(false, false);
+    this._stagedKill = null;
+    this.game._disposeGoreKillFx?.();
+    this.disposeRemoteGoreFx();
+    for (const remote of this.remotes.values()) {
+      remote._pairedKillClip = null;
+      remote._playDeath = false;
+      remote.killer = null;
+    }
+  }
+
+  _freeVictim(id) {
+    this._sayToAll(id === this.playerId ? `${this.localName} broke free.` : `${this.remotes.get(id)?.name ?? 'They'} broke free.`, 3);
+    if (id === this.playerId) {
+      this.game.player.fidget = 0;
+      this.game.hud.say('It missed — you are free.', 3);
+    }
+  }
+
+  _putDowned(id, reason, by) {
+    const n = (this.downCounts.get(id) ?? 0) + 1;
+    this.downCounts.set(id, n);
+    this.bleed.set(id, 0);
     this.lastDownedId = id;
     this.lastKiller = by;
-    this._sayToAll(`${remote.name} is down.`, 3);
+    if (id === this.playerId) {
+      this.downed = true;
+      this.game.player.downed = true;
+      this._enterDownedLocal();
+      this.tellAll(`${this.localName} is down.`, 3);
+    } else {
+      const remote = this.remotes.get(id);
+      if (!remote) return;
+      remote.downed = true;
+      remote.flashlightOn = false;
+      this._sayToAll(`${remote.name} is down.`, 3);
+    }
+    const at = this._victimPlace(id);
+    if (at) this.game.makeNoise(at.x, at.z, downedNoiseRadius(n));
     this._checkOutcome(reason);
-    if (this.active && this.game.mode === 'playing' && by?.kind === 'wraith') {
+  }
+
+  _markDead(id, reason, by = null, { possess = true } = {}) {
+    this.lastDownedId = id;
+    this.lastKiller = by;
+    this.bleed.delete(id);
+    if (this.grab?.victimId === id) {
+      this._stopKillVisuals(this.lastKiller);
+      this.grab = null;
+      this._lockVictim(id, false);
+    }
+    if (id === this.playerId) {
+      this.dead = true;
+      this.downed = false;
+      this.game.player.downed = false;
+      this.game.hud.say('You are gone.', 3);
+      this.tellAll(`${this.localName} is gone.`, 3);
+    } else {
+      const remote = this.remotes.get(id);
+      if (remote) {
+        remote.dead = true;
+        remote.downed = false;
+        remote._playDeath = true;
+        this._sayToAll(`${remote.name} is gone.`, 3);
+      }
+    }
+    this._checkOutcome(reason);
+    if (possess && this.active && this.game.mode === 'playing' && by?.kind === 'wraith') {
       this._beginWraithPossess(id, by);
+    }
+  }
+
+  _tickGrab(dt) {
+    const grab = this.grab;
+    if (!grab || !this.isHost) return;
+    const monster = this.lastKiller;
+    if (!monster) {
+      this.grab = null;
+      return;
+    }
+    grab.t += dt;
+    this.stepKill(monster, dt);
+    if (grab.saved) return;
+    if (grab.t < grab.duration && !monster.model?.killClipFinished?.()) return;
+    this._skipWipeKill = true;
+    this._markDead(grab.victimId, grab.reason, monster);
+  }
+
+  _tickBleed(dt) {
+    if (!this.isHost) return;
+    const pulse = [];
+    for (const [id, t] of this.bleed) {
+      const next = t + dt;
+      this.bleed.set(id, next);
+      if (Math.floor(next / 4) !== Math.floor(t / 4)) pulse.push(id);
+      if (next >= BLEED_SECONDS) this._markDead(id, 'bleed');
+    }
+    for (const id of pulse) {
+      const at = this._victimPlace(id);
+      const n = this.downCounts.get(id) ?? 1;
+      if (at) this.game.makeNoise(at.x, at.z, downedNoiseRadius(n));
     }
   }
 
@@ -879,14 +1101,16 @@ export class CoopSession {
       player.leaveLocker();
     }
     player.velocity = { x: 0, z: 0 };
+    player.downed = true;
     audio.caught();
-    hud.say('You are down. A teammate can revive you — hold [E].', 5);
+    hud.say('You are down. Crawl. A teammate can revive you — hold [E].', 5);
   }
 
   _standUp() {
     const { player, hud } = this.game;
     player.fidget = 0;
     player.crouching = false;
+    player.downed = false;
     hud.say('You are back up.', 3);
   }
 
@@ -913,8 +1137,11 @@ export class CoopSession {
   /** Host: ends the round once nobody is left standing inside. One person out is a win for the team. */
   _checkOutcome(reason) {
     if (!this.isHost || !this.active || this.game.mode !== 'playing') return;
-    const members = [{ downed: this.downed, escaped: this.escaped }, ...this.remotes.values()];
-    if (members.some((p) => !p.downed && !p.escaped)) return;
+    const members = [
+      { downed: this.downed, dead: this.dead, escaped: this.escaped },
+      ...this.remotes.values(),
+    ];
+    if (members.some((p) => !p.downed && !p.dead && !p.escaped)) return;
     if (members.some((p) => p.escaped)) {
       const [title, note] = this.game.objectives.extra?.ending(this.game.objectives) ?? ['You got out', `The team escaped in ${clock(this.game.seconds)}.`];
       this._finish({ escaped: true, title, note });
@@ -931,7 +1158,8 @@ export class CoopSession {
         return;
       }
       if (this.possess) return;
-      if (this._beginTeamWipeKill(reason || 'chase')) return;
+      if (!this._skipWipeKill && this._beginTeamWipeKill(reason || 'chase')) return;
+      this._skipWipeKill = false;
       this._finish({ escaped: false, reason: reason || 'chase', title: 'No one made it', note: 'Everyone was caught. It is still down there.' });
     }
   }
@@ -1169,10 +1397,13 @@ export class CoopSession {
   _wakeEveryone(spot) {
     this.revives.clear();
     this.downed = false;
+    this.dead = false;
+    this.bleed.clear();
     this._standUp();
     this.game.wakeAt(spot);
     for (const remote of this.remotes.values()) {
       remote.downed = false;
+      remote.dead = false;
       remote.moveTo(spot.x, spot.z);
     }
   }
@@ -1241,7 +1472,7 @@ export class CoopSession {
         hold = { targetId, startedAt: now };
         this.revives.set(id, hold);
       }
-      if ((now - hold.startedAt) / 1000 >= this.reviveSeconds()) this._revive(targetId);
+      if ((now - hold.startedAt) / 1000 >= this.reviveSeconds(targetId)) this._revive(targetId);
     }
     const own = this.revives.get(this.playerId);
     this.reviveProgress = own ? (now - own.startedAt) / 1000 / this.reviveSeconds() : 0;
@@ -1274,7 +1505,9 @@ export class CoopSession {
       if (hold.targetId === id) this.revives.delete(helper);
     }
     if (helperId) noteRevive(this.game, helperId);
+    this.bleed.delete(id);
     const place = this._downedPlace(id);
+    const n = this.downCounts.get(id) ?? 1;
     if (id === this.playerId) {
       this.downed = false;
       this._standUp();
@@ -1284,7 +1517,7 @@ export class CoopSession {
       remote.downed = false;
       this._sayToAll(`${remote.name} is back up.`, 3);
     }
-    this.game.makeNoise(place.x, place.z, 8);
+    if (place) this.game.makeNoise(place.x, place.z, downedNoiseRadius(n));
   }
 
   // ---------------------------------------------------------------- per frame
@@ -1301,6 +1534,8 @@ export class CoopSession {
     this.game._coopPrompt = this._updateReviveHold(keys);
 
     if (this.isHost) {
+      this._tickGrab(dt);
+      this._tickBleed(dt);
       this._tickRevives(now);
       this._hostCheckExit();
       if (this.teamWipeKill) this._tickTeamWipeKill(dt);

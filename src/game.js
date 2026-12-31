@@ -448,6 +448,9 @@ export class Game {
           if (threat !== coop.lastKiller) threat.animate?.(dt);
           continue;
         }
+        if (coop?.grab && threat === coop.lastKiller) {
+          continue;
+        }
         if (tickSnarePin(threat, dt)) {
           threat.animate?.(dt);
           continue;
@@ -503,6 +506,7 @@ export class Game {
     if (isAuthority) this.objectives.update(dt, keys);
     if (this.mode !== 'playing') return;
     look.fade = damp(look.fade, 0, 1.6, dt);
+    if (coop) this.player.downed = !!coop.downed;
     if (coop?.out) {
       const waiting = coop.escaped ? 'You are out — waiting for the team' : 'You are down — wait for a revive';
       this.hud.update(dt, {
@@ -754,7 +758,7 @@ export class Game {
   act(action) {
     if (this.mode !== 'playing') return;
     const { player, coop } = this;
-    if (coop?.active && coop.out) return;
+    if (coop?.active && (coop.out || coop.downed || coop.grab?.victimId === coop.playerId)) return;
     if (player.inventory.handleAction(action)) return;
     if (action === 'interact') {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive

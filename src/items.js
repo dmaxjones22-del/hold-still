@@ -395,6 +395,7 @@ export class ActiveItems {
         hit = true;
       }
       if (threat.overload?.(at)) hit = true;
+      game.coop?.tryKillSaveHit?.(threat, 'soundgrenade');
     }
     if (hit) game.hud.say(monster.kind === 'hollow' ? 'It’s stunned. Move.' : 'It can’t hear anything. Move.', 3);
     else game.makeNoise(at.x, at.z, GRENADE_NOISE);

@@ -104,6 +104,15 @@ async function place(host, page, spot) {
   await wait(150);
 }
 
+/** Finish a grab as a post-contact save so the victim is downed (not freed, not dead). */
+const finishDownedSave = (page) => page.evaluate(() => {
+  const { coop } = window.holdStill;
+  if (!coop.grab) return false;
+  coop.grab.t = (coop.grab.contact ?? 0) + 0.05;
+  coop._applyKillSave('downed');
+  return true;
+});
+
 const START = (page) => page.evaluate(() => { const { x, z } = window.holdStill.game.level.find('S')[0]; return { x, z }; });
 const remoteOn = (host) => host.evaluate(() => {
   const [r] = window.holdStill.coop.remotes.values();
@@ -343,6 +352,7 @@ const tests = {
     await place(host, host, start);
     await place(host, guest, { x: start.x + 1, z: start.z });
     await host.evaluate(() => window.holdStill.game.monster.onCatch('chase'));
+    await finishDownedSave(host);
     await until(guest, () => [...window.holdStill.coop.remotes.values()][0].downed);
     check('downed host: the host is down and the round goes on',
       await isDowned(host) && await guest.evaluate(() => window.holdStill.game.mode) === 'playing');
@@ -374,6 +384,7 @@ const tests = {
     await hold(guest, false);
 
     await host.evaluate((id) => window.holdStill.coop.downRemote(id, 'chase'), guestId);
+    await finishDownedSave(host);
     await until(guest, () => window.holdStill.coop.downed);
     await place(host, guest, { x: start.x + 1, z: start.z });
     const alive = await guest.evaluate(() => window.holdStill.game.seconds);
@@ -384,7 +395,11 @@ const tests = {
     await hold(host, false);
     check('revive: takes about 3.2 s for the host', byHost !== null && byHost > 2.9 && byHost < 4.2, byHost);
 
-    await host.evaluate(() => window.holdStill.game.monster.onCatch('chase'));
+    await host.evaluate(() => {
+      window.holdStill.coop.downCounts.clear();
+      window.holdStill.game.monster.onCatch('chase');
+    });
+    await finishDownedSave(host);
     await until(guest, () => [...window.holdStill.coop.remotes.values()][0].downed);
     await hold(guest, true);
     const byGuest = await timeUntilUp(host, 6000);
@@ -416,8 +431,15 @@ const tests = {
     await startRound(host, guest);
     await host.evaluate(() => {
       const { game, coop } = window.holdStill;
+      const save = () => {
+        if (!coop.grab) return;
+        coop.grab.t = (coop.grab.contact ?? 0) + 0.05;
+        coop._applyKillSave('downed');
+      };
       game.monster.onCatch('chase');
+      save();
       game.monster.onCatchRemote([...coop.remotes.keys()][0], 'chase');
+      save();
     });
     await until(host, () => window.holdStill.game.mode === 'over', null, 25000);
     await until(guest, () => window.holdStill.game.mode === 'over', null, 25000);
@@ -645,7 +667,18 @@ const tests = {
     const away = await mission(host, '({ x: o.medicineThings[2].x, z: o.medicineThings[2].z })');
     await place(host, guest, away);
     await place(host, host, away);
-    const catchBoth = () => host.evaluate((id) => { const { coop, game } = window.holdStill; coop.downRemote(id, 'chase'); game.caught('chase'); }, guestId);
+    const catchBoth = () => host.evaluate((id) => {
+      const { coop, game } = window.holdStill;
+      const save = () => {
+        if (!coop.grab) return;
+        coop.grab.t = (coop.grab.contact ?? 0) + 0.05;
+        coop._applyKillSave('downed');
+      };
+      coop.downRemote(id, 'chase');
+      save();
+      game.caught('chase');
+      save();
+    }, guestId);
     await catchBoth();
     const inside = 'o.protects(game.player) && !coop.downed && !o.checkpoint';
     check('supply: with the whole team down, everyone wakes in the safe room', await missionIs(host, inside) && await missionIs(guest, inside),
@@ -666,6 +699,7 @@ const tests = {
     await host.evaluate(() => { window.holdStill.game.objectives.dawnElapsed = 200; });
     check('dawn: the guest sees the same clock', await missionIs(guest, 'Math.abs(o.dawnElapsed - 200) < 3'), await mission(guest, 'o.dawnElapsed'));
     await host.evaluate((id) => window.holdStill.coop.downRemote(id, 'chase'), await mission(guest, 'coop.playerId'));
+    await finishDownedSave(host);
     await host.evaluate(() => { const { objectives: o } = window.holdStill.game; o.dawnElapsed = o.dawnDuration - 0.3; });
     const [ok, seen] = await bothSee(round, 'Sunrise');
     check('dawn: one survivor at sunrise wins it for both', ok, seen);
