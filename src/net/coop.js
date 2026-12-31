@@ -1249,6 +1249,7 @@ export class CoopSession {
     if (!pick?.name) return false;
     const victimId = this.lastDownedId ?? this.playerId;
     this.teamWipeKill = true;
+    this._wipeT = 0;
     this.lastKiller = monster;
     this._teamWipeReason = reason;
     monster._killClipIndex = pick.index;
@@ -1279,7 +1280,9 @@ export class CoopSession {
     const { game, lastKiller: monster } = this;
     const { model } = monster;
     this.stepKill(monster, dt);
-    if (!model.killClipFinished?.()) return;
+    this._wipeT = (this._wipeT ?? 0) + dt;
+    const clipDone = typeof model?.killClipFinished !== 'function' || model.killClipFinished();
+    if (!clipDone && this._wipeT < 6) return;
     this.teamWipeKill = false;
     game._disposeGoreKillFx?.();
     monster._playKill = false;
