@@ -242,7 +242,7 @@ check('mourner: doubling back lays no new scent; air freshener wipes it', () => 
 
 check('mourner: running water keeps no scent', () => {
   const { monster, player, level, step } = setup('mourner', { map: MAPS.forest });
-  const creek = level.floor.find((cell) => level.heightAt(cell.x, cell.z) < -0.4);
+  const creek = level.floor.find((cell) => level.heightAt(cell.x, cell.z) <= -0.4);
   assert.ok(creek, 'the forest has a creek');
   monster.restFor = 1000;
   putAt(player, creek);
