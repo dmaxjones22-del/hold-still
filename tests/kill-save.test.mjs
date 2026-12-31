@@ -113,6 +113,18 @@ describe('kill contact catalog', () => {
       assert.ok(KILL_CONTACT[name] > 0, name);
     }
   });
+
+  it('covers folklore mains and strays; stray light saves use the higher odds', () => {
+    const folklore = [
+      'Kill 1 Drop from above', 'Kill 1 Pounce and maul', 'Kill 1 Lifted to the jaw',
+      'Kill 1 Why did you not answer', 'Kill 1 The wrong answer', 'Kill 1 No salt for the house',
+      'Kill 1 The feast denied', 'Kill 1 Wail of the sheet', 'Kill 1 Latched on',
+      'Kill 1 Out of the shroud', 'Kill 1 Dragged under',
+    ];
+    for (const name of folklore) assert.ok(KILL_CONTACT[name] > 0, name);
+    assert.equal(saveChance('flare', { stray: true }), LIGHT_CHANCE_STRAY);
+    assert.equal(saveChance('bottle', { stray: false }), LIGHT_CHANCE_MAIN);
+  });
 });
 
 describe('downed escalation', () => {

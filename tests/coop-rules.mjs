@@ -1043,9 +1043,9 @@ const tests = {
 
   /** The last survivor's death is played out for everyone, by whichever creature did it, with the victim's half in time. */
   async teamKills() {
-    const strays = ['caller', 'reflection', 'illusioner'];
-    const cases = ['watcher', 'inquisitor', 'wraith', 'mourner', 'cold', 'sleeper', 'rot', ...strays].map((kind) => ({ kind, last: 'guest' }));
-    cases.push({ kind: 'inquisitor', last: 'host' }, { kind: 'caller', last: 'host' }, { kind: 'wraith', last: 'guest', gore: false });
+    const strays = ['caller', 'reflection', 'illusioner', 'kappa'];
+    const cases = ['watcher', 'inquisitor', 'wraith', 'mourner', 'cold', 'sleeper', 'rot', 'wendigo', ...strays].map((kind) => ({ kind, last: 'guest' }));
+    cases.push({ kind: 'inquisitor', last: 'host' }, { kind: 'caller', last: 'host' }, { kind: 'kappa', last: 'host' }, { kind: 'wraith', last: 'guest', gore: false });
     for (const { kind, last, gore = true } of cases) {
       const { page: host, code } = await hostRoom(strays.includes(kind) ? `&monster=watcher&wildcard=${kind}` : `&monster=${kind}&wildcard=off`);
       const guest = await joinRoom(code);
