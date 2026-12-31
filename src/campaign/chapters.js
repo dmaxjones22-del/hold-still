@@ -1,31 +1,8 @@
-// Campaign chapter table. Placeholder maps swap here when the 20 unique maps land.
-// Each chapter id is 1–20. `mapId` is the current stand-in from the existing 10 maps.
+// Campaign chapter table. Maps come from the per-monster pairing (#48 / #47).
+import { mapIdForMonster } from '../maps.js';
 
 export const CHAPTER_COUNT = 20;
-
-/** chapter number → existing map id. One table to replace later. */
-export const CHAPTER_PLACEHOLDER_MAPS = {
-  1: 'original',
-  2: 'school',
-  3: 'farm',
-  4: 'lodge',
-  5: 'hospital',
-  6: 'original',
-  7: 'forest',
-  8: 'flooded',
-  9: 'mine',
-  10: 'school',
-  11: 'hospital',
-  12: 'lodge',
-  13: 'farm',
-  14: 'warehouse',
-  15: 'subway',
-  16: 'forest',
-  17: 'subway',
-  18: 'mine',
-  19: 'warehouse',
-  20: 'farm',
-};
+export const BOSS_CHAPTERS = Object.freeze([10, 15, 20]);
 
 const RAW = [
   {
@@ -83,15 +60,15 @@ const RAW = [
     mapBlurb: 'a ridge cableway station with a long, branching climb',
   },
   {
-    monster: 'hollow', mission: 'keycard',
-    teaches: 'Move very quietly; counter hearing with a Music Box or Sound Grenade',
-    story: "Beyond a locked door is Nell's list of people who managed to escape.",
-    mapBlurb: 'a silent bell foundry with echoing halls and soft-floored workshops',
+    monster: 'grinner', mission: 'dawn', extraItem: 'mirror',
+    teaches: 'Look straight at the threat at the edge of your vision',
+    story: "A closed carnival cinema still runs one reel. Nell's name is in the credits — last until morning.",
+    mapBlurb: 'a travelling carnival that stopped travelling, tents and a hall of mirrors',
   },
   {
     monster: 'sleeper', mission: 'supply',
     teaches: 'Limit noise, light and item use; once it wakes, you can\'t outrun it',
-    story: 'One name on the list is a doctor here, who left a letter addressed to you.',
+    story: 'One name on Nell\'s list is a doctor here, who left a letter addressed to you.',
     mapBlurb: 'a sealed sanatorium built around one vast sleeping hall',
   },
   {
@@ -113,34 +90,34 @@ const RAW = [
     mapBlurb: 'a roadside motel where every room looks the same',
   },
   {
-    monster: 'cold', mission: 'fuses',
-    teaches: 'Keep warm and move between heat sources; powering the generator gives heat',
-    story: "At the observatory, Nell's fresh message shows where all the creatures are heading.",
-    mapBlurb: 'a frozen observatory with scattered heaters and a dormant generator',
-  },
-  {
-    monster: 'shuck', mission: 'evidence',
-    teaches: 'Watch what you look at, because every glimpse marks you',
-    story: 'Nell photographed the black dog and wrote that too many glimpses bring it after you.',
-    mapBlurb: 'a fogbound moor with sunken lanes, stone crosses and hedgerows',
-  },
-  {
-    monster: 'tally', mission: 'radio',
-    teaches: 'Hold your breath only as long as you can, and avoid gasping',
-    story: "You carry a wailing radio through the studio; Nell's last broadcast names a fortress.",
-    mapBlurb: 'an underground recording studio with soundproof booths',
-  },
-  {
     monster: 'inquisitor', mission: 'lockdown',
     teaches: 'Carry less metal and hold still so it can\'t predict your path',
     story: 'The fortress records show the creatures driving everyone into the mountains.',
     mapBlurb: 'a decommissioned naval fortress with iron walkways and heavy doors',
   },
   {
-    monster: 'grinner', mission: 'dawn', extraItem: 'mirror',
-    teaches: 'Look straight at the threat at the edge of your vision',
-    story: "You play Nell's final reel and have to last the night to see its ending.",
-    mapBlurb: 'a closed cinema with wide screens and dark side aisles',
+    monster: 'twins', mission: 'evidence',
+    teaches: 'Watch what you look at, because every glimpse marks you',
+    story: 'Nell photographed the pair on the moor and wrote that too many glimpses bring them after you.',
+    mapBlurb: 'a fogbound moor with sunken lanes, stone crosses and hedgerows',
+  },
+  {
+    monster: 'understudy', mission: 'radio',
+    teaches: 'Hold your breath only as long as you can, and avoid gasping',
+    story: "You carry a wailing radio through the lodge; Nell's last broadcast names a drowned station.",
+    mapBlurb: 'a snowed-in lodge with a great hall and a slope where the lift still turns',
+  },
+  {
+    monster: 'lantern', mission: 'fuses',
+    teaches: 'Keep to the light you can spare; powering the generator is the way out',
+    story: "At the drowned pumping station, Nell's message shows where the remaining threats are gathering.",
+    mapBlurb: 'a drowned pumping station built in rings around a deep sump',
+  },
+  {
+    monster: 'hollow', mission: 'keycard',
+    teaches: 'Move very quietly; counter hearing with a Music Box or Sound Grenade',
+    story: "Beyond a locked door is Nell's list of people who managed to escape.",
+    mapBlurb: 'a silent bell foundry with echoing halls and soft-floored workshops',
   },
   {
     monster: 'wendigo', mission: 'getaway',
@@ -156,11 +133,12 @@ export const CHAPTERS = RAW.map((row, i) => {
     id,
     monster: row.monster,
     mission: row.mission,
-    mapId: CHAPTER_PLACEHOLDER_MAPS[id],
+    mapId: mapIdForMonster(row.monster),
     teaches: row.teaches,
     story: row.story,
     mapBlurb: row.mapBlurb,
     extraItem: row.extraItem ?? null,
+    boss: BOSS_CHAPTERS.includes(id),
   };
 });
 

@@ -1,7 +1,7 @@
 // Campaign Stray (wildcard) policy. Chapters 1–4 never roll Strays.
 
 export const EARLY_STRAY_POOL = Object.freeze([
-  'collector', 'hunger', 'faceless', 'hostess', 'tenant',
+  'collector', 'hunger', 'faceless', 'hostess', 'warden',
 ]);
 
 export function strayPolicyForChapter(chapterId) {

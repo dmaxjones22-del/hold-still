@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CHAPTERS, CHAPTER_COUNT, CHAPTER_PLACEHOLDER_MAPS, chapterById, selectionForChapter } from '../src/campaign/chapters.js';
+import { CHAPTERS, CHAPTER_COUNT, BOSS_CHAPTERS, chapterById, selectionForChapter } from '../src/campaign/chapters.js';
+import { mapIdForMonster, MAP_CHOICES } from '../src/maps.js';
 import {
   cleanCompletedChapters, isChapterUnlocked, markChapterComplete,
   freePlayUnlocks, shouldUnlockChapterOnResult,
@@ -12,24 +13,33 @@ import { computePayout } from '../src/progression/payouts.js';
 import { applyRunRewards } from '../src/progression/apply.js';
 import { PAYOUTS, MAX_LEVEL, levelFromTotalXp } from '../src/progression/config.js';
 import { compatibleWildcards, rollWildcards } from '../src/monsters/wildcard.js';
-import { MAPS } from '../ui/catalog.js';
-
-const EXISTING_MAPS = new Set(MAPS.map((m) => m.id));
+const EXISTING_MAPS = new Set(MAP_CHOICES.map((m) => m.id));
 
 describe('campaign chapters', () => {
-  it('lists 20 chapters in plan order with placeholder maps from the existing ten', () => {
+  it('lists 20 chapters on live maps, with Grinner 10, Inquisitor 15, Wendigo 20', () => {
     assert.equal(CHAPTER_COUNT, 20);
     assert.equal(CHAPTERS.length, 20);
     assert.equal(CHAPTERS[0].monster, 'watcher');
     assert.equal(CHAPTERS[0].mission, 'fuses');
+    assert.equal(CHAPTERS[9].monster, 'grinner');
+    assert.equal(CHAPTERS[14].monster, 'inquisitor');
     assert.equal(CHAPTERS[19].monster, 'wendigo');
     assert.equal(CHAPTERS[19].mission, 'getaway');
-    assert.equal(CHAPTERS[4].monster, 'crawler');
+    assert.deepEqual(BOSS_CHAPTERS, [10, 15, 20]);
+    assert.equal(CHAPTERS[9].boss && CHAPTERS[14].boss && CHAPTERS[19].boss, true);
     assert.equal(CHAPTERS[11].extraItem, 'salt');
-    assert.equal(CHAPTERS[18].extraItem, 'mirror');
+    assert.equal(CHAPTERS[9].extraItem, 'mirror');
+    const missions = CHAPTERS.map((ch) => ch.mission);
+    for (const id of new Set(missions)) {
+      assert.equal(missions.filter((m) => m === id).length, 2, id);
+    }
+    const mains = CHAPTERS.map((ch) => ch.monster);
+    assert.ok(mains.includes('lantern') && mains.includes('twins') && mains.includes('understudy'));
+    assert.ok(!mains.includes('cold') && !mains.includes('tally') && !mains.includes('shuck'));
     for (const ch of CHAPTERS) {
       assert.ok(EXISTING_MAPS.has(ch.mapId), ch.id + ' map ' + ch.mapId);
-      assert.equal(CHAPTER_PLACEHOLDER_MAPS[ch.id], ch.mapId);
+      assert.equal(ch.mapId, mapIdForMonster(ch.monster));
+      assert.equal(ch.boss, BOSS_CHAPTERS.includes(ch.id));
     }
   });
 });
@@ -151,11 +161,10 @@ describe('campaign payout', () => {
   });
 });
 
-describe('placeholder map table', () => {
-  it('is a single swap table keyed by chapter', () => {
-    assert.equal(Object.keys(CHAPTER_PLACEHOLDER_MAPS).length, 20);
+describe('chapter selection', () => {
+  it('points at the home map for that main', () => {
     assert.deepEqual(selectionForChapter(1), {
-      campaignChapter: 1, map: CHAPTER_PLACEHOLDER_MAPS[1], monster: 'watcher', mission: 'fuses',
+      campaignChapter: 1, map: mapIdForMonster('watcher'), monster: 'watcher', mission: 'fuses',
     });
     assert.equal(chapterById(0), null);
     assert.deepEqual(cleanCompletedChapters([1, 1, 99, 'x', 20]), [1, 20]);

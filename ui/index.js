@@ -675,14 +675,15 @@ export class HoldStillUI {
       const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
       const mission = this.catalog.missions.find((m) => m.id === ch.mission);
       const status = !unlocked ? 'Locked' : (done.has(ch.id) ? 'Cleared' : 'Open');
+      const boss = ch.boss ? ' · Boss' : '';
       return '<button type="button" class="choice-card chapter-card ' + (unlocked ? '' : 'locked') + (done.has(ch.id) ? ' chosen' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
         (unlocked ? '' : 'disabled ') + '><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' +
-        ch.id + '. ' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + ' · ' + status + '</small></span></button>';
+        ch.id + '. ' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + ' · ' + status + boss + '</small></span></button>';
     }).join('');
     return this.header('Campaign') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">Main campaign · 20 chapters</div>' +
       '<h2>Find Nell</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
-      '<p class="lede small-lede">Clear a chapter to unlock its monster, mode and the next night. Fail and retry. The ten existing maps stay open in free play; new maps will replace the stand-ins in this list.</p>' +
+      '<p class="lede small-lede">Clear a chapter to unlock its monster, mode and the next night. Fail and retry. Chapters 10, 15 and 20 are boss nights.</p>' +
       '<div class="choice-list chapter-list">' + cards + '</div></div></div>' +
       this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
   }
@@ -697,7 +698,7 @@ export class HoldStillUI {
       '<h2>' + esc(monster?.name ?? ch.monster) + '</h2></div>' + btn('back', ico('back') + ' Chapters','ghost') + '</div>' +
       '<p class="lede">' + esc(ch.story) + '</p>' +
       '<section class="panel coop-card"><div class="eyebrow">Tonight</div>' +
-      '<p><b>' + esc(mission?.name ?? ch.mission) + '</b> · stand-in map: ' + esc(map?.name ?? ch.mapId) + '</p>' +
+      '<p><b>' + esc(mission?.name ?? ch.mission) + '</b>' + (ch.boss ? ' · Boss' : '') + ' · ' + esc(map?.name ?? ch.mapId) + '</p>' +
       '<p class="muted">' + esc(ch.mapBlurb) + '</p>' +
       '<p><b>Remember:</b> ' + esc(ch.teaches) + '</p></section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
