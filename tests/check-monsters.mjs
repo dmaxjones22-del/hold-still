@@ -164,7 +164,8 @@ function drop(items, kind, { x, z }) {
 
 // ---------------------------------------------------------------- long runs
 
-for (const map of [null, ...Object.values(MAPS)]) {
+const onlyMap = process.env.MAP; // MAP=hospital node tests/check-monsters.mjs checks one map
+for (const map of onlyMap ? [MAPS[onlyMap]] : [null, ...Object.values(MAPS)]) {
   for (const kind of Object.keys(KINDS)) {
     const name = `${map?.id ?? 'original'}/${kind}`;
     const { level, monster, player, items, step, caught } = setup(kind, map);
@@ -193,6 +194,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
           player.z += ((path[0].z - player.z) / far) * move;
           stride += move;
           if (far < 0.1) path.shift();
+          if (level.cross(player)) path = [];
         }
         if (stride > 1.5) {
           stride = 0;
@@ -205,7 +207,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
       }
 
       assert(Number.isFinite(monster.x + monster.z + monster.heading), `${name}: position is not a number`);
-      const jump = between(monster, was);
+      const jump = between(level.fold(monster, was.x), was); // taking the stairs moves it on the plan, not in the building
       // Taxidermist swaps between posed decoys; Grinner blink-jumps. Both teleport.
       // The Rot has no body: its place is whichever patch is nearest.
       if (!['taxidermist', 'grinner', 'twins', 'rot', 'echo', 'wendigo', 'shuck'].includes(kind)) {

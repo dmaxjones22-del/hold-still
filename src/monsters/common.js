@@ -13,7 +13,7 @@ const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
  * "looking at it" means it is actually in the picture, give or take its own width.
  */
 export function isWatched(camera, level, monster, { slack = 0.12, range = Infinity } = {}) {
-  const dx = monster.x - camera.position.x;
+  const dx = level.fold(monster, camera.position.x).x - camera.position.x;
   const dz = monster.z - camera.position.z;
   const flat = Math.hypot(dx, dz);
   if (flat > range) return false;
@@ -61,7 +61,7 @@ export class Walker {
   }
 
   distanceTo(place) {
-    return between(this, place);
+    return this.level.gap(this, place);
   }
 
   /**
@@ -102,6 +102,8 @@ export class Walker {
   /** Walks towards a point along the grid. Returns true on arrival. `through` lets it ignore walls (vents). */
   walkTo(target, speed, dt, arrive = 0.3) {
     if (this.distanceTo(target) < arrive) return true;
+    // What goes through walls goes through floors too: straight up or down, then on its way.
+    if (this.throughWalls && this.level.storeys) this.x = this.level.fold(this, target.x).x;
     const next = this.throughWalls ? target : this.nextWaypoint(target, dt);
     const distance = this.distanceTo(next) || 1;
     const pace = easePace(this, next, speed * (this.handicapSpeedMul ?? 1) * (1 + this.anger * 0.12), dt);
@@ -109,7 +111,8 @@ export class Walker {
     this.turnTowards(next, dt * 8);
     this.x += ((next.x - this.x) / distance) * step;
     this.z += ((next.z - this.z) / distance) * step;
-    if (!this.throughWalls) this.level.collide(this, 0.25);
+    if (this.throughWalls) this.level.cross(this);
+    else this.level.collide(this, 0.25);
     this.speed = pace;
     this.stride += step;
     if (this.stride > (speed > 3.5 ? 1.4 : 0.95)) {
@@ -143,6 +146,6 @@ export class Walker {
       const distant = floor.filter((cell) => between(cell, player) > 20);
       return pick(distant.length ? distant : floor);
     }
-    return pick(floor);
+    return pick(this.level.prowl(player));
   }
 }

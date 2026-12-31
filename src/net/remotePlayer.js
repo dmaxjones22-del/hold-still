@@ -253,7 +253,8 @@ export class RemotePlayer {
   }
 
   /** Moves as far towards the claimed spot as their top speed allows. Returns the distance moved. */
-  stepTowards({ x, z }, level, elapsed) {
+  stepTowards(pose, level, elapsed) {
+    const { x, z } = level.toward?.(pose, { x: this._tx, z: this._tz }) ?? pose;
     this.travel = Math.min(TOP_SPEED * MAX_POSE_GAP, this.travel + TOP_SPEED * elapsed);
     if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
     const dx = x - this._tx;
@@ -262,6 +263,15 @@ export class RemotePlayer {
     if (distance < 1e-4) return 0;
     const share = Math.min(1, this.travel / distance);
     const spot = { x: this._tx + dx * share, z: this._tz + dz * share };
+    // Took the stairs during a gap in the messages: allowed if there was time to walk there.
+    if (level.storeys && level.storeyOf(x) !== level.storeyOf(this._tx)) {
+      const walk = level.route(this._tx, this._tz, x, z).length * 2;
+      if (!walk || walk > this.travel + 4 || !standable(level, { x, z })) return 0;
+      this.travel = Math.max(0, this.travel - walk);
+      this._tx = x;
+      this._tz = z;
+      return walk;
+    }
     if (!standable(level, spot)) return 0;
     if (distance * share > 0.5 && !level.canSee(this._tx, this._tz, spot.x, spot.z)) return 0;
     this.travel -= distance * share;
@@ -286,6 +296,7 @@ export class RemotePlayer {
 
   update(dt) {
     const blend = 1 - Math.exp(-14 * dt);
+    if (this.level.storeys) this.x = this.level.fold(this, this._tx).x; // glides up the stairs, not across the plan
     const dx = this._tx - this.x;
     const dz = this._tz - this.z;
     this.x += dx * blend;

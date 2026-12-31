@@ -8,7 +8,7 @@ function walkFrom(level, start) {
   const queue = [start];
   for (const cell of queue) {
     for (const [dr, dc] of SIDES) {
-      const next = level.at(cell.row + dr, cell.col + dc);
+      const next = level.step(cell, dr, dc);
       if (level.blocksMovement(next) || walked.has(next)) continue;
       walked.set(next, walked.get(cell) + 1);
       queue.push(next);

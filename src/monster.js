@@ -88,7 +88,7 @@ export class Monster {
   }
 
   distanceTo(place) {
-    return between(this, place);
+    return this.level.gap(this, place);
   }
 
   /** Close enough that the player has to hold completely still, mouse included. */
@@ -267,7 +267,7 @@ export class Monster {
         .reduce((best, option) => (option.pass > best.pass ? option : best)).cell;
     } else {
       const near = Math.random() < 0.35 + this.anger * 0.35;
-      this.goal = pick(floor.filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15)));
+      this.goal = pick((near ? floor : this.level.prowl(player)).filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15)));
     }
     this.enter('patrol');
   }

@@ -558,7 +558,7 @@ export class Objectives {
     }
 
     // Follow the nearest living player, keeping a short gap, and wait outside if they hide.
-    const gap = between(survivor, player);
+    const gap = level.gap(survivor, player);
     survivor.repathIn -= dt;
     if (survivor.repathIn <= 0) {
       survivor.repathIn = 0.5;
@@ -568,7 +568,7 @@ export class Objectives {
     const wants = player.locker ? 1.2 : 1.6;
     if (gap > wants && !player.locker || (player.locker && gap > wants)) {
       const next = survivor.path[0];
-      const goal = next && survivor.path.length > 1 ? next : player;
+      const goal = next && (survivor.path.length > 1 || level.storeyOf(player.x) !== level.storeyOf(survivor.x)) ? next : player;
       if (next && between(survivor, next) < 0.35) survivor.path.shift();
       const dx = goal.x - survivor.x;
       const dz = goal.z - survivor.z;

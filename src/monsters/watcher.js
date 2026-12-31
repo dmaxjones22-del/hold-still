@@ -69,7 +69,7 @@ export class Watcher {
   }
 
   distanceTo(place) {
-    return between(this, place);
+    return this.level.gap(this, place);
   }
 
   isInEarshot(player) {
@@ -237,7 +237,7 @@ export class Watcher {
         .reduce((best, option) => (option.pass > best.pass ? option : best)).cell;
     } else {
       const near = Math.random() < 0.35 + this.anger * 0.35;
-      this.goal = pick(floor.filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15)));
+      this.goal = pick((near ? floor : this.level.prowl(player)).filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15)));
     }
     this.enter('patrol');
   }

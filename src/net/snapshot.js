@@ -263,7 +263,7 @@ function readActiveItem(raw) {
     id: raw.id,
     kind: raw.kind,
     ...place(raw),
-    y: number(raw.y, -5, 20),
+    y: number(raw.y, -8, 20),
     landed: raw.landed === true,
     sprung: raw.sprung === true,
     snareVictimWildcard: raw.snareVictimWildcard === true,

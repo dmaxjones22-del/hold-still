@@ -16,6 +16,8 @@ const WAVE_SECONDS = 5;
 const MOST_PER_WAVE = 4;
 /** It never takes more of the building than this. */
 const MOST_OF_FLOOR = 0.45;
+/** However big the building, no more than this, or the list of cells would not fit in one co-op message. */
+export const MOST_CELLS = 900;
 const CLEAR_OF_START = 5;
 const GROW_SECONDS = 8;
 const NOISE_SECONDS = 12;
@@ -38,7 +40,7 @@ export class Rot extends PartyWalker {
     this.deaths = {
       sink: ['The Rot took you', 'It slows you, gets into you, and pulls you under. Salt holds it back and a flare burns it off for a while.'],
     };
-    this.order = new Map(this.level.cells.map((cell, i) => [cell, i]));
+    this.order = new Map(this.level.floor.map((cell, i) => [cell, i]));
     this.reset();
   }
 
@@ -134,7 +136,7 @@ export class Rot extends PartyWalker {
   spread(party) {
     const { level } = this;
     this.noises = this.noises.filter((noise) => noise.until > this.alive);
-    const room = Math.floor(level.floor.length * MOST_OF_FLOOR) - this.cells.size;
+    const room = Math.min(MOST_CELLS, Math.floor(level.floor.length * MOST_OF_FLOOR)) - this.cells.size;
     const spreadMul = this.handicapSpreadMul ?? 1;
     const count = Math.min(room, MOST_PER_WAVE, Math.max(1, Math.round((1 + Math.floor(this.alive / 80) + Math.round(this.anger)) * spreadMul)));
     const [start] = level.find('S');
@@ -146,7 +148,7 @@ export class Rot extends PartyWalker {
       const edge = new Map();
       for (const cell of this.cells.keys()) {
         for (const [dr, dc] of SIDES) {
-          const next = level.at(cell.row + dr, cell.col + dc);
+          const next = level.step(cell, dr, dc);
           if (!next || this.cells.has(next) || level.blocksMovement(next) || next.char === 'X') continue;
           if (between(next, start) < CLEAR_OF_START || (this.burnt.get(next) ?? 0) > this.alive || this.held(next)) continue;
           const drawn = pull.reduce((sum, { x, z, weight }) => sum + weight * Math.max(0, 1 - between(next, { x, z }) / WARMTH_RANGE) ** 2, 0);
@@ -220,7 +222,7 @@ export class Rot extends PartyWalker {
 
   applyNet({ cells }) {
     if (!cells) return;
-    const now = new Set(cells.map((i) => this.level.cells[i]).filter(Boolean));
+    const now = new Set(cells.map((i) => this.level.floor[i]).filter(Boolean));
     for (const cell of this.cells.keys()) if (!now.has(cell)) this.cells.delete(cell);
     for (const cell of now) if (!this.cells.has(cell)) this.cells.set(cell, 0.05);
   }

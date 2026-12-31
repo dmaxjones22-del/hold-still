@@ -690,7 +690,9 @@ renderer.setAnimationLoop((now) => {
     frames = 0;
     countedFrom = now;
   }
+  const unfold = game.world.foldStoreys(game.scene, game.camera);
   post.render(game.scene, game.camera, game.time, game.look, ui.screen === 'hud' && game.heldView.visible ? game.heldView : null);
+  unfold();
 });
 
 // A hidden tab gets no animation frames, and its own timers slow to a crawl. A worker's timer keeps its pace, so a

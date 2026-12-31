@@ -10,6 +10,8 @@ import { CELL } from './level.js';
  * Player audio maps transmission to low-pass + gain (see AudioEngine.output / voice muffler).
  */
 export const OCCLUSION = {
+  /** What gets through the floor between two storeys; two floors let through this much of that. */
+  FLOOR: 0.34,
   // Through a solid when no opening path is found (before per-kind pierce).
   THROUGH: {
     wall: 0.22,   // # and closed exit
@@ -125,6 +127,38 @@ function portalsNear(level, ax, az, bx, bz) {
   return scored.slice(0, OCCLUSION.MAX_PORTALS).map((entry) => entry.cell);
 }
 
+/** Lengths of the last few walks measured, because the monster's voice asks for the same one many times a second. */
+const walks = new WeakMap();
+function walkBetween(level, ax, az, bx, bz) {
+  const from = level.cellAt(ax, az), to = level.cellAt(bx, bz);
+  if (!from || !to) return 0;
+  const measure = () => {
+    const path = (level.route ?? level.findPath).call(level, from.x, from.z, to.x, to.z);
+    let length = 0, last = from;
+    for (const cell of path) {
+      // Changing storey is one step, however far apart the plan keeps them.
+      length += level.storeys ? Math.hypot(level.fold(cell, last.x).x - last.x, cell.z - last.z) : Math.hypot(cell.x - last.x, cell.z - last.z);
+      last = cell;
+    }
+    return length;
+  };
+  if (level.barred || level.sealed) return measure();
+  if (!walks.has(level)) walks.set(level, new Map());
+  const known = walks.get(level), key = `${from.row},${from.col},${to.row},${to.col}`;
+  if (!known.has(key)) {
+    if (known.size > 60) known.delete(known.keys().next().value);
+    known.set(key, measure());
+  }
+  return known.get(key);
+}
+
+/** How much gets there along the halls and stairs. 0 if there is no way through. */
+function alongHalls(level, ax, az, bx, bz, len) {
+  const via = walkBetween(level, ax, az, bx, bz);
+  if (!via) return 0;
+  return Math.max(OCCLUSION.CORRIDOR_MIN, OCCLUSION.CORRIDOR_BASE - Math.max(0, via - len) * OCCLUSION.CORRIDOR_EXTRA_M);
+}
+
 /**
  * How much sound gets from (ax,az) to (bx,bz).
  * @param {object} [opts]
@@ -134,6 +168,14 @@ function portalsNear(level, ax, az, bx, bz) {
 export function soundOcclusion(level, ax, az, bx, bz, { pierceKind = null } = {}) {
   if (!level?.canSee) return { transmission: 1, path: 'direct' };
   if (level.canSee(ax, az, bx, bz)) return { transmission: 1, path: 'direct' };
+  const floors = level.storeys ? Math.abs(level.storeyOf(ax) - level.storeyOf(bx)) : 0;
+  if (floors) {
+    // Straight through the floor, or round by the stairs if that is easier.
+    const there = level.fold({ x: bx, z: bz }, ax);
+    const span = Math.hypot(there.x - ax, there.z - az, there.y - level.heightAt(ax, az));
+    const t = Math.max(OCCLUSION.FLOOR ** floors, span >= OCCLUSION.CORRIDOR_MIN_SPAN ? alongHalls(level, ax, az, bx, bz, span) : 0);
+    return applyPierce({ transmission: t, path: 'wall' }, pierceKind);
+  }
 
   const dx = bx - ax;
   const dz = bz - az;
@@ -175,24 +217,8 @@ export function soundOcclusion(level, ax, az, bx, bz, { pierceKind = null } = {}
     && typeof level.findPath === 'function'
     && typeof level.cellAt === 'function'
   ) {
-    const path = level.findPath(ax, az, bx, bz);
-    if (path.length) {
-      let x = ax;
-      let z = az;
-      let via = 0;
-      for (const cell of path) {
-        via += Math.hypot(cell.x - x, cell.z - z);
-        x = cell.x;
-        z = cell.z;
-      }
-      via += Math.hypot(bx - x, bz - z);
-      const extra = Math.max(0, via - len);
-      const t = Math.max(
-        OCCLUSION.CORRIDOR_MIN,
-        OCCLUSION.CORRIDOR_BASE - extra * OCCLUSION.CORRIDOR_EXTRA_M,
-      );
-      return applyPierce({ transmission: t, path: 'diffract' }, pierceKind);
-    }
+    const t = alongHalls(level, ax, az, bx, bz, len);
+    if (t) return applyPierce({ transmission: t, path: 'diffract' }, pierceKind);
   }
 
   // Straight through solid geometry — no open route around.

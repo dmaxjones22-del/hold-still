@@ -677,11 +677,12 @@ check('co-op: nothing a host sends as extra state gets through unchecked', () =>
   assert.ok(!('evil' in monster.net));
 });
 
+const { MOST_CELLS } = await import('../src/monsters/rot.js');
 check('co-op: the Rot at its largest on the largest map still fits', () => {
   for (const map of Object.values(MAPS)) {
     const { monster, level } = setup('rot', { map });
     monster.cells.clear();
-    for (const cell of level.floor.slice(0, Math.floor(level.floor.length * 0.45))) monster.cells.set(cell, { age: 1 });
+    for (const cell of level.floor.slice(-Math.min(MOST_CELLS, Math.floor(level.floor.length * 0.45)))) monster.cells.set(cell, { age: 1 });
     const sent = JSON.parse(JSON.stringify({ monster: writeThreatBody(monster, level) }));
     assert.ok(JSON.stringify(sent).length < 5000, `${map.id}: ${JSON.stringify(sent).length}`);
     assert.equal(readSnapshot(sent).monster.net.cells.length, monster.cells.size, map.id);

@@ -167,6 +167,7 @@ export class Wraith extends PartyWalker {
     this.x += Math.sin(this.heading) * speed * dt;
     this.z += Math.cos(this.heading) * speed * dt;
     const stopped = this.crossesSalt(from);
+    this.level.cross(this);
     if (!stopped && this.level.cellAt(this.x, this.z)) return true;
     Object.assign(this, from);
     this.giveUp();
