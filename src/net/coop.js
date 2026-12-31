@@ -414,6 +414,7 @@ export class CoopSession {
         escaped: this.escaped,
         sliding: player.slideFor > 0,
         reviving: reviving(this.playerId),
+        checkpointWake: this._checkpointWake?.has(this.playerId) === true,
       }),
       ...[...this.remotes.values()].map((remote) => describe(remote, {
         id: remote.id,
@@ -429,6 +430,7 @@ export class CoopSession {
         sliding: remote.sliding,
         ack: remote.ack,
         reviving: reviving(remote.id),
+        checkpointWake: this._checkpointWake?.has(remote.id) === true,
       })),
     ];
   }
@@ -653,7 +655,7 @@ export class CoopSession {
       this.downed = state.downed;
       player.downed = !!state.downed;
       this.dead = false;
-      if (!state.downed && between(player, state) > 3) game.wakeAt(state);
+      if (state.checkpointWake) game.wakeAt(state);
     }
     if (state.escaped && !this.escaped) this._enterEscapedLocal();
     this.escaped = state.escaped;
@@ -1494,12 +1496,14 @@ export class CoopSession {
     this.bleed.clear();
     this._standUp();
     this.game.wakeAt(spot);
+    this._checkpointWake = new Set([this.playerId, ...this.remotes.keys()]);
     for (const remote of this.remotes.values()) {
       remote.downed = false;
       remote.dead = false;
       remote.moveTo(spot.x, spot.z, { holdPose: true });
     }
     this.net.state(this.buildSnapshot());
+    this._checkpointWake = null;
   }
 
   _checkTeamWipe(reason) {

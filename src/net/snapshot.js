@@ -200,6 +200,7 @@ function readPlayer(raw) {
     selected: whole(raw.selected, 0, INVENTORY_SIZE - 1),
     ack: whole(raw.ack, 0, Number.MAX_SAFE_INTEGER),
     reviving,
+    checkpointWake: raw.checkpointWake === true,
   };
 }
 

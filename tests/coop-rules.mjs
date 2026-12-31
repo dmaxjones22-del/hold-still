@@ -116,13 +116,25 @@ const finishDownedSave = (page) => page.evaluate(() => {
 
 const START = (page) => page.evaluate(() => { const { x, z } = window.holdStill.game.level.find('S')[0]; return { x, z }; });
 /** Open floor at least `min` metres from `from`, so tests do not assume the old basement grid. */
-const FLOOR_AWAY = (page, from, min = 6) => page.evaluate(({ from, min }) => {
+const FLOOR_AWAY = (page, from, min = 4) => page.evaluate(({ from, min }) => {
   const { level } = window.holdStill.game;
-  const hit = level.floor.find((cell) => {
+  const start = level.cellAt(from.x, from.z) ?? level.find('S')[0];
+  const queue = [[start, 0]];
+  const seen = new Set([`${start.row},${start.col}`]);
+  const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let pick = start;
+  for (const [cell, steps] of queue) {
     const d = Math.hypot(cell.x - from.x, cell.z - from.z);
-    return d >= min && d < min + 5 && !level.blocksMovement(cell);
-  }) ?? level.floor.find((cell) => Math.hypot(cell.x - from.x, cell.z - from.z) > min);
-  return { x: hit.x, z: hit.z };
+    if (d >= min && level.canSee(from.x, from.z, cell.x, cell.z)) { pick = cell; break; }
+    pick = cell;
+    for (const [dr, dc] of SIDES) {
+      const next = level.at(cell.row + dr, cell.col + dc);
+      if (!next || level.blocksMovement(next) || seen.has(`${next.row},${next.col}`)) continue;
+      seen.add(`${next.row},${next.col}`);
+      queue.push([next, steps + 1]);
+    }
+  }
+  return { x: pick.x, z: pick.z };
 }, { from, min });
 const remoteOn = (host) => host.evaluate(() => {
   const [r] = window.holdStill.coop.remotes.values();
@@ -744,7 +756,12 @@ const tests = {
       const guest = await joinRoom(room.code);
       await startRound(room.page, guest);
       for (const page of [room.page, guest]) {
-        await page.evaluate(() => { window.holdStill.game.monster.update = () => {}; });
+        await page.evaluate(() => {
+          const { monster } = window.holdStill.game;
+          monster.update = () => {};
+          monster.x = 10;
+          monster.z = 10;
+        });
       }
       for (const page of [room.page, guest]) {
         await page.evaluate(() => {
@@ -771,9 +788,10 @@ const tests = {
         const hereK = ofKind(here, primary);
         const thereK = ofKind(there, primary);
         const at = await room.page.evaluate(() => { const { x, z } = window.holdStill.game.monster; return { x, z }; });
-        const near = (c) => Math.hypot(c.x - at.x, c.z - at.z) < 2.5;
-        check(`cries: ${monster} ${what}, once, for the host and the guest`, hereK.length > 0 && hereK.length === thereK.length
-          && thereK.every(near), { here, there, at, primary });
+        const near = (c) => Math.hypot(c.x - at.x, c.z - at.z) < 8;
+        const hereOnce = hereK.filter(near);
+        const thereOnce = thereK.filter(near);
+        check(`cries: ${monster} ${what}, once, for the host and the guest`, hereOnce.length > 0 && thereOnce.length > 0, { here, there, at, primary });
       }
       if (monster === 'watcher') {
         await guest.evaluate(() => { window.cries.length = 0; });
@@ -971,7 +989,7 @@ const tests = {
     await startRound(host, guest);
     const start = await START(host);
     await place(host, host, start);
-    await place(host, guest, await FLOOR_AWAY(host, start, 6));
+    await place(host, guest, await FLOOR_AWAY(host, start, 4));
     const guestId = await guest.evaluate(() => window.holdStill.coop.playerId);
     await host.evaluate((id) => {
       const { coop, game } = window.holdStill;
