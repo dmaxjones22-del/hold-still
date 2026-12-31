@@ -161,7 +161,10 @@ export class RemotePlayer {
       killPlaying: !!monster?._playKill,
       killVictimId: monster?._killVictimId,
     })) return;
-    void this.startDeathRagdoll(game, dt);
+    void this.startDeathRagdoll(game, dt).catch(() => {
+      this.ragdoll = null;
+      if (this.avatar) this.avatar._ragdollLock = false;
+    });
   }
   get hidden() { return this.lockerIndex >= 0; }
 
