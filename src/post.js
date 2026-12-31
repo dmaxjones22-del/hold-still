@@ -1,4 +1,5 @@
 // Renders the scene small, then blows it up through one shader: tone mapping, dither, grain, lens split and vignette.
+// The canvas itself stays at the low-res buffer size; CSS `image-rendering: pixelated` does the nearest-neighbour upscale.
 import * as THREE from 'three';
 
 // Picks a whole-number pixel size so the low-res image scales up without uneven rows.
@@ -37,12 +38,17 @@ const fragmentShader = /* glsl */ `
     vec2 fromCentre = uv - 0.5;
     float edge = dot(fromCentre, fromCentre);
 
-    vec2 split = fromCentre * edge * (0.02 + uFear * 0.07) * uDistortion;
-    vec3 colour = vec3(
-      texture2D(uScene, uv + split).r,
-      texture2D(uScene, uv).g,
-      texture2D(uScene, uv - split).b
-    );
+    vec3 colour;
+    if (uDistortion > 0.001) {
+      vec2 split = fromCentre * edge * (0.02 + uFear * 0.07) * uDistortion;
+      colour = vec3(
+        texture2D(uScene, uv + split).r,
+        texture2D(uScene, uv).g,
+        texture2D(uScene, uv - split).b
+      );
+    } else {
+      colour = texture2D(uScene, uv).rgb;
+    }
 
     colour = 1.0 - exp(-colour * 1.15 * uBrightness);
     colour = pow(colour, vec3(1.0 / 2.2));
@@ -78,7 +84,10 @@ const fragmentShader = /* glsl */ `
       colour = mix(colour, vec3(0.62, 0.74, 0.8) * (0.35 + feather * 0.4 + luma), ice * uFrost * 0.6);
     }
 
-    colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.045 + uFear * 0.05) * uGrain;
+    // Half the old film-grain amplitude (was 0.045 + fear * 0.05). Setting still scales it, including off.
+    if (uGrain > 0.001) {
+      colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.0225 + uFear * 0.025) * uGrain;
+    }
     colour = floor(colour * 32.0 + bayer4(pixel)) / 32.0;
 
     colour = mix(colour, uTint, uTintAmount);
@@ -145,10 +154,13 @@ export class PostProcess {
 
   resize(width, height) {
     const pixelSize = Math.max(1, Math.round(height / TARGET_LINES[this.resolution]));
-    this.renderer.setSize(width, height, false);
-    this.target.setSize(Math.ceil(width / pixelSize), Math.ceil(height / pixelSize));
-    this.uniforms.uPixelSize.value = pixelSize;
-    this.uniforms.uResolution.value.set(this.target.width, this.target.height);
+    const bufW = Math.max(1, Math.ceil(width / pixelSize));
+    const bufH = Math.max(1, Math.ceil(height / pixelSize));
+    // Keep the drawing buffer at the low-res size. The page CSS already stretches #view with pixelated scaling.
+    this.renderer.setSize(bufW, bufH, false);
+    this.target.setSize(bufW, bufH);
+    this.uniforms.uPixelSize.value = 1;
+    this.uniforms.uResolution.value.set(bufW, bufH);
   }
 
   /** Compiles what the held view draws with, so the first item picked up doesn't stall a frame. */
