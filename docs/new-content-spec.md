@@ -26,7 +26,11 @@ finished model.
 
 ## Kill clips
 
-These are in the GLBs now (clean + gore, plus co-op paired and gore survivor clips). Extra names still work if added later.
+These are in the GLBs now, clean and gore, with a matching victim clip for co-op. Extra `Kill` clips are picked up too.
+
+To swap in new files from the animator, run `node scripts/import-animator.mjs <folder>`. It copies the GLBs the game uses and
+adds or updates their rows in the two `coop/` mapping files, leaving every other row alone. If a clip was renamed, change its
+name in `src/models/killClips.js` too. Check with `npm test` and `npm run test:new-kills`.
 
 | Creature | Clean kill now in the GLB | Gore |
 |---|---|---|
@@ -36,13 +40,8 @@ These are in the GLBs now (clean + gore, plus co-op paired and gore survivor cli
 | Inquisitor | `Kill 1 Confession` | `Gore Kill 1 Neck Sever` |
 | Caller | `Kill 1 Called to the lair` | `Gore Kill 1 Unhinged Bite` |
 | Reflection | `Kill 1 Out of the mirror` | `Gore Kill 1 Grinning Tear` |
-
-Still waiting (a name starts being used as soon as that clip is in the file). `EXPECTED_KILL_CLIPS` in `src/models/killClips.js`:
-
-| Creature | Clip 1 | Clip 2 | Clip 3 |
-|---|---|---|---|
-| Sleeper | `Kill 1 Wide awake` | `Kill 2 Do not wake it` | `Kill 3 Dragged under` |
-| Illusioner | `Kill 1 Not a door` | `Kill 2 Nobody there` | `Kill 3 It was never real` |
+| Sleeper | `Kill 1 Woken hunger` | `Gore Kill 1 Split Maw` |
+| Illusioner | `Kill 1 Haze falls` | `Gore Kill 1 Shattered Mask` |
 
 The Rot needs none: the camera sinks into the floor.
 
@@ -57,9 +56,11 @@ Each GLB with a kill clip needs:
 For co-op, what teammates see is a victim clip in `assets/models/animated/coop/survivor-paired-kills.glb`, listed in
 `coop/mapping.json`. For gore versions add rows to `coop/gore_mapping.json`. Both use the creature names in
 `KIND_TO_CHARACTER` (`src/models/coopPairedKills.js`): Wraith, Mourner, Cold One, Inquisitor, Sleeper, Caller, Reflection,
-Illusioner. Until then the victim plays `Death`.
+Illusioner. Without one the victim plays `Death`. Both halves are played from the killer's own spot and heading, so the victim's
+`Root` has to start in front of the killer (1.45 m). In co-op a kill is only shown when it takes the last survivor.
 
-The Inquisitor's `Interrogate` is not a kill clip. In co-op it plays after the kill, with the victim's head 0.8 m in front of it.
+The Inquisitor's `Interrogate` is not a kill clip. In co-op it plays after the kill. Its victim clip,
+`Coop Inquisitor - Interrogate`, is in the file but not used yet.
 
 ## Main monsters
 
