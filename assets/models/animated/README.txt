@@ -20,8 +20,9 @@ EXTRA FILES
 - Hunger patches: the small spreading pieces.
 
 KILLS FOR THE NEWER THREATS
-Wraith, Mourner, Cold One, Inquisitor, Caller and Reflection each have Kill 1 and Gore Kill 1, with PlayerCamera, Eyelids and Gore.
-The Sleeper and Illusioner use Max's models without kill clips yet (fallback kill camera). The Rot has no body; its catch sinks the camera.
+Wraith, Mourner, Cold One, Inquisitor, Caller, Reflection, Sleeper, Illusioner and Rot each have Kill 1 and Gore Kill 1, with PlayerCamera, Eyelids and Gore.
+The Rot's play model is still the floor tiles; rot.glb is the tendril body for the kill.
+Co-op: Wraith possession uses coop/survivor-possessed.glb. Inquisitor interrogation uses Coop Inquisitor - Interrogate on the victim.
 
 SPECIAL PARTS
 - Cold One: 'Frost' (floor patch) and 'Mist' are separate objects. Hide, scale or fade them on their own.

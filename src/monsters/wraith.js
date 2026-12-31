@@ -58,10 +58,33 @@ export class Wraith extends PartyWalker {
   }
 
   update(dt, player, survivors) {
+    if (this.possessHidden) {
+      this.speed = 0;
+      if (this.model?.root) this.model.root.visible = false;
+      return;
+    }
     const party = this.living(player, survivors);
+    if ((this.frenzyFor ?? 0) > 0) {
+      this.frenzyFor -= dt;
+      this.huntFrenzy(dt, party);
+      this.inWall = this.level.isInsideSolid(this.x, this.z);
+      this.animate(dt);
+      if (this.frenzyFor <= 0) this.enter('wander');
+      return;
+    }
     if (!this.begin(dt)) this.think(dt, party);
     this.inWall = this.level.isInsideSolid(this.x, this.z);
     this.animate(dt);
+  }
+
+  /** After a failed possession: faster, and it goes for whoever is nearest. */
+  huntFrenzy(dt, party) {
+    const [near] = [...party].sort((a, b) => this.distanceTo(a) - this.distanceTo(b));
+    if (!near) return;
+    this.prey = near;
+    this.turnTowards(near, dt * FLY_TURN * 1.6);
+    if (!this.glide(FLY_SPEED * 1.35, dt)) return;
+    if (this.distanceTo(near) < GRAB) this.catchOne(near, 'claim');
   }
 
   think(dt, party) {

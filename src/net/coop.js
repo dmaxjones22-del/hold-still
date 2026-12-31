@@ -17,6 +17,7 @@ import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { pairedSurvivorClipForKill } from '../models/coopPairedKills.js';
+import { POSSESSED_CLIPS, POSSESS_ATTACK, POSSESS_FRENZY, POSSESS_GRAB, POSSESS_HUNT, POSSESS_RISE, POSSESS_SPEED } from '../models/coopPossessed.js';
 import { goreKillsForKind } from '../models/goreMapping.js';
 import { GoreKillEffects } from '../models/goreProps.js';
 import { resolveCoopVictimClip } from '../models/coopGoreKills.js';
@@ -108,6 +109,7 @@ export class CoopSession {
     this.lastDownedId = null;
     this.lastKiller = null; // host: what took them, when it was a Stray with a kill of its own
     this._stagedKill = null;
+    this.possess = null;
   }
 
   _bindNet() {
@@ -405,6 +407,7 @@ export class CoopSession {
       wildcard: game.wildcardId || null,
       wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 3),
       banished: [...(game.banished ?? [])].slice(0, 6),
+      possess: this.possess,
     };
     this.cries = [];
     this.hits = [];
@@ -445,6 +448,7 @@ export class CoopSession {
       game.audio.powerUp(game.objectives.active ? game.world.exit : game.world.generator);
     }
     game.objectives.applySnapshot(state.objectives, this.playerId);
+    this._applyPossessSnapshot(state.possess);
 
     for (const member of state.players) {
       if (member.id === this.playerId) this._applySelf(member);
@@ -831,6 +835,9 @@ export class CoopSession {
     this.lastKiller = by;
     this.tellAll(`${this.localName} is down.`, 3);
     this._checkOutcome(reason);
+    if (this.active && this.game.mode === 'playing' && by?.kind === 'wraith') {
+      this._beginWraithPossess(this.playerId, by);
+    }
     return true; // suppress solo death cinematic
   }
 
@@ -860,6 +867,9 @@ export class CoopSession {
     this.lastKiller = by;
     this._sayToAll(`${remote.name} is down.`, 3);
     this._checkOutcome(reason);
+    if (this.active && this.game.mode === 'playing' && by?.kind === 'wraith') {
+      this._beginWraithPossess(id, by);
+    }
   }
 
   _enterDownedLocal() {
@@ -914,6 +924,13 @@ export class CoopSession {
         this._wakeEveryone(spot);
         return;
       }
+      if (this.possess?.phase === 'kill' && !this.livingSurvivors().length) {
+        this.teamWipeKill = true;
+        this._teamWipeReason = reason || 'chase';
+        this.possess = null;
+        return;
+      }
+      if (this.possess) return;
       if (this._beginTeamWipeKill(reason || 'chase')) return;
       this._finish({ escaped: false, reason: reason || 'chase', title: 'No one made it', note: 'Everyone was caught. It is still down there.' });
     }
@@ -974,6 +991,175 @@ export class CoopSession {
     });
   }
 
+  stageInterrogateVictim(monster, prey) {
+    const clip = pairedSurvivorClipForKill('inquisitor', 'Interrogate');
+    if (!clip) return;
+    const id = prey.id ?? this.playerId;
+    const victim = this.remotes.get(id);
+    if (!victim) return;
+    victim._pairedKillClip = clip;
+    victim._pairedKillLoop = true;
+    victim.killer = monster;
+  }
+
+  _clearInterrogateVictim() {
+    const monster = this.game.monster;
+    if (monster?.kind === 'inquisitor' && monster.state === 'interrogate') return;
+    for (const remote of this.remotes.values()) {
+      if (!remote._pairedKillLoop) continue;
+      remote._pairedKillClip = null;
+      remote._pairedKillLoop = false;
+    }
+  }
+
+  _possessBody() {
+    if (!this.possess) return null;
+    if (this.possess.id === this.playerId) return this.game.player;
+    return this.remotes.get(this.possess.id) ?? null;
+  }
+
+  _beginWraithPossess(victimId, monster) {
+    if (this.possess || this.teamWipeKill || this.resolved) return false;
+    if (!this.livingSurvivors().length) return false;
+    const goreOn = typeof window !== 'undefined' && window.holdStillUI?.settings?.values?.gore !== false;
+    const pick = pickKillClip('wraith', monster._killClipIndex, goreOn, monster.model?.actions);
+    if (!pick?.name) return false;
+    const at = this.remotes.get(victimId) ?? this.game.player;
+    this.possess = {
+      id: victimId, phase: 'kill', t: 0, x: at.x, z: at.z, yaw: monster.heading,
+    };
+    this.lastKiller = monster;
+    monster._killClipIndex = pick.index;
+    monster._killClipName = pick.name;
+    monster._goreKillEntry = pick.goreEntry ?? null;
+    monster._playKill = true;
+    monster.model?.setKillView?.(true, pick.showGore);
+    monster.model?.playClip?.(pick.name, { once: true, fade: 0.08 });
+    monster._killVictimId = victimId;
+    monster.heading = Math.atan2(at.x - monster.x, at.z - monster.z);
+    this._stageVictim(monster, victimId, pick.name, pick.goreEntry, goreOn);
+    this.syncKillClip(pick.index, pick.name, pick.showGore, victimId, monster);
+    return true;
+  }
+
+  _tickPossess(dt) {
+    if (!this.possess || !this.isHost) return;
+    const { game } = this;
+    const monster = this.lastKiller?.kind === 'wraith' ? this.lastKiller : game.monster;
+    const body = this._possessBody();
+    if (!body) {
+      this.possess = null;
+      return;
+    }
+    if (this.possess.phase === 'kill') {
+      this.stepKill(monster, dt);
+      if (!monster.model?.killClipFinished?.()) return;
+      monster._playKill = false;
+      monster._killVictimId = undefined;
+      monster.model?.setKillView?.(false, false);
+      monster.possessHidden = true;
+      monster.visible = false;
+      if (monster.model?.root) monster.model.root.visible = false;
+      const victim = this.remotes.get(this.possess.id);
+      if (victim) {
+        victim._pairedKillClip = null;
+        victim._possessedClip = POSSESSED_CLIPS.rise;
+      }
+      this.possess.phase = 'rise';
+      this.possess.t = 0;
+      return;
+    }
+    if (this.possess.phase === 'rise') {
+      this.possess.t += dt;
+      if (this.possess.t < POSSESS_RISE) return;
+      const victim = this.remotes.get(this.possess.id);
+      if (victim) victim._possessedClip = POSSESSED_CLIPS.walk;
+      this.possess.phase = 'hunt';
+      this.possess.t = 0;
+      return;
+    }
+    if (this.possess.phase === 'attack') {
+      this.possess.t += dt;
+      if (this.possess.t < POSSESS_ATTACK) return;
+      if (this.livingSurvivors().length) {
+        const victim = this.remotes.get(this.possess.id);
+        if (victim) victim._possessedClip = POSSESSED_CLIPS.walk;
+        this.possess.phase = 'hunt';
+        return;
+      }
+      this.possess = null;
+      this._finish({
+        escaped: false, reason: 'chase', title: 'No one made it',
+        note: 'It took them, then wore the body.',
+      });
+      return;
+    }
+    if (this.possess.phase === 'hunt') {
+      this.possess.t += dt;
+      const party = this.livingSurvivors();
+      const [near] = [...party].sort((a, b) => between(body, a) - between(body, b));
+      if (near) {
+        const dx = near.x - body.x;
+        const dz = near.z - body.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        const nx = body.x + (dx / dist) * POSSESS_SPEED * dt;
+        const nz = body.z + (dz / dist) * POSSESS_SPEED * dt;
+        if (game.level.cellAt(nx, nz) && !game.level.isInsideSolid(nx, nz)) {
+          body.x = nx;
+          body.z = nz;
+        }
+        body.yaw = Math.atan2(dx, dz);
+        this.possess.x = body.x;
+        this.possess.z = body.z;
+        this.possess.yaw = body.yaw;
+        if (dist < POSSESS_GRAB) {
+          const victim = this.remotes.get(this.possess.id);
+          if (victim) victim._possessedClip = POSSESSED_CLIPS.attack;
+          this.possess.phase = 'attack';
+          this.possess.t = 0;
+          if (near === game.player) this.onLocalCaught('chase', monster);
+          else this.downRemote(near.id, 'chase', monster);
+          return;
+        }
+      }
+      if (this.possess.t < POSSESS_HUNT) return;
+      const victim = this.remotes.get(this.possess.id);
+      if (victim) victim._possessedClip = null;
+      monster.possessHidden = false;
+      monster.visible = true;
+      if (monster.model?.root) monster.model.root.visible = true;
+      monster.frenzyFor = POSSESS_FRENZY;
+      monster.x = this.possess.x;
+      monster.z = this.possess.z;
+      this.possess = null;
+    }
+  }
+
+  _applyPossessSnapshot(possess) {
+    this.possess = possess && possess.phase ? possess : null;
+    const wraith = this.game.monster.kind === 'wraith' ? this.game.monster : null;
+    const hide = this.possess && this.possess.phase !== 'kill';
+    if (wraith) {
+      wraith.possessHidden = !!hide;
+      wraith.visible = !hide;
+      if (wraith.model?.root) wraith.model.root.visible = !hide;
+    }
+    for (const remote of this.remotes.values()) {
+      if (!this.possess || remote.id !== this.possess.id) {
+        if (remote._possessedClip) remote._possessedClip = null;
+        continue;
+      }
+      remote.x = this.possess.x;
+      remote.z = this.possess.z;
+      remote.yaw = this.possess.yaw;
+      remote._possessedClip = {
+        rise: POSSESSED_CLIPS.rise,
+        hunt: POSSESSED_CLIPS.walk,
+        attack: POSSESSED_CLIPS.attack,
+      }[this.possess.phase] ?? null;
+    }
+  }
+
   /** Host: the whole team was down, and the mission has them start again here. */
   _wakeEveryone(spot) {
     this.revives.clear();
@@ -1012,6 +1198,7 @@ export class CoopSession {
       const distance = between(this.game.player, remote.at);
       if (distance <= REVIVE_RANGE && (!nearest || distance < between(this.game.player, nearest.at))) nearest = remote;
     }
+    if (this.possess && nearest?.id === this.possess.id) nearest = null;
     this.reviveCandidate = nearest;
     if (!nearest) return null;
     if (!keys.has('KeyE')) return `[E] Revive ${nearest.name}`;
@@ -1112,6 +1299,8 @@ export class CoopSession {
       this._tickRevives(now);
       this._hostCheckExit();
       if (this.teamWipeKill) this._tickTeamWipeKill(dt);
+      if (this.possess) this._tickPossess(dt);
+      this._clearInterrogateVictim();
       if (this.game.mode !== 'playing') return;
       this.stateAcc += dt;
       if (this.stateAcc >= 1 / SNAPSHOT_HZ) {

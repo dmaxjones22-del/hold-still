@@ -38,6 +38,7 @@ export const KIND_TO_CHARACTER = {
   cold: 'Cold One',
   inquisitor: 'Inquisitor',
   sleeper: 'Sleeper',
+  rot: 'Rot',
   caller: 'Caller',
   reflection: 'Reflection',
   illusioner: 'Illusioner',
@@ -96,7 +97,7 @@ export function pairedSurvivorClipForKill(kind, monsterKillClip) {
  * Play a paired victim clip on a survivor avatar (GlbRemoteBody / GlbSurvivorModel shape).
  * @returns {boolean} false → caller should fall back to Death
  */
-export function playPairedKillOnAvatar(avatar, survivorClipName) {
+export function playPairedKillOnAvatar(avatar, survivorClipName, { loop = false } = {}) {
   if (!avatar?.mixer || !avatar.mesh || !pairedSourceRoot) return false;
   const sourceClip = pairedClips.get(survivorClipName);
   if (!sourceClip) return false;
@@ -104,8 +105,8 @@ export function playPairedKillOnAvatar(avatar, survivorClipName) {
   const action = avatar.mixer.clipAction(sourceClip);
   const prev = avatar._current;
   action.reset();
-  action.setLoop(THREE.LoopOnce, 1);
-  action.clampWhenFinished = true;
+  action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+  action.clampWhenFinished = !loop;
   action.fadeIn(0.08).play();
   if (prev && prev !== action) action.crossFadeFrom(prev, 0.08, false);
   avatar._current = action;

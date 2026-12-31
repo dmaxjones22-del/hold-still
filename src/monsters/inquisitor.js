@@ -232,6 +232,7 @@ export class Inquisitor extends PartyWalker {
     this.restFor = 0;
     this.enter('interrogate');
     cry(this, 'interrogate');
+    coop.stageInterrogateVictim?.(this, prey);
   }
 
   /** Whoever is given up isn't told. The way it comes straight at them is the only sign. */

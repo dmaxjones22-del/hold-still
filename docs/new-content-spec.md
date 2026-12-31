@@ -40,14 +40,11 @@ name in `src/models/killClips.js` too. Check with `npm test` and `npm run test:n
 | Inquisitor | `Kill 1 Confession` | `Gore Kill 1 Neck Sever` |
 | Caller | `Kill 1 Called to the lair` | `Gore Kill 1 Unhinged Bite` |
 | Reflection | `Kill 1 Out of the mirror` | `Gore Kill 1 Grinning Tear` |
+| Sleeper | `Kill 1 Woken hunger` | `Gore Kill 1 Split Maw` |
+| Illusioner | `Kill 1 Haze falls` | `Gore Kill 1 Shattered Mask` |
+| Rot | `Kill 1 Pulled under` (`rot.glb` tendril; tiles stay Max) | `Gore Kill 1 Dragged Under` |
 
-Still waiting (a name starts being used as soon as that clip is in the file):
-
-| Creature | Notes |
-|---|---|
-| Sleeper | Max's model is in; kill clips not yet. Fallback kill camera (Attack). |
-| Illusioner | Max's model + exposed are in; kill clips not yet. Fallback kill camera (Attack). |
-| Rot | Max's 2 m tiles are in; no body. Its catch sinks the camera. |
+Co-op only: after a Wraith kill with someone still up, the corpse rises (`Possessed Rise` / Idle / Walk / Attack), hunts for 45 s, then the Wraith frenzies ~20 s if it caught no one. Solo still ends on the kill. The Inquisitor's interrogation uses looping `Coop Inquisitor - Interrogate` on the downed body.
 
 
 Each GLB with a kill clip needs:

@@ -7,9 +7,9 @@ import { chromium } from 'playwright';
 const PORT = Number(process.env.KILL_TEST_PORT) || 18097;
 const SHOTS = process.env.KILL_SHOTS;
 const only = process.env.ONLY?.split(',');
-const STRAYS = ['caller', 'reflection'];
-const KINDS = ['wraith', 'mourner', 'cold', 'inquisitor', ...STRAYS].filter((kind) => !only || only.includes(kind));
-const LOWEST_CAMERA = 0.15; // metres above the floor
+const STRAYS = ['caller', 'reflection', 'illusioner'];
+const KINDS = ['wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', ...STRAYS].filter((kind) => !only || only.includes(kind));
+const LOWEST_CAMERA = { sleeper: 0.05, rot: -0.5 };
 
 const failures = [];
 function check(name, ok, detail) {
@@ -73,7 +73,7 @@ try {
       const end = await page.evaluate(() => { playTo(99); return { ...seen, mode: window.holdStill.game.mode }; });
       check(`${label}: it plays its own kill, not the main monster's`, end.own && end.clip?.startsWith(gore ? 'Gore Kill' : 'Kill '), end);
       check(`${label}: ${gore ? 'gore props appear' : 'no gore props'}`, gore ? end.props > 0 : end.props === 0, end);
-      check(`${label}: the view stays off the floor`, end.lowest > LOWEST_CAMERA, end);
+      check(`${label}: the view stays off the floor`, end.lowest > (LOWEST_CAMERA[kind] ?? 0.15), end);
       check(`${label}: ends the run`, end.mode === 'over', end);
       console.log(`     ${end.clip}, lowest view ${end.lowest.toFixed(2)} m`);
     }

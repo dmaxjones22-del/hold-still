@@ -28,6 +28,9 @@ export const CLEAN_KILL_CLIPS = {
   inquisitor: ['Kill 1 Confession'],
   caller: ['Kill 1 Called to the lair'],
   reflection: ['Kill 1 Out of the mirror'],
+  sleeper: ['Kill 1 Woken hunger'],
+  illusioner: ['Kill 1 Haze falls'],
+  rot: ['Kill 1 Pulled under'],
 };
 
 export function monsterHasKillClips(kind) {

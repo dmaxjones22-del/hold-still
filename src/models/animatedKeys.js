@@ -43,6 +43,7 @@ export const ANIMATED_FILE = {
   sleeper: 'animated/sleeper.glb',
   illusioner: 'animated/illusioner.glb',
   'illusioner-exposed': 'animated/illusioner-exposed.glb',
+  rot: 'animated/rot.glb',
   'rot-floor-1-film': 'animated/rot/rot-floor-1-film.glb',
   'rot-floor-1-film-dead': 'animated/rot/rot-floor-1-film-dead.glb',
   'rot-floor-2-growth': 'animated/rot/rot-floor-2-growth.glb',

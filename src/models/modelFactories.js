@@ -10,6 +10,7 @@ import {
 import { SwarmRiggedModel } from './swarmRigged.js';
 import { playPairedKillOnAvatar } from './coopPairedKills.js';
 import { playGoreKillOnAvatar } from './coopGoreKills.js';
+import { playPossessedOnAvatar } from './coopPossessed.js';
 
 const CROSSFADE = 0.2;
 
@@ -28,12 +29,16 @@ function createBody(key, options = {}) {
 
 function playSurvivorClip(avatar, clip) {
   if (!avatar?.mixer || !clip?.name) return;
+  if (clip.pairedPossessed) {
+    if (avatar._clipName !== clip.name) playPossessedOnAvatar(avatar, clip.name, { loop: !clip.once });
+    return;
+  }
   if (clip.pairedCoop) {
     if (avatar._clipName !== clip.name) {
       const tryGore = clip.name?.startsWith('Surv Gore');
       const played = tryGore
         ? playGoreKillOnAvatar(avatar, clip.name)
-        : playPairedKillOnAvatar(avatar, clip.name);
+        : playPairedKillOnAvatar(avatar, clip.name, { loop: clip.loop });
       if (!played) playSurvivorClip(avatar, { name: 'Death', once: true });
     }
     return;
@@ -674,6 +679,11 @@ export class IllusionerRiggedBody extends RiggedBody {
       void this.setMaskPicture(maskKeyForProp(near?.prop));
     }
     if (threat?.state === 'haze' && threat.stateTime > 1.05) this.setExposed();
+    this.mesh.traverse((node) => {
+      const index = node.morphTargetDictionary?.['Haze gone'];
+      if (index == null) return;
+      if (!threat?._playKill) node.morphTargetInfluences[index] = 0;
+    });
   }
 }
 
@@ -783,8 +793,29 @@ export function createSleeperModel() {
   return new SleeperRiggedBody();
 }
 
-/** The Rot is drawn by its own growth (rotGrowth.js); this only satisfies what the game asks of a monster's body. */
+/** Floor tiles are the Rot in play; rot.glb is the tendril body for its kill camera. */
+export class RotKillBody extends RiggedBody {
+  constructor() {
+    super('rot', { kind: 'rot' });
+    this.root.visible = false;
+  }
+
+  setKillView(show, goreOn = false) {
+    this.root.visible = !!show;
+    super.setKillView(show, goreOn);
+  }
+
+  update(dt, pose = {}) {
+    const threat = pose.threat ?? this._animThreat;
+    this.root.visible = !!threat?._playKill;
+    super.update(dt, pose);
+  }
+}
+
 export function createRotModel() {
+  if (hasTemplate('rot') && (isRiggedTemplate('rot') || isAnimatedTemplate('rot'))) {
+    return new RotKillBody();
+  }
   const root = new THREE.Group();
   return {
     root, bodiless: true, frozen: 0, update() {}, alignFace() {}, putFaceAt() {}, setKillView() {}, setDisguise() {},

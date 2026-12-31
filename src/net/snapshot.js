@@ -81,8 +81,10 @@ function readMonster(raw) {
   if ('bait' in raw && isObject(raw.bait)) {
     monster.bait = { ...place(raw.bait), kind: text(raw.bait.kind, 24) };
   }
-  if ('killI' in raw) monster.killI = whole(raw.killI, 0, 32);
+  if ('killI' in raw) monster.killI = whole(raw.killI, 0, 64);
   if ('killVictim' in raw) monster.killVictim = whole(raw.killVictim, 0, 2 ** 31);
+  if ('visible' in raw) monster.visible = raw.visible !== false;
+  if ('frenzyFor' in raw) monster.frenzyFor = number(raw.frenzyFor, 0, 40);
   if (isObject(raw.net)) monster.net = readNet(raw.net);
   return monster;
 }
@@ -98,7 +100,7 @@ function readWildcardBody(raw) {
   if ('saltsImmuneFor' in raw) body.saltsImmuneFor = number(raw.saltsImmuneFor, 0, 40);
   if ('burnGlow' in raw) body.burnGlow = number(raw.burnGlow, 0, 10);
   if ('infectedN' in raw) body.infectedN = whole(raw.infectedN, 0, 500);
-  if ('killI' in raw) body.killI = whole(raw.killI, 0, 32);
+  if ('killI' in raw) body.killI = whole(raw.killI, 0, 64);
   if ('killVictim' in raw) body.killVictim = whole(raw.killVictim, 0, 2 ** 31);
   return body;
 }
@@ -129,7 +131,7 @@ export function writeThreatBody(threat, level) {
   if (threat.banishProgress != null) body.banishProgress = round3(threat.banishProgress);
   if ('visible' in threat) body.visible = threat.visible !== false;
   if ((threat.frozen ?? 0) > 0) body.frozen = round3(threat.frozen);
-  if ((threat.frenzyFor ?? 0) > 0) body.frenzyFor = round3(threat.frenzyFor);
+  if (threat.frenzyFor != null) body.frenzyFor = round3(threat.frenzyFor);
   if ((threat.saltsStunFor ?? 0) > 0) body.saltsStunFor = round3(threat.saltsStunFor);
   if ((threat.saltsImmuneFor ?? 0) > 0) body.saltsImmuneFor = round3(threat.saltsImmuneFor);
   if ((threat.burnGlow ?? 0) > 0) body.burnGlow = round3(threat.burnGlow);
@@ -280,6 +282,14 @@ export function readSnapshot(raw) {
     wildcardBodies: list(state.wildcardBodies, 3)
       .map((raw) => readWildcardBody(object(raw)))
       .filter((body) => body.kind),
+    possess: isObject(state.possess) ? {
+      id: whole(state.possess.id, 0, 2 ** 31),
+      phase: text(state.possess.phase, 12),
+      t: number(state.possess.t, 0, 120),
+      x: number(state.possess.x, -FAR, FAR),
+      z: number(state.possess.z, -FAR, FAR),
+      yaw: number(state.possess.yaw, -10, 10),
+    } : null,
   };
 }
 

@@ -229,7 +229,14 @@ export function resolveAnimatedMonsterClip(kind, threat) {
 
 export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   void variantKey;
-  if (remote._pairedKillClip) return { name: remote._pairedKillClip, once: true, pairedCoop: true };
+  if (remote._possessedClip) {
+    const name = remote._possessedClip;
+    const loop = name === 'Possessed Idle' || name === 'Possessed Walk';
+    return { name, once: !loop, pairedPossessed: true };
+  }
+  if (remote._pairedKillClip) {
+    return { name: remote._pairedKillClip, once: !remote._pairedKillLoop, pairedCoop: true, loop: !!remote._pairedKillLoop };
+  }
   if (remote._playDeath) return { name: 'Death', once: true };
   if (remote.sliding) return { name: 'Hurt', speed: 0.35 };
   if (remote.downed) return { name: 'Hurt', speed: 0.2 };

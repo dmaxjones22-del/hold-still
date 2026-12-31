@@ -28,7 +28,7 @@ const { ANIMATED_FILE } = await import('../src/models/animatedKeys.js');
 const { CLEAN_KILL_CLIPS, pickKillClip } = await import('../src/models/killClips.js');
 const { resolveAnimatedMonsterClip, fallbackKillClip } = await import('../src/models/animatedClips.js');
 const {
-  preloadCharacterModels, loadKeys, hasTemplate, isAnimatedTemplate, COOP_PAIRED_KEY,
+  preloadCharacterModels, loadKeys, hasTemplate, isAnimatedTemplate, COOP_PAIRED_KEY, COOP_POSSESSED_KEY,
   SURVIVOR_VARIANTS, MIMIC_VARIANTS, FACELESS_VARIANTS, REFLECTION_VARIANTS, cloneTemplate, cloneInstance,
 } = await import('../src/models/glbCache.js');
 const factories = await import('../src/models/modelFactories.js');
@@ -36,7 +36,7 @@ const factories = await import('../src/models/modelFactories.js');
 const { loadGoreMapping } = await import('../src/models/goreMapping.js');
 await loadGoreMapping();
 await preloadCharacterModels();
-await loadKeys([...Object.keys(ANIMATED_FILE), COOP_PAIRED_KEY, 'tenant-keys', 'collector-nest', 'puppeteer-perch']);
+await loadKeys([...Object.keys(ANIMATED_FILE), COOP_PAIRED_KEY, COOP_POSSESSED_KEY, 'tenant-keys', 'collector-nest', 'puppeteer-perch']);
 const { pairedSurvivorClipForKill, isCoopPairedKillsLoaded } = await import('../src/models/coopPairedKills.js');
 assert.ok(isCoopPairedKillsLoaded());
 assert.ok(pairedSurvivorClipForKill('watcher', CLEAN_KILL_CLIPS.watcher[0]));
@@ -45,7 +45,7 @@ const MAIN = [
   'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
   'collector', 'puppeteer', 'hunger', 'tenant', 'hostess', 'echo', 'hush', 'shadow', 'swarm',
   ...FACELESS_VARIANTS,
-  'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'caller', 'illusioner', 'illusioner-exposed', ...REFLECTION_VARIANTS,
+  'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'caller', 'illusioner', 'illusioner-exposed', ...REFLECTION_VARIANTS,
 ];
 for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
   assert.ok(hasTemplate(key), `missing template ${key}`);
@@ -58,10 +58,14 @@ for (const [kind, kills] of Object.entries(CLEAN_KILL_CLIPS)) {
   if (!isAnimatedTemplate(kind)) continue;
   const inst = cloneInstance(kind);
   for (const name of kills) assert.ok(inst.actions[name], `${kind} missing ${name}`);
+  if (kind === 'rot') continue; // kill-only tendril; tiles are the play body
   const threat = { kind, state: 'patrol', speed: 0, stunFor: 0, snareHold: 0, frenzyFor: 0 };
   const mapped = resolveAnimatedMonsterClip(kind, threat);
   assert.ok(inst.actions[mapped.name], `${kind} missing mapped ${mapped.name}`);
 }
+assert.ok(pairedSurvivorClipForKill('inquisitor', 'Interrogate') === 'Coop Inquisitor - Interrogate');
+const { isCoopPossessedLoaded } = await import('../src/models/coopPossessed.js');
+assert.ok(isCoopPossessedLoaded());
 
 const watcher = factories.createWatcherModel();
 assert.ok(watcher.usesAnimated && watcher._playerCamera);
@@ -98,7 +102,6 @@ for (const [kind, states] of Object.entries(STATES)) {
     assert.ok(actions[clip.name], `${kind}/${state}: no clip ${clip.name}`);
   }
   assert.ok(actions[fallbackKillClip(kind)], `${kind}: no fallback kill clip`);
-  // Sleeper, Illusioner and Rot use the fallback kill camera until Max ships kill clips.
   if (CLEAN_KILL_CLIPS[kind]) assert.ok(pickKillClip(kind, 0, false, actions)?.name, `${kind} has a kill clip`);
 }
 const wraithMaterials = [];

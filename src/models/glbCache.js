@@ -4,10 +4,12 @@ import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
 import { animatedPathForKey, ROT_KEYS } from './animatedKeys.js';
 import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.js';
+import { isCoopPossessedLoaded, loadCoopPossessed } from './coopPossessed.js';
 import { skinTexture } from '../textures.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
 
 export const COOP_PAIRED_KEY = 'survivor-paired-kills';
+export const COOP_POSSESSED_KEY = 'survivor-possessed';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
@@ -59,7 +61,7 @@ export const FACELESS_VARIANTS = ['faceless', 'faceless-grey', 'faceless-olive',
 export const REFLECTION_VARIANTS = ['reflection', 'reflection-grey', 'reflection-olive', 'reflection-rust'];
 
 /** Models whose own see-through, cut-out and glowing materials are kept. The rest are flattened to opaque. */
-const KEEPS_MATERIALS = new Set(['wraith', 'mourner', 'cold', 'inquisitor', 'caller', 'sleeper', 'illusioner', 'illusioner-exposed', ...REFLECTION_VARIANTS]);
+const KEEPS_MATERIALS = new Set(['wraith', 'mourner', 'cold', 'inquisitor', 'caller', 'sleeper', 'illusioner', 'illusioner-exposed', 'rot', ...REFLECTION_VARIANTS]);
 const STAND_IN_TINT = {};
 
 export const PROP_KEYS = [
@@ -120,6 +122,7 @@ async function loadFile(file) {
 
 export function isKeyLoaded(key) {
   if (key === COOP_PAIRED_KEY) return isCoopPairedKillsLoaded();
+  if (key === COOP_POSSESSED_KEY) return isCoopPossessedLoaded();
   if (key === 'taxidermist-poses') return poseLibraries.has('taxidermist-poses');
   return templates.has(key);
 }
@@ -341,7 +344,7 @@ export function templateFaceY(key) {
 export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
   const keys = new Set([monsterId]);
   if (monsterId === 'rot') {
-    keys.delete('rot');
+    keys.add('rot');
     for (const k of ROT_KEYS) keys.add(k);
   }
   if (monsterId === 'illusioner') keys.add('illusioner-exposed');
@@ -390,6 +393,7 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
   if (coop || missionId === 'rescue') {
     for (const k of SURVIVOR_VARIANTS) keys.add(k);
     keys.add(COOP_PAIRED_KEY);
+    keys.add(COOP_POSSESSED_KEY);
   }
   return [...keys];
 }
@@ -410,6 +414,7 @@ export async function loadKeys(keys, onProgress) {
   await Promise.all(list.map(async (key) => {
     try {
       if (key === COOP_PAIRED_KEY) await loadCoopPairedKills();
+      else if (key === COOP_POSSESSED_KEY) await loadCoopPossessed();
       else if (key === 'taxidermist-poses') await loadPoseGlb();
       else await loadGlbForKey(key);
       if (!isKeyLoaded(key)) failed.push(key);
@@ -443,6 +448,8 @@ export function getModelDebugSnapshot() {
     const tpl = templates.get(key);
     if (key === COOP_PAIRED_KEY) {
       if (isCoopPairedKillsLoaded()) entries[key] = 'coop-paired-glb';
+    } else if (key === COOP_POSSESSED_KEY) {
+      if (isCoopPossessedLoaded()) entries[key] = 'coop-possessed-glb';
     } else if (tpl) {
       entries[key] = tpl.animated ? 'animated-glb' : tpl.rigged ? 'rigged-glb' : 'static-glb';
     } else if (poseLibraries.has(key)) entries[key] = 'static-glb';

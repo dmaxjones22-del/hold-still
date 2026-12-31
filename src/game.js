@@ -1131,7 +1131,7 @@ export class Game {
   /** Clip-driven first-person kill, or legacy procedural lunge. */
   updateCaught(dt) {
     const { camera, player, killer: monster, look } = this;
-    if (monster.bodiless) {
+    if (monster.bodiless && !this._fpKill) {
       this.updateSinking();
       return;
     }
