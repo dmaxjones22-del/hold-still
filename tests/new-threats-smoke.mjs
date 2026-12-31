@@ -246,8 +246,8 @@ async function tryThreat(kind) {
   check(`${kind}: catches someone who does nothing to stop it`, mode === 'caught' || mode === 'over', { mode, reason });
   let inView = { ahead: false };
   if (kind !== 'rot') {
-    // Animator kill cameras take a beat to settle on the head; sample through the clip.
-    for (let i = 0; i < 24; i++) {
+    // Animator kill cameras take a beat to settle on the head, and the Sleeper only bites after 6 s; sample through the clip.
+    for (let i = 0; i < 46; i++) {
       await play(0.15);
       inView = await page.evaluate(() => {
         const { camera } = window.holdStill.game;
