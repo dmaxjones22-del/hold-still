@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { attachDuskCloak } from './charmWorld.js';
-import { COSMETICS, DEFAULT_COSMETICS, cleanEquippedCosmetics, cleanAppearanceColors } from './cosmetics.js';
+import { COSMETICS, DEFAULT_COSMETICS, cleanEquippedCosmetics, cleanAppearanceColors, defaultColorForSlot } from './cosmetics.js';
 
 const LAYER = 'cosmeticLayer';
 const CHARM_LAYER = 'charmWearLayer';
@@ -94,33 +94,109 @@ function clearLayer(root, key) {
   root.userData[key] = null;
 }
 
-function tintByHeight(root, { yMin, yMax, color }) {
-  if (!color) return;
-  const c = new THREE.Color(color);
-  root.traverse((n) => {
-    if (!n.isMesh || !n.material) return;
-    const box = new THREE.Box3().setFromObject(n);
-    const mid = (box.min.y + box.max.y) / 2;
-    if (mid < yMin || mid > yMax) return;
-    const mats = Array.isArray(n.material) ? n.material : [n.material];
-    for (const m of mats) {
-      if (m.color) m.color.lerp(c, 0.55);
-    }
-  });
+/**
+ * The survivor is one skinned mesh, so clothing regions cannot be tinted mesh by
+ * mesh. Regions come from the dominant skin bone of each vertex (bind-pose height
+ * when the mesh has no skin). Each region gets its own vertex colour.
+ */
+const REGION_BONES = [
+  [/^(Head|Neck)/i, 'head'],
+  [/^(Foot|Toes)/i, 'shoes'],
+  [/^(Thigh|Shin|Hips)/i, 'pants'],
+  [/^(Hand|Fing)/i, 'hands'],
+  [/^(Chest|Arm|Fore|Shoulder|Spine)/i, 'jacket'],
+];
+
+function regionForBone(name) {
+  for (const [re, region] of REGION_BONES) if (re.test(name ?? '')) return region;
+  return null;
 }
 
-function tintHead(root, color) {
-  if (!color) return;
-  const c = new THREE.Color(color);
+function regionForHeight(y) {
+  if (y >= 1.47) return 'head';
+  if (y >= 0.95) return 'jacket';
+  if (y >= 0.3) return 'pants';
+  return 'shoes';
+}
+
+function bodyMeshes(root) {
+  const out = [];
   root.traverse((n) => {
-    if (!n.isMesh || !n.material) return;
-    const box = new THREE.Box3().setFromObject(n);
-    if (box.min.y < 1.35) return;
-    const mats = Array.isArray(n.material) ? n.material : [n.material];
-    for (const m of mats) {
-      if (m.color) m.color.lerp(c, 0.4);
+    if (!n.isMesh || !n.material || !n.geometry?.attributes?.position) return;
+    // Cosmetic accessories, charm tokens and the cloak carry their own colours.
+    for (let p = n; p && p !== root.parent; p = p.parent) {
+      if (p.name === 'cosmetics' || p.name === 'wornCharms' || p === root.userData.duskCloak) return;
     }
+    out.push(n);
   });
+  return out;
+}
+
+function prepareRegionColors(mesh) {
+  if (mesh.geometry.userData.cosmeticRegions && mesh.geometry.attributes.color) return;
+  mesh.geometry = mesh.geometry.clone();
+  const geo = mesh.geometry;
+  const pos = geo.attributes.position;
+  const joints = geo.attributes.skinIndex;
+  const weights = geo.attributes.skinWeight;
+  const bones = mesh.isSkinnedMesh ? mesh.skeleton?.bones : null;
+  const regions = new Array(pos.count);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    let region = null;
+    if (bones && joints && weights) {
+      let best = 0;
+      for (let c = 1; c < 4; c++) if (weights.getComponent(i, c) > weights.getComponent(i, best)) best = c;
+      region = regionForBone(bones[joints.getComponent(i, best)]?.name);
+    }
+    if (!region) {
+      v.fromBufferAttribute(pos, i);
+      mesh.applyBoneTransform?.(i, v);
+      v.applyMatrix4(mesh.matrixWorld);
+      region = regionForHeight(v.y);
+    }
+    regions[i] = region;
+  }
+  geo.userData.cosmeticRegions = regions;
+  const colors = new Float32Array(pos.count * 3).fill(1);
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
+function ownMaterials(mesh) {
+  if (mesh.userData.cosmeticMaterialsOwned) return;
+  mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone();
+  mesh.userData.cosmeticMaterialsOwned = true;
+  for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.vertexColors = true;
+}
+
+/** dye: region -> colour, or null/undefined to leave the authored colour. */
+function paintRegions(root, dye) {
+  root.updateMatrixWorld(true);
+  for (const mesh of bodyMeshes(root)) {
+    prepareRegionColors(mesh);
+    ownMaterials(mesh);
+    const regions = mesh.geometry.userData.cosmeticRegions;
+    const attr = mesh.geometry.attributes.color;
+    const cache = {};
+    for (let i = 0; i < regions.length; i++) {
+      const region = regions[i];
+      const color = dye[region];
+      if (color == null) {
+        attr.setXYZ(i, 1, 1, 1);
+        continue;
+      }
+      const c = cache[region] ?? (cache[region] = new THREE.Color(color));
+      attr.setXYZ(i, c.r, c.g, c.b);
+    }
+    attr.needsUpdate = true;
+  }
+}
+
+/** A picked colour only repaints when it differs from the slot's natural colour. */
+function pickedColor(dye, look, slot) {
+  const picked = dye?.[slot];
+  if (picked == null) return null;
+  return picked === defaultColorForSlot(look, slot) ? null : picked;
 }
 
 function addMesh(root, spec, colorOverride) {
@@ -151,10 +227,14 @@ export function applyBodyTints(root, equipped, colors) {
   if (!root) return;
   const look = cleanEquippedCosmetics(equipped);
   const dye = cleanAppearanceColors(colors, look);
-  tintHead(root, dye.head ?? COSMETICS[look.head]?.tint);
-  tintByHeight(root, { yMin: 0.95, yMax: 1.45, color: dye.jacket });
-  tintByHeight(root, { yMin: 0.35, yMax: 0.95, color: dye.pants ?? COSMETICS[look.pants]?.tint });
-  tintByHeight(root, { yMin: -0.05, yMax: 0.28, color: dye.shoes ?? COSMETICS[look.shoes]?.tint });
+  const head = pickedColor(dye, look, 'head');
+  paintRegions(root, {
+    head,
+    hands: head,
+    jacket: pickedColor(dye, look, 'jacket'),
+    pants: pickedColor(dye, look, 'pants'),
+    shoes: pickedColor(dye, look, 'shoes'),
+  });
 }
 
 function charmToken(id, i) {

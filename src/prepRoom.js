@@ -173,7 +173,7 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
 
   async function setLook(look = {}) {
     const jacket = jacketVariantKey(look.cosmetics);
-    const key = jacket + '|' + JSON.stringify(look.cosmetics ?? {}) + '|' + (look.charmIds ?? []).join(',');
+    const key = jacket + '|' + JSON.stringify(look.cosmetics ?? {}) + '|' + (look.charmIds ?? []).join(',') + '|' + JSON.stringify(look.colors ?? {});
     if (key === lookKey && pivot?.children.length) return;
     lookKey = key;
     if (!isKeyLoaded(jacket)) await loadKeys(SURVIVOR_VARIANTS);
@@ -264,7 +264,7 @@ export function createLobbyLineup({ maxPixelRatio = 1.1 } = {}) {
 
   async function setPlayers(players) {
     const list = (players ?? []).slice(0, 4);
-    const next = list.map((p) => jacketVariantKey(p.cosmetics) + JSON.stringify(p.cosmetics) + (p.charmIds ?? []).join(',') + (p.name ?? '')).join('|');
+    const next = list.map((p) => jacketVariantKey(p.cosmetics) + JSON.stringify(p.cosmetics) + (p.charmIds ?? []).join(',') + JSON.stringify(p.colors ?? {}) + (p.name ?? '')).join('|');
     if (next === sig && row?.children.length) return;
     sig = next;
     await loadKeys(SURVIVOR_VARIANTS);

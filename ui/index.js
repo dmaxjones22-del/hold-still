@@ -452,9 +452,14 @@ export class HoldStillUI {
   }
 
   filteredSoloPerks() {
+    return this.soloPerkSlots().filter(Boolean);
+  }
+
+  /** Slot-indexed solo perks; '' marks an empty slot so later slots keep their place. */
+  soloPerkSlots() {
     const ok = this.unlockedPerkSet();
     const slots = perkEquipSlots(this.profileSnapshot().level);
-    return (this.selection.soloPerks ?? []).filter((id) => ok.has(id)).slice(0, slots);
+    return (this.selection.soloPerks ?? []).slice(0, slots).map((id) => (id && ok.has(id) ? id : ''));
   }
 
   buyPerk(perkId) {
@@ -509,6 +514,36 @@ export class HoldStillUI {
     this.setEquippedCosmetics(next);
   }
 
+  chooseLoadoutItem(id) {
+    const snap = this.profileSnapshot();
+    const slots = loadoutSlotCount(snap.level);
+    const stash = snap.stash ?? {};
+    const next = [...(this.equippedLoadout ?? [])].slice(0, slots).map((id) => id || '');
+    while (next.length < slots) next.push('');
+    const target = this.prepSlotTarget?.kind === 'stash' ? this.prepSlotTarget.index : null;
+    if (target != null && target < slots) {
+      if (next[target] === id) next[target] = '';
+      else if ((stash[id] ?? 0) > 0) {
+        const other = next.indexOf(id);
+        if (other >= 0) next[other] = next[target] ?? '';
+        next[target] = id;
+      }
+      this.prepSlotTarget = null;
+    } else if (next.includes(id)) {
+      next.splice(next.indexOf(id), 1);
+    } else if ((stash[id] ?? 0) > 0) {
+      const empty = next.length < slots ? next.length : 0;
+      next[empty] = id;
+    }
+    this.setEquippedLoadout(next);
+  }
+
+  removeLoadoutSlot(index) {
+    const next = [...(this.equippedLoadout ?? [])];
+    if (index >= 0 && index < next.length) next[index] = '';
+    this.setEquippedLoadout(next);
+  }
+
   buyItem(itemId) {
     if (!this.profile) return;
     const r = purchaseItem(this.profile, itemId);
@@ -520,8 +555,11 @@ export class HoldStillUI {
   setEquippedLoadout(loadout) {
     const level = this.profile?.level ?? 1;
     const slots = loadoutSlotCount(level);
-    const clean = (loadout ?? []).filter(Boolean).slice(0, slots);
-    this.equippedLoadout = clean;
+    // Keep '' holes in memory so an item chosen for slot 2 stays in slot 2; saves and co-op get the compact list.
+    const kept = (loadout ?? []).slice(0, slots).map((id) => id || '');
+    while (kept.length && !kept[kept.length - 1]) kept.pop();
+    const clean = kept.filter(Boolean);
+    this.equippedLoadout = kept;
     this.profile?.setEquippedLoadout(clean);
     if (this.screen === 'lobby') this.emit('set-loadout', { loadout: clean });
     this.render();
@@ -906,10 +944,12 @@ export class HoldStillUI {
       equipped,
       unlocks,
       unlockedPerks: this.unlockedPerkSet(),
-      soloPerks: this.filteredSoloPerks(),
+      soloPerks: this.soloPerkSlots(),
       perkLimit: perkEquipSlots(snap.level),
       perkSlotUnlocks: PERK_SLOT_UNLOCK_LEVELS,
       preview: this.previewCosmetics ?? {},
+      slotTarget: this.prepSlotTarget ?? null,
+      equippedLoadout: this.equippedLoadout ?? snap.equippedLoadout ?? [],
       colors: cleanAppearanceColors(this.appearanceColors ?? snap.appearanceColors, equipped),
       equippedCharms: this.equippedCharms ?? [],
       charmSlots: charmEquipSlots(snap.level),
@@ -1068,7 +1108,28 @@ export class HoldStillUI {
       return;
     }
     if (el.dataset.tab) { this.setTab(el.dataset.tab); return; }
-    if (el.dataset.prepPanel) { this.prepPanel = el.dataset.prepPanel; this.render(); return; }
+    if (el.dataset.prepSlot) {
+      const [kind, index] = el.dataset.prepSlot.split(':');
+      this.prepSlotTarget = { kind, index: Number(index) || 0 };
+      this.prepPanel = kind;
+      this.render();
+      return;
+    }
+    if (el.dataset.prepPanel) {
+      this.prepPanel = el.dataset.prepPanel;
+      if (!this.prepSlotTarget || this.prepSlotTarget.kind !== this.prepPanel) this.prepSlotTarget = null;
+      this.render();
+      return;
+    }
+    if (el.dataset.perkRemove) {
+      const kept = (this.selection.soloPerks ?? []).map((p) => (p === el.dataset.perkRemove ? '' : p));
+      while (kept.length && !kept[kept.length - 1]) kept.pop();
+      this.selection.soloPerks = kept;
+      this.render();
+      return;
+    }
+    if (el.dataset.loadoutItem) { this.chooseLoadoutItem(el.dataset.loadoutItem); return; }
+    if (el.dataset.loadoutRemove != null) { this.removeLoadoutSlot(Number(el.dataset.loadoutRemove)); return; }
     if (el.dataset.profileTab) { this.profileTab = el.dataset.profileTab; this.render(); return; }
     if (el.dataset.authMode) { this.authMode = el.dataset.authMode; this.authError = ''; this.render(); return; }
     if (el.dataset.buyPerk) { this.emit('profile-buy-perk', { perkId: el.dataset.buyPerk }); return; }
@@ -1090,9 +1151,28 @@ export class HoldStillUI {
         this.emit('pick-perk', { perkId: mine === id ? null : id });
         return;
       }
-      let picks = [...(this.selection.soloPerks ?? [])];
-      if (picks.includes(id)) picks = picks.filter((p) => p !== id);
-      else if (picks.length < perkEquipSlots(this.profileSnapshot().level)) picks.push(id);
+      const slots = perkEquipSlots(this.profileSnapshot().level);
+      let picks = [...(this.selection.soloPerks ?? [])].map((p) => p || '');
+      while (picks.length < slots) picks.push('');
+      const target = this.screen === 'prep' && this.prepSlotTarget?.kind === 'perks' ? this.prepSlotTarget.index : null;
+      if (target != null && target < slots) {
+        // Fill or swap the chosen slot. Picking the perk already in it clears the slot.
+        if (picks[target] === id) picks[target] = '';
+        else {
+          const other = picks.indexOf(id);
+          if (other >= 0) picks[other] = picks[target] ?? '';
+          picks[target] = id;
+        }
+        while (picks.length && !picks[picks.length - 1]) picks.pop();
+        this.prepSlotTarget = null;
+      } else if (picks.includes(id)) picks = picks.map((p) => (p === id ? '' : p));
+      else if (picks.filter(Boolean).length < slots) {
+        const empty = picks.findIndex((p) => !p);
+        if (empty >= 0) picks[empty] = id;
+        else picks.push(id);
+      }
+      picks = picks.slice(0, slots);
+      while (picks.length && !picks[picks.length - 1]) picks.pop();
       this.selection.soloPerks = picks;
       this.render();
       return;
@@ -1103,12 +1183,30 @@ export class HoldStillUI {
       const slots = charmEquipSlots(snap.level);
       const owned = new Set(unlockAllEnabled() ? CHARMS.map((c) => c.id) : (snap.unlockedCharms ?? []));
       if (!owned.has(id)) return;
-      let next = [...(this.equippedCharms ?? [])].filter((c) => owned.has(c));
-      if (next.includes(id)) next = next.filter((c) => c !== id);
-      else if (next.length < slots) next.push(id);
-      this.equippedCharms = next.slice(0, slots);
-      this.profile?.setEquippedCharms?.(this.equippedCharms);
-      if (this.screen === 'lobby') this.emit('pick-charms', { charmIds: this.equippedCharms });
+      let next = [...(this.equippedCharms ?? [])].map((c) => (owned.has(c) ? c : ''));
+      while (next.length < slots) next.push('');
+      const target = this.screen === 'prep' && this.prepSlotTarget?.kind === 'charms' && !el.classList.contains('hpr-remove')
+        ? this.prepSlotTarget.index : null;
+      if (target != null && target < slots) {
+        if (next[target] === id) next[target] = '';
+        else {
+          const other = next.indexOf(id);
+          if (other >= 0) next[other] = next[target] ?? '';
+          next[target] = id;
+        }
+        while (next.length && !next[next.length - 1]) next.pop();
+        this.prepSlotTarget = null;
+      } else if (next.includes(id)) next = next.map((c) => (c === id ? '' : c));
+      else if (next.filter(Boolean).length < slots) {
+        const empty = next.findIndex((c) => !c);
+        if (empty >= 0) next[empty] = id;
+        else next.push(id);
+      }
+      next = next.slice(0, slots);
+      while (next.length && !next[next.length - 1]) next.pop();
+      this.equippedCharms = next;
+      this.profile?.setEquippedCharms?.((this.equippedCharms ?? []).filter(Boolean));
+      if (this.screen === 'lobby') this.emit('pick-charms', { charmIds: (this.equippedCharms ?? []).filter(Boolean) });
       this.render();
       return;
     }
@@ -1344,7 +1442,7 @@ export class HoldStillUI {
       const next = [...(this.equippedLoadout ?? [])];
       while (next.length < slots) next.push('');
       next[Number(el.dataset.loadoutSlot)] = el.value || '';
-      this.setEquippedLoadout(next.filter(Boolean));
+      this.setEquippedLoadout(next);
     }
   }
 
