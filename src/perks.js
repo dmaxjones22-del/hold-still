@@ -290,12 +290,18 @@ export function teamPerksFromPlayers(players) {
 
 function resizeInventory(player, slots) {
   if (!player?.inventory) return;
-  if (player.inventory.slots.length === slots) return;
+  const holdingFlashlight = player.inventory.holdingFlashlight
+    || player.inventory.selected === player.inventory.slots.length;
+  if (player.inventory.slots.length === slots) {
+    if (holdingFlashlight) player.inventory.selected = slots;
+    return;
+  }
   const cur = player.inventory.slots.slice(0, slots);
   while (cur.length < slots) cur.push(null);
   player.inventory.slots = cur;
   player.inventory.charges = cur.map((_, i) => player.inventory.charges?.[i] ?? null);
-  if (player.inventory.selected >= slots) player.inventory.selected = 0;
+  if (holdingFlashlight) player.inventory.selected = slots;
+  else if (player.inventory.selected >= slots) player.inventory.selected = 0;
 }
 
 /** Apply merged team perks to a run. */

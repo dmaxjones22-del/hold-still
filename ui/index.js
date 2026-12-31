@@ -1075,7 +1075,7 @@ export class HoldStillUI {
       [k('interact'),'Pick up, hide in a locker, or hold to revive'],
       [k('flashlight'),'Toggle flashlight'],
       [k('burst'),'Flashlight burst — uses 25% battery'],
-      [['slot0','slot1','slot2'].map(k).join('')+' <kbd>Wheel</kbd>','Select an item'],
+      [['slot0','slot1','slot2','slotFlashlight'].map(k).join('')+' <kbd>Wheel</kbd>','Select an item or the flashlight'],
       [k('throw'),'Use the selected item'],
       [k('chat'),'Send a co-op message'],
       ['<kbd>Esc</kbd> / '+k('pause'),'Pause or open the game menu'],

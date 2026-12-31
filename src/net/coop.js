@@ -2,8 +2,11 @@
 //
 // The host's browser runs the world. Other players send where they are (`pose`) and what they want to do (`action`).
 // The host checks each request, applies it, and everyone else takes the result from the next snapshot (`state`).
-import { isInventoryItem, isMissionItem } from '../inventory.js';
-import { DEPLOYABLE, THROWABLE } from '../items.js';
+import {
+  ADRENALINE_SECONDS, BATTERY_CHARGE, MIRROR_SECONDS, isFlashlight, isInventoryItem, isMissionItem,
+} from '../inventory.js';
+import { DEPLOYABLE, SELF_USE, THROWABLE } from '../items.js';
+import { applySalts } from '../salts.js';
 import { isNewItem, useNewItemFor } from '../itemUse.js';
 import { GRACE_SECONDS } from '../monster.js';
 import { applyHitEvent, applyItemStun } from '../monsters/hits.js';
@@ -699,6 +702,11 @@ export class CoopSession {
   _applyInventory(slots, charges) {
     const { game } = this;
     const { inventory } = game.player;
+    const holdingFlashlight = inventory.holdingFlashlight;
+    while (inventory.slots.length < slots.length) {
+      inventory.slots.push(null);
+      inventory.charges.push(null);
+    }
     inventory.charges = [...charges];
     slots.forEach((kind, i) => {
       if (kind === inventory.slots[i] || (kind !== null && !isInventoryItem(kind))) return;
@@ -709,6 +717,7 @@ export class CoopSession {
       game.audio.pickUp();
       game.hintItem(kind);
     });
+    if (holdingFlashlight) inventory.select(inventory.flashlightIndex);
   }
 
   /** The host refuses impossible movement. If that leaves us somewhere else, go to where the host has us. */
@@ -862,6 +871,7 @@ export class CoopSession {
   }
 
   _hostUse(remote, { slot, kind }) {
+    if (isFlashlight(kind)) return;
     if (!isInventoryItem(kind) || remote.inventory[slot] !== kind) return;
     if (remote.hidden && kind !== 'battery') return;
     this.game.noteItemUse(remote.at);
@@ -871,12 +881,37 @@ export class CoopSession {
       useNewItemFor(this.game, remote, slot, kind);
       return;
     }
+    if (SELF_USE.includes(kind)) {
+      this._hostSelfUse(remote, kind);
+    }
     remote.inventory[slot] = null;
     remote.charges[slot] = null;
     if (kind === 'snare') this.game.activeItems.setSnare({ ...remote.at, yaw: remote.yaw });
     else if (kind === 'bottle' || DEPLOYABLE.includes(kind) || THROWABLE.includes(kind)) {
       this.game.throwFor(remote, kind);
     }
+  }
+
+  /** Host: apply a guest's self-use item to that survivor. */
+  _hostSelfUse(remote, kind) {
+    if (kind === 'battery') {
+      const wasDead = (remote.battery ?? 0) === 0;
+      remote.chargeBattery(BATTERY_CHARGE);
+      if (wasDead && !remote.hidden) remote.flashlightOn = true;
+      return;
+    }
+    if (kind === 'adrenaline') {
+      remote.adrenaline = ADRENALINE_SECONDS * (remote.perkMods?.stimDurationMul ?? 1);
+      remote.stamina = 1;
+      remote.exhausted = false;
+      remote.lungs = 1;
+      return;
+    }
+    if (kind === 'salts') {
+      applySalts(remote, this.game);
+      return;
+    }
+    if (kind === 'mirror') remote.mirrorFor = MIRROR_SECONDS;
   }
 
   lockerTaken(locker) {
