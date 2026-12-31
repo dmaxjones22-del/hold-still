@@ -245,26 +245,76 @@ for (const kind of Object.keys(WILDCARDS)) {
 
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
 
-function findThroughWall(level) {
+function findThroughWall(level, loudness = 18) {
+  const openRange = hearingRange('watcher', loudness);
   for (const cell of level.floor) {
     for (const [dr, dc] of SIDES) {
       const wall = level.at(cell.row + dr, cell.col + dc);
-      const far = level.at(cell.row + dr * 2, cell.col + dc * 2);
-      if (wall?.char === '#' && far && !level.blocksMovement(far)) return { a: cell, throughWall: far };
+      if (wall?.char !== '#') continue;
+      for (let n = 2; n <= 8; n++) {
+        const far = level.at(cell.row + dr * n, cell.col + dc * n);
+        if (!far || level.blocksMovement(far)) continue;
+        const occ = soundOcclusion(level, cell.x, cell.z, far.x, far.z);
+        if (occ.path !== 'wall') continue;
+        const dist = Math.hypot(cell.x - far.x, cell.z - far.z);
+        const muted = hearingRange('watcher', loudness * occ.transmission);
+        if (dist > muted && dist < openRange) return { a: cell, throughWall: far };
+      }
     }
   }
-  return { a: level.floor[0], throughWall: level.floor[1] };
+  throw new Error('no wall pair that mutes a moderate Watcher footstep');
 }
 
-function findThroughDoor(level, from) {
+function findThroughDoor(level, from, loudness = 18) {
+  let best = null;
+  let bestDist = Infinity;
   for (const cell of [from, ...level.floor]) {
     for (const [dr, dc] of SIDES) {
       const mid = level.at(cell.row + dr, cell.col + dc);
       const next = level.at(cell.row + dr * 2, cell.col + dc * 2);
-      if (mid?.char === '+' && next && !level.blocksMovement(next)) return next;
+      if (mid?.char !== '+' || !next || level.blocksMovement(next)) continue;
+      const occ = soundOcclusion(level, from.x, from.z, next.x, next.z);
+      const dist = Math.hypot(from.x - next.x, from.z - next.z);
+      const reach = hearingRange('watcher', loudness * occ.transmission);
+      if (occ.transmission <= OCCLUSION.THROUGH.wall || dist >= reach) continue;
+      if (dist < bestDist) {
+        best = next;
+        bestDist = dist;
+      }
     }
   }
-  return level.floor.find((c) => c !== from);
+  if (!best) throw new Error('no doorway still heard from the listener');
+  return best;
+}
+
+function findWallAndDoor(level, loudness = 18) {
+  const openRange = hearingRange('watcher', loudness);
+  for (const cell of level.floor) {
+    let throughWall = null;
+    for (const [dr, dc] of SIDES) {
+      if (level.at(cell.row + dr, cell.col + dc)?.char !== '#') continue;
+      for (let n = 2; n <= 8; n++) {
+        const far = level.at(cell.row + dr * n, cell.col + dc * n);
+        if (!far || level.blocksMovement(far)) continue;
+        const occ = soundOcclusion(level, cell.x, cell.z, far.x, far.z);
+        if (occ.path !== 'wall') continue;
+        const dist = Math.hypot(cell.x - far.x, cell.z - far.z);
+        const muted = hearingRange('watcher', loudness * occ.transmission);
+        if (dist > muted && dist < openRange) {
+          throughWall = far;
+          break;
+        }
+      }
+      if (throughWall) break;
+    }
+    if (!throughWall) continue;
+    try {
+      return { a: cell, throughWall, viaOpening: findThroughDoor(level, cell, loudness) };
+    } catch {
+      continue;
+    }
+  }
+  throw new Error('no listener with a muting wall and a heard doorway');
 }
 
 check('roster is twenty selectable mains', () => {
@@ -1051,8 +1101,7 @@ check('hearing: a noise in range turns a wandering moth, one out of range does n
 
 check('occlusion: clear LOS stays open; through-wall quieter than doorway diffraction', () => {
   const level = new Level(MAPS.original);
-  const { a, throughWall } = findThroughWall(level);
-  const aroundDoor = findThroughDoor(level, a);
+  const { a, throughWall, viaOpening: aroundDoor } = findWallAndDoor(level);
   assert.ok(level.canSee(a.x, a.z, a.x, a.z));
   assert.equal(soundOcclusion(level, a.x, a.z, a.x + 0.1, a.z).path, 'direct');
   const wall = soundOcclusion(level, a.x, a.z, throughWall.x, throughWall.z);
@@ -1069,8 +1118,7 @@ check('occlusion: clear LOS stays open; through-wall quieter than doorway diffra
 check('hearing: walls mute footsteps that an open doorway still carries', () => {
   const { monster, game, level } = setup('watcher');
   wireNoise(game, [monster]);
-  const { a: listener, throughWall: behindWall } = findThroughWall(level);
-  const viaOpening = findThroughDoor(level, listener);
+  const { a: listener, throughWall: behindWall, viaOpening } = findWallAndDoor(level);
   putAt(monster, listener);
   monster.enter('patrol');
   monster.goal = null;
