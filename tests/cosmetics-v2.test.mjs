@@ -69,6 +69,22 @@ describe('clean escape trophies', () => {
     assert.deepEqual(matchThreatKinds(game).sort(), ['hunger', 'kappa', 'watcher'].sort());
   });
 
+  it('maps folklore kinds to trophies and signature unlocks', () => {
+    const folk = { monster: { kind: 'wendigo' }, wildcardIds: ['shuck', 'hungryghost', 'llorona', 'kappa'] };
+    const kinds = matchThreatKinds(folk).sort();
+    assert.deepEqual(kinds, ['hungryghost', 'kappa', 'llorona', 'shuck', 'wendigo'].sort());
+    const tenth = applyCleanEscapes({ cleanEscapes: { wendigo: 9, shuck: 9, hungryghost: 9, llorona: 9, kappa: 9 }, unlockedCosmetics: [] }, kinds);
+    assert.equal(tenth.cleanEscapes.wendigo, 10);
+    assert.equal(tenth.cleanEscapes.shuck, 10);
+    assert.equal(tenth.cleanEscapes.hungryghost, 10);
+    assert.ok(tenth.unlockedCosmetics.includes('signature_wendigo_skull'));
+    assert.ok(tenth.unlockedCosmetics.includes('signature_black_shuck_pelt'));
+    assert.ok(tenth.unlockedCosmetics.includes('signature_hungry_ghost_bowl'));
+    assert.ok(tenth.unlockedCosmetics.includes('signature_la_llorona_veil'));
+    assert.ok(tenth.unlockedCosmetics.includes('signature_kappa_shell'));
+    assert.equal(cosmeticUnlockOk(tenth, 'signature_wendigo_skull').ok, true);
+  });
+
   it('applyRunRewards writes clean escapes only when the team was not tainted', () => {
     const store = new ProfileStore();
     store.useMemory();
