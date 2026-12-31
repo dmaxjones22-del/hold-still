@@ -8,11 +8,10 @@ export const DAWN_SECONDS_MAX = 490;
 export const DAWN_RESTLESS_EARLY = 50;
 export const DAWN_RESTLESS_LATE = 14;
 
-export function clampDawnDuration(seconds, { allowShort = false } = {}) {
+export function clampDawnDuration(seconds) {
   const n = Number(seconds);
   if (!Number.isFinite(n)) return DAWN_SECONDS_DEFAULT;
-  const min = allowShort ? 30 : DAWN_SECONDS_MIN;
-  return Math.min(DAWN_SECONDS_MAX, Math.max(min, n));
+  return Math.min(DAWN_SECONDS_MAX, Math.max(DAWN_SECONDS_MIN, n));
 }
 
 export function dawnProgress(elapsed, duration = DAWN_SECONDS_DEFAULT) {

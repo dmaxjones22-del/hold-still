@@ -169,7 +169,7 @@ export const MODE_ANCHOR_NEEDS = {
 };
 
 /** Resolve every needed spot for a mode into `{ [key]: cell | cell[] | safeRoom }`. */
-export function resolveModeAnchors(level, modeId, { avoid = [], extraCounts = {}, minFromStart } = {}) {
+export function resolveModeAnchors(level, modeId, { avoid = [], extraCounts = {} } = {}) {
   const needs = MODE_ANCHOR_NEEDS[modeId] ?? [];
   const out = {};
   const used = [...avoid];
@@ -185,11 +185,8 @@ export function resolveModeAnchors(level, modeId, { avoid = [], extraCounts = {}
       used.push(out[need.key]);
       continue;
     }
-    const spots = anchorSpots(level, modeId, need.key, count, {
-      avoid: used,
-      minFromStart: minFromStart ?? 4,
-    });
-    out[need.key] = need.count === 1 ? spots[0] : spots;
+    const spots = anchorSpots(level, modeId, need.key, count, { avoid: used });
+    out[need.key] = count === 1 ? spots[0] : spots;
     used.push(...spots);
   }
   return out;

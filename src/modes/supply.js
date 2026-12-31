@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { CELL } from '../level.js';
 import { resolveModeAnchors } from '../modeAnchors.js';
-import { gauntletAnchorOpts } from '../gauntlet/quick.js';
 import { applyTaken, inventoryFor, mat, mesh, pickUp, returnLost, takeFromInventory, teamInventories } from './common.js';
 import { between } from './placement.js';
 import { SUPPLY_NEEDED } from './logic.js';
@@ -57,7 +56,7 @@ function buildSafeFloor(cells) {
 export function setup(o) {
   o.medicineNeeded = o.game.handicap?.supplyNeeded ?? SUPPLY_NEEDED;
   const { safeRoom, medicine } = resolveModeAnchors(o.game.level, 'supply', {
-    ...gauntletAnchorOpts(o.game, o.itemSpots()),
+    avoid: o.itemSpots(),
     extraCounts: { medicine: o.medicineNeeded },
   });
   o.safeRoom = safeRoom;
@@ -70,9 +69,7 @@ export function setup(o) {
   o.medicineThings = medicine.map((cell, index) => o.addThing({
     kind: 'medicine', index, x: cell.x, z: cell.z, object: o.placeProp(buildMedicine(), cell, 0.05), light: o.glow(cell, 0xff6677, 0.45),
   }));
-  o.game.hud.say(o.medicineNeeded === 1
-    ? 'It can’t enter the green room. Bring one medicine back to it.'
-    : 'It can’t enter the green room. Bring four medicines back to it, one at a time.', 8);
+  o.game.hud.say('It can’t enter the green room. Bring four medicines back to it, one at a time.', 8);
 }
 
 export function update(o) {

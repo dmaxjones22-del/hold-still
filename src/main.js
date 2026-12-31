@@ -20,7 +20,6 @@ import {
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
 import { chapterById } from './campaign/chapters.js';
 import { currentGauntletLevel, startGauntletRun } from './gauntlet/run.js';
-import { SAFE_ROOM_SECONDS } from './gauntlet/config.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
 
 const canvas = document.querySelector('#view');
@@ -205,7 +204,7 @@ function showEnd(result) {
   }
   const g = progression?.summary?.gauntlet;
   if (g && result.escaped && !g.ended) {
-    ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: SAFE_ROOM_SECONDS, weekly: g.weekly };
+    ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: 60, weekly: g.weekly };
     ui.show('saferoom');
     return;
   }

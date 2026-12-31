@@ -18,7 +18,7 @@ import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
 import { isGauntletUnlocked } from '../src/gauntlet/run.js';
-import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
+import { SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
@@ -215,34 +215,6 @@ export class HoldStillUI {
     return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0;
   }
 
-  stopSaferoomClock() {
-    if (this._saferoomTick) {
-      clearInterval(this._saferoomTick);
-      this._saferoomTick = null;
-    }
-  }
-
-  startSaferoomClock() {
-    this.stopSaferoomClock();
-    const s = this.saferoom ?? (this.saferoom = {});
-    const total = Number(s.seconds) > 0 ? Number(s.seconds) : SAFE_ROOM_SECONDS;
-    s.seconds = total;
-    s.left = total;
-    s.ready = false;
-    this._saferoomTick = setInterval(() => {
-      if (this.screen !== 'saferoom') {
-        this.stopSaferoomClock();
-        return;
-      }
-      s.left = Math.max(0, (s.left ?? total) - 1);
-      if (this.screen === 'saferoom') this.render();
-      if (s.left <= 0) {
-        this.stopSaferoomClock();
-        this.emit('gauntlet-continue', {});
-      }
-    }, 1000);
-  }
-
   show(name, data = {}) {
     if (name === 'host') data = { mode:'host', ...data };
     name = ALIASES[name] ?? name;
@@ -261,8 +233,6 @@ export class HoldStillUI {
     this.errorText = '';
     this.render();
     this.emit('screen', { screen:name, previous:this.previous });
-    if (name === 'saferoom') this.startSaferoomClock();
-    else this.stopSaferoomClock();
     if (name !== 'hud' && name !== 'none' && name !== 'loading') {
       const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.content') ?? this.view.querySelector('.page');
       target?.focus({ preventScroll:true });
@@ -730,10 +700,10 @@ export class HoldStillUI {
     const depth = snap.gauntlet?.bestDepth?.solo || 0;
     const resume = snap.gauntletRun && !snap.gauntletRun.ended && !snap.gauntletRun.weekly;
     return this.header('Gauntlet') +
-      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">' + GAUNTLET_LEVELS + ' nights · permadeath</div>' +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">100 nights · permadeath</div>' +
       '<h2>The Gauntlet</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
       (open
-        ? '<p class="lede">Reach and escape night ' + GAUNTLET_LEVELS + '. Items carry. Dead co-op players are out until the run ends.</p>'
+        ? '<p class="lede">Reach and escape night 100. Items carry. Dead co-op players are out until the run ends.</p>'
         : '<p class="lede">Unlocks after you clear campaign chapter 20.</p>') +
       '<section class="panel coop-card"><div class="eyebrow">Best depth</div><p>Solo ' + depth +
       ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p></section>' +
@@ -759,14 +729,13 @@ export class HoldStillUI {
   }
 
   renderSaferoom() {
-    const s = this.saferoom ?? { depth: 0, next: 1, seconds: SAFE_ROOM_SECONDS, left: SAFE_ROOM_SECONDS };
-    const left = Math.max(0, Math.ceil(s.left ?? s.seconds ?? SAFE_ROOM_SECONDS));
+    const s = this.saferoom ?? { depth: 0, next: 1, seconds: SAFE_ROOM_SECONDS };
     return this.header('Safe room') +
       '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared</div>' +
       '<h2>Restock</h2></div></div>' +
-      '<p class="lede">You have ' + left + 's. Ready up to skip. Inventory carries into night ' + s.next + '.</p>' +
+      '<p class="lede">You have about a minute. Inventory carries into night ' + s.next + '.</p>' +
       '<div class="setup-bottom panel">' +
-      btn('gauntlet-ready', 'Ready — skip wait ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('gauntlet-continue', 'Next night ' + ico('arrow'), 'primary large', 'data-autofocus') +
       btn('abandon', 'End the run', 'ghost large') +
       '</div></div>' + this.footer('Permadeath. Leaving ends the Gauntlet.');
   }
@@ -1436,11 +1405,7 @@ export class HoldStillUI {
         this.emit('solo', { ...this.selection });
         break;
       }
-      case 'gauntlet-continue':
-      case 'gauntlet-ready':
-        this.stopSaferoomClock();
-        this.emit('gauntlet-continue', {});
-        break;
+      case 'gauntlet-continue': this.emit('gauntlet-continue', {}); break;
       case 'briefing': {
         this.briefingChapter = Number(el.dataset.chapter) || 1;
         this.show('briefing', { chapter: this.briefingChapter });

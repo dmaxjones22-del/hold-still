@@ -89,7 +89,7 @@ function rollExtraMainCountFromSlots(level, rolls, slotsFn) {
 }
 
 /**
- * Deterministic 50-level Gauntlet (or weekly) plan from a seed.
+ * Deterministic 100-level Gauntlet (or weekly) plan from a seed.
  */
 export function generateGauntletRun(seed, { weekly = false, modifiers = [], tables = null, levelCount = GAUNTLET_LEVELS } = {}) {
   const strayCap = tables?.strayCapForLevel ?? strayCapForLevel;
@@ -108,7 +108,7 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
   const levels = [];
   for (let n = 1; n <= total; n++) {
     const prev = levels[n - 2];
-    const after80 = n > (tables?.fairAfterLevel ?? GAUNTLET_LEVELS);
+    const after80 = n > (tables?.fairAfterLevel ?? 80);
     let mission = n <= 20 ? firstModes[n - 1] : pickMission(rand, prev?.mission);
     const mapId = pickMap(rand, prev?.mapId);
     const primary = n <= 20 ? firstMains[n - 1] : pickAvoiding(MAIN_IDS, rand, prev?.mains?.[0]);

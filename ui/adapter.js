@@ -62,7 +62,7 @@ export function readGameState(game, run) {
     burstCooldown:p.burstCooldown, adrenaline:p.adrenaline,
     stance, seconds:game.seconds,
     inventory:{ slots:[...p.inventory.slots], uses:[...(p.inventory.charges ?? [])], selected:p.inventory.selected },
-    installed:game.installed, carried:p.fuses, needed:game.fusesNeeded ?? 3,
+    installed:game.installed, carried:p.fuses, needed:3,
     powered:!!game.world.powered, exitUnlocked:!!o.exitUnlocked,
     coop:!!coop, room:coop?.code ?? '',
     localStatus:'active', spectating:'', team:[], revive:null, monsterCue:'',

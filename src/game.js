@@ -9,7 +9,7 @@ import { tickSwings } from './itemUse.js';
 import { WorldEffects } from './worldEffects.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { HeldView } from './heldView.js';
-import { World } from './world.js';
+import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
 import { setWildcards, clearWildcards, applyRunModelsLoaded } from './monsters/index.js';
 import {
@@ -40,7 +40,6 @@ import { clearCameraFromRagdolls } from './models/ragdollCam.js';
 import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
 import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById } from './campaign/chapters.js';
-import { applyGauntletQuick, compactSpawnCell, fusesNeededFor } from './gauntlet/quick.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -255,7 +254,6 @@ export class Game {
         lootMul: this.handicap.lootMul * d.lootMul,
       };
     }
-    applyGauntletQuick(this);
     applyHandicapToGame(this, this.handicap);
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
@@ -280,11 +278,7 @@ export class Game {
     });
     // Hold the round until figures load so snapshots and co-op hooks stay aligned.
     if (this.mode === 'playing') this.setMode('loading');
-    const fuseNeed = fusesNeededFor(this);
-    this.fusesNeeded = fuseNeed;
-    this.hud.say(fuseNeed === 1
-      ? 'No power, no way out. Find 1 fuse for the generator.'
-      : 'No power, no way out. Find 3 fuses for the generator.', 7);
+    this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
     this.rollWildcard(seed); // after mission so home affinities can match
     if (!this.coop?.active || this.coop.isHost) stockStrayCounters(this.world, this.wildcardIds ?? []);
@@ -402,7 +396,7 @@ export class Game {
 
   /** Where the player at this place in the roster starts. Spread a little so nobody starts inside someone else. */
   spawnFor(index) {
-    const start = this.gauntletLevel ? compactSpawnCell(this.level) : this.level.find('S')[0];
+    const [start] = this.level.find('S');
     const yaw = this.level.map?.startYaw ?? Math.PI;
     const side = (index % 2 === 0 ? 1 : -1) * Math.ceil(index / 2) * 0.7;
     return { spot: { x: start.x + Math.cos(yaw) * side, z: start.z - Math.sin(yaw) * side }, yaw };
@@ -571,7 +565,6 @@ export class Game {
         noise: this.loudness,
         installed: this.installed,
         carried: player.fuses,
-        fusesNeeded: this.fusesNeeded,
         bottles: player.bottles,
         player,
         prompt: coop.spectating ? `${waiting} · watching ${coop.spectating} · A/D to switch` : waiting,
@@ -614,7 +607,6 @@ export class Game {
       noise: this.loudness,
       installed: this.installed,
       carried: player.fuses,
-      fusesNeeded: this.fusesNeeded,
       bottles: player.bottles,
       player,
       prompt,
@@ -726,7 +718,7 @@ export class Game {
       if (threat?.boxPrompt) return '[E] Wind the music box';
       if (threat?.promptNear && threat.kind === 'hunger' && threat.sated <= 0) return 'Drop an item to feed it';
     }
-    const missing = fusesNeededFor(this) - this.installed;
+    const missing = FUSES_NEEDED - this.installed;
     switch (target?.kind) {
       case 'tenantKeys': return '[E] Take the keys';
       case 'tenantDoor': return '[E] Lock it in';
@@ -1041,10 +1033,9 @@ export class Game {
     this.installed += carrier.fuses;
     carrier.fuses = 0;
     world.setInstalledFuses(this.installed);
-    const fuseNeed = fusesNeededFor(this);
-    monster.anger = this.installed / fuseNeed;
+    monster.anger = this.installed / FUSES_NEEDED;
     audio.installFuse(world.generator);
-    const powered = this.installed === fuseNeed;
+    const powered = this.installed === FUSES_NEEDED;
     if (powered) {
       world.restorePower();
       audio.powerUp(world.generator);

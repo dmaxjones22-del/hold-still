@@ -21,7 +21,6 @@ import * as beacons from './modes/beacons.js';
 import * as supply from './modes/supply.js';
 import * as lockdown from './modes/lockdown.js';
 import { hasAnchors, resolveModeAnchors } from './modeAnchors.js';
-import { gauntletAnchorOpts, notesNeededFor, GAUNTLET_RADIO_CRY } from './gauntlet/quick.js';
 
 export { MISSIONS, chosenMission, spreadSpots, exitApproach, walkDistances };
 export { resolveModeAnchors, MODE_ANCHOR_NEEDS, anchorSpots, resolveSafeRoom } from './modeAnchors.js';
@@ -289,9 +288,7 @@ export class Objectives {
 
   /** What the map declares for one of the older missions, or null to keep their own placement. */
   declared() {
-    return hasAnchors(this.game.level, this.mission)
-      ? resolveModeAnchors(this.game.level, this.mission, gauntletAnchorOpts(this.game, this.itemSpots()))
-      : null;
+    return hasAnchors(this.game.level, this.mission) ? resolveModeAnchors(this.game.level, this.mission, { avoid: this.itemSpots() }) : null;
   }
 
   /** Shows a line to whoever did something: the local player, or a teammate through the host. */
@@ -328,15 +325,9 @@ export class Objectives {
   setupKeycard() {
     const { level, world } = this.game;
     const avoid = world.items.filter((i) => i.kind !== 'fuse');
-    this.notesNeeded = notesNeededFor(this.game);
     const declared = this.declared();
-    const declaredNotes = declared?.notes
-      ? (Array.isArray(declared.notes) ? declared.notes : [declared.notes]).slice(0, this.notesNeeded)
-      : null;
-    const [cardSpot, ...noteSpots] = declared
-      ? [declared.keycard, ...declaredNotes]
-      : spreadSpots(level, 1 + this.notesNeeded, { avoid, minFromStart: this.game.gauntletLevel ? 1 : 4 });
-    this.code = Array.from({ length: this.notesNeeded }, () => Math.floor(Math.random() * 10));
+    const [cardSpot, ...noteSpots] = declared ? [declared.keycard, ...declared.notes] : spreadSpots(level, 4, { avoid });
+    this.code = Array.from({ length: 3 }, () => Math.floor(Math.random() * 10));
     this.hasCard = false;
     this.notes = [];
     const card = buildKeycard();
@@ -349,9 +340,7 @@ export class Objectives {
       this.glow(cell, 0xffe2a0, 0.5);
       this.notes.push(this.addThing({ kind: 'note', index: i, x: cell.x, z: cell.z, object: note, cell }));
     });
-    this.game.hud.say(this.notesNeeded === 1
-      ? 'The exit is locked by a card reader. Find the keycard and the code note.'
-      : 'The exit is locked by a card reader. Find the keycard and the 3 notes with the code.', 8);
+    this.game.hud.say('The exit is locked by a card reader. Find the keycard and the 3 notes with the code.', 8);
   }
 
   /** Client: every player rolls their own code, so the notes are rebuilt with the host's. */
@@ -378,10 +367,10 @@ export class Objectives {
     const { level, world } = this.game;
     const avoid = world.items.filter((i) => i.kind !== 'fuse');
     const declared = this.declared();
-    const spots = declared ? [declared.radio, declared.cradle] : spreadSpots(level, 2, { avoid, minFromStart: this.game.gauntletLevel ? 1 : 4 });
-    // Full radio: furthest from the exit so the carry crosses the building. Gauntlet keeps a short path.
+    const spots = declared ? [declared.radio, declared.cradle] : spreadSpots(level, 2, { avoid });
+    // The radio goes on the spot furthest from the exit approach so the carry crosses the building.
     const approach = exitApproach(level);
-    if (!declared && !this.game.gauntletLevel) spots.sort((a, b) => between(b, approach) - between(a, approach));
+    if (!declared) spots.sort((a, b) => between(b, approach) - between(a, approach));
     const [radioSpot, cradleSpot] = spots;
     this.radio = buildRadio();
     this.radio.add(mesh(new THREE.BoxGeometry(0.6, 0.62, 0.45), mat({ color: 0x4a3b2a, roughness: 0.95 }), 0, -0.31, 0));
@@ -394,8 +383,7 @@ export class Objectives {
     this.cradleThing = this.addThing({ kind: 'cradle', x: cradleSpot.x, z: cradleSpot.z, reach: 2.4, cell: cradleSpot });
     this.carryingRadio = false;
     this.radioPlaced = false;
-    this.cryEvery = this.game.gauntletLevel ? GAUNTLET_RADIO_CRY : RADIO_CRY_EVERY;
-    this.nextCry = this.cryEvery;
+    this.nextCry = RADIO_CRY_EVERY;
     this.wails = 0;
     this.heldRadio = buildRadio();
     this.heldRadio.scale.setScalar(0.42);
@@ -412,7 +400,7 @@ export class Objectives {
   setupRescue() {
     const { level, world } = this.game;
     const avoid = world.items.filter((i) => i.kind !== 'fuse');
-    const spot = this.declared()?.survivor ?? spreadSpots(level, 1, { avoid, minFromStart: this.game.gauntletLevel ? 2 : 8 })[0];
+    const spot = this.declared()?.survivor ?? spreadSpots(level, 1, { avoid, minFromStart: 8 })[0];
     this.survivorModel = buildSurvivor();
     this.placeProp(this.survivorModel.group, spot);
     this.survivorModel.group.rotation.y = Math.random() * Math.PI * 2;
@@ -537,7 +525,7 @@ export class Objectives {
     if (!crying) return;
     this.nextCry -= dt;
     if (this.nextCry > 0) return;
-    this.nextCry = (this.cryEvery || RADIO_CRY_EVERY) * (0.8 + Math.random() * 0.4);
+    this.nextCry = RADIO_CRY_EVERY * (0.8 + Math.random() * 0.4);
     const at = this.radioPlaced ? this.cradleThing : this.radioCarrier();
     // Placed in the cradle, it keeps wailing there, which pulls the monster away from the exit.
     game.makeNoise(at.x, at.z, this.radioPlaced ? RADIO_CRY_RANGE * 1.3 : RADIO_CRY_RANGE);
@@ -661,11 +649,10 @@ export class Objectives {
       case 'lockedExit':
         if (this.exitUnlocked) return undefined;
         if (this.mission === 'keycard') {
-          const need = this.notesNeeded ?? 3;
-          if (this.hasCard && this.notesFound === need) return '[E] Swipe the keycard and enter the code';
-          if (!this.hasCard && this.notesFound < need) return `Locked: needs the keycard and ${need - this.notesFound} more code ${need - this.notesFound === 1 ? 'note' : 'notes'}`;
+          if (this.hasCard && this.notesFound === 3) return '[E] Swipe the keycard and enter the code';
+          if (!this.hasCard && this.notesFound < 3) return `Locked: needs the keycard and ${3 - this.notesFound} more code ${3 - this.notesFound === 1 ? 'note' : 'notes'}`;
           if (!this.hasCard) return 'Locked: needs the keycard';
-          return `Locked: needs ${need - this.notesFound} more code ${need - this.notesFound === 1 ? 'note' : 'notes'}`;
+          return `Locked: needs ${3 - this.notesFound} more code ${3 - this.notesFound === 1 ? 'note' : 'notes'}`;
         }
         if (this.mission === 'radio') return this.radioPlaced ? '' : 'The exit is dead. The relay cradle needs the radio.';
         return undefined;
@@ -720,7 +707,7 @@ export class Objectives {
         return true;
       case 'lockedExit':
         if (this.exitUnlocked) return true;
-        if (this.mission === 'keycard' && this.hasCard && this.notesFound === (this.notesNeeded ?? 3)) {
+        if (this.mission === 'keycard' && this.hasCard && this.notesFound === 3) {
           this.unlockExit();
           game.announce(`Code ${this.code.join('')} accepted. The door is open. GO.`, 5);
         } else game.audio.denied();
@@ -829,8 +816,7 @@ export class Objectives {
     } else if (this.mission === 'keycard') {
       title = 'Keycard & Code';
       lines.push(`<span class="line ${this.hasCard ? 'done' : ''}">${this.hasCard ? '✓' : '•'} Keycard</span>`);
-      const need = this.notesNeeded ?? 3;
-      lines.push(`<span class="line ${this.notesFound === need ? 'done' : ''}">${this.notesFound === need ? '✓' : '•'} Code notes ${this.notesFound}/${need} &nbsp; ${this.codeText}</span>`);
+      lines.push(`<span class="line ${this.notesFound === 3 ? 'done' : ''}">${this.notesFound === 3 ? '✓' : '•'} Code notes ${this.notesFound}/3 &nbsp; ${this.codeText}</span>`);
       lines.push(`<span class="line ${this.exitUnlocked ? 'done' : ''}">${this.exitUnlocked ? '✓ Exit unlocked. Get out.' : 'Unlock the exit'}</span>`);
     } else if (this.mission === 'radio') {
       title = 'The Crying Radio';
