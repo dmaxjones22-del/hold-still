@@ -38,6 +38,7 @@ const CREEPING_EYE = 1.35; // metres; between crouching (1.0) and standing (1.65
 
 function memberStatus(m) {
   if (m.escaped) return 'escaped';
+  if (m.dead) return 'dead';
   if (m.downed) return 'downed';
   if (m.locker >= 0) return 'hiding';
   return m.eye < CREEPING_EYE ? 'creeping' : 'active';
@@ -90,7 +91,7 @@ export function readGameState(game, run) {
       id:m.id, name:m.name || 'Survivor', self:m.id === coop.playerId, status:memberStatus(m),
       battery:clamp(m.battery), distance:Math.hypot(m.x - p.x, m.z - p.z),
     }));
-    state.localStatus = coop.escaped ? 'escaped' : coop.downed ? 'downed' : 'active';
+    state.localStatus = coop.escaped ? 'escaped' : coop.dead ? 'dead' : coop.downed ? 'downed' : 'active';
     state.spectating = coop.out ? coop.spectating ?? '' : '';
     state.revive = coop.reviveTarget ? { name:coop.reviveTarget.name, progress:clamp(coop.reviveProgress) } : null;
   }
@@ -114,6 +115,7 @@ export function syncGame(ui, game, run, extra = {}, dt = 0) {
     const old = before.team.find((p) => p.id === m.id);
     if (!old || old.status === m.status || m.self) continue;
     if (m.status === 'downed') ui.hud.notify(m.name + ' is down', 'Hold ' + ui.settings.label('interact') + ' nearby to revive', 'danger');
+    else if (m.status === 'dead') ui.hud.notify(m.name + ' is gone', '', 'danger');
     else if (m.status === 'escaped') ui.hud.notify(m.name + ' escaped', '', 'success');
     else if (old.status === 'downed') ui.hud.notify(m.name + ' was revived', '', 'success');
   }

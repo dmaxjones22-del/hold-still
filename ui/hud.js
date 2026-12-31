@@ -136,6 +136,7 @@ const STATUS = {
   active: ['Active', '●'],
   hiding: ['Hiding', '◆'],
   downed: ['Down', '✕'],
+  dead: ['Dead', '†'],
   escaped: ['Escaped', '↗'],
   creeping: ['Creeping', '◇'],
 };
@@ -368,11 +369,14 @@ export class GameHud {
       const p = Math.round(clamp(s.revive.progress) * 100);
       promptHtml += '<div class="revive-bar" role="progressbar" aria-label="Revive progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p + '"><i style="width:' + p + '%"></i></div>';
     }
-    this.put('prompt', s.prompt && s.localStatus !== 'downed' ? '<div class="prompt-box">' + promptHtml + '</div>' : '');
+    this.put('prompt', s.prompt && s.localStatus !== 'downed' && s.localStatus !== 'dead' ? '<div class="prompt-box">' + promptHtml + '</div>' : '');
 
     const watching = s.spectating ? '<p>Spectating <b>' + esc(s.spectating) + '</b> · ' + k('left') + ' ' + k('right') + ' to switch</p>' : '';
     const reviveSec = (Math.round(clamp(s.reviveSeconds ?? 3.2) * 10) / 10).toFixed(1).replace(/\.0$/, '');
-    this.put('center', s.localStatus === 'downed'
+    this.put('center', s.localStatus === 'dead'
+      ? '<div class="down-banner"><span class="eyebrow">No coming back</span><h2>You are gone</h2><p>The rest of the team is still down there.</p>' +
+        (s.spectating ? '<p class="watching">Watching ' + esc(s.spectating) + '</p>' : '') + '</div>'
+      : s.localStatus === 'downed'
       ? '<div class="down-banner"><span class="eyebrow">A teammate can bring you back</span><h2>You are down</h2><p>They need to hold ' + k('interact') + ' near you for ' + reviveSec + ' seconds.</p>' +
         watching + '</div>'
       : s.localStatus === 'escaped'

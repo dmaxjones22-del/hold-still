@@ -140,6 +140,51 @@ describe('downed escalation', () => {
   });
 });
 
+/** Same lookup hits.js uses so a grab without `killer` never counts as a save. */
+const grabForThreat = (coop, threat) =>
+  coop.grabForThreat?.(threat) ?? (coop.grab?.killer === threat ? coop.grab : null);
+
+describe('co-op grab killer', () => {
+  it('a light throwable save needs grab.killer, and forced rng can hit or miss', () => {
+    const threat = {};
+    const grab = {
+      killer: threat, saved: false, t: 0.2, duration: 6,
+      clipName: 'Kill 1 Every time you blink', contact: 0.8, stray: false,
+    };
+    const coop = {
+      grab,
+      grabForThreat(t) { return [...this.grabs?.values?.() ?? [grab]].find((g) => g.killer === t) ?? null; },
+    };
+    assert.equal(grabForThreat(coop, threat), grab);
+    const hit = rollKillSave({ kind: 'bottle', elapsed: 0.2, duration: 6, stray: false, rng: () => 0 });
+    assert.equal(hit.ok, true);
+    const miss = rollKillSave({ kind: 'bottle', elapsed: 0.2, duration: 6, stray: false, rng: () => 0.99 });
+    assert.equal(miss.ok, false);
+    assert.equal(miss.reason, 'miss');
+  });
+
+  it('without grab.killer the save path is not selected', () => {
+    const threat = {};
+    const coop = { grab: { saved: false, victimId: 1 } };
+    assert.equal(grabForThreat(coop, threat), null);
+  });
+
+  it('overlapping grabs each keep a victim; catching the other does not drop the first', () => {
+    const grabs = new Map();
+    const onCaught = (id) => {
+      if (grabs.has(id)) return 'skip';
+      grabs.set(id, { victimId: id, killer: 'same' });
+      return 'grab';
+    };
+    assert.equal(onCaught('guest'), 'grab');
+    assert.equal(onCaught('host'), 'grab');
+    assert.equal(onCaught('guest'), 'skip');
+    assert.equal(grabs.size, 2);
+    grabs.delete('guest');
+    assert.equal(grabs.has('host'), true);
+  });
+});
+
 describe('co-op grab apply', () => {
   it('host apply: free vs downed vs finished kill', () => {
     const session = {

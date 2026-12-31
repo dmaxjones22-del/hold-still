@@ -107,9 +107,10 @@ async function place(host, page, spot) {
 /** Finish a grab as a post-contact save so the victim is downed (not freed, not dead). */
 const finishDownedSave = (page) => page.evaluate(() => {
   const { coop } = window.holdStill;
-  if (!coop.grab) return false;
-  coop.grab.t = (coop.grab.contact ?? 0) + 0.05;
-  coop._applyKillSave('downed');
+  const grab = coop.grab ?? [...(coop.grabs?.values?.() ?? [])][0];
+  if (!grab) return false;
+  grab.t = (grab.contact ?? 0) + 0.05;
+  coop._applyKillSave('downed', grab);
   return true;
 });
 
@@ -903,6 +904,7 @@ const tests = {
     await place(room.page, room.page, start);
     await place(room.page, guest, start);
     await room.page.evaluate(() => { const { coop } = window.holdStill; coop.downRemote([...coop.remotes.keys()][0], 'chase'); });
+    await finishDownedSave(room.page);
     await wait(500);
     const prompt = await room.page.textContent('[data-h="prompt"]');
     check('xss: the revive prompt shows the name as text', prompt.includes('<img src=x'), prompt);
@@ -963,6 +965,7 @@ const tests = {
     await host.evaluate((id) => {
       const { coop, game } = window.holdStill;
       coop.downRemote(id, 'claim', game.monster);
+      if (coop.grabs.has(id)) coop._markDead(id, 'claim', game.monster);
       if (!coop.possess) return;
       coop.possess.phase = 'hunt';
       coop.possess.t = 0;
