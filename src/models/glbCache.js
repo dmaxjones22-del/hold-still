@@ -52,6 +52,13 @@ export const TARGET_HEIGHT = {
   swarm: 1.05,
   'swarm-bug': 0.12,
   'tenant-keys': 0.34,
+  'lantern-man': 2.1,
+  'twins-hunter': 1.15,
+  'twins-watcher': 1.85,
+  'twins-cord': 1,
+  understudy: 1.8,
+  warden: 1.9,
+  'warden-keyring': 0.34,
   'wendigo-stage-1': 3,
   'wendigo-stage-2': 3.75,
   'wendigo-stage-3': 4.5,
@@ -92,6 +99,7 @@ export const PROP_KEYS = [
   'hunger-patch-swallowed',
   'hunger-fed',
   'tenant-keys',
+  'warden-keyring',
 ];
 
 const TAXIDERMY_POSE_NAMES = [
@@ -105,6 +113,7 @@ const STATIC_ONLY = new Set([
   'hunger-patch-tongues', 'hunger-patch-swallowed', 'hunger-fed',
   'taxidermist-poses',
   'tenant-keys',
+  'warden-keyring',
 ]);
 
 function assetUrl(file) {
@@ -408,16 +417,18 @@ export function templateFaceY(key) {
   return box.max.y - box.min.y * 0.08;
 }
 
-const STAND_IN_KEYS = {
-  lantern: ['hollow'],
-  twins: ['watcher', 'still'],
-  understudy: ['inquisitor'],
-  warden: ['tenant', 'tenant-keys'],
-};
-
 export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
-  const standIn = STAND_IN_KEYS[monsterId];
-  const keys = new Set(monsterId === 'wendigo' ? [] : (standIn ?? [monsterId]));
+  const keys = new Set(monsterId === 'wendigo' ? [] : [monsterId]);
+  if (monsterId === 'lantern') {
+    keys.delete('lantern');
+    keys.add('lantern-man');
+  }
+  if (monsterId === 'twins') {
+    keys.delete('twins');
+    keys.add('twins-hunter');
+    keys.add('twins-watcher');
+    keys.add('twins-cord');
+  }
   if (monsterId === 'rot') {
     keys.add('rot');
     for (const k of ROT_KEYS) keys.add(k);
@@ -455,7 +466,8 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
       keys.add('hunger-patch-swallowed');
     }
     if (id === 'faceless') for (const k of FACELESS_VARIANTS) keys.add(k);
-    if (id === 'tenant' || id === 'warden') keys.add('tenant');
+    if (id === 'tenant') keys.add('tenant');
+    if (id === 'warden') keys.add('warden');
     if (id === 'hostess') keys.add('hostess');
     if (id === 'echo') {
       keys.add('echo');
@@ -467,7 +479,8 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
       keys.add('swarm');
       keys.add('swarm-bug');
     }
-    if (id === 'tenant' || id === 'warden') keys.add('tenant-keys');
+    if (id === 'tenant') keys.add('tenant-keys');
+    if (id === 'warden') keys.add('warden-keyring');
     if (id === 'caller') keys.add(id);
     if (id === 'illusioner') {
       keys.add('illusioner');

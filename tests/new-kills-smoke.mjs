@@ -7,8 +7,8 @@ import { envPort, startGameServer } from './withGameServer.mjs';
 const { port: PORT, stop: stopServer } = await startGameServer({ port: envPort('KILL_TEST_PORT') });
 const SHOTS = process.env.KILL_SHOTS;
 const only = process.env.ONLY?.split(',');
-const STRAYS = ['caller', 'reflection', 'illusioner'];
-const KINDS = ['wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', ...STRAYS].filter((kind) => !only || only.includes(kind));
+const STRAYS = ['caller', 'reflection', 'illusioner', 'warden'];
+const KINDS = ['wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'lantern', 'twins', 'understudy', ...STRAYS].filter((kind) => !only || only.includes(kind));
 const LOWEST_CAMERA = { sleeper: 0.05, rot: -0.5 };
 
 const failures = [];

@@ -83,7 +83,10 @@ const {
 } = await import('../src/monsters/wildcard.js');
 const { preloadCharacterModels, loadKeys, keysForRun } = await import('../src/models/glbCache.js');
 await preloadCharacterModels();
-await loadKeys(keysForRun({ monsterId: 'watcher', wildcardIds: WILDCARD_POOL, coop: false }));
+await loadKeys([
+  ...keysForRun({ monsterId: 'watcher', wildcardIds: WILDCARD_POOL, coop: false }),
+  'tenant-keys',
+]);
 const { observe, loadMemory, resetMemory, counters, playerKey } = await import('../src/monsters/mimicMemory.js');
 const { BANISH_NAMES } = await import('../src/monsters/banish.js');
 const { HEARING, broadcastNoise, hearingRange, hushMuteScale } = await import('../src/monsters/hearing.js');

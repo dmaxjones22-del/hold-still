@@ -67,6 +67,10 @@ export class Understudy extends Walker {
     this.stateTime += dt;
     this.speed = 0;
     this.observeParty(dt, survivors);
+    this._checkingHide = Boolean(this.goal && this.level.lockers.some((locker) => {
+      const at = locker.front ?? locker;
+      return Math.hypot((at.x ?? 0) - this.goal.x, (at.z ?? 0) - this.goal.z) < 0.9;
+    }));
     if (this.state !== 'stunned') {
       const victim = survivors.find((s) => !s.locker && this.distanceTo(s) < CATCH && this.level.canSee(this.x, this.z, s.x, s.z));
       if (victim) {
@@ -127,6 +131,11 @@ export class Understudy extends Walker {
     model.root.position.x = this.x;
     model.root.position.z = this.z;
     model.root.rotation.y = this.heading;
-    model.update(dt, { speed: this.speed, reach: this.state === 'ambush' ? 0.45 : 0, stunned: this.state === 'stunned' ? 1 : 0 });
+    model.update(dt, {
+      speed: this.speed,
+      reach: this.state === 'ambush' ? 0.45 : 0,
+      stunned: this.state === 'stunned' ? 1 : 0,
+      threat: this,
+    });
   }
 }

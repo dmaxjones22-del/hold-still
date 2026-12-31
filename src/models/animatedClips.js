@@ -51,6 +51,11 @@ const BASIC_SETS = {
   krasue: { attack: ATTACK, run: 'Dart', walk: 'Dart', idle: 'Hovering idle' },
   jorogumo: { attack: ATTACK, run: 'Scuttle', walk: 'Scuttle', idle: IDLE },
   kappa: { attack: 'Lunge and grab', run: 'Walk', walk: 'Walk' },
+  lantern: { attack: 'Lunge', run: 'Walk', walk: 'Walk', idle: IDLE },
+  twins: { attack: 'Sprint', run: 'Sprint', walk: 'Crawl', idle: 'Crawl' },
+  'twins-watch': { attack: 'Head_Snap', run: 'Head_Snap', walk: IDLE, idle: IDLE },
+  understudy: { attack: 'Ambush', run: 'Walk_Smooth', walk: 'Walk_Awkward', idle: IDLE },
+  warden: { attack: 'Walk', run: 'Walk', walk: 'Walk', idle: IDLE },
 };
 
 export const fallbackKillClip = (kind) => BASIC_SETS[kind]?.attack ?? 'kill';
@@ -61,7 +66,11 @@ function resolveBasicClip(kind, threat) {
   const speed = threat.speed ?? 0;
   if (threat._playKill) return { name: attack, once: true };
   if ((threat.frenzyFor ?? 0) > 0) return { name: run, speed: 1.5 };
-  if (st === 'stunned' || (threat.snareHold ?? 0) > 0) return { name: IDLE, speed: 0.35 };
+  if (st === 'stunned' || (threat.snareHold ?? 0) > 0) {
+    if (kind === 'lantern') return { name: 'Flinch_Light', once: true };
+    if (kind === 'twins') return { name: 'Crawl', speed: 0.3 };
+    return { name: IDLE, speed: 0.35 };
+  }
   switch (kind) {
     case 'wraith':
       if (st === 'windup') return { name: 'Wind-up', once: true };
@@ -77,8 +86,30 @@ function resolveBasicClip(kind, threat) {
       if (speed > 0.2) return { name: WALK, speed: Math.max(0.6, speed / 1.3) };
       return { name: IDLE };
     case 'inquisitor':
-    case 'understudy':
       if (st === 'interrogate') return { name: 'Interrogate', once: true };
+      break;
+    case 'lantern':
+      if (st === 'stunned' || (threat.snareHold ?? 0) > 0) return { name: 'Flinch_Light', once: true };
+      if (st === 'hunt' && speed > 3.2) return { name: 'Lunge', once: true };
+      break;
+    case 'twins':
+      if (st === 'stunned') return { name: 'Crawl', speed: 0.3 };
+      if (speed > 2.4) return { name: 'Sprint', speed: Math.min(1.4, speed / 3.2) };
+      return { name: 'Crawl', speed: speed > 0.2 ? Math.max(0.6, speed / 1.4) : 0.35 };
+    case 'twins-watch':
+      if (st === 'look') return { name: 'Head_Snap', once: true };
+      return { name: IDLE };
+    case 'understudy':
+      if (st === 'ambush' && (threat.reach ?? 0) > 0.2) return { name: 'Ambush', once: true };
+      if (threat._checkingHide) return { name: 'Check_HidingSpot', once: true };
+      if ((threat.skill?.() ?? threat.skill ?? 0) > 0.45) {
+        if (speed > 0.2) return { name: 'Walk_Smooth', speed: Math.max(0.6, speed / 1.6) };
+        return { name: IDLE };
+      }
+      if (speed > 0.2) return { name: 'Walk_Awkward', speed: Math.max(0.5, speed / 1.4) };
+      return { name: IDLE };
+    case 'warden':
+      if (threat._sealClip) return { name: threat._sealClip, once: true };
       break;
     case 'caller':
       if (st === 'call') return { name: 'Call', once: true };
@@ -175,7 +206,6 @@ export function resolveAnimatedMonsterClip(kind, threat) {
       if (st === 'attack' || st === 'hunt') return st === 'attack' ? { name: ATTACK } : move(threat);
       return move(threat);
     case 'hollow':
-    case 'lantern':
       if (st === 'entranced') return { name: 'Music Box' };
       if (st === 'listen' || st === 'alert') return { name: 'Hears you' };
       if (st === 'attack') return { name: ATTACK };

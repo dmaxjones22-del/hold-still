@@ -84,6 +84,72 @@ export const createMonsterModel = createWatcherModel;
 
 export function createStillOneModel() { return createBody('still'); }
 export function createHollowModel() { return createBody('hollow'); }
+
+function hideTornCord(root) {
+  root?.traverse((node) => {
+    if (node.name === 'TornCord') node.visible = false;
+  });
+}
+
+export function createLanternManModel() { return createBody('lantern-man', { kind: 'lantern' }); }
+
+export function createTwinsHunterModel() {
+  const body = createBody('twins-hunter', { kind: 'twins', crawler: true });
+  hideTornCord(body.root);
+  return body;
+}
+
+export function createTwinsWatcherModel() {
+  const body = createBody('twins-watcher', { kind: 'twins-watch' });
+  hideTornCord(body.root);
+  return body;
+}
+
+const _cordPos = new THREE.Vector3();
+
+export function createTwinsCord() {
+  requireTemplate('twins-cord');
+  const inst = cloneInstance('twins-cord');
+  const root = inst.root;
+  let endWatcher = null;
+  let endHunter = null;
+  root.traverse((node) => {
+    if (node.name === 'End_Watcher') endWatcher = node;
+    if (node.name === 'End_Hunter') endHunter = node;
+  });
+  const place = (bone, socket) => {
+    if (!bone || !socket) return;
+    socket.updateWorldMatrix(true, false);
+    socket.getWorldPosition(_cordPos);
+    if (bone.parent) {
+      bone.parent.updateWorldMatrix(true, false);
+      bone.parent.worldToLocal(_cordPos);
+    }
+    bone.position.copy(_cordPos);
+  };
+  return {
+    root,
+    follow(watchRoot, huntRoot) {
+      place(endWatcher, watchRoot?.getObjectByName('CordSocket'));
+      place(endHunter, huntRoot?.getObjectByName('CordSocket'));
+    },
+  };
+}
+
+export function createUnderstudyModel() { return createBody('understudy', { kind: 'understudy' }); }
+export function createWardenModel() { return createBody('warden', { kind: 'warden' }); }
+
+export function createWardenKeyringPickup() {
+  requireTemplate('warden-keyring');
+  const group = new THREE.Group();
+  const mesh = cloneTemplate('warden-keyring');
+  if (mesh) group.add(mesh);
+  const light = new THREE.PointLight(0xffe2a0, 0.55, 2.2, 2);
+  light.position.set(0, 0.12, 0);
+  group.add(light);
+  group.userData.spin = true;
+  return group;
+}
 export function createCrawlerModel() { return createBody('crawler', { crawler: true }); }
 export function createTallyModel() { return createBody('tally'); }
 export function createMothModel() { return createBody('moth', { hover: true }); }
