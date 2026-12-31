@@ -134,6 +134,9 @@ export class Warden extends Walker {
 
   hitStun(seconds) { this.stun(seconds); }
 
+  /** It boxes rooms; it does not hunt by fidget-in-earshot. */
+  isInEarshot() { return false; }
+
   isComingFor(player) { return this.state === 'hunt' && this.distanceTo(player) < 12; }
 
   update(dt, player, party = null) {

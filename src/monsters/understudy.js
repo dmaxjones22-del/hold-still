@@ -47,6 +47,9 @@ export class Understudy extends Walker {
 
   hitStun(seconds) { this.stun(seconds); }
 
+  /** It learns routes and lockers; stillness does not hide you. */
+  isInEarshot() { return false; }
+
   isComingFor(player) {
     return this.state === 'ambush' && this.distanceTo(player) < 11;
   }

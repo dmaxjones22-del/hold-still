@@ -43,6 +43,9 @@ export class LanternMan extends Walker {
 
   hitStun(seconds) { this.stun(seconds); }
 
+  /** Light hides you, not stillness. */
+  isInEarshot() { return false; }
+
   isComingFor(player) {
     return this.state === 'hunt' && this.distanceTo(player) < 14;
   }
