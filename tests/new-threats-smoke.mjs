@@ -256,9 +256,9 @@ async function tryThreat(kind) {
         const at = head.getWorldPosition(head.position.clone()).project(camera);
         return { x: at.x, y: at.y, ahead: at.z < 1 };
       });
-      if (inView.ahead && Math.abs(inView.x) < 0.55 && Math.abs(inView.y) < 0.85) break;
+      if (inView.ahead && Math.abs(inView.x) < 0.5 && Math.abs(inView.y) < 0.6) break;
     }
-    check(`${kind}: you see its face`, inView.ahead && Math.abs(inView.x) < 0.55 && Math.abs(inView.y) < 0.85, inView);
+    check(`${kind}: you see its face`, inView.ahead && Math.abs(inView.x) < 0.5 && Math.abs(inView.y) < 0.6, inView);
   } else {
     await play(0.3);
   }
