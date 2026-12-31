@@ -1,5 +1,5 @@
 // Title-screen lobby UI for Host / Join co-op.
-import { DEFAULT_MAP, MAP_CHOICES } from '../maps.js';
+import { DEFAULT_MAP, DEFAULT_SEEDS, MAP_CHOICES } from '../maps.js';
 import { ROSTER } from '../monsters/index.js';
 import { MISSIONS } from '../objectives.js';
 import { WILDCARD_GROUP_LABEL, wildcardGroupLower } from '../monsters/labels.js';
@@ -208,8 +208,11 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
   function pushSettings() {
     if (!coop.isHost) return;
     const chance = Number(lobby.querySelector('#lobby-wildcard-chance').value);
+    const map = lobby.querySelector('#lobby-map').value || DEFAULT_MAP;
+    const seedRaw = Number.parseInt(new URLSearchParams(location.search).get('seed') ?? '', 10);
     coop.setSettings({
-      map: lobby.querySelector('#lobby-map').value || DEFAULT_MAP,
+      map,
+      mapSeed: Number.isFinite(seedRaw) && seedRaw > 0 ? seedRaw : (DEFAULT_SEEDS[map] ?? 3),
       monster: lobby.querySelector('#lobby-monster').value,
       mission: lobby.querySelector('#lobby-mission').value,
       wildcardMax: Number(lobby.querySelector('#lobby-wildcard-max').value),

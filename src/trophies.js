@@ -94,7 +94,10 @@ export function taintCleanEscape(game) {
   game.runStats.teamTainted = true;
 }
 
-export function isCleanEscape(game, escaped) {
+export function isCleanEscape(game, escaped, result) {
+  if (result && typeof result.teamTainted === 'boolean') {
+    return !!escaped && !result.teamTainted;
+  }
   return !!escaped && !game?.runStats?.teamTainted;
 }
 

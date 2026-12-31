@@ -203,7 +203,8 @@ export class ActiveItems {
   /** Gives an item one of the spare lights, taking the oldest if both are burning. */
   lightUp(item, colour) {
     const slot = this.lights.find((entry) => !entry.item)
-      ?? this.lights.reduce((a, b) => (a.item.elapsed > b.item.elapsed ? a : b));
+      ?? this.lights.filter((entry) => entry.item).reduce((a, b) => (a.item.elapsed > b.item.elapsed ? a : b), null);
+    if (!slot) return;
     slot.item = item;
     slot.light.color.setHex(colour);
     slot.light.position.copy(item.mesh.position).setY(this.game.level.heightAt(item.mesh.position.x, item.mesh.position.z) + 0.5);

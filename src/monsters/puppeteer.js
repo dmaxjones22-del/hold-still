@@ -54,6 +54,12 @@ export class Puppeteer extends Walker {
   }
 
   pickPerch() {
+    const listed = this.level.map?.strays?.perches;
+    if (listed?.length) {
+      const spot = pick(listed);
+      const cell = this.level.at(spot.row, spot.col);
+      if (cell) return { x: cell.x, z: cell.z, y: 3.4 };
+    }
     const start = this.level.find('S')[0];
     const far = this.level.floor.filter((c) => between(c, start) > 10);
     const spot = pick(far.length ? far : this.level.floor);

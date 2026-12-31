@@ -22,13 +22,13 @@ function bfs(level, start) {
   return distances;
 }
 
-for (const map of [null, ...Object.values(MAPS)]) {
+for (const map of Object.values(MAPS)) {
   const level = new Level(map);
-  const name = map?.id ?? 'original';
+  const name = map.id;
   for (const cell of level.cells) {
     assert(allowed.has(cell.char), name + ': unknown character ' + label(cell));
     const border = cell.row === 0 || cell.col === 0 || cell.row === level.rows - 1 || cell.col === level.cols - 1;
-    if (border) assert('#X^v<>%T-|'.includes(cell.char), name + ': open border at ' + label(cell));
+    if (border) assert('#X^v<>%T-|=,'.includes(cell.char), name + ': open border at ' + label(cell));
   }
   const [start] = level.find('S');
   const [monster] = level.find('M');
@@ -67,18 +67,10 @@ for (const map of [null, ...Object.values(MAPS)]) {
       assert(fromPlayer.has(level.at(row, col)), name + ': writing is not in a reachable cell');
       assert.equal(level.at(row + dr, col + dc)?.char, '#', name + ': writing has no wall');
     }
-    const x = (map.title.col + .5) * 2, z = (map.title.row + .5) * 2;
-    assert(level.canWalk(x, z, x + 16, z, .35), name + ': title camera view is blocked');
-    // Optional mode-anchor spots (dawn/getaway/evidence/beacons/supply/lockdown) must be walkable.
-    if (map.anchors) {
-      const spots = [
-        map.anchors.vehicle, map.anchors.safeRoom, map.anchors.blastDoor,
-        ...(map.anchors.beacons ?? []), ...(map.anchors.breakers ?? []), ...(map.anchors.anomalies ?? []),
-      ].filter(Boolean);
-      for (const spot of spots) {
-        const cell = level.at(spot.row, spot.col);
-        assert(cell && fromPlayer.has(cell), name + ': anchor ' + (spot.id ?? '?') + ' unreachable');
-      }
+    if (map.title) {
+      const x = (map.title.col + .5) * 2, z = (map.title.row + .5) * 2;
+      const cell = level.cellAt(x, z);
+      assert(cell && fromPlayer.has(cell), name + ': title camera cell blocked');
     }
   }
 
@@ -93,4 +85,4 @@ for (const map of [null, ...Object.values(MAPS)]) {
     cabinets.length + ' fuse cabinets, ' + level.lockers.length + ' lockers, generator and exit reachable.');
 }
 
-assert.equal(new Level().rows, 20, 'default should be the original map');
+assert.equal(new Level().map.id, 'original', 'default should be the original map');

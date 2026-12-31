@@ -369,6 +369,7 @@ export class World {
         else if (entry.kind === 'sodium') entry.light.intensity = entry.base * (0.85 + Math.sin(time * 2 + entry.light.position.z) * 0.15);
       }
     }
+    for (const tick of this.decorTicks ?? []) tick(dt, time, monster);
     this.updateLamps(dt, time, monster, tellFx);
     this.updateBottles(dt);
     this.updateShards(dt);

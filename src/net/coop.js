@@ -17,6 +17,7 @@ import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { taintCleanEscape, cleanHungTrophies } from '../trophies.js';
 import { setTrophyLod, trophyLodDistance } from '../cosmeticView.js';
+import { spectateCameraOffset } from './spectateCam.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { pairedSurvivorClipForKill } from '../models/coopPairedKills.js';
 import { POSSESSED_CLIPS, POSSESS_ATTACK, POSSESS_FRENZY, POSSESS_GRAB, POSSESS_HUNT, POSSESS_RISE, POSSESS_SPEED } from '../models/coopPossessed.js';
@@ -248,11 +249,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, monster, mission, wildcardMax, wildcardChance }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, monster, mission, wildcardMax, wildcardChance });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance });
   }
 
   joinGame({ code, name }) {
@@ -413,6 +414,7 @@ export class CoopSession {
         escaped: this.escaped,
         sliding: player.slideFor > 0,
         reviving: reviving(this.playerId),
+        checkpointWake: this._checkpointWake?.has(this.playerId) === true,
       }),
       ...[...this.remotes.values()].map((remote) => describe(remote, {
         id: remote.id,
@@ -428,6 +430,7 @@ export class CoopSession {
         sliding: remote.sliding,
         ack: remote.ack,
         reviving: reviving(remote.id),
+        checkpointWake: this._checkpointWake?.has(remote.id) === true,
       })),
     ];
   }
@@ -458,6 +461,9 @@ export class CoopSession {
       wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 3),
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
+      mapId: game.level.map?.id ?? 'original',
+      mapSeed: game.level.map?.seed ?? this.settings?.mapSeed ?? null,
+      teamTainted: !!game.runStats?.teamTainted,
     };
     this.cries = [];
     this.hits = [];
@@ -499,6 +505,7 @@ export class CoopSession {
     }
     game.objectives.applySnapshot(state.objectives, this.playerId);
     this._applyPossessSnapshot(state.possess);
+    if (state.teamTainted) taintCleanEscape(game);
 
     for (const member of state.players) {
       if (member.id === this.playerId) this._applySelf(member);
@@ -648,6 +655,7 @@ export class CoopSession {
       this.downed = state.downed;
       player.downed = !!state.downed;
       this.dead = false;
+      if (state.checkpointWake) game.wakeAt(state);
     }
     if (state.escaped && !this.escaped) this._enterEscapedLocal();
     this.escaped = state.escaped;
@@ -1241,6 +1249,7 @@ export class CoopSession {
     if (!pick?.name) return false;
     const victimId = this.lastDownedId ?? this.playerId;
     this.teamWipeKill = true;
+    this._wipeT = 0;
     this.lastKiller = monster;
     this._teamWipeReason = reason;
     monster._killClipIndex = pick.index;
@@ -1271,7 +1280,9 @@ export class CoopSession {
     const { game, lastKiller: monster } = this;
     const { model } = monster;
     this.stepKill(monster, dt);
-    if (!model.killClipFinished?.()) return;
+    this._wipeT = (this._wipeT ?? 0) + dt;
+    const clipDone = typeof model?.killClipFinished !== 'function' || model.killClipFinished();
+    if (!clipDone && this._wipeT < 6) return;
     this.teamWipeKill = false;
     game._disposeGoreKillFx?.();
     monster._playKill = false;
@@ -1328,6 +1339,7 @@ export class CoopSession {
       if (victim) {
         victim._pairedKillClip = null;
         victim._possessedClip = POSSESSED_CLIPS.rise;
+        victim.downed = true;
       }
       this.possess = { id: victimId, phase: 'rise', t: 0, x: at.x, z: at.z, yaw: monster.heading };
       return true;
@@ -1360,6 +1372,10 @@ export class CoopSession {
       this.possess = null;
       return;
     }
+    if (this.possess.id === this.playerId) {
+      this.downed = true;
+      this.game.player.downed = true;
+    } else body.downed = true;
     if (this.possess.phase === 'kill') {
       this.stepKill(monster, dt);
       if (!monster.model?.killClipFinished?.()) return;
@@ -1471,6 +1487,7 @@ export class CoopSession {
         hunt: POSSESSED_CLIPS.walk,
         attack: POSSESSED_CLIPS.attack,
       }[this.possess.phase] ?? null;
+      remote.downed = true;
     }
   }
 
@@ -1482,11 +1499,14 @@ export class CoopSession {
     this.bleed.clear();
     this._standUp();
     this.game.wakeAt(spot);
+    this._checkpointWake = new Set([this.playerId, ...this.remotes.keys()]);
     for (const remote of this.remotes.values()) {
       remote.downed = false;
       remote.dead = false;
-      remote.moveTo(spot.x, spot.z);
+      remote.moveTo(spot.x, spot.z, { holdPose: true });
     }
+    this.net.state(this.buildSnapshot());
+    this._checkpointWake = null;
   }
 
   _checkTeamWipe(reason) {
@@ -1497,7 +1517,12 @@ export class CoopSession {
     if (this.resolved) return;
     this.teamWipeKill = false;
     this.resolved = true;
-    const result = { ...outcome, seconds: this.game.seconds, coop: true };
+    const result = {
+      ...outcome,
+      seconds: this.game.seconds,
+      coop: true,
+      teamTainted: !!this.game.runStats?.teamTainted,
+    };
     this.game.setMode('over');
     this.net.state(this.buildSnapshot()); // so the others' end screens show who got out
     this.net.gameOver(result);
@@ -1737,10 +1762,16 @@ export class CoopSession {
     this._specTap = step !== 0;
 
     const target = living[this.spectateIndex % count];
-    const { camera, player } = this.game;
+    const { camera, player, level } = this.game;
+    if (this._specHide && this._specHide !== target) this._specHide._spectateCam = false;
+    this._specHide = target || null;
     if (target) {
-      camera.position.set(target.x, target.ground + (target.eye || 1.65), target.z);
-      camera.rotation.set(0, target.yaw, 0);
+      target._spectateCam = true;
+      const placed = spectateCameraOffset(target, level);
+      camera.near = Math.min(camera.near ?? 0.1, 0.12);
+      camera.position.set(placed.x, placed.y, placed.z);
+      camera.rotation.set(placed.pitch, placed.yaw, 0);
+      if (target.root) target.root.visible = !placed.hideMesh && !target.hidden && !target.escaped;
     } else {
       camera.position.set(player.x, player.ground + 0.6, player.z);
     }

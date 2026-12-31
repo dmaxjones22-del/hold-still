@@ -156,6 +156,10 @@ export class HeldView {
     if (!kind) return;
     if (!this.models.has(kind)) this.models.set(kind, this.assemble(kind));
     this.model = this.models.get(kind);
+    if (!this.model) {
+      this.kind = null;
+      return;
+    }
     this.model.item.visible = true;
     this.holder.add(this.model.root);
     this.glow.color.setHex(GLOW[kind] ?? 0);

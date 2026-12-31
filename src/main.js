@@ -7,7 +7,7 @@ import { PostProcess } from './post.js';
 import { ROSTER, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
 import { Sounds } from './monsters/sounds.js';
 import { MISSIONS, chosenMission } from './objectives.js';
-import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
+import { DEFAULT_MAP, MAP_CHOICES, homeMonsterForMap, resolveLayoutSeed, selectedMap } from './maps.js';
 import { CoopSession } from './net/coop.js';
 import { clearSession, parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/protocol.js';
 import { serverOverride, wakeServer, wsUrl } from './net/server.js';
@@ -54,6 +54,10 @@ function offerMergeThenSignIn(session) {
   });
 }
 const HERE = selectedMap?.id ?? DEFAULT_MAP; // the world is built once, so another map needs a reload
+function playMonsterId() {
+  if (new URLSearchParams(location.search).get('monster')) return chosenMonsterId();
+  return homeMonsterForMap(HERE, ROSTER.map((entry) => entry.id));
+}
 const PENDING_KEY = 'holdStill.ui.pending';
 const CONNECT_MS = 10_000;
 const SLOW_MS = 3000;
@@ -70,7 +74,7 @@ hud.game = game;
 hud.map = HERE;
 game.monsterId = () => game.monster.kind;
 
-async function ensureMenuMonster(monsterId = chosenMonsterId()) {
+async function ensureMenuMonster(monsterId = playMonsterId()) {
   // Include co-op survivor variants so lobby → start does not block on extra GLBs.
   await loadKeys(keysForRun({ monsterId, wildcardIds: [], coop: true }));
   setMonster(game, monsterId, { force: true });
@@ -82,7 +86,7 @@ const menuModelsReady = ensureMenuMonster().catch((error) => {
 
 const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
 Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
-ui.setSelection({ map: HERE, monster: chosenMonsterId(), mission: chosenMission() });
+ui.setSelection({ map: HERE, monster: playMonsterId(), mission: chosenMission() });
 
 installCaptions(ui, game, { monsterSounds: Sounds, survivorSounds: SurvivorSounds });
 
@@ -147,7 +151,7 @@ async function play() {
   const loading = ui.screen !== 'loading';
   if (loading) ui.setLoading({ progress: 0.05, label: 'Loading figures…' });
   ui.clearLoadingError();
-  await ensureMenuMonster(ui.selection?.monster ?? chosenMonsterId());
+  await ensureMenuMonster(ui.selection?.monster ?? playMonsterId());
   try {
     await game.start();
     grantRunLoadout();
@@ -250,9 +254,15 @@ function takePending() {
   }
 }
 
-function settingsUrl({ map, monster, mission, room }) {
+function layoutSeedFor(mapId, raw = new URLSearchParams(location.search).get('seed')) {
+  return resolveLayoutSeed(mapId, raw);
+}
+
+function settingsUrl({ map, monster, mission, room, mapSeed }) {
   const url = new URL('/play/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
+  const seed = layoutSeedFor(map || HERE, mapSeed);
+  if (seed) url.searchParams.set('seed', String(seed));
   if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
   if (room) url.searchParams.set('room', room);
@@ -267,12 +277,15 @@ let switchingMap = false;
 
 /** Reloads onto the host's map if this page has a different one, keeping the player's place in the room. */
 function ensureMap(settings, room) {
-  if (settings.map === HERE || !MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
+  if (!MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
+  const seed = layoutSeedFor(settings.map, settings.mapSeed);
+  const hereSeed = layoutSeedFor(HERE);
+  if (settings.map === HERE && seed === hereSeed) return false;
   if (switchingMap) return true;
   switchingMap = true;
   saveSession({ ...coop.net.session, code: room, name: coop.localName }, { mapSwitch: true });
   ui.setLoading({ progress: 0.05, label: `Loading ${ui.map(settings).name}…`, selection: settings });
-  location.assign(settingsUrl({ ...settings, room }).href);
+  location.assign(settingsUrl({ ...settings, room, mapSeed: seed }).href);
   return true;
 }
 
@@ -386,7 +399,9 @@ function hostRoom({ name, map, monster, mission }) {
   ui.clearChat();
   const wildcardMax = ui.settings.values.wildcardMax ?? 1;
   const wildcardChance = ui.settings.values.wildcardChance ?? 35;
-  connect(() => coop.hostGame({ name, map, monster, mission, wildcardMax, wildcardChance }));
+  connect(() => coop.hostGame({
+    name, map, monster, mission, wildcardMax, wildcardChance, mapSeed: layoutSeedFor(map),
+  }));
 }
 
 ui.setHandlers({
@@ -511,18 +526,25 @@ wireMonsterCatch();
 const invitedTo = parseRoomFromUrl();
 const saved = takeSession(invitedTo);
 const pending = takePending();
+function announceNamedServer() {
+  if (!serverOverride()) return;
+  let host = '';
+  try { host = new URL(wsUrl()).host; } catch { host = String(serverOverride()); }
+  if (host) ui.toast(`Co-op server: ${host}`, 'info', 20);
+}
 // An invite link can name any server, so say which one it is.
-if (serverOverride()) ui.toast(`Co-op server: ${new URL(wsUrl()).host}`, 'info', 8);
+announceNamedServer();
 if (saved) {
   ui.setLoading({ progress: 0.95, label: 'Going back into the room…' });
   connecting({ graceMs: 120_000 });
-  const resumeMonster = ui.selection?.monster ?? chosenMonsterId();
+  const resumeMonster = ui.selection?.monster ?? playMonsterId();
   void loadKeys(keysForRun({ monsterId: resumeMonster, wildcardIds: [], coop: true }))
     .then(() => ensureMenuMonster(resumeMonster));
   coop.resume({ code: saved.code, token: saved.token, name: saved.name ?? '' });
 } else if (invitedTo) {
   ui.joinCode = invitedTo;
   ui.show('coop');
+  announceNamedServer();
 } else if (pending) {
   ui.show('setup', { mode: pending.action });
   if (pending.action === 'host') {

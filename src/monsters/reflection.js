@@ -34,6 +34,17 @@ const JACKETS = 4;
 
 /** Where the glass hangs: the same on every machine, since it follows from the map alone. */
 export function findSurfaces(level) {
+  const listed = level.map?.strays?.mirrors;
+  if (listed?.length) {
+    return listed.slice(0, 5).map((m, id) => {
+      const cell = level.at(m.row, m.col) ?? { x: 0, z: 0, y: 0 };
+      const [dr, dc] = m.side ?? [0, 1];
+      return {
+        id, x: cell.x + dc * 0.95, z: cell.z + dr * 0.95, y: cell.y, dx: dc, dz: dr,
+        front: { x: cell.x, z: cell.z }, look: 'mirror', closed: false,
+      };
+    });
+  }
   const walls = level.floor.flatMap((cell) => {
     if (cell.char !== '.') return [];
     const side = SIDES.find(([dr, dc]) => level.at(cell.row + dr, cell.col + dc)?.char === '#'

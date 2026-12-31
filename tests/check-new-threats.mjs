@@ -19,7 +19,7 @@ const { Inventory, ITEMS } = await import('../src/inventory.js');
 const { broadcastNoise } = await import('../src/monsters/hearing.js');
 const { exposeToSalts } = await import('../src/salts.js');
 const { canTripSnare } = await import('../src/snareTrap.js');
-const { readSnapshot, writeThreatBody } = await import('../src/net/snapshot.js');
+const { readSnapshot, readResult, writeThreatBody } = await import('../src/net/snapshot.js');
 const { Wraith } = await import('../src/monsters/wraith.js');
 const { Mourner } = await import('../src/monsters/mourner.js');
 const { ColdOne } = await import('../src/monsters/cold.js');
@@ -242,7 +242,7 @@ check('mourner: doubling back lays no new scent; air freshener wipes it', () => 
 
 check('mourner: running water keeps no scent', () => {
   const { monster, player, level, step } = setup('mourner', { map: MAPS.forest });
-  const creek = level.floor.find((cell) => level.heightAt(cell.x, cell.z) < -0.4);
+  const creek = level.floor.find((cell) => level.heightAt(cell.x, cell.z) <= -0.4);
   assert.ok(creek, 'the forest has a creek');
   monster.restFor = 1000;
   putAt(player, creek);
@@ -665,6 +665,10 @@ check('co-op: what each one shows survives the trip to another machine, within t
 });
 
 check('co-op: nothing a host sends as extra state gets through unchecked', () => {
+  assert.equal(readSnapshot({ teamTainted: true, extra: 1 }).teamTainted, true);
+  assert.equal(readSnapshot({ teamTainted: 'yes' }).teamTainted, false);
+  assert.equal(readResult({ teamTainted: true, title: 'x', note: 'y' }).teamTainted, true);
+  assert.equal(readResult({ teamTainted: 1, title: 'x', note: 'y' }).teamTainted, false);
   const { monster } = readSnapshot({ monster: { net: { frost: 'x', wake: 9, variant: 77, cells: [1, 'a', -4, 2.5], props: [{ id: 'z' }, { id: 1, kind: {}, x: 1e9 }], evil: 1 } } });
   assert.deepEqual(monster.net.cells, [1]);
   assert.equal(monster.net.frost, 0);

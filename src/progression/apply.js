@@ -24,7 +24,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   }
 
   const payout = computePayout(summary);
-  if (isCleanEscape(game, summary.escaped)) {
+  if (isCleanEscape(game, summary.escaped, result)) {
     const awarded = applyCleanEscapes(store.stored(), matchThreatKinds(game));
     const d = store.stored();
     d.cleanEscapes = awarded.cleanEscapes;

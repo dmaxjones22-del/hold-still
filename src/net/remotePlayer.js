@@ -127,10 +127,11 @@ export class RemotePlayer {
   get hidden() { return this.lockerIndex >= 0; }
 
   /** Jumps to a place, rather than gliding there. */
-  moveTo(x, z) {
+  moveTo(x, z, { holdPose = false } = {}) {
     this.x = this._tx = x;
     this.z = this._tz = z;
     this.ground = this.level.heightAt(x, z);
+    this._holdPose = holdPose;
   }
 
   /** Where the host last accepted them to be, without the smoothing used for drawing. */
@@ -193,6 +194,14 @@ export class RemotePlayer {
     this.selected = Number.isInteger(pose.selected) ? number(pose.selected, 0, INVENTORY_SIZE - 1, 0) : this.selected;
     const { what, index } = pose.holding ?? {};
     this.holding = typeof what === 'string' && Number.isInteger(index) ? { what, index } : null;
+    if (this._holdPose) {
+      const away = Math.hypot((pose.x ?? this._tx) - this._tx, (pose.z ?? this._tz) - this._tz);
+      if (away > 2.5) {
+        this.aimCamera();
+        return;
+      }
+      this._holdPose = false;
+    }
     const moved = this.living && !this.hidden ? this.stepTowards(pose, level, elapsed) : 0;
     // Someone who is visibly walking can't claim to be holding still.
     this.isStill = pose.isStill !== false && moved / elapsed < 0.6;
@@ -243,7 +252,7 @@ export class RemotePlayer {
     while (turn < -Math.PI) turn += Math.PI * 2;
     this.yaw += turn * blend;
 
-    this.root.visible = !this.hidden && !this.escaped;
+    this.root.visible = !this.hidden && !this.escaped && !this._spectateCam;
     const slideDrop = this.sliding ? 0.42 : 0;
     // Both halves of a kill are drawn from the killer's own spot, so the victim's clip has to start there too.
     const killer = this._pairedKillClip ? this.killer : null;
