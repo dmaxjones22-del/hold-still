@@ -66,15 +66,26 @@ try {
   const cloaked = await page.evaluate(() => window.holdStillUI.equippedCharms.includes('duskCloak'));
   check('equip dusk cloak', cloaked);
   await wait(600);
-  await page.screenshot({ path: `${SHOTS}/prep-room-charm.png` });
+  await page.screenshot({ path: `${SHOTS}/prep-room-cloak-no-pack.png` });
+
+  await page.click('[data-prep-panel="look"]');
+  await page.click('[data-cosmetic="pack_small"]');
+  const packed = await page.evaluate(() => window.holdStillUI.equippedCosmetics.backpack);
+  check('equip day pack', packed === 'pack_small', packed);
+  await wait(900);
+  await page.screenshot({ path: `${SHOTS}/prep-room-cloak-with-pack.png` });
+  await page.click('[data-cosmetic="pack_none"]');
+  await wait(600);
 
   await page.click('[data-prep-panel="look"]');
   await page.click('[data-cosmetic="jacket_olive"]');
   await page.click('[data-cosmetic="hat_cap"]');
+  await page.click('[data-cosmetic="hair_bun"]');
   const look = await page.evaluate(() => window.holdStillUI.equippedCosmetics);
   check('customize jacket', look.jacket === 'jacket_olive', look);
   check('customize hat', look.hat === 'hat_cap', look);
-  await wait(600);
+  check('customize hair', look.hair === 'hair_bun', look);
+  await wait(900);
   await page.screenshot({ path: `${SHOTS}/prep-room-customized.png` });
 
   // Colour picker recolours the chosen slot and follows the selected category.

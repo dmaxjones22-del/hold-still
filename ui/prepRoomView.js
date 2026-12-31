@@ -41,7 +41,7 @@ const SLOT_NAMES = {
   head: 'Face / head', hair: 'Hair', jacket: 'Jacket', pants: 'Pants',
   shoes: 'Shoes', hat: 'Hat', glasses: 'Glasses', backpack: 'Backpack',
 };
-const JACKET_COLORS = { jacket_navy: '#495768', jacket_grey: '#5d5c58', jacket_olive: '#474d33', jacket_rust: '#774529' };
+const JACKET_COLORS = { jacket_navy: '#778da8', jacket_grey: '#95948e', jacket_olive: '#747d56', jacket_rust: '#bd7146' };
 
 // Presentation-only icons. Replace these stand-ins with final artwork.
 const PATHS = {

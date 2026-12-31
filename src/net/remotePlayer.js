@@ -76,7 +76,8 @@ export class RemotePlayer {
   }
 
   applyLook({ cosmetics, charmIds, colors } = {}) {
-    applySurvivorLook(this.root, { cosmetics, charmIds, colors });
+    this._lookPromise = applySurvivorLook(this.root, { cosmetics, charmIds, colors });
+    return this._lookPromise;
   }
 
   /** Puts them at the start of a run, with nothing carried. */

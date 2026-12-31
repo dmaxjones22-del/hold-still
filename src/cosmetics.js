@@ -1,6 +1,19 @@
 import { maxedProfileEnabled } from './progression/config.js';
 
-/** Data-driven survivor cosmetics. Max can add GLB `part` paths later; placeholders use `mesh` ids. */
+/** Data-driven survivor cosmetics. `file` is under assets/models/cosmetics/. Ids stay stable for saves. */
+
+const HAIR_PRESETS = {
+  Brown: '#674b36',
+  Black: '#3a3431',
+  'Dark brown': '#4a342a',
+  Auburn: '#9a4a2a',
+  Blonde: '#d2a565',
+  Grey: '#b4b1ac',
+};
+const HAT_PRESETS = { Charcoal: '#5a5c62', Forest: '#5d7359', Rust: '#9a4a35', Mustard: '#c0953e' };
+const PACK_PRESETS = { Olive: '#7d7a4e', Rust: '#8a4b3a', Slate: '#68727f', Tan: '#b0905f' };
+const JACKET_PRESETS = { Navy: '#778da8', Grey: '#95948e', Olive: '#747d56', Rust: '#bd7146' };
+const PANTS_PRESETS = { 'Dark canvas': '#616674', Khaki: '#b39a6d', Black: '#3f4045' };
 
 export const COSMETIC_SLOTS = ['head', 'hair', 'jacket', 'pants', 'shoes', 'hat', 'glasses', 'backpack'];
 /** Clothing slots that take an independent color picker (not glasses). */
@@ -11,34 +24,114 @@ export const COSMETICS = {
   head_tan: { id: 'head_tan', slot: 'head', name: 'Tan', unlock: { type: 'level', level: 4 }, tint: 0xa07248 },
   head_deep: { id: 'head_deep', slot: 'head', name: 'Deep', unlock: { type: 'level', level: 8 }, tint: 0x5c3a24 },
 
-  hair_none: { id: 'hair_none', slot: 'hair', name: 'Close crop', unlock: { type: 'free' }, mesh: 'none' },
-  hair_short: { id: 'hair_short', slot: 'hair', name: 'Short', unlock: { type: 'free' }, mesh: 'hair_short', color: 0x2a221c },
-  hair_bun: { id: 'hair_bun', slot: 'hair', name: 'Bun', unlock: { type: 'marks', marks: 60, level: 5 }, mesh: 'hair_bun', color: 0x1a1410 },
-  hair_tail: { id: 'hair_tail', slot: 'hair', name: 'Tied back', unlock: { type: 'level', level: 10 }, mesh: 'hair_tail', color: 0x3a2a18 },
+  hair_none: {
+    id: 'hair_none', slot: 'hair', name: 'Close crop', unlock: { type: 'free' },
+    file: 'hair/hair_close_crop.glb', skinned: false, bone: 'Head', hides: ['Survivor_Old_Hair'],
+    presets: HAIR_PRESETS, tint: 0x674b36,
+  },
+  hair_short: {
+    id: 'hair_short', slot: 'hair', name: 'Short', unlock: { type: 'free' },
+    file: 'hair/hair_short.glb', skinned: false, bone: 'Head', hides: ['Survivor_Old_Hair'],
+    presets: HAIR_PRESETS, tint: 0x674b36,
+  },
+  hair_bun: {
+    id: 'hair_bun', slot: 'hair', name: 'Bun', unlock: { type: 'marks', marks: 60, level: 5 },
+    file: 'hair/hair_bun.glb', skinned: false, bone: 'Head', hides: ['Survivor_Old_Hair'],
+    presets: HAIR_PRESETS, tint: 0x674b36,
+  },
+  hair_tail: {
+    id: 'hair_tail', slot: 'hair', name: 'Tied back', unlock: { type: 'level', level: 10 },
+    file: 'hair/hair_tied_back.glb', skinned: false, bone: 'Head', hides: ['Survivor_Old_Hair'],
+    presets: HAIR_PRESETS, tint: 0x674b36,
+  },
 
-  jacket_navy: { id: 'jacket_navy', slot: 'jacket', name: 'Navy', unlock: { type: 'free' }, variant: 'survivor' },
-  jacket_grey: { id: 'jacket_grey', slot: 'jacket', name: 'Grey', unlock: { type: 'free' }, variant: 'survivor-grey' },
-  jacket_olive: { id: 'jacket_olive', slot: 'jacket', name: 'Olive', unlock: { type: 'marks', marks: 70, level: 3 }, variant: 'survivor-olive' },
-  jacket_rust: { id: 'jacket_rust', slot: 'jacket', name: 'Rust', unlock: { type: 'level', level: 6 }, variant: 'survivor-rust' },
+  jacket_navy: {
+    id: 'jacket_navy', slot: 'jacket', name: 'Navy', unlock: { type: 'free' }, variant: 'survivor',
+    file: 'clothes/jacket_survivor.glb', skinned: true, hides: ['Survivor_Old_Jacket'],
+    presets: JACKET_PRESETS, tint: 0x778da8,
+  },
+  jacket_grey: {
+    id: 'jacket_grey', slot: 'jacket', name: 'Grey', unlock: { type: 'free' }, variant: 'survivor-grey',
+    file: 'clothes/jacket_survivor.glb', skinned: true, hides: ['Survivor_Old_Jacket'],
+    presets: JACKET_PRESETS, tint: 0x95948e,
+  },
+  jacket_olive: {
+    id: 'jacket_olive', slot: 'jacket', name: 'Olive', unlock: { type: 'marks', marks: 70, level: 3 }, variant: 'survivor-olive',
+    file: 'clothes/jacket_survivor.glb', skinned: true, hides: ['Survivor_Old_Jacket'],
+    presets: JACKET_PRESETS, tint: 0x747d56,
+  },
+  jacket_rust: {
+    id: 'jacket_rust', slot: 'jacket', name: 'Rust', unlock: { type: 'level', level: 6 }, variant: 'survivor-rust',
+    file: 'clothes/jacket_survivor.glb', skinned: true, hides: ['Survivor_Old_Jacket'],
+    presets: JACKET_PRESETS, tint: 0xbd7146,
+  },
 
-  pants_dark: { id: 'pants_dark', slot: 'pants', name: 'Dark canvas', unlock: { type: 'free' }, tint: 0x2a3036 },
-  pants_khaki: { id: 'pants_khaki', slot: 'pants', name: 'Khaki', unlock: { type: 'free' }, tint: 0x8a7a58 },
-  pants_black: { id: 'pants_black', slot: 'pants', name: 'Black', unlock: { type: 'marks', marks: 50, level: 4 }, tint: 0x141416 },
+  pants_dark: {
+    id: 'pants_dark', slot: 'pants', name: 'Dark canvas', unlock: { type: 'free' },
+    file: 'clothes/pants_work.glb', skinned: true, hides: ['Survivor_Old_Pants'],
+    presets: PANTS_PRESETS, tint: 0x616674,
+  },
+  pants_khaki: {
+    id: 'pants_khaki', slot: 'pants', name: 'Khaki', unlock: { type: 'free' },
+    file: 'clothes/pants_work.glb', skinned: true, hides: ['Survivor_Old_Pants'],
+    presets: PANTS_PRESETS, tint: 0xb39a6d,
+  },
+  pants_black: {
+    id: 'pants_black', slot: 'pants', name: 'Black', unlock: { type: 'marks', marks: 50, level: 4 },
+    file: 'clothes/pants_work.glb', skinned: true, hides: ['Survivor_Old_Pants'],
+    presets: PANTS_PRESETS, tint: 0x3f4045,
+  },
 
-  shoes_boot: { id: 'shoes_boot', slot: 'shoes', name: 'Work boots', unlock: { type: 'free' }, tint: 0x3a2a20 },
-  shoes_dark: { id: 'shoes_dark', slot: 'shoes', name: 'Dark boots', unlock: { type: 'free' }, tint: 0x1a1a1c },
-  shoes_worn: { id: 'shoes_worn', slot: 'shoes', name: 'Worn', unlock: { type: 'challenge', id: 'escapeWatcher' }, tint: 0x6a5038 },
+  shoes_boot: {
+    id: 'shoes_boot', slot: 'shoes', name: 'Work boots', unlock: { type: 'free' },
+    file: 'clothes/boots_work.glb', skinned: true, hides: ['Survivor_Old_Shoes'], tint: 0x9a6b3f,
+  },
+  shoes_dark: {
+    id: 'shoes_dark', slot: 'shoes', name: 'Dark boots', unlock: { type: 'free' },
+    file: 'clothes/boots_dark.glb', skinned: true, hides: ['Survivor_Old_Shoes'], tint: 0x4a4a4e,
+  },
+  shoes_worn: {
+    id: 'shoes_worn', slot: 'shoes', name: 'Worn', unlock: { type: 'challenge', id: 'escapeWatcher' },
+    file: 'clothes/boots_worn.glb', skinned: true, hides: ['Survivor_Old_Shoes'], tint: 0x8f7a5c,
+  },
 
-  hat_none: { id: 'hat_none', slot: 'hat', name: 'No hat', unlock: { type: 'free' }, mesh: 'none' },
-  hat_cap: { id: 'hat_cap', slot: 'hat', name: 'Cap', unlock: { type: 'marks', marks: 80, level: 5 }, mesh: 'hat_cap', color: 0x2a3540 },
-  hat_beanie: { id: 'hat_beanie', slot: 'hat', name: 'Beanie', unlock: { type: 'level', level: 12 }, mesh: 'hat_beanie', color: 0x4a3028 },
+  hat_none: { id: 'hat_none', slot: 'hat', name: 'No hat', unlock: { type: 'free' } },
+  hat_cap: {
+    id: 'hat_cap', slot: 'hat', name: 'Cap', unlock: { type: 'marks', marks: 80, level: 5 },
+    file: 'hats/hat_cap.glb', skinned: false, bone: 'Head', presets: HAT_PRESETS, tint: 0x5a5c62,
+  },
+  hat_beanie: {
+    id: 'hat_beanie', slot: 'hat', name: 'Beanie', unlock: { type: 'level', level: 12 },
+    file: 'hats/hat_beanie.glb', skinned: false, bone: 'Head', presets: HAT_PRESETS, tint: 0x5a5c62,
+  },
 
-  glasses_none: { id: 'glasses_none', slot: 'glasses', name: 'No glasses', unlock: { type: 'free' }, mesh: 'none' },
-  glasses_round: { id: 'glasses_round', slot: 'glasses', name: 'Round glasses', unlock: { type: 'marks', marks: 90, level: 7 }, mesh: 'glasses_round' },
+  glasses_none: { id: 'glasses_none', slot: 'glasses', name: 'No glasses', unlock: { type: 'free' } },
+  glasses_round: {
+    id: 'glasses_round', slot: 'glasses', name: 'Round glasses', unlock: { type: 'marks', marks: 90, level: 7 },
+    file: 'glasses/glasses_round.glb', skinned: false, bone: 'Head', tint: 0x3a3a3c,
+  },
 
-  pack_none: { id: 'pack_none', slot: 'backpack', name: 'No pack', unlock: { type: 'free' }, mesh: 'none' },
-  pack_small: { id: 'pack_small', slot: 'backpack', name: 'Day pack', unlock: { type: 'level', level: 9 }, mesh: 'pack_small', color: 0x3a4038 },
-  pack_duffel: { id: 'pack_duffel', slot: 'backpack', name: 'Duffel', unlock: { type: 'challenge', id: 'escapeCharm' }, mesh: 'pack_duffel', color: 0x4a3a28 },
+  pack_none: { id: 'pack_none', slot: 'backpack', name: 'No pack', unlock: { type: 'free' } },
+  pack_small: {
+    id: 'pack_small', slot: 'backpack', name: 'Day pack', unlock: { type: 'level', level: 9 },
+    file: 'packs/pack_daypack.glb', skinned: false, bone: 'Chest', presets: PACK_PRESETS, tint: 0x7d7a4e,
+  },
+  pack_duffel: {
+    id: 'pack_duffel', slot: 'backpack', name: 'Duffel', unlock: { type: 'challenge', id: 'escapeCharm' },
+    file: 'packs/pack_duffel.glb', skinned: false, bone: 'Chest', presets: PACK_PRESETS, tint: 0x7d7a4e,
+  },
+};
+
+export const CHARM_MODELS = {
+  duskCloak: { file: 'charms/charm_dusk_cloak.glb', skinned: true, overPack: 'charms/charm_dusk_cloak_over_pack.glb' },
+  rabbitsFoot: { file: 'charms/charm_rabbits_foot.glb', skinned: false, bone: 'Hips' },
+  owlFeather: { file: 'charms/charm_owl_feather.glb', skinned: false, bone: 'Chest' },
+  driedLavender: { file: 'charms/charm_dried_lavender.glb', skinned: false, bone: 'Hips' },
+  crackedLens: { file: 'charms/charm_cracked_lens.glb', skinned: false, bone: 'Chest' },
+  emberStone: { file: 'charms/charm_ember_stone.glb', skinned: false, bone: 'Hips' },
+  leadCoin: { file: 'charms/charm_lead_coin.glb', skinned: false, bone: 'Hips' },
+  veiledLocket: { file: 'charms/charm_veiled_locket.glb', skinned: false, bone: 'Neck1' },
+  lastBreath: { file: 'charms/charm_last_breath.glb', skinned: false, bone: 'Chest' },
 };
 
 export const COSMETIC_IDS = Object.keys(COSMETICS);
@@ -144,7 +237,9 @@ export function defaultColorForSlot(equipped, slot) {
   const spec = COSMETICS[look[slot]];
   if (spec?.tint != null) return spec.tint;
   if (spec?.color != null) return spec.color;
-  return 0x888888;
+  const first = spec?.presets ? Object.values(spec.presets)[0] : null;
+  const parsed = parseColor(first);
+  return parsed != null ? parsed : 0x888888;
 }
 
 function parseColor(value) {

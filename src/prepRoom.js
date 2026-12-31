@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { cloneInstance, isKeyLoaded, loadKeys, SURVIVOR_VARIANTS } from './models/glbCache.js';
-import { applySurvivorLook } from './cosmeticView.js';
+import { applySurvivorLook, clearSurvivorLook } from './cosmeticView.js';
 import { jacketVariantKey } from './cosmetics.js';
 
 function lampMaterial() {
@@ -178,13 +178,17 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     lookKey = key;
     if (!isKeyLoaded(jacket)) await loadKeys(SURVIVOR_VARIANTS);
     if (!isKeyLoaded(jacket)) return;
-    while (pivot?.children.length) pivot.remove(pivot.children[0]);
+    while (pivot?.children.length) {
+      const ch = pivot.children[0];
+      clearSurvivorLook(ch);
+      pivot.remove(ch);
+    }
     mixer = null;
     const inst = cloneInstance(jacket);
     if (!inst?.root) return;
     playIdle(inst);
     mixer = inst.mixer;
-    applySurvivorLook(inst.root, look);
+    await applySurvivorLook(inst.root, look);
     pivot.add(inst.root);
     pivot.rotation.y = yaw;
   }
@@ -269,19 +273,24 @@ export function createLobbyLineup({ maxPixelRatio = 1.1 } = {}) {
     sig = next;
     await loadKeys(SURVIVOR_VARIANTS);
     mixers = [];
-    while (row?.children.length) row.remove(row.children[0]);
+    while (row?.children.length) {
+      const ch = row.children[0];
+      clearSurvivorLook(ch);
+      row.remove(ch);
+    }
     const n = Math.max(1, list.length);
-    list.forEach((p, i) => {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
       const jacket = jacketVariantKey(p.cosmetics);
-      if (!isKeyLoaded(jacket)) return;
+      if (!isKeyLoaded(jacket)) continue;
       const inst = cloneInstance(jacket);
-      if (!inst?.root) return;
+      if (!inst?.root) continue;
       playIdle(inst);
       if (inst.mixer) mixers.push(inst.mixer);
-      applySurvivorLook(inst.root, p);
+      await applySurvivorLook(inst.root, p);
       inst.root.position.x = (i - (n - 1) / 2) * 1.15;
       row.add(inst.root);
-    });
+    }
   }
 
   return {
