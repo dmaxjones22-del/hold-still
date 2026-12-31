@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CELL, SIDES, WALL_HEIGHT } from './level.js';
+import { dressMap } from './decor/dress.js';
 import { applyAtmosphere } from './mapAtmosphere.js';
 
 let seed = 17;
@@ -347,6 +348,12 @@ export function decorateMap(world, scene) {
   scene.fog.color.setHex(theme.fog);
   scene.fog.density = theme.fogDensity;
   scene.background.setHex(theme.fog);
+
+  // Generated maps know their rooms by name and bring their own dressing.
+  if (map.rooms) {
+    dressMap(world, scene);
+    return;
+  }
 
   const tex = surfaces(style);
   if (world.shell) {

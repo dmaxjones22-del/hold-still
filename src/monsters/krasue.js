@@ -25,9 +25,16 @@ export class Krasue extends PartyWalker {
 
   reset() {
     super.reset();
-    const start = this.level.find('S')[0];
-    const far = this.level.floor.filter((cell) => between(cell, start) > 10 && between(cell, this) > 6);
-    this.body = pick(far.length ? far : this.level.floor);
+    const listed = this.level.map?.strays?.bodies;
+    if (listed?.length) {
+      const cell = this.level.at(listed[0].row, listed[0].col);
+      if (cell) this.body = cell;
+    }
+    if (!this.body) {
+      const start = this.level.find('S')[0];
+      const far = this.level.floor.filter((cell) => between(cell, start) > 10 && between(cell, this) > 6);
+      this.body = pick(far.length ? far : this.level.floor);
+    }
     this.height = 1.35;
     this.afterStun = 'hover';
   }

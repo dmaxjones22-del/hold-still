@@ -1,12 +1,11 @@
 // Building layout plus the grid queries everything else relies on: collision, sight lines and pathfinding.
 
-import { selectedMap } from './maps.js';
+import { DEFAULT_MAP, MAPS, selectedMap } from './maps.js';
 
 export const CELL = 2;
 export const WALL_HEIGHT = 3;
 
-// Edit this to change the building. Every row must be the same width, with a solid border. Wall writing and blood
-// trails are placed by hand in world.js, and the title screen camera in game.js, so move those to match.
+// Grid legend (used by generated maps in maps/gen):
 //   # wall   . floor   S player start   M monster start   X exit door
 //   ^ v < >  locker set into a wall, with its door facing that way
 //   C crates   H hospital bed   P generator with the fuse panel
@@ -14,28 +13,6 @@ export const WALL_HEIGHT = 3;
 //   + doorway   / stairs   , floor that items and objectives never spawn on
 //   = low prop you can see over   % tall prop   T tree   - and | fences and railings, running east-west and north-south
 //   N music box   A adrenaline   (if a map has neither for one kind, items.js places that kind on empty floor)
-const MAP = [
-  '###########v###############v###',
-  '#H.H.H.#.#.....M....F#.#.....F#',
-  '>......#.<..CC...CC..#.#.CC...#',
-  '#...*....#O.........O#......*.#',
-  '#F...B.#.###.#####.###.#B.....#',
-  '###.####..*............####.###',
-  '#O.....#.##^###.######.#.....B#',
-  '#........##....*....#>.#......#',
-  '#..CC..###>.#.....#.##....CC..#',
-  '>......#.......P.......#..*...<',
-  '#......#.##.#.....#.####......#',
-  '#........##B.......O##........#',
-  '#F.....#.###v####.####.#.....F#',
-  '####.###.......*.......###.####',
-  '#B.....#.###.#####.###.#.....O#',
-  '#..CC..#.#....C.C....>.#..CC..<',
-  '#....*...>.....*.....#........#',
-  '>......#.......S.......#......#',
-  '#F.....#O#O.........B#B#.....F#',
-  '###############X###############',
-];
 
 /** Neighbour offsets as [row, col]: north, south, west, east. */
 export const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -54,13 +31,13 @@ const FULL_CELL = [CELL / 2, CELL / 2];
 
 export class Level {
   constructor(map = selectedMap) {
-    this.map = map;
-    const layout = map ? map.grid : MAP;
+    this.map = map ?? MAPS[DEFAULT_MAP];
+    const layout = this.map.grid;
     this.rows = layout.length;
     this.cols = layout[0].length;
     // Warehouse / lodge themes raise the ceiling; outdoor maps still use the default for props that need a height.
-    this.wallHeight = Number(map?.theme?.wallHeight) > 0 ? Number(map.theme.wallHeight) : WALL_HEIGHT;
-    this.outdoor = !!map?.theme?.outdoor;
+    this.wallHeight = Number(this.map.theme?.wallHeight) > 0 ? Number(this.map.theme.wallHeight) : WALL_HEIGHT;
+    this.outdoor = !!this.map.theme?.outdoor;
     this.exitOpen = false;
     /** Cells closed to the monster (a safe room). Only set while the monster moves, see Objectives.beforeMonster. */
     this.sealed = null;

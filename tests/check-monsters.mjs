@@ -22,7 +22,7 @@ const context2d = new Proxy({}, {
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => context2d }) };
 
 const THREE = await import('three');
-const { Level } = await import('../src/level.js');
+const { Level, SIDES } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
 const { Watcher, FIDGET_LIMIT, GRACE_SECONDS } = await import('../src/monsters/watcher.js');
 const { watcherSeesPlayer, WATCHER_SIGHT_RANGE } = await import('../src/monsters/watcherSight.js');
@@ -244,6 +244,28 @@ for (const kind of Object.keys(WILDCARDS)) {
 // ---------------------------------------------------------------- unit behaviour
 
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
+
+function findThroughWall(level) {
+  for (const cell of level.floor) {
+    for (const [dr, dc] of SIDES) {
+      const wall = level.at(cell.row + dr, cell.col + dc);
+      const far = level.at(cell.row + dr * 2, cell.col + dc * 2);
+      if (wall?.char === '#' && far && !level.blocksMovement(far)) return { a: cell, throughWall: far };
+    }
+  }
+  return { a: level.floor[0], throughWall: level.floor[1] };
+}
+
+function findThroughDoor(level, from) {
+  for (const cell of [from, ...level.floor]) {
+    for (const [dr, dc] of SIDES) {
+      const mid = level.at(cell.row + dr, cell.col + dc);
+      const next = level.at(cell.row + dr * 2, cell.col + dc * 2);
+      if (mid?.char === '+' && next && !level.blocksMovement(next)) return next;
+    }
+  }
+  return level.floor.find((c) => c !== from);
+}
 
 check('roster is twenty selectable mains', () => {
   assert.deepEqual(ROSTER.map((e) => e.id), [
@@ -1028,10 +1050,9 @@ check('hearing: a noise in range turns a wandering moth, one out of range does n
 });
 
 check('occlusion: clear LOS stays open; through-wall quieter than doorway diffraction', () => {
-  const level = new Level(null);
-  const a = level.at(1, 4);
-  const throughWall = level.at(1, 8);
-  const aroundDoor = level.at(2, 8);
+  const level = new Level(MAPS.original);
+  const { a, throughWall } = findThroughWall(level);
+  const aroundDoor = findThroughDoor(level, a);
   assert.ok(level.canSee(a.x, a.z, a.x, a.z));
   assert.equal(soundOcclusion(level, a.x, a.z, a.x + 0.1, a.z).path, 'direct');
   const wall = soundOcclusion(level, a.x, a.z, throughWall.x, throughWall.z);
@@ -1048,10 +1069,8 @@ check('occlusion: clear LOS stays open; through-wall quieter than doorway diffra
 check('hearing: walls mute footsteps that an open doorway still carries', () => {
   const { monster, game, level } = setup('watcher');
   wireNoise(game, [monster]);
-  // Same row, separated by a solid wall run on the default map.
-  const listener = level.at(1, 4);
-  const behindWall = level.at(1, 8);
-  const viaOpening = level.at(2, 8);
+  const { a: listener, throughWall: behindWall } = findThroughWall(level);
+  const viaOpening = findThroughDoor(level, listener);
   putAt(monster, listener);
   monster.enter('patrol');
   monster.goal = null;
@@ -1082,8 +1101,7 @@ check('hearing: Hollow still hears through a wall that silences the Watcher', ()
   const hollowSetup = setup('hollow');
   const watcherSetup = setup('watcher');
   const level = hollowSetup.level;
-  const listener = level.at(1, 4);
-  const behindWall = level.at(1, 8);
+  const { a: listener, throughWall: behindWall } = findThroughWall(level);
   putAt(hollowSetup.monster, listener);
   putAt(watcherSetup.monster, listener);
   watcherSetup.monster.level = level;

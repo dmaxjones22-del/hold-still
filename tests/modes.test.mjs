@@ -44,7 +44,7 @@ if (!globalThis.createImageBitmap) {
 }
 await loadKeys(SURVIVOR_VARIANTS);
 
-const ALL_MAPS = { original: null, ...MAPS };
+const ALL_MAPS = { ...MAPS };
 const KINDS = { listener: Monster, hollow: Hollow, still: StillOne, crawler: Crawler };
 const DT = 1 / 30;
 const HOLD = new Set(['KeyE']);
@@ -139,11 +139,15 @@ for (const [id, map] of Object.entries(ALL_MAPS)) {
       for (const anomaly of o.anomalies) {
         press(lockedExit(o));
         assert.equal(o.canEscape(), false);
-        Object.assign(player, { x: anomaly.x, z: anomaly.z });
         heard.length = 0;
-        assert.equal(o.handleUse(), true);
+        for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+          Object.assign(player, { x: anomaly.x, z: anomaly.z, yaw });
+          o.handleUse();
+          run(Math.max(1.1, logic.EVIDENCE_FLASH_COOLDOWN + 0.2));
+          if (anomaly.taken) break;
+        }
+        assert.ok(anomaly.taken, 'each anomaly can be photographed');
         assert.ok(heard.some((noise) => noise.loudness === logic.EVIDENCE_FLASH_NOISE), 'the flash is loud');
-        run(1.1);
       }
       assert.equal(o.hudState().photos, logic.EVIDENCE_NEEDED);
       press(lockedExit(o));
@@ -383,13 +387,14 @@ describe('anchors', () => {
   });
 
   it('the original building can have them too', () => {
-    const level = new Level(null);
-    const cell = level.floor.find((spot) => spot.char === '.');
-    ORIGINAL_ANCHORS.getaway = { keys: [cell.row, cell.col] };
-    try {
-      assert.equal(resolveModeAnchors(level, 'getaway').keys, cell);
-    } finally {
-      delete ORIGINAL_ANCHORS.getaway;
-    }
+    const base = MAPS.original;
+    const sample = new Level(base).floor.find((spot) => spot.char === '.');
+    const level = new Level({
+      ...base,
+      anchors: { ...base.anchors, getaway: { ...(base.anchors?.getaway ?? {}), keys: [sample.row, sample.col] } },
+    });
+    const keys = resolveModeAnchors(level, 'getaway').keys;
+    assert.equal(keys.row, sample.row);
+    assert.equal(keys.col, sample.col);
   });
 });

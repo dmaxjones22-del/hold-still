@@ -248,11 +248,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, monster, mission, wildcardMax, wildcardChance }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, monster, mission, wildcardMax, wildcardChance });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance });
   }
 
   joinGame({ code, name }) {
@@ -458,6 +458,8 @@ export class CoopSession {
       wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 3),
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
+      mapId: game.level.map?.id ?? 'original',
+      mapSeed: game.level.map?.seed ?? this.settings?.mapSeed ?? null,
     };
     this.cries = [];
     this.hits = [];

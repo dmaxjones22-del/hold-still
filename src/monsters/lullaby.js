@@ -36,6 +36,11 @@ export class Lullaby extends Walker {
   }
 
   pickBoxSpot(avoid) {
+    const marked = this.level.map?.musicBox;
+    if (marked && !avoid) {
+      const cell = this.level.at(marked[0], marked[1]);
+      if (cell) return { ...cell };
+    }
     const far = this.level.floor.filter((cell) => !avoid || between(cell, avoid) > 10);
     return { ...(pick(far.length ? far : this.level.floor)) };
   }

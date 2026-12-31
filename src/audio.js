@@ -231,7 +231,7 @@ export class AudioEngine {
   buildAmbience() {
     const { ctx } = this;
     // Map themes may tune the drone / draught so outdoors, warehouses and wards feel distinct.
-    const profile = selectedMap?.theme?.ambience ?? { drone: 41, draught: 260, gain: 0.045 };
+    const profile = selectedMap.theme?.ambience ?? { drone: 41, draught: 260, gain: 0.045 };
     const base = profile.drone ?? 41;
     const drone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: Math.max(90, base * 4) });
     for (const [type, frequency] of [['sawtooth', base], ['sawtooth', base * 1.056], ['triangle', base * 1.5]]) {

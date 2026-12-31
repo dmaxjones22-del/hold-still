@@ -26,13 +26,21 @@ export function isOutdoorCell(level, x, z) {
     || cell.row >= level.rows - 1 - edge || cell.col >= level.cols - 1 - edge;
 }
 
+function cellAt(level, row, col) {
+  return level.at(row, col) ?? level.floor[0];
+}
+
 /** Generator, then a lamp cell, then start — somewhere a house spirit would sit. */
 export function hearthCell(level) {
+  const marked = level.map?.strays?.hearth;
+  if (marked) return cellAt(level, marked.row, marked.col);
   return level.find('P')[0] ?? level.find('*')[0] ?? level.find('M')[0] ?? level.floor[0];
 }
 
 /** Flooded/outdoor maps: any floor. Indoors: a far cell from start, treated as a trough. */
 export function waterCell(level) {
+  const troughs = level.map?.strays?.water;
+  if (troughs?.length) return cellAt(level, troughs[0].row, troughs[0].col);
   const start = level.find('S')[0];
   if (level.outdoor || level.map?.id === 'flooded' || level.map?.theme?.water) {
     return level.floor.filter((c) => Math.hypot(c.x - start.x, c.z - start.z) > 6)[0] ?? level.floor[0];

@@ -1,0 +1,44 @@
+// Gannet Point Light. Its own idea: small moths. Wherever it goes, they come first, and crowd round the nearest lamp.
+import { C, CELL, THREE, barrel, glass, glow, huts, near, paint, placed, puddle, rack, surface, table } from '../toolkit.js';
+import { nightSky } from '../sky.js';
+
+export function dressLighthouse(D, scene) {
+  const { kit, level, map, R } = D, all = ['shore', 'cottage', 'boathouse', 'wreck', 'engine', 'gulls', 'start'];
+  nightSky(kit.world, scene, 'cool', { fog: map.theme.fogDensity, strength: 0.75 }); kit.world.outdoorSkyFill = 0.4; huts(D, C.dark, C.wood);
+  // The sea: one sheet of black water that heaves, covering every '=' that is not a prop.
+  const sea = new Set(level.cells.filter((c) => c.char === '=' && all.includes(D.type(c)))); sea.forEach((c) => D.done.add(c));
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128; const ctx = canvas.getContext('2d'); ctx.fillStyle = '#0c1a22'; ctx.fillRect(0, 0, 128, 128); for (let i = 0; i < 110; i++) { ctx.fillStyle = `rgba(${110 + (i % 50)},150,165,${0.08 + (i % 5) * 0.05})`; ctx.fillRect((i * 47) % 128, (i * 31) % 128, 6 + (i % 14), 1 + (i % 2)); }
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(46, 42); kit.world.water = tex;
+  const plane = D.mover(level.cols, 0, level.rows, 0, (k) => k.sheet(level.cols * 2 + 170, level.rows * 2 + 170, new THREE.MeshStandardMaterial({ map: tex, color: 0x9ab4bc, roughness: 0.12, metalness: 0.4 }), 0, 0, 0)); D.tick((dt, t) => { plane.position.y = 0.05 + Math.sin(t * 0.7) * 0.035; });
+  // Rock lifts the walkable shore clear of the water; broken stone runs down into it.
+  const lumps = [[], []], boards = new Set(map.extra.boards.map(([r, c]) => `${r},${c}`)), foam = [];
+  const ground = surface('shingle');
+  for (const c of level.floor) {
+    if (!c.sky || c.y > 0.1) continue; const plank = boards.has(`${c.row},${c.col}`);
+    if (plank) { const ns = !boards.has(`${c.row},${c.col - 1}`) && !boards.has(`${c.row},${c.col + 1}`), k = kit.at(c.x, 0, c.z, ns ? 0 : Math.PI / 2); for (let i = 0; i < 5; i++) k.box(1.9, 0.06, 0.34, i % 2 ? C.wood : C.paleWood, 0, 0.08, -0.8 + i * 0.4, { ry: R(-0.03, 0.03) }); for (const x of [-0.95, 0.95]) { k.box(0.08, 0.1, 2, C.darkWood, x, 0.02, 0); if ((c.row + c.col) % 2) k.box(0.13, 0.9, 0.13, C.darkWood, x, -0.2, 0.9); } if ((c.row + c.col) % 2) k.box(0.02, 0.02, 4, C.rope, 0.95, 0.62, 0); continue; }
+    kit.sheet(2, 2, ground, c.x, 0.1, c.z);
+    for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (sea.has(level.at(c.row + a, c.col + b))) { for (let i = 0; i < 2; i++) { const s = R(0.4, 0.85); lumps[i].push(placed(c.x + b * 1.15 + (a ? R(-0.9, 0.9) : 0), R(-0.15, 0.12), c.z + a * 1.15 + (b ? R(-0.9, 0.9) : 0), R(0, 6), s * 1.2, s * 0.65, s)); } foam.push([c.x + b * 1.9, c.z + a * 1.9, a ? 0 : Math.PI / 2]); }
+  }
+  const rock = new THREE.IcosahedronGeometry(1, 0); kit.many(rock, paint(0x3c4042, { flatShading: true }), lumps[0], false); kit.many(rock, paint(0x4c4e4a, { flatShading: true }), lumps[1], false);
+  const surf = D.swarm(new THREE.PlaneGeometry(2.1, 0.35).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fb4b8, transparent: true, opacity: 0.09, depthWrite: false }), foam.length); D.tick((dt, t) => foam.forEach(([x, z, ry], i) => surf.put(i, x, 0.12, z, { ry, sx: 1, sy: 1, sz: 0.5 + Math.sin(t * 1.1 + i * 0.6) * 0.5 })));
+  D.props('%', all, (k) => { for (let i = 0; i < 3; i++) k.mesh(rock, paint(0x3c4042, { flatShading: true }), R(-0.4, 0.4), 0.3 + i * 0.6, R(-0.4, 0.4), { ry: R(0, 6) }).scale.set(1.1 - i * 0.22, 0.8, 1.1 - i * 0.22); });
+  // The tower above its walls: painted bands, gallery, lantern and the beam.
+  const [tr, tc] = map.extra.tower[0], x = tc * 2 + 1, z = tr * 2 + 1, t = kit.at(x, 0, z), white = surface('limewash');
+  for (const s of [-1, 1]) { t.box(18.4, 0.5, 0.5, C.red, 0, 8.6, s * 9); t.box(0.5, 0.5, 18.4, C.red, s * 9, 8.6, 0); t.box(18.3, 1, 0.24, C.red, 0, 3.4, s * 9.02); t.box(0.24, 1, 18.3, C.red, s * 9.02, 3.4, 0); } t.box(18.2, 0.3, 18.2, C.dark, 0, 9, 0); t.tube(4.6, 6.2, 5, white, 0, 9.2, 0, { sides: 12 }); t.tube(4.2, 4.6, 3, C.red, 0, 14.2, 0, { sides: 12 }); t.tube(3.4, 4.2, 5, white, 0, 17.2, 0, { sides: 12 }); t.tube(4.6, 4.6, 0.3, C.dark, 0, 22.2, 0, { sides: 12 }); t.tube(2.6, 2.6, 2.6, glass(0xffe0a0, 0.3), 0, 22.5, 0, { sides: 10 }); t.tube(0.2, 3, 1.6, C.red, 0, 25.1, 0, { sides: 10 });
+  const beam = D.mover(x, 23.6, z, 0, (k) => { k.ball(0.8, glow(0xffe8b0, 3), 0, 0, 0); for (const s of [0, Math.PI]) k.at(0, 0, 0, s).mesh(new THREE.CylinderGeometry(4.5, 0.5, 46, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.055, depthWrite: false, side: THREE.DoubleSide, fog: false }), 0, -1.6, 23.5, { rx: Math.PI / 2 + 0.07, shadow: false }); }); D.tick((dt) => { beam.rotation.y += dt * 0.28; });
+  // Inside it: rails on the ramps' windows, the lamp-room lens.
+  D.props('=', 'lamproom', (k) => { k.tube(0.5, 0.6, 0.5, C.brass, 0, 0, 0, { sides: 8 }); k.tube(0.55, 0.55, 1.3, glass(0xffe8b8, 0.4), 0, 0.5, 0, { sides: 8 }); k.ball(0.22, glow(0xffd890, 3), 0, 1.1, 0); for (const y of [0.7, 1, 1.3, 1.6]) k.tube(0.6, 0.6, 0.04, C.brass, 0, y, 0, { sides: 8 }); }); const lr = D.at(tr, tc); kit.light(0xffd890, 9, 9, lr.x, 6.6, lr.z);
+  D.hang('stair', { max: 8, gap: 5 }, (k) => { k.box(0.5, 0.9, 0.05, C.black, 0, 1.4, 0.02); k.box(0.42, 0.8, 0.02, glow(0x5a7a94, 0.4), 0, 1.45, 0.045); });
+  D.windows({ sill: 0.9, head: 2, inside: surface('limewash'), outside: surface('limewash'), pane: glow(0xc08a3a, 0.5) }); D.doors({ tower: { frame: C.red }, lamproom: { frame: C.brass } }, { frame: C.darkWood, leaf: C.blue });
+  // Roofs, engine house, cottage, boats.
+  const H = map.extra.houses; for (let i = 0; i < H.length; i += 2) { const [a, b] = [H[i], H[i + 1]], w = (Math.abs(b[1] - a[1]) + 1) * CELL, d = (b[0] - a[0] + 1) * CELL, k = kit.at(a[1] + b[1] + 1, 0, a[0] + b[0] + 1); for (const s of [-1, 1]) { k.mesh(new THREE.BoxGeometry(w + 0.8, 0.16, Math.hypot(d / 2 + 0.4, 2.6)), C.dark, 0, 4.3, s * (d / 4 + 0.1), { rx: s * Math.atan2(2.6, d / 2 + 0.4) }); k.at(s * (w / 2 - 0.03), 3, 0, s * Math.PI / 2).gable(d, 2.6, white, 0, 0, 0); } k.box(0.8, 3, 0.8, C.stone, w / 2 - 1.4, 3, 0); }
+  D.props('=', 'cottageIn', (k, c) => { if (c.row === D.owner.get(c).at[0]) { k.box(1.5, 0.8, 0.6, C.wood); k.tube(0.1, 0.14, 0.3, C.brass, 0, 0.8, 0); } else table(k, 1.4, 0.75, 1, C.wood, C.darkWood); });
+  D.props('=', 'boathouseIn', (k) => { k.box(2, 0.5, 1.2, C.blue, 0, 0.35, 0); k.box(1.9, 0.05, 1, C.wood, 0, 0.84, 0); for (const s of [-0.6, 0.6]) k.box(0.1, 0.4, 1.4, C.darkWood, s); }); D.hang(['boathouseIn', 'engineIn'], { max: 5, gap: 2 }, (k, c, i) => { if (i % 2) rack(k.at(0, 0, 0.35), 1.9, 3, C.darkWood, C.wood, null, 0.5); else { k.mesh(new THREE.TorusGeometry(0.34, 0.08, 5, 10), C.red, 0, 1.5, 0.1); k.box(0.05, 1.6, 0.05, C.rope, 0.5, 0.6, 0.06); } });
+  // The wreck: ribs of a hull, and gulls asleep on the far rock.
+  const w = D.room('wreck').at, wk = kit.at(w[1] + w[3] + 1, 0, w[0] + w[2] + 1, 0.5); for (let i = -4; i <= 4; i++) { const h = 2.6 - Math.abs(i) * 0.24; for (const s of [-1, 1]) wk.box(0.2, h, 0.24, C.darkWood, s * (1.7 - Math.abs(i) * 0.22), 0, i * 1.1, { rz: s * -0.34 }); } wk.box(0.3, 0.4, 10.5, C.darkWood); wk.box(0.26, 6, 0.26, C.wood, 0.4, 0, 1, { rz: 0.4 });
+  D.litter(['gulls', 'wreck'], 9, (k) => { k.ball(0.13, C.white, 0, 0.24, 0); k.ball(0.07, C.white, 0, 0.36, 0.12); k.box(0.26, 0.03, 0.2, C.steel, 0, 0.26, -0.05); }, { gap: 2 }); D.litter(['boathouse', 'engine', 'start'], 6, (k) => barrel(k.at(0, 0.1, 0), C.rust), { gap: 3 }); D.litter('start', 1, (k) => { k.box(0.12, 2, 0.12, C.wood); k.sign('GANNET POINT', 1.4, 0.35, 0, 1.7, 0.08); }); D.litter(['cottage', 'engine'], 4, (k) => puddle(k.at(0, 0.1, 0), 0.8));
+  // Moths.
+  const lamps = level.find('*').map((c) => ({ x: c.x, z: c.z, y: Math.min(c.top, c.y + 3.2) - 0.4 })), N = 70, moth = D.swarm(new THREE.PlaneGeometry(0.13, 0.09), new THREE.MeshBasicMaterial({ color: 0xc8b48c, side: THREE.DoubleSide }), N); let at = lamps[0], here = 0;
+  D.tick((dt, tm, m) => { const n = lamps.reduce((a, b) => (Math.hypot(b.x - m.x, b.z - m.z) < Math.hypot(a.x - m.x, a.z - m.z) ? b : a)); if (n !== at) { here -= dt; if (here <= 0) at = n; } const by = Math.hypot(at.x - m.x, at.z - m.z) < 22; here = Math.max(0, Math.min(1, here + (by && n === at ? dt * 0.8 : -dt * 0.4))); for (let i = 0; i < N; i++) { const a = tm * (1.2 + (i % 7) * 0.3) + i * 2.4, r = 0.3 + (i % 9) * 0.14 + (1 - here) * 8; moth.put(i, at.x + Math.cos(a) * r, at.y + Math.sin(a * 1.7) * 0.5 + Math.sin(tm * 9 + i) * 0.05, at.z + Math.sin(a) * r, { ry: -a, rz: Math.sin(tm * 30 + i) * 0.9, s: here < 0.05 ? 0.0001 : 1 }); } });
+  void near;
+}

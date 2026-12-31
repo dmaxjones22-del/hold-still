@@ -19,6 +19,11 @@ const MAP_SWITCH_MS = 60_000;
 export function roomLink(code) {
   const url = new URL('/play/', location.origin);
   url.searchParams.set('room', code);
+  const here = new URLSearchParams(location.search);
+  const map = here.get('map');
+  const seed = here.get('seed');
+  if (map) url.searchParams.set('map', map);
+  if (seed) url.searchParams.set('seed', seed);
   const server = serverOverride();
   if (server) url.searchParams.set('server', server); // the room is only there
   return url.toString();

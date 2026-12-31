@@ -40,6 +40,15 @@ export class Gashadokuro extends PartyWalker {
 
   openingToward(s) {
     const { level } = this;
+    const holes = level.map?.reachIn;
+    if (holes) {
+      const marks = [...(holes.windows ?? []), ...(holes.roofs ?? [])];
+      for (const mark of marks) {
+        const cell = level.at(mark.row, mark.col);
+        if (!cell || level.blocksMovement(cell)) continue;
+        if (between(cell, s) < 2.4) return cell;
+      }
+    }
     for (const cell of level.floor) {
       if (level.blocksMovement(cell)) continue;
       const nearOutside = this.outside.some((out) => between(out, cell) < 3.2);
