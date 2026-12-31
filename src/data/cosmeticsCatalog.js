@@ -2391,7 +2391,8 @@ export default {
   },
   {
    "id": "trophy_hollow",
-   "monster": "The Hollow",
+   "monster": "The Lantern Man",
+   "placeholderFrom": "The Hollow",
    "kind": "main",
    "triangles": 252,
    "unlocks": "signature_hollow_ribcage",
@@ -2454,7 +2455,8 @@ export default {
   },
   {
    "id": "trophy_grinner",
-   "monster": "The Grinner",
+   "monster": "The Twins",
+   "placeholderFrom": "The Grinner",
    "kind": "main",
    "triangles": 188,
    "unlocks": "signature_grinner_mask",
@@ -2526,7 +2528,8 @@ export default {
   },
   {
    "id": "trophy_black_shuck",
-   "monster": "Black Shuck",
+   "monster": "The Understudy",
+   "placeholderFrom": "Black Shuck",
    "kind": "main",
    "triangles": 164,
    "unlocks": "signature_black_shuck_pelt",
@@ -2571,7 +2574,8 @@ export default {
   },
   {
    "id": "trophy_tenant",
-   "monster": "The Tenant",
+   "monster": "The Warden",
+   "placeholderFrom": "The Tenant",
    "kind": "stray",
    "triangles": 118,
    "unlocks": "signature_tenant_keyhole_mask",

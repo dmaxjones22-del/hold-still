@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { register } from 'node:module';
+
+const three = new URL('../vendor/three.module.js', import.meta.url).href;
+register('data:text/javascript,' + encodeURIComponent(
+  `export const resolve = (name, context, next) => name === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(name, context);`,
+));
+
+const { ACTIVE_ROSTER, ROSTER, WILDCARD_ROSTER, resolveMonsterId } = await import('../src/monsters/index.js');
+const { DISABLED_MAINS, DISABLED_STRAYS, CHAPTER_MONSTER_SWAP } = await import('../src/monsters/disabledRoster.js');
+const { WILDCARD_POOL, compatibleWildcards, INCOMPATIBLE } = await import('../src/monsters/wildcard.js');
+const { KIND_TO_TROPHY, TROPHY_KIND } = await import('../src/cosmetics.js');
+const { CLEAN_KILL_CLIPS } = await import('../src/models/killClips.js');
+const { tellBlurb } = await import('../src/monsters/tells.js');
+const { STRAY_COUNTERS } = await import('../src/items.js');
+
+describe('roster swap', () => {
+  it('drops cut threats from the live picker and stray pool without deleting them', () => {
+    for (const id of DISABLED_MAINS) {
+      assert.ok(ROSTER.some((e) => e.id === id && e.disabled), id);
+      assert.ok(!ACTIVE_ROSTER.some((e) => e.id === id), id);
+    }
+    assert.ok(WILDCARD_ROSTER.some((e) => e.id === 'tenant' && e.disabled));
+    assert.ok(!WILDCARD_POOL.includes('tenant'));
+    assert.ok(WILDCARD_POOL.includes('warden'));
+    assert.equal(ACTIVE_ROSTER.length, 20);
+    assert.equal(WILDCARD_POOL.length, 20);
+  });
+
+  it('keeps ?monster= for new and cut ids', () => {
+    assert.equal(resolveMonsterId('lantern'), 'lantern');
+    assert.equal(resolveMonsterId('twins'), 'twins');
+    assert.equal(resolveMonsterId('understudy'), 'understudy');
+    assert.equal(resolveMonsterId('hollow'), 'hollow');
+    assert.equal(resolveMonsterId('warden'), 'watcher');
+  });
+
+  it('reuses cut trophy slots as placeholders', () => {
+    assert.equal(KIND_TO_TROPHY.lantern, 'trophy_hollow');
+    assert.equal(KIND_TO_TROPHY.twins, 'trophy_grinner');
+    assert.equal(KIND_TO_TROPHY.understudy, 'trophy_black_shuck');
+    assert.equal(KIND_TO_TROPHY.warden, 'trophy_tenant');
+    assert.equal(TROPHY_KIND.trophy_hollow, 'lantern');
+  });
+
+  it('has tells, kill clips and a warden counter', () => {
+    for (const id of ['lantern', 'twins', 'understudy', 'warden']) {
+      assert.ok(tellBlurb(id), id);
+      assert.ok((CLEAN_KILL_CLIPS[id] ?? []).length, id);
+    }
+    assert.equal(STRAY_COUNTERS.warden, 'crowbar');
+  });
+
+  it('blocks lantern+moth, twins+echo, understudy+mimic until fairness tables land', () => {
+    assert.ok(INCOMPATIBLE.lantern.has('moth'));
+    assert.ok(!compatibleWildcards('twins').includes('echo'));
+    assert.ok(INCOMPATIBLE.mimic.has('understudy'));
+    assert.deepEqual(CHAPTER_MONSTER_SWAP, { hollow: 'lantern', grinner: 'twins', shuck: 'understudy' });
+    assert.deepEqual(DISABLED_STRAYS, ['tenant']);
+  });
+});

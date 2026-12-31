@@ -17,14 +17,15 @@ export const MAPS = [
 export const MONSTERS = [
   { id: 'watcher', name: 'The Watcher', description: 'Blind, and listening. Hold still. A music box lures it; a sound grenade stuns it; bottles pull it away.' },
   { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },
-  { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. Sound grenades stun it; bottles lure it away.' },
+  { id: 'lantern', name: 'The Lantern Man', description: 'Sees you in darkness. Stay in flashlight, flares or work-lamp light. A dead battery is deadly.' },
   { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Place a snare at a vent exit to hold it.' },
   { id: 'mimic', name: 'The Mimic', description: 'It wears your friends’ faces. A hand mirror shows it has no reflection.' },
   { id: 'tally', name: 'The Tally', description: 'It counts your breaths. Adrenaline refills your lungs and gives a sprint burst.' },
   { id: 'moth', name: 'The Moth', description: 'Drawn to light. Kill your beam, or throw a flare as a decoy or place a work lamp as bait.' },
   { id: 'lullaby', name: 'The Lullaby', description: 'A music box keeps it calm. Wind the main box, or set down a spare for about 18 seconds.' },
   { id: 'taxidermist', name: 'The Taxidermist', description: 'Posed figures; one moves only in the flicker. A work lamp steadies the lights so it cannot move.' },
-  { id: 'grinner', name: 'The Grinner', description: 'Only in the corner of your eye. Smelling salts stop your blinks; a hand mirror catches it and pushes it back.' },
+  { id: 'twins', name: 'The Twins', description: 'Watcher and Hunter. Keep eyes on the Watcher. Mirror or stun it to blind the link.' },
+  { id: 'understudy', name: 'The Understudy', description: 'Learns your hiding spots and routes. Clumsy at first. Change paths each round.' },
   { id: 'wraith', name: 'The Wraith', description: 'Deaf, blind, and walls don’t stop it. It feels souls nearby, draws itself up, then flies. Pour salt, step aside late, or light a soul candle.' },
   { id: 'mourner', name: 'The Mourner', description: 'It follows the scent along the way you walked. Double back, cross water, or use an air freshener or smoke bomb.' },
   { id: 'cold', name: 'The Cold One', description: 'Slow, and it never stops coming. Faster in rooms it has frozen. Flares, candles and a hand warmer hold it off.' },
@@ -33,7 +34,6 @@ export const MONSTERS = [
   { id: 'rot', name: 'The Rot', description: 'It doesn’t chase; it spreads, and drags under whoever stands in it. Salt holds a patch back and a flare burns it off for a while.' },
   { id: 'echo', name: 'The Echo', description: 'A copy of you, a few seconds behind. Do not double back. A stun only freezes it; it cannot be driven off.' },
   { id: 'wendigo', name: 'The Wendigo', description: 'Grows taller and faster as it feeds. Hunts from a perch and drops on you.' },
-  { id: 'shuck', name: 'Black Shuck', description: 'A huge black dog at the edge of vision. Each glimpse marks you; enough marks and it hunts you down.' },
   { id: 'gashadokuro', name: 'The Gashadokuro', description: 'A giant skeleton that cannot come indoors. It reaches through windows and roofs. Listen for the teeth.' },
 ];
 

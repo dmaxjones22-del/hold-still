@@ -137,9 +137,11 @@ export const MONSTER_DIFFICULTY = {
   crawler: 1.12,
   taxidermist: 1.14,
   hollow: 1.16,
+  lantern: 1.16,
   mimic: 1.2,
   tally: 1.22,
   grinner: 1.24,
+  twins: 1.24,
   wraith: 1.18,
   mourner: 1.15,
   cold: 1.2,
@@ -149,6 +151,7 @@ export const MONSTER_DIFFICULTY = {
   echo: 1.13,
   wendigo: 1.26,
   shuck: 1.22,
+  understudy: 1.22,
   gashadokuro: 1.18,
 };
 

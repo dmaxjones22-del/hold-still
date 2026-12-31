@@ -29,6 +29,9 @@ const SPECIALS = {
   mimic: ['mirror', 'soundgrenade', 'bottle', 'salts'],
   tally: ['adrenaline', 'battery', 'musicbox', 'salts'],
   moth: ['flare', 'worklamp', 'battery', 'bottle'],
+  lantern: ['flare', 'worklamp', 'battery', 'bottle'],
+  twins: ['mirror', 'salts', 'flare', 'soundgrenade'],
+  understudy: ['bottle', 'snare', 'smokebomb', 'adrenaline'],
   lullaby: ['musicbox', 'soundgrenade', 'bottle', 'adrenaline'],
   taxidermist: ['worklamp', 'bottle', 'flare', 'mirror'],
   grinner: ['salts', 'mirror', 'battery', 'flare'],
@@ -47,6 +50,7 @@ const SPECIALS = {
   hostess: ['soundgrenade', 'bottle'],
   collector: ['soundgrenade', 'bottle'],
   tenant: ['soundgrenade', 'bottle'],
+  warden: ['crowbar', 'ducttape'],
   faceless: ['bottle', 'flare'],
   hush: ['musicbox', 'soundgrenade'],
   shadow: ['salts', 'battery'],
@@ -56,6 +60,7 @@ const SPECIALS = {
 const SPECIAL_SPOTS = 4;
 /** What gets rid of a Stray that needs a particular item is always somewhere in the building. */
 export const STRAY_COUNTERS = {
+  warden: 'crowbar',
   caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt',
   llorona: 'musicbox', kuchisake: 'mirror', domovoi: 'salt', hungryghost: 'soulcandle',
   banshee: 'sheet', krasue: 'salt', jorogumo: 'flare', kappa: 'bottle',

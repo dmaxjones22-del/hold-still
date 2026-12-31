@@ -70,12 +70,12 @@ describe('clean escape trophies', () => {
   });
 
   it('maps folklore kinds to trophies and signature unlocks', () => {
-    const folk = { monster: { kind: 'wendigo' }, wildcardIds: ['shuck', 'hungryghost', 'llorona', 'kappa'] };
+    const folk = { monster: { kind: 'understudy' }, wildcardIds: ['hungryghost', 'llorona', 'kappa', 'wendigo'] };
     const kinds = matchThreatKinds(folk).sort();
-    assert.deepEqual(kinds, ['hungryghost', 'kappa', 'llorona', 'shuck', 'wendigo'].sort());
-    const tenth = applyCleanEscapes({ cleanEscapes: { wendigo: 9, shuck: 9, hungryghost: 9, llorona: 9, kappa: 9 }, unlockedCosmetics: [] }, kinds);
+    assert.deepEqual(kinds, ['hungryghost', 'kappa', 'llorona', 'understudy', 'wendigo'].sort());
+    const tenth = applyCleanEscapes({ cleanEscapes: { wendigo: 9, understudy: 9, hungryghost: 9, llorona: 9, kappa: 9 }, unlockedCosmetics: [] }, kinds);
     assert.equal(tenth.cleanEscapes.wendigo, 10);
-    assert.equal(tenth.cleanEscapes.shuck, 10);
+    assert.equal(tenth.cleanEscapes.understudy, 10);
     assert.equal(tenth.cleanEscapes.hungryghost, 10);
     assert.ok(tenth.unlockedCosmetics.includes('signature_wendigo_skull'));
     assert.ok(tenth.unlockedCosmetics.includes('signature_black_shuck_pelt'));

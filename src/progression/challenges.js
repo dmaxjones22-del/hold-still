@@ -2,14 +2,14 @@
 export const CHALLENGES = {
   escapeWatcher: { id: 'escapeWatcher', label: 'Escape the Watcher', marks: 40, kind: 'escapeMain', monster: 'watcher' },
   escapeStill: { id: 'escapeStill', label: 'Escape the Still One', marks: 45, kind: 'escapeMain', monster: 'still' },
-  escapeHollow: { id: 'escapeHollow', label: 'Escape the Hollow', marks: 50, kind: 'escapeMain', monster: 'hollow' },
+  escapeHollow: { id: 'escapeHollow', label: 'Escape the Lantern Man', marks: 50, kind: 'escapeMain', monster: 'lantern' },
   escapeCrawler: { id: 'escapeCrawler', label: 'Escape the Crawler', marks: 45, kind: 'escapeMain', monster: 'crawler' },
   escapeMimic: { id: 'escapeMimic', label: 'Escape the Mimic', marks: 55, kind: 'escapeMain', monster: 'mimic' },
   escapeTally: { id: 'escapeTally', label: 'Escape the Tally', marks: 55, kind: 'escapeMain', monster: 'tally' },
   escapeMoth: { id: 'escapeMoth', label: 'Escape the Moth', marks: 40, kind: 'escapeMain', monster: 'moth' },
   escapeLullaby: { id: 'escapeLullaby', label: 'Escape the Lullaby', marks: 45, kind: 'escapeMain', monster: 'lullaby' },
   escapeTaxidermist: { id: 'escapeTaxidermist', label: 'Escape the Taxidermist', marks: 50, kind: 'escapeMain', monster: 'taxidermist' },
-  escapeGrinner: { id: 'escapeGrinner', label: 'Escape the Grinner', marks: 55, kind: 'escapeMain', monster: 'grinner' },
+  escapeGrinner: { id: 'escapeGrinner', label: 'Escape the Twins', marks: 55, kind: 'escapeMain', monster: 'twins' },
   escapeWraith: { id: 'escapeWraith', label: 'Escape the Wraith', marks: 50, kind: 'escapeMain', monster: 'wraith' },
   escapeMourner: { id: 'escapeMourner', label: 'Escape the Mourner', marks: 45, kind: 'escapeMain', monster: 'mourner' },
   escapeCold: { id: 'escapeCold', label: 'Escape the Cold One', marks: 50, kind: 'escapeMain', monster: 'cold' },
@@ -18,7 +18,7 @@ export const CHALLENGES = {
   escapeRot: { id: 'escapeRot', label: 'Escape the Rot', marks: 45, kind: 'escapeMain', monster: 'rot' },
   escapeEcho: { id: 'escapeEcho', label: 'Escape the Echo', marks: 50, kind: 'escapeMain', monster: 'echo' },
   escapeWendigo: { id: 'escapeWendigo', label: 'Escape the Wendigo', marks: 55, kind: 'escapeMain', monster: 'wendigo' },
-  escapeShuck: { id: 'escapeShuck', label: 'Escape Black Shuck', marks: 55, kind: 'escapeMain', monster: 'shuck' },
+  escapeShuck: { id: 'escapeShuck', label: 'Escape the Understudy', marks: 55, kind: 'escapeMain', monster: 'understudy' },
   escapeGashadokuro: { id: 'escapeGashadokuro', label: 'Escape the Gashadokuro', marks: 50, kind: 'escapeMain', monster: 'gashadokuro' },
   removeStray: { id: 'removeStray', label: 'Remove a Stray', marks: 35, kind: 'banishStray' },
   pleaseStray: { id: 'pleaseStray', label: 'Please a Stray', marks: 35, kind: 'pleaseStray' },
@@ -29,9 +29,9 @@ export const CHALLENGES = {
 export const CHALLENGE_LIST = Object.values(CHALLENGES);
 
 export const MAIN_MONSTER_IDS = [
-  'watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
+  'watcher', 'still', 'lantern', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'twins',
   'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'echo',
-  'wendigo', 'shuck', 'gashadokuro',
+  'wendigo', 'understudy', 'gashadokuro',
 ];
 
 export function mainMonsterIds() {

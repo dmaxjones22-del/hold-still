@@ -101,6 +101,9 @@ export function applyThrownHit(threat, kind, seconds, { at, game, onWall = false
     threat.sated = Math.max(threat.sated ?? 0, seconds);
     threat.hitFlinch = seconds;
     threat.enter?.('dormant');
+  } else if (id === 'twins') {
+    threat.linkBlind = Math.max(threat.linkBlind ?? 0, 4.5);
+    applyItemStun(threat, seconds);
   } else if (id === 'grinner' || id === 'echo') {
     threat.blinkOut = Math.max(threat.blinkOut ?? 0, 1.2);
     threat.visible = false;

@@ -634,7 +634,7 @@ export class Game {
     const extras = [];
     for (const threat of this.wildcards ?? []) {
       if (threat.banished) continue;
-      if (threat.keys && !threat.keys.taken) {
+      if (threat.kind === 'tenant' && threat.keys && !threat.keys.taken) {
         extras.push({ kind: 'tenantKeys', x: threat.keys.x, z: threat.keys.z, threat });
       }
       if (threat.hasKeys && threat.prison) {
@@ -677,6 +677,7 @@ export class Game {
     switch (target?.kind) {
       case 'tenantKeys': return '[E] Take the keys';
       case 'tenantDoor': return '[E] Lock it in';
+      case 'wardenKeys': return player.inventory.slots[player.inventory.selected] === 'crowbar' ? '[E] Smash the key ring' : 'Needs a crowbar';
       case 'collectorNest': return '[E] Smash the stash (hold)';
       case 'puppetPerch': return '[E] Cut the strings (hold)';
       case 'battery':
@@ -836,6 +837,10 @@ export class Game {
         if (target.threat?.useKeysOnPrison()) this.hud.say('Locked in. The latches open.', 3.5);
         else audio.denied();
         break;
+      case 'wardenKeys':
+        if (target.threat?.smashKeys(player)) this.hud.say('The seals lift.', 3);
+        else audio.denied();
+        break;
       case 'collectorNest':
       case 'puppetPerch':
         break;
@@ -888,6 +893,18 @@ export class Game {
         break;
       case 'locker':
         if (target.locker?.locked) {
+          const held = player.inventory.slots[player.inventory.selected];
+          const warden = this.threats().find((m) => m?.pryDoor);
+          if (held === 'crowbar' && warden?.pryDoor(target.locker)) {
+            this.hud.say('Pried open.', 2);
+            this.makeNoise(target.locker.front.x, target.locker.front.z, 10);
+            return;
+          }
+          if (held === 'ducttape' && warden?.wedgeDoor(target.locker)) {
+            this.hud.say('Wedged. It cannot reseal this door.', 2.5);
+            this.makeNoise(target.locker.front.x, target.locker.front.z, 8);
+            return;
+          }
           const tenant = this.threats().find((m) => m?.forceLock);
           if (tenant) tenant.forceLock(target.locker, 0.4);
           else audio.denied();
