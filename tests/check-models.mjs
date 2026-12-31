@@ -25,7 +25,7 @@ globalThis.document = {
 };
 
 const { ANIMATED_FILE } = await import('../src/models/animatedKeys.js');
-const { CLEAN_KILL_CLIPS, EXPECTED_KILL_CLIPS, pickKillClip } = await import('../src/models/killClips.js');
+const { CLEAN_KILL_CLIPS, pickKillClip } = await import('../src/models/killClips.js');
 const { resolveAnimatedMonsterClip, fallbackKillClip } = await import('../src/models/animatedClips.js');
 const {
   preloadCharacterModels, loadKeys, hasTemplate, isAnimatedTemplate, COOP_PAIRED_KEY,
@@ -98,13 +98,7 @@ for (const [kind, states] of Object.entries(STATES)) {
     assert.ok(actions[clip.name], `${kind}/${state}: no clip ${clip.name}`);
   }
   assert.ok(actions[fallbackKillClip(kind)], `${kind}: no fallback kill clip`);
-  if (EXPECTED_KILL_CLIPS[kind]) {
-    assert.equal(pickKillClip(kind, null, true, actions), null, `${kind} has no kill clips yet`);
-    const name = EXPECTED_KILL_CLIPS[kind][1];
-    assert.equal(pickKillClip(kind, null, false, { ...actions, [name]: {} }).name, name);
-  } else {
-    assert.ok(pickKillClip(kind, 0, false, actions)?.name, `${kind} has a kill clip`);
-  }
+  assert.ok(pickKillClip(kind, 0, false, actions)?.name, `${kind} has a kill clip`);
 }
 const wraithMaterials = [];
 factories.createWraithModel().mesh.traverse((n) => { if (n.isMesh) wraithMaterials.push(...[n.material].flat()); });

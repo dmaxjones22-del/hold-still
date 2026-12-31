@@ -376,5 +376,23 @@
   "clip": "Kill 1 Out of the mirror",
   "survivor_clip": "Coop Reflection - Kill 1 Out of the mirror",
   "frames": 168
+ },
+ {
+  "character": "Sleeper",
+  "clip": "Kill 1 Woken hunger",
+  "survivor_clip": "Coop Sleeper - Kill 1 Woken hunger",
+  "frames": 168
+ },
+ {
+  "character": "Illusioner",
+  "clip": "Kill 1 Haze falls",
+  "survivor_clip": "Coop Illusioner - Kill 1 Haze falls",
+  "frames": 168
+ },
+ {
+  "character": "Rot",
+  "clip": "Kill 1 Pulled under",
+  "survivor_clip": "Coop Rot - Kill 1 Pulled under",
+  "frames": 168
  }
 ]

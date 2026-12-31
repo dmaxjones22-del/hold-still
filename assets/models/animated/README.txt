@@ -20,8 +20,8 @@ EXTRA FILES
 - Hunger patches: the small spreading pieces.
 
 KILLS FOR THE NEWER THREATS
-Wraith, Mourner, Cold One, Inquisitor, Caller and Reflection each have Kill 1 and Gore Kill 1, with PlayerCamera, Eyelids and Gore.
-The Sleeper and Illusioner still have none; names they are waiting for are in docs/new-content-spec.md. The Rot has no body.
+Wraith, Mourner, Cold One, Inquisitor, Sleeper, Caller, Reflection and Illusioner each have Kill 1 and Gore Kill 1, with
+PlayerCamera, Eyelids and Gore. Their names are in docs/new-content-spec.md. The Rot has no body, so its catch sinks the camera instead.
 
 SPECIAL PARTS
 - Cold One: 'Frost' (floor patch) and 'Mist' are separate objects. Hide, scale or fade them on their own.
@@ -350,20 +350,24 @@ The Reflection
   Gore Kill 1 Grinning Tear  7.0
 
 The Sleeper
-  Asleep
-  Stirring
-  Rise
-  Idle
-  Walk
-  Sprint
-  Attack
+  Asleep  5.0
+  Stirring  3.6
+  Rise  2.4
+  Idle  4.0
+  Walk  1.7
+  Sprint  0.5
+  Attack  1.3
+  Kill 1 Woken hunger  7.0
+  Gore Kill 1 Split Maw  7.0
 
 The Illusioner
-  Idle
-  Glide
-  Rush
-  Attack
-  Haze drops
+  Idle  4.0
+  Glide  2.4
+  Rush  0.7
+  Attack  1.2
+  Haze drops  1.1
+  Kill 1 Haze falls  7.0
+  Gore Kill 1 Shattered Mask  7.0
   (exposed file: Idle, Walk, Run, Attack)
 
 The Rot

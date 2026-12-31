@@ -28,20 +28,13 @@ export const CLEAN_KILL_CLIPS = {
   inquisitor: ['Kill 1 Confession'],
   caller: ['Kill 1 Called to the lair'],
   reflection: ['Kill 1 Out of the mirror'],
-};
-
-/**
- * Kill clips these creatures are still waiting for. A name starts being used as soon as a clip called exactly that is in
- * the creature's GLB; until then its catch plays the generic lunge. See docs/new-content-spec.md for what each needs.
- */
-export const EXPECTED_KILL_CLIPS = {
-  sleeper: ['Kill 1 Wide awake', 'Kill 2 Do not wake it', 'Kill 3 Dragged under'],
-  illusioner: ['Kill 1 Not a door', 'Kill 2 Nobody there', 'Kill 3 It was never real'],
+  sleeper: ['Kill 1 Woken hunger'],
+  illusioner: ['Kill 1 Haze falls'],
 };
 
 export function monsterHasKillClips(kind) {
   if (isGoreMappingLoaded() && goreKillsForKind(kind).length) return true;
-  return (CLEAN_KILL_CLIPS[kind]?.length ?? 0) > 0 || Object.hasOwn(EXPECTED_KILL_CLIPS, kind ?? '');
+  return (CLEAN_KILL_CLIPS[kind]?.length ?? 0) > 0;
 }
 
 /** Ensure mapping is present in browser before kill pick (no-op when already loaded). */
@@ -70,7 +63,7 @@ export function pickKillClip(kind, index, goreOn, actions = {}) {
     };
   }
 
-  const clean = CLEAN_KILL_CLIPS[kind] ?? EXPECTED_KILL_CLIPS[kind]?.filter((name) => actions[name]);
+  const clean = CLEAN_KILL_CLIPS[kind];
   if (!clean?.length) return null;
   const gorePool = Object.keys(actions).filter((n) => n.startsWith('Gore Kill'));
   let pool;
