@@ -7,6 +7,7 @@
 import { between, pick, rand } from './common.js';
 import { PartyWalker } from './party.js';
 import { cry } from './sounds.js';
+import { getSenseMul } from '../senses.js';
 
 const FIRST_CALL = [18, 26];
 const NEXT_CALL = [14, 22];
@@ -142,7 +143,7 @@ export class Caller extends PartyWalker {
     }
     this.called = target;
     this.calledFrom = this.distanceTo(target);
-    this.checkFor = CALL_SECONDS + CHECK_SECONDS;
+    this.checkFor = CALL_SECONDS + CHECK_SECONDS / getSenseMul(target, 'deception');
     this.enter('call');
     cry(this, 'callerVoice');
     this.tell(target, this.lineFor(target, party), 5);

@@ -124,14 +124,35 @@ export const ITEMS = {
 };
 
 export const PERKS = [
-  { id: 'lightFeet', name: 'Light Feet', upside: 'Footsteps −35% noise', downside: 'Sprint −10%' },
-  { id: 'deepLungs', name: 'Deep Lungs', upside: 'Hold breath ~60% longer', downside: 'Stamina drains faster' },
-  { id: 'strongArm', name: 'Strong Arm', upside: 'Throws +stun', downside: 'Slower pickups' },
-  { id: 'nightEyes', name: 'Night Eyes', upside: 'Better night vision', downside: 'Weaker flashlight' },
-  { id: 'quickHands', name: 'Quick Hands', upside: 'Hold-[E] ~40% faster', downside: 'Louder interactions' },
-  { id: 'fieldMedic', name: 'Field Medic', upside: 'Revives 2× faster', downside: '−1 inventory slot' },
-  { id: 'keenEars', name: 'Keen Ears', upside: 'Hear monsters +50%', downside: 'They hear you +15%' },
-  { id: 'secondWind', name: 'Second Wind', upside: 'One free down/catch', downside: '24% battery; flash burst needs a Battery first' },
+  { id: 'lightFeet', name: 'Light Feet', upside: 'Quieter footsteps', downside: 'Slower sprint' },
+  { id: 'keenEars', name: 'Keen Ears', upside: 'Hear monsters farther', downside: 'They hear you farther' },
+  { id: 'nightEyes', name: 'Night Eyes', upside: 'See better in the dark', downside: 'Dimmer flashlight' },
+  { id: 'quickHands', name: 'Quick Hands', upside: 'Faster interactions', downside: 'Louder interactions' },
+  { id: 'deepLungs', name: 'Deep Lungs', upside: 'Hold breath longer', downside: 'Recovering breath is slower and louder' },
+  { id: 'strongArm', name: 'Strong Arm', upside: 'Throw farther and harder', downside: 'Less accurate aim' },
+  { id: 'fieldMedic', name: 'Field Medic', upside: 'Revive teammates 2× faster', downside: 'Healing yourself is slower' },
+  { id: 'secondWind', name: 'Second Wind', upside: 'Get up once after a down, before a kill animation', downside: 'Then you limp and leave a blood trail' },
+  { id: 'packRat', name: 'Pack Rat', upside: '+1 inventory slot', downside: 'Slower when carrying a full load' },
+  { id: 'featherweight', name: 'Featherweight', upside: 'Move faster', downside: '−1 inventory slot' },
+  { id: 'faintSoul', name: 'Faint Soul', upside: 'Spirits sense your soul from ~30% closer', downside: 'Soul Candles burn out quicker for you' },
+  { id: 'coldBlooded', name: 'Cold Blooded', upside: 'Cold slows you less', downside: 'Heat like the Hand Warmer helps you less' },
+  { id: 'scentless', name: 'Scentless', upside: 'Walking trail fades fast', downside: 'Sprinting leaves a stronger trail' },
+  { id: 'sureSwing', name: 'Sure Swing', upside: 'Wider Crowbar timing window', downside: 'Shorter stun' },
+  { id: 'steadyHands', name: 'Steady Hands', upside: 'Hold-[E] interactions are much quieter', downside: 'Those interactions take longer' },
+  { id: 'lucky', name: 'Lucky', upside: 'Better container loot', downside: 'Fewer containers' },
+  { id: 'ironGut', name: 'Iron Gut', upside: 'Adrenaline and Smelling Salts last longer', downside: 'Harder crash after' },
+];
+
+export const CHARMS = [
+  { id: 'rabbitsFoot', name: "Rabbit's Foot", blurb: 'Slightly better container loot.' },
+  { id: 'owlFeather', name: 'Owl Feather', blurb: 'Sound-hunters hear you a little less.' },
+  { id: 'driedLavender', name: 'Dried Lavender', blurb: 'Scent and blood trackers lose your trail faster.' },
+  { id: 'crackedLens', name: 'Cracked Lens', blurb: 'Fakes show their tell sooner.' },
+  { id: 'emberStone', name: 'Ember Stone', blurb: 'Cold slows and chills you less.' },
+  { id: 'leadCoin', name: 'Lead Coin', blurb: 'Metal, movement and vibration sense you from closer.' },
+  { id: 'veiledLocket', name: 'Veiled Locket', blurb: 'Spirits struggle to feel your soul.' },
+  { id: 'duskCloak', name: 'Dusk Cloak', blurb: 'Sight-hunters take longer to spot you.' },
+  { id: 'lastBreath', name: 'The Last Breath', blurb: 'Once per match, a killing grab misses.' },
 ];
 
 export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';

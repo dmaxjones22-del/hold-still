@@ -928,3 +928,16 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 .profile-hero>.setup-loadout>:not(.field) { grid-column:1/-1; }
 .profile-hero>.setup-loadout :is(.section-title,.map-description) { margin:0; }
 @media (max-width:760px) { .profile-hero>.setup-loadout { grid-template-columns:1fr; } }
+
+/* Prep Room / Profile placeholders — designer replaces ui/prepRoomView.js */
+.page-prep { overflow:hidden; }
+.page-prep>.content { position:absolute; inset:76px 0 54px; min-height:0; padding-top:16px; padding-bottom:16px; overflow:auto; }
+.prep-layout { display:grid; grid-template-columns:minmax(220px,1fr) minmax(280px,1fr); gap:16px; flex:1; min-height:0; }
+.prep-stage { min-height:280px; height:min(56vh,420px); background:#0c0b0a; border:1px solid var(--line-strong); }
+.prep-canvas, .lobby-canvas { display:block; width:100%; height:100%; }
+.prep-panels { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.prep-panels button.active { text-decoration:underline; }
+.prep-slot { border:1px solid var(--line-strong); margin:0 0 8px; padding:8px; }
+.prep-opt { display:flex; gap:6px; align-items:center; }
+.lobby-stage { height:160px; background:#0c0b0a; border:1px solid var(--line-strong); margin-bottom:10px; }
+@media (max-width:760px) { .prep-layout { grid-template-columns:1fr; } }

@@ -12,6 +12,7 @@ const THREE = await import('three');
 const { Level } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
 const { ActiveItems } = await import('../src/items.js');
+const { stockStrayCounters } = await import('../src/loot/stock.js');
 const { WorldEffects } = await import('../src/worldEffects.js');
 const { useNewItem, tickSwings, SWING } = await import('../src/itemUse.js');
 const { Inventory, ITEMS } = await import('../src/inventory.js');
@@ -644,6 +645,55 @@ check('co-op: the Rot at its largest on the largest map still fits', () => {
     assert.ok(JSON.stringify(sent).length < 5000, `${map.id}: ${JSON.stringify(sent).length}`);
     assert.equal(readSnapshot(sent).monster.net.cells.length, monster.cells.size, map.id);
   }
+});
+
+// ---------------------------------------------------------------- perks and charms
+
+check('perks and charms: each sense they dull shortens what the newer threats feel', () => {
+  const wraith = setup('wraith');
+  putAt(wraith.monster, { x: wraith.player.x + 8, z: wraith.player.z });
+  assert.equal(wraith.monster.souls([wraith.player]).length, 1);
+  wraith.player.perkMods = { sense: { soul: 0.7 } };
+  assert.equal(wraith.monster.souls([wraith.player]).length, 0, 'Faint Soul: not felt at 8 m');
+
+  const { monster, player } = setup('inquisitor');
+  const bare = monster.rangeFor(player);
+  player.charmMods = { sense: { physical: 0.72 } };
+  assert.ok(Math.abs(monster.rangeFor(player) - bare * 0.72) < 1e-6, 'Lead Coin');
+
+  const mourner = setup('mourner').monster;
+  const plain = mourner.lifeOf({}, false);
+  const scentless = { perkMods: { walkTrailFadeMul: 1.8, sprintTrailMul: 1.65, sense: { scent: 0.85 } } };
+  assert.ok(mourner.lifeOf(scentless, false) < plain, 'Scentless: a walk fades sooner');
+  assert.ok(mourner.lifeOf(scentless, true) > plain, 'Scentless: a run lasts longer');
+});
+
+check('perks: Cold Blooded makes warmth help less, and Faint Soul burns candles down faster', () => {
+  const { game, player, step, place } = setup('cold');
+  player.handWarmFor = 10;
+  assert.equal(game.worldEffects.heatOf(player), 1);
+  player.perkMods = { heatHelpMul: 0.55 };
+  assert.equal(game.worldEffects.heatOf(player), 0.55);
+  game.perkMods = { soulCandleDurationMul: 0.5 };
+  place('soulcandle', { x: player.x + 20, z: player.z });
+  step(26);
+  assert.equal(game.activeItems.active.length, 0, 'a 50 s candle is out after 25 s');
+});
+
+check('loot: whatever gets rid of a Stray that is about can always be found, and nothing is lost for it', () => {
+  const slot = (kind) => ({ kind, pendingSearch: !!kind, taken: true, object: new THREE.Group(), x: 0, y: 0, z: 0 });
+  const world = {
+    group: new THREE.Group(), place() {}, setTaken(item, taken) { item.taken = taken; },
+    containers: [
+      { specialSpot: 0, slots: [slot('salt'), slot(null)] },
+      { disabled: true, slots: [slot('sheet'), slot(null)] },
+      { slots: [slot('bottle'), slot(null)] },
+      { slots: [slot(null), slot(null)] },
+    ],
+  };
+  stockStrayCounters(world, ['caller', 'reflection', 'illusioner']);
+  const found = world.containers.filter((box) => !box.disabled).flatMap((box) => box.slots).filter((item) => item.pendingSearch && item.taken).map((item) => item.kind);
+  assert.deepEqual(found.sort(), ['salt', 'sheet', 'walkietalkie']);
 });
 
 console.log('All new-threat checks passed.');

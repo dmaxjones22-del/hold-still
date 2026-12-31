@@ -46,7 +46,8 @@ export function tryHitMonster(threat, kind, at, { game } = {}) {
 
   const onWall = threat.surface && threat.surface !== 'floor';
   const stunMul = game?.perkMods?.stunMul ?? 1;
-  const seconds = stunForKind(kind, { onWall, stunMul });
+  const crowbarMul = kind === 'crowbar' ? (game?.perkMods?.crowbarStunMul ?? 1) : 1;
+  const seconds = stunForKind(kind, { onWall, stunMul: stunMul * crowbarMul });
   applyThrownHit(threat, kind, seconds, { at, game, onWall });
   return true;
 }

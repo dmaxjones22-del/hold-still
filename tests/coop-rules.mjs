@@ -965,6 +965,17 @@ const tests = {
     check('map switch: a joiner lands in the lobby by themselves', joined && guest.url().includes('map=school'), guest.url());
     await wait(500);
     check('map switch: and appears once in it', await room.page.evaluate(() => window.holdStill.coop.players.length) === 2);
+    const repaints = await room.page.evaluate(async () => {
+      const { coop } = window.holdStill;
+      const { onLobby } = coop;
+      let count = 0;
+      coop.onLobby = (msg) => { count++; onLobby(msg); };
+      coop.net.send('setSettings', { settings: coop.settings });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      coop.onLobby = onLobby;
+      return count;
+    });
+    check('lobby: settles after a change, and does not keep re-sending itself', repaints >= 1 && repaints <= 3, repaints);
 
     for (const name of ['WWWWWWWWWWWWWWWWWW', 'MMMMMMMMMMMMMMMMMM']) {
       await room.page.evaluate(([code, who]) => new Promise((resolve) => {

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CELL } from '../level.js';
 import { createSurvivorDecoy } from '../models/modelFactories.js';
 import { between } from './common.js';
+import { getSenseMul } from '../senses.js';
 
 const MIRROR_SHOWS = 12;
 const DARK = 0x050505;
@@ -112,6 +113,7 @@ export class IllusionProps {
   /** `mirrorOf` is whoever on this machine is looking in a Hand Mirror. */
   show(props, mirrorOf, dt) {
     this.time += dt;
+    const tell = 1 / getSenseMul(this.game.player, 'deception');
     for (const [id, entry] of this.shown) {
       if (props.some((prop) => prop.id === id)) continue;
       entry.group.removeFromParent();
@@ -124,7 +126,7 @@ export class IllusionProps {
       const found = mirrorOf && between(prop, mirrorOf) < MIRROR_SHOWS;
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.3 + prop.id * 1.7);
       // The outline of a person is one big shape, so it takes less to notice.
-      shimmer.opacity = found ? 0.55 + pulse * 0.3 : (0.03 + pulse * 0.07) * (decoy ? 0.3 : 1);
+      shimmer.opacity = found ? 0.55 + pulse * 0.3 : (0.03 + pulse * 0.07) * (decoy ? 0.3 : 1) * tell;
       for (const outline of outlines) outline.position.x += Math.sin(this.time * 9 + prop.id) * 0.0006;
       // Under the mirror the thing itself isn't there, only its outline.
       body.visible = !found;

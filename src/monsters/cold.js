@@ -4,6 +4,7 @@ import { between } from './common.js';
 import { CELL } from '../level.js';
 import { PartyWalker } from './party.js';
 import { cry } from './sounds.js';
+import { getSenseMul } from '../senses.js';
 
 const SLOWEST = 1.15;
 const COLD_ADDS = 1.75;
@@ -107,7 +108,7 @@ export class ColdOne extends PartyWalker {
       return;
     }
     this.go('chase');
-    this.walkTo(prey.locker?.front ?? prey, (SLOWEST + COLD_ADDS * this.chillAt(this)) * (1 - heat), dt, GRAB * 0.7);
+    this.walkTo(prey.locker?.front ?? prey, (SLOWEST + COLD_ADDS * this.chillAt(this) * getSenseMul(prey, 'cold')) * (1 - heat), dt, GRAB * 0.7);
   }
 
   backAway({ x, z }, dt) {
@@ -121,7 +122,7 @@ export class ColdOne extends PartyWalker {
     this.go('wait');
     this.turnTowards(prey.locker, dt * 3);
     const before = this.lockerFor;
-    this.lockerFor += dt * (1 - (this.game?.worldEffects?.heatOf(prey) ?? 0));
+    this.lockerFor += dt * (1 - (this.game?.worldEffects?.heatOf(prey) ?? 0)) * getSenseMul(prey, 'cold');
     if (before < LOCKER_WARNING && this.lockerFor >= LOCKER_WARNING) {
       this.tell(prey, 'Ice is creeping through the vents of the locker. It isn’t leaving.', 3.5);
       cry(this, 'iceCreak', 1);

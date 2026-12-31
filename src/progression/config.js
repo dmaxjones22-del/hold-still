@@ -1,11 +1,26 @@
 // All progression tuning — XP curve, payouts, prices, unlock gates.
 
-/** Testing: all perks and shop items available, no level/Marks gates. Set false for production locks. */
-export const UNLOCK_ALL = true;
+/** Production: gates on. Dev: URL `?unlockAll` / `?unlock=all`, or `globalThis.HOLD_STILL_UNLOCK_ALL = true`. */
+export const UNLOCK_ALL = false;
 
-export const PROFILE_VERSION = 1;
+export function unlockAllEnabled() {
+  if (UNLOCK_ALL) return true;
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.HOLD_STILL_UNLOCK_ALL) return true;
+  } catch { /* ignore */ }
+  try {
+    if (typeof location !== 'undefined') {
+      const p = new URLSearchParams(location.search);
+      if (p.has('unlockAll') || p.get('unlock') === 'all') return true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+export const PROFILE_VERSION = 4;
 export const PROFILE_STORAGE_KEY = 'holdStill.progression.profile.v1';
 export const MAX_LEVEL = 30;
+export const CHARM_SLOT_LEVEL = 15;
 
 /** Cumulative XP required to reach this level (level 1 = 0). */
 export function totalXpForLevel(level) {
@@ -28,38 +43,47 @@ export function levelFromTotalXp(totalXp) {
 /** Perks selectable without purchase. */
 export const FREE_PERKS = ['lightFeet', 'keenEars'];
 
-/** Perk unlock: marks cost and minimum level (after free list). */
+/** Perk unlock: marks cost and minimum level (after free list). Curve to 30. */
 export const PERK_UNLOCKS = {
-  deepLungs: { marks: 120, level: 3 },
-  strongArm: { marks: 140, level: 4 },
-  nightEyes: { marks: 100, level: 2 },
-  quickHands: { marks: 130, level: 5 },
-  fieldMedic: { marks: 180, level: 8 },
+  nightEyes: { marks: 90, level: 2 },
+  deepLungs: { marks: 110, level: 3 },
+  strongArm: { marks: 125, level: 4 },
+  quickHands: { marks: 135, level: 5 },
+  packRat: { marks: 150, level: 6 },
+  featherweight: { marks: 150, level: 7 },
+  fieldMedic: { marks: 175, level: 8 },
+  scentless: { marks: 165, level: 9 },
   secondWind: { marks: 200, level: 10 },
+  steadyHands: { marks: 180, level: 11 },
+  sureSwing: { marks: 190, level: 12 },
+  coldBlooded: { marks: 210, level: 14 },
+  faintSoul: { marks: 230, level: 16 },
+  lucky: { marks: 250, level: 18 },
+  ironGut: { marks: 280, level: 22 },
 };
 
-/** Stash shop prices (existing inventory item ids). */
+/** Stash shop prices. New item ids are referenced even if the match item is not merged yet. */
 export const SHOP_ITEMS = {
   bottle: { marks: 40, level: 1 },
   battery: { marks: 35, level: 1 },
-  flare: { marks: 55, level: 3 },
-  soundgrenade: { marks: 70, level: 4 },
-  snare: { marks: 60, level: 5 },
+  ducttape: { marks: 30, level: 2 },
   salts: { marks: 45, level: 2 },
+  bandage: { marks: 40, level: 3 },
+  flare: { marks: 55, level: 3 },
   adrenaline: { marks: 50, level: 3 },
-  mirror: { marks: 65, level: 6 },
-  musicbox: { marks: 75, level: 7 },
+  airfreshener: { marks: 40, level: 4 },
+  soundgrenade: { marks: 70, level: 4 },
   worklamp: { marks: 50, level: 4 },
-  bandage: { marks: 45, level: 2 },
-  salt: { marks: 60, level: 3 },
-  handwarmer: { marks: 60, level: 4 },
-  ducttape: { marks: 65, level: 5 },
-  airfreshener: { marks: 70, level: 6 },
-  walkietalkie: { marks: 70, level: 7 },
-  sheet: { marks: 75, level: 8 },
-  smokebomb: { marks: 80, level: 9 },
-  soulcandle: { marks: 80, level: 9 },
-  crowbar: { marks: 95, level: 11 },
+  handwarmer: { marks: 45, level: 5 },
+  snare: { marks: 60, level: 5 },
+  salt: { marks: 50, level: 6 },
+  mirror: { marks: 65, level: 6 },
+  sheet: { marks: 55, level: 7 },
+  musicbox: { marks: 75, level: 7 },
+  crowbar: { marks: 70, level: 8 },
+  smokebomb: { marks: 75, level: 11 },
+  soulcandle: { marks: 85, level: 12 },
+  walkietalkie: { marks: 90, level: 14 },
 };
 
 export const LOADOUT_SLOTS_AT_LEVEL = 10;
@@ -72,31 +96,63 @@ export const PAYOUTS = {
   perObjectiveStep: { xp: 16, marks: 6 },
   perTeammateRevived: { xp: 28, marks: 10 },
   perMonsterStunned: { xp: 10, marks: 4 },
-  /** Per full minute survived (fractional). */
   perSurvivalMinute: { xp: 8, marks: 3 },
+  strayRemoved: { xp: 24, marks: 14 },
+  strayPleased: { xp: 24, marks: 14 },
+  firstEscapeThreat: { xp: 36, marks: 22 },
+};
+
+/** Harder mains pay more. Upcoming ids listed so later PRs inherit the table. */
+export const MONSTER_DIFFICULTY = {
+  watcher: 1,
+  moth: 1.05,
+  still: 1.08,
+  lullaby: 1.1,
+  crawler: 1.12,
+  taxidermist: 1.14,
+  hollow: 1.16,
+  mimic: 1.2,
+  tally: 1.22,
+  grinner: 1.24,
+  wraith: 1.18,
+  mourner: 1.15,
+  cold: 1.2,
+  inquisitor: 1.22,
+  sleeper: 1.16,
+  rot: 1.14,
 };
 
 /** Multipliers applied to XP and Marks together. */
 export const MULTIPLIERS = {
   perActiveWildcard: 0.12,
-  /** Host wildcard settings: +8% per extra max slot above 0, +0.2% per wildcard chance point above 20. */
   wildcardMaxBonus: 0.08,
   wildcardChanceBaseline: 20,
   wildcardChanceBonusPerPoint: 0.002,
+  /** Extra Marks on escapes from level 15. */
+  escapeMarksLevel: 15,
+  escapeMarksBonus: 0.1,
+  /** Extra objective XP from level 20. */
+  objectiveXpLevel: 20,
+  objectiveXpBonus: 0.1,
 };
 
-/** Level-up unlock blurbs (shown on results). */
 export const LEVEL_UNLOCKS = {
-  2: ['Night Eyes perk · Bandage in the shop'],
-  3: ['Flare, Adrenaline and Salt in the shop'],
-  4: ['Sound Grenade, Work Lamp and Hand Warmer in the shop'],
-  5: ['Quick Hands perk · Snare traps and Duct Tape in the shop'],
-  6: ['Hand Mirror and Air Freshener in the shop'],
-  7: ['Music Box and Walkie-Talkie in the shop'],
-  8: ['Field Medic perk · Old Sheet in the shop'],
-  9: ['Smoke Bomb and Soul Candle in the shop'],
-  10: ['Second Wind perk · second loadout slot'],
-  11: ['Crowbar in the shop'],
-  15: ['10% bonus Marks on escapes'],
+  2: ['Night Eyes perk · Duct Tape in the shop'],
+  3: ['Deep Lungs perk · Flare, Adrenaline, Bandage in the shop'],
+  4: ['Strong Arm perk · Sound Grenade, Work Lamp, Air Freshener · Tan complexion'],
+  5: ['Quick Hands perk · Snare, Hand Warmer'],
+  6: ['Pack Rat perk · Circle Salt, Hand Mirror · Rust jacket'],
+  7: ['Featherweight perk · Music Box, Sheet'],
+  8: ['Field Medic perk · Crowbar'],
+  9: ['Scentless perk'],
+  10: ['Second Wind perk · second starting-loadout slot'],
+  11: ['Smoke Bomb in the shop'],
+  12: ['Steady Hands perk · Soul Candle'],
+  14: ['Walkie-Talkie in the shop'],
+  15: ['Second charm slot · 10% bonus Marks on escapes'],
+  16: ['Faint Soul perk'],
+  18: ['Lucky perk'],
   20: ['10% bonus XP from objectives'],
+  22: ['Iron Gut perk'],
+  30: ['Maximum level'],
 };

@@ -6,6 +6,7 @@
 import { rand } from './common.js';
 import { PartyWalker } from './party.js';
 import { cry } from './sounds.js';
+import { getSenseMul } from '../senses.js';
 
 const SENSE_RANGE = 10;
 /** A locker's walls dull a soul a little: it has to be this much closer. */
@@ -46,7 +47,7 @@ export class Wraith extends PartyWalker {
     const { level, game } = this;
     const candles = game?.worldEffects?.placed('soulcandle') ?? [];
     return [
-      ...party.map((s) => ({ s, x: s.x, z: s.z, felt: this.distanceTo(s) * (s.locker ? LOCKER_DULLS : 1) })),
+      ...party.map((s) => ({ s, x: s.x, z: s.z, felt: (this.distanceTo(s) * (s.locker ? LOCKER_DULLS : 1)) / getSenseMul(s, 'soul') })),
       ...candles.map((item) => ({ item, x: item.mesh.position.x, z: item.mesh.position.z, felt: this.distanceTo(item.mesh.position) * CANDLE_DRAWS })),
     ].filter((soul) => soul.felt < SENSE_RANGE && !level.sealed?.has(level.cellAt(soul.x, soul.z)))
       .sort((a, b) => a.felt - b.felt);

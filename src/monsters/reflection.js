@@ -10,6 +10,7 @@ import { between, rand } from './common.js';
 import { PartyWalker } from './party.js';
 import { SurfaceMeshes } from './reflectionSurfaces.js';
 import { cry } from './sounds.js';
+import { getSenseMul } from '../senses.js';
 
 const SURFACES = 8;
 const APART = 8;
@@ -159,7 +160,7 @@ export class Reflection extends PartyWalker {
 
   chase(dt) {
     const { prey } = this;
-    this.grinning = this.chaseFor - this.stateTime < GRINS_FOR;
+    this.grinning = this.chaseFor - this.stateTime < GRINS_FOR / getSenseMul(prey, 'deception');
     if (this.stateTime > this.chaseFor || prey.locker) {
       this.goBack();
       return;

@@ -327,15 +327,16 @@ function tickSwing(game, owner, at, dt, authority, spend) {
   const { swing } = owner;
   if (!swing) return;
   const before = swing.t;
+  const closes = SWING.from + (SWING.to - SWING.from) * (game.perkMods?.crowbarWindowMul ?? 1);
   swing.t += dt;
-  if (authority && !swing.struck && swing.t >= SWING.from && before <= SWING.to) {
+  if (authority && !swing.struck && swing.t >= SWING.from && before <= closes) {
     const target = game.threats().find((threat) => !threat.bodiless && between(threat, at) < SWING.reach
       && facing(at, threat) > SWING.aim && (threat.throughWalls || game.level.canSee(at.x, at.z, threat.x, threat.z)));
     if (target) {
       swing.struck = true;
       strike(game, target, at);
       spend();
-    } else if (swing.t > SWING.to) {
+    } else if (swing.t > closes) {
       swing.struck = true;
       game.makeNoise(at.x, at.z, SWING.missNoise);
       game.audio.burst({ at, duration: 0.12, freq: 1700, type: 'bandpass', q: 5, gain: 1.4, echo: 0.8 });

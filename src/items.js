@@ -1,6 +1,6 @@
 // Extra consumables: placement from the current map, models, and what using each item does.
 // Map legend: O bottle, B battery, N music box, A adrenaline.
-// If a map has no N or A markers, those items are spread over its reachable empty floor cells.
+// Marked items sit on tables/workbenches. Everything else is rolled into searchable containers (src/loot).
 import * as THREE from 'three';
 import { ITEM_NAMES, SET_SNARE_SCALE, buildPickup } from './itemModels.js';
 import { CELL, SIDES } from './level.js';
@@ -14,7 +14,6 @@ import {
   SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, animateSnareClamp, trySnareThreats,
 } from './snareTrap.js';
 import { applySalts, shatterSalts } from './salts.js';
-import { buildStandIn } from './itemStandIns.js';
 import { isNewItem, useNewItem } from './itemUse.js';
 import { dressPlaced, runPlaced } from './worldEffects.js';
 
@@ -52,16 +51,8 @@ const SPECIALS = {
   swarm: ['flare', 'worklamp'],
 };
 const SPECIAL_SPOTS = 4;
-/** Spots that hold one of the newer items, drawn afresh each run. */
-const SUPPLY_SPOTS = 3;
-/** How often each turns up on a supply spot, against the others. */
-export const SUPPLY_WEIGHTS = {
-  salt: 10, bandage: 10, ducttape: 9, handwarmer: 7,
-  airfreshener: 6, crowbar: 6, walkietalkie: 5, sheet: 5,
-  soulcandle: 4, smokebomb: 4,
-};
 /** What gets rid of a Stray that needs a particular item is always somewhere in the building. */
-const STRAY_COUNTERS = { caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt' };
+export const STRAY_COUNTERS = { caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt' };
 /** A missed or misused grenade is as loud as breaking glass. */
 const GRENADE_NOISE = 45;
 
@@ -80,7 +71,14 @@ function nearestSurvivor(game, at, range) {
   return best;
 }
 
+/** Marked map cells only — no random floor fills. Specials are stocked into containers. */
 export function extraItemSpawns(level, existing = []) {
+  const spawns = [];
+  for (const kind of Object.keys(ITEMS)) {
+    const marker = ITEMS[kind].marker;
+    if (!marker) continue;
+    for (const cell of level.find(marker)) spawns.push({ kind, cell, onFurniture: true });
+  }
   const starts = level.find('S');
   const start = starts[0];
   const walked = new Map([[start, 0]]);
@@ -93,63 +91,32 @@ export function extraItemSpawns(level, existing = []) {
       queue.push(next);
     }
   }
-
-  const spawns = [];
-  const kinds = Object.keys(ITEMS).filter((kind) => ITEMS[kind].fallback);
-  for (const kind of kinds) {
-    for (const cell of level.find(ITEMS[kind].marker)) spawns.push({ kind, cell });
-  }
-
   const exits = level.find('X');
-  // Whole cells rather than exact positions, which are scattered at random and would differ between co-op players.
-  const fixed = [...existing.map((item) => level.cellAt(item.x, item.z)), ...exits, ...level.find('SPMH'), ...level.lockers.map((locker) => locker.front)];
+  const fixed = [
+    ...existing.map((item) => level.cellAt(item.x, item.z)),
+    ...exits, ...level.find('SPMH'),
+    ...level.lockers.map((locker) => locker.front),
+  ];
   const candidates = level.floor.filter((cell) => cell.char === '.' && walked.has(cell)
     && walked.get(cell) >= 2
+    && SIDES.some(([dr, dc]) => level.at(cell.row + dr, cell.col + dc)?.char === '#')
     && !fixed.some((spot) => distance(spot, cell) < CELL * 1.5));
-
-  const missing = kinds.filter((kind) => level.find(ITEMS[kind].marker).length === 0);
-  const order = [];
-  const rounds = Math.max(0, ...missing.map((kind) => ITEMS[kind].fallback));
-  for (let i = 0; i < rounds; i++) {
-    for (const kind of missing) if (i < ITEMS[kind].fallback) order.push(kind);
-  }
-  for (let i = 0; i < SPECIAL_SPOTS; i++) order.push('special');
-  for (let i = 0; i < SUPPLY_SPOTS; i++) order.push('supply');
-
-  for (const kind of order) {
+  for (let i = 0; i < SPECIAL_SPOTS; i++) {
     if (!candidates.length) break;
-    const same = spawns.filter((spawn) => spawn.kind === kind);
-    let best = 0;
-    let bestScore = -Infinity;
-    candidates.forEach((cell, i) => {
-      let score;
-      if (same.length === 0) {
-        // The first of each new kind is reasonably near the start, so the player can discover it.
-        const wanted = kind === kinds[0] ? 5 : 8;
-        score = -Math.abs(walked.get(cell) - wanted) * CELL;
-        for (const spawn of spawns) {
-          if (distance(spawn.cell, cell) < CELL * 3) score -= 20;
-        }
-      } else {
-        score = Math.min(distance(cell, start), ...spawns.map((spawn) => distance(cell, spawn.cell)));
-        // Prefer spots near a wall, which look a little more natural.
-        if (SIDES.some(([dr, dc]) => level.at(cell.row + dr, cell.col + dc)?.char === '#')) score += 1;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        best = i;
-      }
-    });
-    const [cell] = candidates.splice(best, 1);
-    spawns.push({ kind, cell });
+    const [cell] = candidates.splice(Math.min(i * 3, candidates.length - 1), 1);
+    spawns.push({ kind: 'special', cell, inContainer: true });
   }
   return spawns;
 }
 
 /** Every item in itemModels.js, including the ones with no pickup marker or use yet. */
-const BUILDERS = Object.fromEntries(Object.keys(ITEM_NAMES).map((kind) => [kind, () => buildPickup(kind)]));
+export const BUILDERS = Object.fromEntries(Object.keys(ITEM_NAMES).map((kind) => [kind, () => buildPickup(kind)]));
 /** These light up once they are in play. */
 const LIT_IN_PLAY = ['flare', 'worklamp'];
+
+export function itemMesh(kind) {
+  return BUILDERS[kind]?.() ?? null;
+}
 
 /** Items that stay in play after they are used. The rest take effect at once. */
 export const DEPLOYABLE = [
@@ -162,31 +129,16 @@ export const THROWABLE = [
   'battery', 'adrenaline', 'salts', 'mirror', 'smokebomb',
 ];
 
-/** Called at the end of World.buildItems. */
+/** Called at the end of World.buildItems. Marked loot sits on a table or bench — never on bare floor. */
 export function addExtraItems(world, add) {
-  let spot = 0;
-  let supplySpot = 0;
-  for (const { kind, cell } of extraItemSpawns(world.level, world.items)) {
-    if (kind === 'supply') {
-      for (const supply of Object.keys(SUPPLY_WEIGHTS)) {
-        add(supply, BUILDERS[supply](), cell.x, 0.12, cell.z);
-        world.items.at(-1).supplySpot = supplySpot;
-      }
-      supplySpot++;
-      continue;
-    }
-    if (kind !== 'special') {
-      add(kind, BUILDERS[kind](), cell.x, 0.12, cell.z);
-      continue;
-    }
-    // The monster can still be changed on the title screen, so every special that could go here is built up front.
-    const kinds = [...new Set(Object.values(SPECIALS).flatMap((list) => (list.length ? [list[spot % list.length]] : [])))];
-    for (const special of kinds) {
-      if (!BUILDERS[special]) continue;
-      add(special, BUILDERS[special](), cell.x, 0.12, cell.z);
-      world.items.at(-1).specialSpot = spot;
-    }
-    spot++;
+  for (const { kind, cell, onFurniture, inContainer } of extraItemSpawns(world.level, world.items)) {
+    if (kind === 'special' || inContainer || !onFurniture) continue;
+    const mesh = itemMesh(kind);
+    if (!mesh) continue;
+    const y = kind === 'worklamp' ? 0.88 : 0.82;
+    add(kind, mesh, cell.x, y, cell.z);
+    const item = world.items.at(-1);
+    item.onFurniture = true;
   }
 }
 
@@ -199,22 +151,16 @@ export function stockSpecials(world, monsterKind) {
       world.setTaken(item, true);
       continue;
     }
-    world.setTaken(item, item.kind !== list[item.specialSpot % list.length]);
-  }
-}
-
-/** Fills the supply spots: counters for the Strays about first, then whatever turns up. In co-op guests go by the host's word. */
-export function stockSupplies(world, strays = [], random = Math.random) {
-  const wanted = strays.map((kind) => STRAY_COUNTERS[kind]).filter(Boolean);
-  for (let spot = 0; spot < SUPPLY_SPOTS; spot++) {
-    const items = world.items.filter((item) => item.supplySpot === spot);
-    let kind = wanted.shift();
-    if (!kind) {
-      const left = Object.entries(SUPPLY_WEIGHTS).filter(([id]) => !wanted.includes(id));
-      let roll = random() * left.reduce((sum, [, weight]) => sum + weight, 0);
-      kind = left.find(([, weight]) => (roll -= weight) < 0)?.[0] ?? left[0][0];
+    const wanted = list[item.specialSpot % list.length];
+    if (item.kind !== wanted && item.containerIndex !== undefined && item.object?.removeFromParent && itemMesh(wanted)) {
+      item.object.removeFromParent();
+      item.kind = wanted;
+      item.object = itemMesh(wanted);
+      world.place(item.object, item.x, item.y, item.z, 0, world.group);
     }
-    for (const item of items) world.setTaken(item, item.kind !== kind);
+    const inBox = item.containerIndex !== undefined;
+    world.setTaken(item, item.kind !== wanted || inBox);
+    item.pendingSearch = inBox && item.kind === wanted;
   }
 }
 
@@ -288,7 +234,14 @@ export class ActiveItems {
   throwItem(kind, origin = this.game.camera.position, direction = this.game.player.forward()) {
     if (this.isGuest) return;
     const throwMul = this.game.player?.perkMods?.throwSpeedMul ?? 1;
-    const velocity = direction.clone().multiplyScalar(11 * throwMul);
+    const spread = this.game.player?.perkMods?.throwSpread ?? 0;
+    const dir = direction.clone();
+    if (spread > 0) {
+      dir.x += (Math.random() - 0.5) * 2 * spread;
+      dir.z += (Math.random() - 0.5) * 2 * spread;
+      dir.normalize();
+    }
+    const velocity = dir.multiplyScalar(11 * throwMul);
     velocity.y += 2;
     const { x, y, z } = origin;
     this.add({ kind, x, y: y - 0.2, z, velocity: velocity.toArray() });
@@ -384,7 +337,7 @@ export class ActiveItems {
     } else if (item.kind === 'adrenaline') {
       const who = nearestSurvivor(game, at, 2.8);
       if (who) {
-        who.adrenaline = ADRENALINE_SECONDS;
+        who.adrenaline = ADRENALINE_SECONDS * (who.perkMods?.stimDurationMul ?? 1);
         who.stamina = 1;
         who.exhausted = false;
         who.lungs = 1;
@@ -649,5 +602,3 @@ export function useSelectedItem(game) {
   inventory.charges[index] = null;
   return true;
 }
-
-for (const kind of Object.keys(ITEMS)) BUILDERS[kind] ??= () => buildStandIn(kind);

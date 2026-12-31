@@ -11,7 +11,8 @@ import { playCry } from '../monsters/sounds.js';
 import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
-import { BURST_SEAL_HINT, SECOND_WIND_START_BATTERY, trySecondWind } from '../perks.js';
+import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
+import { applyCharmsToPlayer, tryLastBreath } from '../charms.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { RemotePlayer } from './remotePlayer.js';
@@ -21,6 +22,7 @@ import { GoreKillEffects } from '../models/goreProps.js';
 import { resolveCoopVictimClip } from '../models/coopGoreKills.js';
 import { pickKillClip } from '../models/killClips.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
+import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const round = (value) => Math.round(value * 1000) / 1000;
@@ -69,6 +71,7 @@ export class CoopSession {
     this.settings = null;
     this.remotes = new Map();
     this.localName = 'Survivor';
+    this._sentPicks = {};
     this._resetRound();
     this._bindNet();
   }
@@ -184,19 +187,20 @@ export class CoopSession {
     this._resetRound();
     this._ensureRemotes(this.roster);
     const wind = this.game.perkMods?.secondWind ? 1 : 0;
-    const sealBurst = !!this.game.perkMods?.secondWind;
     this.game.player.secondWindLeft = wind;
-    this.game.player.burstSealed = sealBurst;
-    if (sealBurst) this.game.player.battery = Math.min(this.game.player.battery, SECOND_WIND_START_BATTERY);
+    this.game.player.burstSealed = false;
     const loadouts = this.rosterLoadouts ?? {};
-    this.roster.forEach(({ id, loadout: rosterLoadout }, i) => {
+    this.roster.forEach(({ id, loadout: rosterLoadout, charmIds }, i) => {
       const { spot, yaw } = this.game.spawnFor(i);
       const remote = this.remotes.get(id);
       remote?.reset(spot, yaw);
       if (remote) {
         remote.secondWindLeft = wind;
-        remote.burstSealed = sealBurst;
-        if (sealBurst) remote.battery = SECOND_WIND_START_BATTERY;
+        remote.burstSealed = false;
+        remote.perkMods = this.game.perkMods;
+        applyCharmsToPlayer(remote, charmIds ?? []);
+        const info = this.roster.find((p) => p.id === id);
+        remote.applyLook?.({ cosmetics: info?.cosmetics, charmIds: charmIds ?? [] });
         applyRemoteLoadout(remote, loadouts[id] ?? rosterLoadout ?? []);
       }
     });
@@ -254,6 +258,22 @@ export class CoopSession {
 
   pickPerk(perkId) {
     this.net.send('pickPerk', { perkId });
+  }
+
+  pickCharms(charmIds) {
+    this._sendPick('pickCharms', { charmIds: Array.isArray(charmIds) ? charmIds.slice(0, 2) : [] });
+  }
+
+  pickCosmetics(cosmetics) {
+    this._sendPick('pickCosmetics', { cosmetics: cosmetics && typeof cosmetics === 'object' ? cosmetics : {} });
+  }
+
+  /** The server answers a pick with a new lobby message, and each lobby message re-sends the picks, so only changes go out. */
+  _sendPick(type, pick) {
+    const key = JSON.stringify([this.code, this.playerId, pick]);
+    if (this._sentPicks[type] === key) return;
+    this._sentPicks[type] = key;
+    this.net.send(type, pick);
   }
 
   setLoadout(loadout) {
@@ -367,6 +387,7 @@ export class CoopSession {
         .filter((m) => m && !m.banished)
         .map((m) => writeThreatBody(m, level)),
       taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
+      containers: containerSnapshot(game.world),
       activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
       cries: this.cries,
@@ -403,6 +424,7 @@ export class CoopSession {
     game.world.items.forEach((item, i) => {
       if (taken.has(i) !== item.taken) game.world.setTaken(item, taken.has(i));
     });
+    applyContainerSnapshot(game.world, state.containers);
     game.activeItems.mirror(state.activeItems);
     if (state.installed !== game.installed) {
       game.installed = state.installed;
@@ -605,6 +627,7 @@ export class CoopSession {
     const { world, level } = this.game;
     const item = world.items.indexOf(target);
     if (item >= 0) this._request('interact', { what: 'item', index: item });
+    else if (target.kind === 'container') return false;
     else if (target.kind === 'locker') this._request('interact', { what: 'locker', index: level.lockers.indexOf(target.locker) });
     else this._request('interact', { what: target.kind, index: target.index ?? 0 });
     return true;
@@ -781,6 +804,7 @@ export class CoopSession {
     if (!this.active) return false;
     if (!this.isHost || this.out) return true;
     if (trySecondWind(this.game)) return true;
+    if (tryLastBreath(this.game.player, this.game)) return true;
     if (reason === 'survivor') {
       const [title, note] = this.game.objectives.ending(false, reason);
       this._finish({ escaped: false, reason, title, note });
@@ -801,7 +825,13 @@ export class CoopSession {
     if (remote.secondWindLeft > 0) {
       remote.secondWindLeft -= 1;
       remote.fidget = 0;
-      this._sayToAll(`${remote.name} shrugged it off — Second Wind.`, 3.5);
+      remote.limp = true;
+      remote.bloodTrail = true;
+      this._sayToAll(`${remote.name} got up — Second Wind. They limp now.`, 3.5);
+      return;
+    }
+    if (tryLastBreath(remote, this.game)) {
+      this._sayToAll(`${remote.name}: The Last Breath — it missed.`, 3.5);
       return;
     }
     if (remote.locker) {

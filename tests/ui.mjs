@@ -262,7 +262,8 @@ const tests = {
     check('menu: the old screens are hidden, and what the missions write to is still there', old.length === 0
       && await page.evaluate(() => !!document.querySelector('#objective') && !!document.querySelector('#fuses')), old);
     for (const [action, name, heading] of [
-      ['howto', 'howto', 'How to survive'], ['settings', 'settings', 'Settings'], ['credits', 'credits', ''],
+      ['howto', 'howto', 'How to survive'], ['settings', 'settings', 'Settings'], ['credits', 'credits', 'Profile'],
+      ['prep', 'prep', 'Prep Room'],
       ['coop', 'coop', 'Go in together'], ['solo', 'setup', 'Choose your descent'],
     ]) {
       await press(page, action);
@@ -277,13 +278,16 @@ const tests = {
     await press(page, 'coop');
     await press(page, 'host');
     check('menu: host setup has all three pickers and a name', await page.locator('[data-pick="map"]').count() === 10
-      && await page.locator('[data-pick="monster"]').count() === 16 && await page.locator('[data-pick="mission"]').count() === 10)
+      && await page.locator('[data-pick="monster"]').count() === 16 && await page.locator('[data-pick="mission"]').count() === 10
       && await page.locator('#hs-host-name').count() === 1);
     await press(page, 'back');
     check('menu: nothing leads to a website any more', await page.locator('[data-action="exit"]').count() === 0);
     await press(page, 'credits');
     const source = await page.getAttribute('.credits-grid a', 'href');
     check('credits: link to the source', source === 'https://github.com/maxthedeveloper123/hold-still', source);
+    await press(page, 'back');
+    await press(page, 'prep');
+    check('menu: prep room opens', await screen(page) === 'prep' && (await page.textContent('.page-prep')).includes('Prep Room'));
     await page.context().close();
   },
 

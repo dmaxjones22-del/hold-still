@@ -115,8 +115,17 @@ export class Player {
     this.slideCooldown = 0;
     this.pickupLag = 0;
     this.perkMods = null;
+    this.charmMods = null;
+    this.charmIds = [];
+    this.runFoundCharms = [];
+    this.heldCharmIds = [];
     this.secondWindLeft = 0;
+    this.lastBreathLeft = 0;
     this.burstSealed = false;
+    this.limp = false;
+    this.bloodTrail = false;
+    this.scentTrail = [];
+    this._adrenalineWas = 0;
   }
 
   /** Number of bottles carried, kept for anything that still reads the old counter. */
@@ -145,7 +154,15 @@ export class Player {
   update(dt, keys) {
     tickSlide(this, dt);
     this.pickupLag = Math.max(0, (this.pickupLag ?? 0) - dt);
+    const stimWas = this.adrenaline;
     this.adrenaline = Math.max(0, this.adrenaline - dt);
+    if (stimWas > 0 && this.adrenaline === 0) {
+      const crash = this.perkMods?.stimCrashMul ?? 1;
+      if (crash > 1.05) {
+        this.stamina = Math.max(0, this.stamina - 0.45 * (crash - 1));
+        this.exhausted = this.stamina < 0.2;
+      }
+    }
     this.burst = Math.max(0, this.burst - dt * 2.6);
     this.burstCooldown = Math.max(0, this.burstCooldown - dt);
     this.fidget = Math.max(0, this.fidget - dt * 45);
@@ -181,7 +198,12 @@ export class Player {
     if (sprinting && !sliding) this.crouching = false;
     if (sliding) this.crouching = true;
     let gait = boosted ? ADRENALINE_GAIT : sprinting ? GAITS.sprint : this.crouching ? GAITS.crouch : GAITS.walk;
-    const speedMul = (this.perkMods?.sprintSpeedMul ?? 1) * (sliding ? SLIDE_SPEED_MUL : 1);
+    const full = this.inventory?.full;
+    const limpMul = this.limp ? 0.78 : 1;
+    const loadMul = full ? (this.perkMods?.fullLoadSpeedMul ?? 1) : 1;
+    const walkMul = this.perkMods?.walkSpeedMul ?? 1;
+    const speedMul = (sprinting || boosted ? (this.perkMods?.sprintSpeedMul ?? 1) : walkMul)
+      * limpMul * loadMul * (sliding ? SLIDE_SPEED_MUL : 1);
     const targetSpeed = gait.speed * speedMul;
 
     const sin = Math.sin(this.yaw);
@@ -216,6 +238,13 @@ export class Player {
       const noiseMul = this.perkMods?.footstepNoiseMul ?? 1;
       this.onNoise(this.x, this.z, gait.noise * noiseMul);
     }
+    const trail = this.scentTrail ?? (this.scentTrail = []);
+    const fade = (this.perkMods?.walkTrailFadeMul ?? 1) * (this.charmMods?.trailFadeMul ?? 1);
+    const keep = sprinting
+      ? Math.min(80, Math.round(48 * (this.perkMods?.sprintTrailMul ?? 1)))
+      : Math.max(8, Math.round(28 / fade));
+    trail.push({ x: this.x, z: this.z, t: performance.now?.() ?? 0, sprint: !!sprinting, blood: !!this.bloodTrail });
+    while (trail.length > keep) trail.shift();
   }
 
   trySlide(keys, sprinting) {

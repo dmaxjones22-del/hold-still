@@ -7,9 +7,12 @@
 import { between } from './common.js';
 import { PartyWalker } from './party.js';
 import { cry } from './sounds.js';
+import { getSenseMul } from '../senses.js';
 
 const SAMPLE_EVERY = 0.8; // metres
 const TRAIL_SECONDS = 75;
+/** Moving faster than this counts as running, in m/s. */
+const RUNNING = 3.8;
 /** Standing water everywhere, so nothing lingers. */
 const FLOODED_TRAIL_SECONDS = 22;
 /** Walking back over scent at least this old lays nothing new. */
@@ -57,20 +60,27 @@ export class Mourner extends PartyWalker {
 
   // ---------------------------------------------------------------- scent
 
+  /** Seconds that scent laid now will last: perks and charms fade it, and some make running worse. */
+  lifeOf(s, running) {
+    const base = this.level.map?.theme?.style === 'flooded' ? FLOODED_TRAIL_SECONDS : TRAIL_SECONDS;
+    const fade = (s.perkMods?.walkTrailFadeMul ?? 1) * (s.charmMods?.trailFadeMul ?? 1);
+    return base * getSenseMul(s, 'scent') * (running ? s.perkMods?.sprintTrailMul ?? 1 : 1 / fade);
+  }
+
   layScent(party) {
     const { alive, level, game } = this;
-    const keep = level.map?.theme?.style === 'flooded' ? FLOODED_TRAIL_SECONDS : TRAIL_SECONDS;
     const wiped = (spot) => game?.worldEffects?.scentWipedAt(spot);
     for (const s of party) {
       const key = s.id ?? 'self';
       if (!this.trails.has(key)) this.trails.set(key, []);
       const trail = this.trails.get(key);
-      while (trail.length && alive - trail[0].t > keep) trail.shift();
+      for (let i = trail.length - 1; i >= 0; i--) if (alive - trail[i].t > trail[i].life) trail.splice(i, 1);
       const last = trail.at(-1);
       const step = s.lastScentSpot ? between(s, s.lastScentSpot) : Infinity;
       if (step < SAMPLE_EVERY) continue;
       const heading = s.lastScentSpot ? { x: s.x - s.lastScentSpot.x, z: s.z - s.lastScentSpot.z } : null;
-      s.lastScentSpot = { x: s.x, z: s.z };
+      const running = step / Math.max(0.01, alive - (s.lastScentSpot?.t ?? -Infinity)) > RUNNING;
+      s.lastScentSpot = { x: s.x, z: s.z, t: alive };
       if (s.locker || isWater(level, s) || wiped(s)) continue;
       const retracing = heading && trail.some((old, i) => {
         const next = trail[i + 1];
@@ -78,7 +88,7 @@ export class Mourner extends PartyWalker {
           && (next.x - old.x) * heading.x + (next.z - old.z) * heading.z < 0;
       });
       if (retracing && last) continue;
-      trail.push({ x: s.x, z: s.z, t: alive });
+      trail.push({ x: s.x, z: s.z, t: alive, life: this.lifeOf(s, running) });
     }
     this.wipeIn = (this.wipeIn ?? 0) - 1;
     if (this.wipeIn > 0 || !game?.worldEffects) return;

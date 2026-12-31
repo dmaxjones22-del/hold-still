@@ -1,0 +1,47 @@
+/** One-time Marks bonuses. Completed ids live on the profile forever. */
+export const CHALLENGES = {
+  escapeWatcher: { id: 'escapeWatcher', label: 'Escape the Watcher', marks: 40, kind: 'escapeMain', monster: 'watcher' },
+  escapeStill: { id: 'escapeStill', label: 'Escape the Still One', marks: 45, kind: 'escapeMain', monster: 'still' },
+  escapeHollow: { id: 'escapeHollow', label: 'Escape the Hollow', marks: 50, kind: 'escapeMain', monster: 'hollow' },
+  escapeCrawler: { id: 'escapeCrawler', label: 'Escape the Crawler', marks: 45, kind: 'escapeMain', monster: 'crawler' },
+  escapeMimic: { id: 'escapeMimic', label: 'Escape the Mimic', marks: 55, kind: 'escapeMain', monster: 'mimic' },
+  escapeTally: { id: 'escapeTally', label: 'Escape the Tally', marks: 55, kind: 'escapeMain', monster: 'tally' },
+  escapeMoth: { id: 'escapeMoth', label: 'Escape the Moth', marks: 40, kind: 'escapeMain', monster: 'moth' },
+  escapeLullaby: { id: 'escapeLullaby', label: 'Escape the Lullaby', marks: 45, kind: 'escapeMain', monster: 'lullaby' },
+  escapeTaxidermist: { id: 'escapeTaxidermist', label: 'Escape the Taxidermist', marks: 50, kind: 'escapeMain', monster: 'taxidermist' },
+  escapeGrinner: { id: 'escapeGrinner', label: 'Escape the Grinner', marks: 55, kind: 'escapeMain', monster: 'grinner' },
+  removeStray: { id: 'removeStray', label: 'Remove a Stray', marks: 35, kind: 'banishStray' },
+  pleaseStray: { id: 'pleaseStray', label: 'Please a Stray', marks: 35, kind: 'pleaseStray' },
+  escapeCharm: { id: 'escapeCharm', label: 'Escape holding a charm', marks: 50, kind: 'escapeCharm' },
+  reviveTen: { id: 'reviveTen', label: 'Revive 10 teammates', marks: 80, kind: 'reviveCount', need: 10 },
+};
+
+export const CHALLENGE_LIST = Object.values(CHALLENGES);
+
+export const MAIN_MONSTER_IDS = [
+  'watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
+];
+
+export function mainMonsterIds() {
+  return [...MAIN_MONSTER_IDS];
+}
+
+export function evaluateChallenges(profile, summary) {
+  const done = new Set(profile?.completedChallenges ?? []);
+  const newly = [];
+  const escaped = !!summary?.escaped;
+  const monster = summary?.monsterKind;
+  const lifetimeRevives = (profile?.stats?.teammatesRevived ?? 0) + (summary?.teammatesRevived ?? 0);
+
+  for (const ch of CHALLENGE_LIST) {
+    if (done.has(ch.id)) continue;
+    let ok = false;
+    if (ch.kind === 'escapeMain') ok = escaped && monster === ch.monster;
+    else if (ch.kind === 'banishStray') ok = (summary?.straysRemoved ?? 0) > 0;
+    else if (ch.kind === 'pleaseStray') ok = (summary?.straysPleased ?? 0) > 0;
+    else if (ch.kind === 'escapeCharm') ok = escaped && (summary?.charmsHeld?.length > 0 || summary?.escapedWithCharm);
+    else if (ch.kind === 'reviveCount') ok = lifetimeRevives >= (ch.need ?? 10);
+    if (ok) newly.push(ch);
+  }
+  return newly;
+}

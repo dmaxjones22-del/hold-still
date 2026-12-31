@@ -8,6 +8,7 @@
 import { between, pick } from './common.js';
 import { PartyWalker } from './party.js';
 import { cry } from './sounds.js';
+import { getSenseMul } from '../senses.js';
 
 /** How much more iron than a bare body each thing adds. */
 const METAL = {
@@ -69,8 +70,9 @@ export class Inquisitor extends PartyWalker {
   /** How far off it can feel this person, in metres. */
   rangeFor(s) {
     const metal = Inquisitor.metalOn(s);
-    if (s.isStill || s.locker) return Math.min(STILL_FARTHEST, STILL_RANGE + (metal - 1) * 0.15);
-    const range = Math.min(FARTHEST, MOVING_RANGE + RANGE_PER_METAL * (metal - 1)) * (s.eye < 1.3 ? CROUCHED : 1);
+    const felt = getSenseMul(s, 'physical');
+    if (s.isStill || s.locker) return Math.min(STILL_FARTHEST, STILL_RANGE + (metal - 1) * 0.15) * felt;
+    const range = Math.min(FARTHEST, MOVING_RANGE + RANGE_PER_METAL * (metal - 1)) * (s.eye < 1.3 ? CROUCHED : 1) * felt;
     return this.sees(s) ? range : range * THROUGH_WALLS;
   }
 

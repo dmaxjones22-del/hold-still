@@ -105,8 +105,8 @@ The item that gets rid of each one is always somewhere in the building while tha
 | Bandage | `bandage` | 2 | Gets a downed teammate up at once. On yourself: breath back, infection gone |
 
 Data is in `src/inventory.js`, what using them does in `src/itemUse.js`, and what they do once placed in
-`src/worldEffects.js`. How often each turns up is `SUPPLY_WEIGHTS` in `src/items.js`. Their meshes until the real ones land are
-in `src/itemStandIns.js`.
+`src/worldEffects.js`. They are found by searching containers; how often each turns up is in
+`src/loot/table.js`. Their meshes are in `src/itemModels.js`.
 
 Once a kill has started nothing saves you. The Crowbar only works before the grab.
 

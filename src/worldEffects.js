@@ -57,7 +57,7 @@ export class WorldEffects {
 
   /** The same, counting what this survivor carries. */
   heatOf(survivor) {
-    return Math.max(this.heatAt(survivor), (survivor.handWarmFor ?? 0) > 0 ? 1 : 0);
+    return Math.max(this.heatAt(survivor), (survivor.handWarmFor ?? 0) > 0 ? 1 : 0) * (survivor.perkMods?.heatHelpMul ?? 1);
   }
 
   saltNear(place, range = SALT_LINE_RANGE) {
@@ -244,9 +244,10 @@ export function dressPlaced(item) {
 
 /** Runs one placed item. Returns true once it is used up, or undefined if it isn't one of these. */
 export function runPlaced(item, game, light) {
-  const seconds = item.vent ? VENT_SECONDS : PLACED_SECONDS[item.kind];
   if (item.kind === 'sheet') return false; // stays for good
-  if (seconds === undefined) return undefined;
+  if (PLACED_SECONDS[item.kind] === undefined) return undefined;
+  const burns = item.kind === 'soulcandle' ? game.perkMods?.soulCandleDurationMul ?? 1 : 1;
+  const seconds = item.vent ? VENT_SECONDS : PLACED_SECONDS[item.kind] * burns;
   dressPlaced(item);
   const left = fade(item, seconds);
   if (item.kind === 'soulcandle') {
