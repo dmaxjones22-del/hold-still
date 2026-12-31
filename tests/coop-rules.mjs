@@ -961,8 +961,9 @@ const tests = {
 
   /** The last survivor's death is played out for everyone, by whichever creature did it, with the victim's half in time. */
   async teamKills() {
-    const strays = ['caller', 'reflection', 'illusioner'];
-    const cases = ['watcher', 'inquisitor', 'wraith', 'mourner', 'cold', 'sleeper', ...strays].map((kind) => ({ kind, last: 'guest' }));
+    const strays = ['caller', 'reflection'];
+    // Sleeper and Illusioner use the fallback kill camera until Max ships kill clips.
+    const cases = ['watcher', 'inquisitor', 'wraith', 'mourner', 'cold', ...strays].map((kind) => ({ kind, last: 'guest' }));
     cases.push({ kind: 'inquisitor', last: 'host' }, { kind: 'caller', last: 'host' }, { kind: 'wraith', last: 'guest', gore: false });
     for (const { kind, last, gore = true } of cases) {
       const { page: host, code } = await hostRoom(strays.includes(kind) ? `&monster=watcher&wildcard=${kind}` : `&monster=${kind}&wildcard=off`);

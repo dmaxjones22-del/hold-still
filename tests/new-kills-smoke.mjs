@@ -7,8 +7,8 @@ import { chromium } from 'playwright';
 const PORT = Number(process.env.KILL_TEST_PORT) || 18097;
 const SHOTS = process.env.KILL_SHOTS;
 const only = process.env.ONLY?.split(',');
-const STRAYS = ['caller', 'reflection', 'illusioner'];
-const KINDS = ['wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', ...STRAYS].filter((kind) => !only || only.includes(kind));
+const STRAYS = ['caller', 'reflection'];
+const KINDS = ['wraith', 'mourner', 'cold', 'inquisitor', ...STRAYS].filter((kind) => !only || only.includes(kind));
 const LOWEST_CAMERA = 0.15; // metres above the floor
 
 const failures = [];

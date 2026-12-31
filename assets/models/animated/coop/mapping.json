@@ -1,398 +1,380 @@
 [
- {
-  "character": "Collector",
-  "clip": "Kill 1 Into the sack",
-  "survivor_clip": "Coop Collector - Kill 1 Into the sack",
-  "frames": 164
- },
- {
-  "character": "Collector",
-  "clip": "Kill 2 The other button",
-  "survivor_clip": "Coop Collector - Kill 2 The other button",
-  "frames": 174
- },
- {
-  "character": "Collector",
-  "clip": "Kill 3 Dragged away",
-  "survivor_clip": "Coop Collector - Kill 3 Dragged away",
-  "frames": 174
- },
- {
-  "character": "Crawler",
-  "clip": "Kill 1 Pinned",
-  "survivor_clip": "Coop Crawler - Kill 1 Pinned",
-  "frames": 169
- },
- {
-  "character": "Crawler",
-  "clip": "Kill 2 Look up",
-  "survivor_clip": "Coop Crawler - Kill 2 Look up",
-  "frames": 159
- },
- {
-  "character": "Crawler",
-  "clip": "Kill 3 Face to face",
-  "survivor_clip": "Coop Crawler - Kill 3 Face to face",
-  "frames": 164
- },
- {
-  "character": "Echo",
-  "clip": "Kill 1 It catches up",
-  "survivor_clip": "Coop Echo - Kill 1 It catches up",
-  "frames": 131
- },
- {
-  "character": "Echo",
-  "clip": "Kill 2 Two of you",
-  "survivor_clip": "Coop Echo - Kill 2 Two of you",
-  "frames": 159
- },
- {
-  "character": "Echo",
-  "clip": "Kill 3 Overwritten",
-  "survivor_clip": "Coop Echo - Kill 3 Overwritten",
-  "frames": 140
- },
- {
-  "character": "Faceless",
-  "clip": "Kill 1 No answer",
-  "survivor_clip": "Coop Faceless - Kill 1 No answer",
-  "frames": 159
- },
- {
-  "character": "Faceless",
-  "clip": "Kill 2 Tear",
-  "survivor_clip": "Coop Faceless - Kill 2 Tear",
-  "frames": 164
- },
- {
-  "character": "Faceless",
-  "clip": "Kill 3 Smothered",
-  "survivor_clip": "Coop Faceless - Kill 3 Smothered",
-  "frames": 155
- },
- {
-  "character": "Grinner",
-  "clip": "Kill 1 Dont blink",
-  "survivor_clip": "Coop Grinner - Kill 1 Dont blink",
-  "frames": 179
- },
- {
-  "character": "Grinner",
-  "clip": "Kill 2 Smile",
-  "survivor_clip": "Coop Grinner - Kill 2 Smile",
-  "frames": 169
- },
- {
-  "character": "Grinner",
-  "clip": "Kill 3 Funny",
-  "survivor_clip": "Coop Grinner - Kill 3 Funny",
-  "frames": 164
- },
- {
-  "character": "Hollow",
-  "clip": "Kill 1 Through the ribs",
-  "survivor_clip": "Coop Hollow - Kill 1 Through the ribs",
-  "frames": 159
- },
- {
-  "character": "Hollow",
-  "clip": "Kill 2 Hold still",
-  "survivor_clip": "Coop Hollow - Kill 2 Hold still",
-  "frames": 193
- },
- {
-  "character": "Hollow",
-  "clip": "Kill 3 Last beat",
-  "survivor_clip": "Coop Hollow - Kill 3 Last beat",
-  "frames": 217
- },
- {
-  "character": "Hostess",
-  "clip": "Kill 1 Put away",
-  "survivor_clip": "Coop Hostess - Kill 1 Put away",
-  "frames": 179
- },
- {
-  "character": "Hostess",
-  "clip": "Kill 2 Everything in its place",
-  "survivor_clip": "Coop Hostess - Kill 2 Everything in its place",
-  "frames": 169
- },
- {
-  "character": "Hostess",
-  "clip": "Kill 3 Do come in",
-  "survivor_clip": "Coop Hostess - Kill 3 Do come in",
-  "frames": 159
- },
- {
-  "character": "Hunger",
-  "clip": "Kill 1 Reeled in",
-  "survivor_clip": "Coop Hunger - Kill 1 Reeled in",
-  "frames": 164
- },
- {
-  "character": "Hunger",
-  "clip": "Kill 2 Standing in it",
-  "survivor_clip": "Coop Hunger - Kill 2 Standing in it",
-  "frames": 174
- },
- {
-  "character": "Hush",
-  "clip": "Kill 1 Not a sound",
-  "survivor_clip": "Coop Hush - Kill 1 Not a sound",
-  "frames": 179
- },
- {
-  "character": "Hush",
-  "clip": "Kill 2 Swallowed by quiet",
-  "survivor_clip": "Coop Hush - Kill 2 Swallowed by quiet",
-  "frames": 174
- },
- {
-  "character": "Lullaby",
-  "clip": "Kill 1 Last dance",
-  "survivor_clip": "Coop Lullaby - Kill 1 Last dance",
-  "frames": 169
- },
- {
-  "character": "Lullaby",
-  "clip": "Kill 2 Go to sleep",
-  "survivor_clip": "Coop Lullaby - Kill 2 Go to sleep",
-  "frames": 188
- },
- {
-  "character": "Lullaby",
-  "clip": "Kill 3 Overwound",
-  "survivor_clip": "Coop Lullaby - Kill 3 Overwound",
-  "frames": 159
- },
- {
-  "character": "Mimic",
-  "clip": "Kill 1 Just a teammate",
-  "survivor_clip": "Coop Mimic - Kill 1 Just a teammate",
-  "frames": 169
- },
- {
-  "character": "Mimic",
-  "clip": "Kill 2 Around the corner of you",
-  "survivor_clip": "Coop Mimic - Kill 2 Around the corner of you",
-  "frames": 159
- },
- {
-  "character": "Mimic",
-  "clip": "Kill 3 Taking your face",
-  "survivor_clip": "Coop Mimic - Kill 3 Taking your face",
-  "frames": 164
- },
- {
-  "character": "Moth",
-  "clip": "Kill 1 Wrapped in wings",
-  "survivor_clip": "Coop Moth - Kill 1 Wrapped in wings",
-  "frames": 174
- },
- {
-  "character": "Moth",
-  "clip": "Kill 2 Carried up",
-  "survivor_clip": "Coop Moth - Kill 2 Carried up",
-  "frames": 179
- },
- {
-  "character": "Moth",
-  "clip": "Kill 3 On the floor with it",
-  "survivor_clip": "Coop Moth - Kill 3 On the floor with it",
-  "frames": 169
- },
- {
-  "character": "Puppeteer",
-  "clip": "Kill 1 Strung up",
-  "survivor_clip": "Coop Puppeteer - Kill 1 Strung up",
-  "frames": 164
- },
- {
-  "character": "Puppeteer",
-  "clip": "Kill 2 Dance with me",
-  "survivor_clip": "Coop Puppeteer - Kill 2 Dance with me",
-  "frames": 164
- },
- {
-  "character": "Second Shadow",
-  "clip": "Kill 1 Out of light",
-  "survivor_clip": "Coop Second Shadow - Kill 1 Out of light",
-  "frames": 169
- },
- {
-  "character": "Second Shadow",
-  "clip": "Kill 2 Pulled into the floor",
-  "survivor_clip": "Coop Second Shadow - Kill 2 Pulled into the floor",
-  "frames": 164
- },
- {
-  "character": "Second Shadow",
-  "clip": "Kill 3 Two places at once",
-  "survivor_clip": "Coop Second Shadow - Kill 3 Two places at once",
-  "frames": 159
- },
- {
-  "character": "Still One",
-  "clip": "Kill 1 It opens",
-  "survivor_clip": "Coop Still One - Kill 1 It opens",
-  "frames": 169
- },
- {
-  "character": "Still One",
-  "clip": "Kill 2 You looked away",
-  "survivor_clip": "Coop Still One - Kill 2 You looked away",
-  "frames": 164
- },
- {
-  "character": "Still One",
-  "clip": "Kill 3 Every eye on you",
-  "survivor_clip": "Coop Still One - Kill 3 Every eye on you",
-  "frames": 169
- },
- {
-  "character": "Swarm",
-  "clip": "Kill 1 They got in",
-  "survivor_clip": "Coop Swarm - Kill 1 They got in",
-  "frames": 174
- },
- {
-  "character": "Swarm",
-  "clip": "Kill 2 All of them at once",
-  "survivor_clip": "Coop Swarm - Kill 2 All of them at once",
-  "frames": 169
- },
- {
-  "character": "Tally",
-  "clip": "Kill 1 Counting your breaths",
-  "survivor_clip": "Coop Tally - Kill 1 Counting your breaths",
-  "frames": 179
- },
- {
-  "character": "Tally",
-  "clip": "Kill 2 Borrowed air",
-  "survivor_clip": "Coop Tally - Kill 2 Borrowed air",
-  "frames": 169
- },
- {
-  "character": "Tally",
-  "clip": "Kill 3 The last mark",
-  "survivor_clip": "Coop Tally - Kill 3 The last mark",
-  "frames": 164
- },
- {
-  "character": "Taxidermist",
-  "clip": "Kill 1 A good specimen",
-  "survivor_clip": "Coop Taxidermist - Kill 1 A good specimen",
-  "frames": 188
- },
- {
-  "character": "Taxidermist",
-  "clip": "Kill 2 Stitches",
-  "survivor_clip": "Coop Taxidermist - Kill 2 Stitches",
-  "frames": 188
- },
- {
-  "character": "Taxidermist",
-  "clip": "Kill 3 On the table",
-  "survivor_clip": "Coop Taxidermist - Kill 3 On the table",
-  "frames": 193
- },
- {
-  "character": "Tenant",
-  "clip": "Kill 1 Turn the key",
-  "survivor_clip": "Coop Tenant - Kill 1 Turn the key",
-  "frames": 169
- },
- {
-  "character": "Tenant",
-  "clip": "Kill 2 Locked in",
-  "survivor_clip": "Coop Tenant - Kill 2 Locked in",
-  "frames": 183
- },
- {
-  "character": "Tenant",
-  "clip": "Kill 3 Evicted",
-  "survivor_clip": "Coop Tenant - Kill 3 Evicted",
-  "frames": 135
- },
- {
-  "character": "Watcher",
-  "clip": "Kill 1 Every time you blink",
-  "survivor_clip": "Coop Watcher - Kill 1 Every time you blink",
-  "frames": 174
- },
- {
-  "character": "Watcher",
-  "clip": "Kill 2 Look at me",
-  "survivor_clip": "Coop Watcher - Kill 2 Look at me",
-  "frames": 155
- },
- {
-  "character": "Watcher",
-  "clip": "Kill 3 Under the hair",
-  "survivor_clip": "Coop Watcher - Kill 3 Under the hair",
-  "frames": 169
- },
- {
-  "character": "Mourner",
-  "clip": "Kill 1 Under the veil",
-  "survivor_clip": "Coop Mourner - Kill 1 Under the veil",
-  "frames": 168
- },
- {
-  "character": "Cold One",
-  "clip": "Kill 1 Frozen solid",
-  "survivor_clip": "Coop Cold One - Kill 1 Frozen solid",
-  "frames": 168
- },
- {
-  "character": "Wraith",
-  "clip": "Kill 1 Soul ripped out",
-  "survivor_clip": "Coop Wraith - Kill 1 Soul ripped out",
-  "frames": 168
- },
- {
-  "character": "Inquisitor",
-  "clip": "Kill 1 Confession",
-  "survivor_clip": "Coop Inquisitor - Kill 1 Confession",
-  "frames": 168
- },
- {
-  "character": "Inquisitor",
-  "clip": "Interrogate",
-  "survivor_clip": "Coop Inquisitor - Interrogate",
-  "frames": 121
- },
- {
-  "character": "Caller",
-  "clip": "Kill 1 Called to the lair",
-  "survivor_clip": "Coop Caller - Kill 1 Called to the lair",
-  "frames": 168
- },
- {
-  "character": "Reflection",
-  "clip": "Kill 1 Out of the mirror",
-  "survivor_clip": "Coop Reflection - Kill 1 Out of the mirror",
-  "frames": 168
- },
- {
-  "character": "Sleeper",
-  "clip": "Kill 1 Woken hunger",
-  "survivor_clip": "Coop Sleeper - Kill 1 Woken hunger",
-  "frames": 168
- },
- {
-  "character": "Illusioner",
-  "clip": "Kill 1 Haze falls",
-  "survivor_clip": "Coop Illusioner - Kill 1 Haze falls",
-  "frames": 168
- },
- {
-  "character": "Rot",
-  "clip": "Kill 1 Pulled under",
-  "survivor_clip": "Coop Rot - Kill 1 Pulled under",
-  "frames": 168
- }
+  {
+    "character": "Collector",
+    "clip": "Kill 1 Into the sack",
+    "survivor_clip": "Coop Collector - Kill 1 Into the sack",
+    "frames": 164
+  },
+  {
+    "character": "Collector",
+    "clip": "Kill 2 The other button",
+    "survivor_clip": "Coop Collector - Kill 2 The other button",
+    "frames": 174
+  },
+  {
+    "character": "Collector",
+    "clip": "Kill 3 Dragged away",
+    "survivor_clip": "Coop Collector - Kill 3 Dragged away",
+    "frames": 174
+  },
+  {
+    "character": "Crawler",
+    "clip": "Kill 1 Pinned",
+    "survivor_clip": "Coop Crawler - Kill 1 Pinned",
+    "frames": 169
+  },
+  {
+    "character": "Crawler",
+    "clip": "Kill 2 Look up",
+    "survivor_clip": "Coop Crawler - Kill 2 Look up",
+    "frames": 159
+  },
+  {
+    "character": "Crawler",
+    "clip": "Kill 3 Face to face",
+    "survivor_clip": "Coop Crawler - Kill 3 Face to face",
+    "frames": 164
+  },
+  {
+    "character": "Echo",
+    "clip": "Kill 1 It catches up",
+    "survivor_clip": "Coop Echo - Kill 1 It catches up",
+    "frames": 131
+  },
+  {
+    "character": "Echo",
+    "clip": "Kill 2 Two of you",
+    "survivor_clip": "Coop Echo - Kill 2 Two of you",
+    "frames": 159
+  },
+  {
+    "character": "Echo",
+    "clip": "Kill 3 Overwritten",
+    "survivor_clip": "Coop Echo - Kill 3 Overwritten",
+    "frames": 140
+  },
+  {
+    "character": "Faceless",
+    "clip": "Kill 1 No answer",
+    "survivor_clip": "Coop Faceless - Kill 1 No answer",
+    "frames": 159
+  },
+  {
+    "character": "Faceless",
+    "clip": "Kill 2 Tear",
+    "survivor_clip": "Coop Faceless - Kill 2 Tear",
+    "frames": 164
+  },
+  {
+    "character": "Faceless",
+    "clip": "Kill 3 Smothered",
+    "survivor_clip": "Coop Faceless - Kill 3 Smothered",
+    "frames": 155
+  },
+  {
+    "character": "Grinner",
+    "clip": "Kill 1 Dont blink",
+    "survivor_clip": "Coop Grinner - Kill 1 Dont blink",
+    "frames": 179
+  },
+  {
+    "character": "Grinner",
+    "clip": "Kill 2 Smile",
+    "survivor_clip": "Coop Grinner - Kill 2 Smile",
+    "frames": 169
+  },
+  {
+    "character": "Grinner",
+    "clip": "Kill 3 Funny",
+    "survivor_clip": "Coop Grinner - Kill 3 Funny",
+    "frames": 164
+  },
+  {
+    "character": "Hollow",
+    "clip": "Kill 1 Through the ribs",
+    "survivor_clip": "Coop Hollow - Kill 1 Through the ribs",
+    "frames": 159
+  },
+  {
+    "character": "Hollow",
+    "clip": "Kill 2 Hold still",
+    "survivor_clip": "Coop Hollow - Kill 2 Hold still",
+    "frames": 193
+  },
+  {
+    "character": "Hollow",
+    "clip": "Kill 3 Last beat",
+    "survivor_clip": "Coop Hollow - Kill 3 Last beat",
+    "frames": 217
+  },
+  {
+    "character": "Hostess",
+    "clip": "Kill 1 Put away",
+    "survivor_clip": "Coop Hostess - Kill 1 Put away",
+    "frames": 179
+  },
+  {
+    "character": "Hostess",
+    "clip": "Kill 2 Everything in its place",
+    "survivor_clip": "Coop Hostess - Kill 2 Everything in its place",
+    "frames": 169
+  },
+  {
+    "character": "Hostess",
+    "clip": "Kill 3 Do come in",
+    "survivor_clip": "Coop Hostess - Kill 3 Do come in",
+    "frames": 159
+  },
+  {
+    "character": "Hunger",
+    "clip": "Kill 1 Reeled in",
+    "survivor_clip": "Coop Hunger - Kill 1 Reeled in",
+    "frames": 164
+  },
+  {
+    "character": "Hunger",
+    "clip": "Kill 2 Standing in it",
+    "survivor_clip": "Coop Hunger - Kill 2 Standing in it",
+    "frames": 174
+  },
+  {
+    "character": "Hush",
+    "clip": "Kill 1 Not a sound",
+    "survivor_clip": "Coop Hush - Kill 1 Not a sound",
+    "frames": 179
+  },
+  {
+    "character": "Hush",
+    "clip": "Kill 2 Swallowed by quiet",
+    "survivor_clip": "Coop Hush - Kill 2 Swallowed by quiet",
+    "frames": 174
+  },
+  {
+    "character": "Lullaby",
+    "clip": "Kill 1 Last dance",
+    "survivor_clip": "Coop Lullaby - Kill 1 Last dance",
+    "frames": 169
+  },
+  {
+    "character": "Lullaby",
+    "clip": "Kill 2 Go to sleep",
+    "survivor_clip": "Coop Lullaby - Kill 2 Go to sleep",
+    "frames": 188
+  },
+  {
+    "character": "Lullaby",
+    "clip": "Kill 3 Overwound",
+    "survivor_clip": "Coop Lullaby - Kill 3 Overwound",
+    "frames": 159
+  },
+  {
+    "character": "Mimic",
+    "clip": "Kill 1 Just a teammate",
+    "survivor_clip": "Coop Mimic - Kill 1 Just a teammate",
+    "frames": 169
+  },
+  {
+    "character": "Mimic",
+    "clip": "Kill 2 Around the corner of you",
+    "survivor_clip": "Coop Mimic - Kill 2 Around the corner of you",
+    "frames": 159
+  },
+  {
+    "character": "Mimic",
+    "clip": "Kill 3 Taking your face",
+    "survivor_clip": "Coop Mimic - Kill 3 Taking your face",
+    "frames": 164
+  },
+  {
+    "character": "Moth",
+    "clip": "Kill 1 Wrapped in wings",
+    "survivor_clip": "Coop Moth - Kill 1 Wrapped in wings",
+    "frames": 174
+  },
+  {
+    "character": "Moth",
+    "clip": "Kill 2 Carried up",
+    "survivor_clip": "Coop Moth - Kill 2 Carried up",
+    "frames": 179
+  },
+  {
+    "character": "Moth",
+    "clip": "Kill 3 On the floor with it",
+    "survivor_clip": "Coop Moth - Kill 3 On the floor with it",
+    "frames": 169
+  },
+  {
+    "character": "Puppeteer",
+    "clip": "Kill 1 Strung up",
+    "survivor_clip": "Coop Puppeteer - Kill 1 Strung up",
+    "frames": 164
+  },
+  {
+    "character": "Puppeteer",
+    "clip": "Kill 2 Dance with me",
+    "survivor_clip": "Coop Puppeteer - Kill 2 Dance with me",
+    "frames": 164
+  },
+  {
+    "character": "Second Shadow",
+    "clip": "Kill 1 Out of light",
+    "survivor_clip": "Coop Second Shadow - Kill 1 Out of light",
+    "frames": 169
+  },
+  {
+    "character": "Second Shadow",
+    "clip": "Kill 2 Pulled into the floor",
+    "survivor_clip": "Coop Second Shadow - Kill 2 Pulled into the floor",
+    "frames": 164
+  },
+  {
+    "character": "Second Shadow",
+    "clip": "Kill 3 Two places at once",
+    "survivor_clip": "Coop Second Shadow - Kill 3 Two places at once",
+    "frames": 159
+  },
+  {
+    "character": "Still One",
+    "clip": "Kill 1 It opens",
+    "survivor_clip": "Coop Still One - Kill 1 It opens",
+    "frames": 169
+  },
+  {
+    "character": "Still One",
+    "clip": "Kill 2 You looked away",
+    "survivor_clip": "Coop Still One - Kill 2 You looked away",
+    "frames": 164
+  },
+  {
+    "character": "Still One",
+    "clip": "Kill 3 Every eye on you",
+    "survivor_clip": "Coop Still One - Kill 3 Every eye on you",
+    "frames": 169
+  },
+  {
+    "character": "Swarm",
+    "clip": "Kill 1 They got in",
+    "survivor_clip": "Coop Swarm - Kill 1 They got in",
+    "frames": 174
+  },
+  {
+    "character": "Swarm",
+    "clip": "Kill 2 All of them at once",
+    "survivor_clip": "Coop Swarm - Kill 2 All of them at once",
+    "frames": 169
+  },
+  {
+    "character": "Tally",
+    "clip": "Kill 1 Counting your breaths",
+    "survivor_clip": "Coop Tally - Kill 1 Counting your breaths",
+    "frames": 179
+  },
+  {
+    "character": "Tally",
+    "clip": "Kill 2 Borrowed air",
+    "survivor_clip": "Coop Tally - Kill 2 Borrowed air",
+    "frames": 169
+  },
+  {
+    "character": "Tally",
+    "clip": "Kill 3 The last mark",
+    "survivor_clip": "Coop Tally - Kill 3 The last mark",
+    "frames": 164
+  },
+  {
+    "character": "Taxidermist",
+    "clip": "Kill 1 A good specimen",
+    "survivor_clip": "Coop Taxidermist - Kill 1 A good specimen",
+    "frames": 188
+  },
+  {
+    "character": "Taxidermist",
+    "clip": "Kill 2 Stitches",
+    "survivor_clip": "Coop Taxidermist - Kill 2 Stitches",
+    "frames": 188
+  },
+  {
+    "character": "Taxidermist",
+    "clip": "Kill 3 On the table",
+    "survivor_clip": "Coop Taxidermist - Kill 3 On the table",
+    "frames": 193
+  },
+  {
+    "character": "Tenant",
+    "clip": "Kill 1 Turn the key",
+    "survivor_clip": "Coop Tenant - Kill 1 Turn the key",
+    "frames": 169
+  },
+  {
+    "character": "Tenant",
+    "clip": "Kill 2 Locked in",
+    "survivor_clip": "Coop Tenant - Kill 2 Locked in",
+    "frames": 183
+  },
+  {
+    "character": "Tenant",
+    "clip": "Kill 3 Evicted",
+    "survivor_clip": "Coop Tenant - Kill 3 Evicted",
+    "frames": 135
+  },
+  {
+    "character": "Watcher",
+    "clip": "Kill 1 Every time you blink",
+    "survivor_clip": "Coop Watcher - Kill 1 Every time you blink",
+    "frames": 174
+  },
+  {
+    "character": "Watcher",
+    "clip": "Kill 2 Look at me",
+    "survivor_clip": "Coop Watcher - Kill 2 Look at me",
+    "frames": 155
+  },
+  {
+    "character": "Watcher",
+    "clip": "Kill 3 Under the hair",
+    "survivor_clip": "Coop Watcher - Kill 3 Under the hair",
+    "frames": 169
+  },
+  {
+    "character": "Mourner",
+    "clip": "Kill 1 Under the veil",
+    "survivor_clip": "Coop Mourner - Kill 1 Under the veil",
+    "frames": 168
+  },
+  {
+    "character": "Cold One",
+    "clip": "Kill 1 Frozen solid",
+    "survivor_clip": "Coop Cold One - Kill 1 Frozen solid",
+    "frames": 168
+  },
+  {
+    "character": "Wraith",
+    "clip": "Kill 1 Soul ripped out",
+    "survivor_clip": "Coop Wraith - Kill 1 Soul ripped out",
+    "frames": 168
+  },
+  {
+    "character": "Inquisitor",
+    "clip": "Kill 1 Confession",
+    "survivor_clip": "Coop Inquisitor - Kill 1 Confession",
+    "frames": 168
+  },
+  {
+    "character": "Inquisitor",
+    "clip": "Interrogate",
+    "survivor_clip": "Coop Inquisitor - Interrogate",
+    "frames": 121
+  },
+  {
+    "character": "Caller",
+    "clip": "Kill 1 Called to the lair",
+    "survivor_clip": "Coop Caller - Kill 1 Called to the lair",
+    "frames": 168
+  },
+  {
+    "character": "Reflection",
+    "clip": "Kill 1 Out of the mirror",
+    "survivor_clip": "Coop Reflection - Kill 1 Out of the mirror",
+    "frames": 168
+  }
 ]

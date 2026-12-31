@@ -525,11 +525,110 @@ export function createCallerModel() {
   return new CallerRiggedBody('caller', { kind: 'caller' });
 }
 
-/** The Illusioner's see-through copies, mask, and the real face it drops to when found out. */
+const ILLUSIONER_MASKS = {
+  blank: 'animated/illusioner/mask-blank.png',
+  doorway: 'animated/illusioner/mask-doorway.png',
+  wall: 'animated/illusioner/mask-wall.png',
+  teammate: 'animated/illusioner/mask-teammate.png',
+};
+const MASK_FADE_SECONDS = 1.4;
+
+function assetUrl(file) {
+  return typeof location !== 'undefined' && location.protocol.startsWith('http')
+    ? `/assets/models/${file}`
+    : new URL(`../../assets/models/${file}`, import.meta.url);
+}
+
+/** TextureLoader needs a real DOM; Node unit tests only stub `document`. */
+const canLoadTextures = typeof document !== 'undefined' && typeof document.createElementNS === 'function';
+
+function maskKeyForProp(prop) {
+  if (!prop) return 'blank';
+  if (prop.kind === 'mate') return 'teammate';
+  if (prop.kind === 'wall') return 'wall';
+  if (prop.kind === 'door' || prop.kind === 'vent' || prop.kind === 'exit') return 'doorway';
+  return 'blank';
+}
+
+/** The Illusioner's see-through copies, mask picture, heat haze, and the real face it drops to when found out. */
 export class IllusionerRiggedBody extends RiggedBody {
   constructor() {
     super('illusioner', { kind: 'illusioner' });
     this.exposed = false;
+    this._maskMats = [];
+    this._maskMaps = new Map();
+    this._maskKey = 'blank';
+    this._maskNext = 'blank';
+    this._maskFade = 1;
+    this._ripple = null;
+    this._bindIllusionerLook(this.mesh);
+  }
+
+  _bindIllusionerLook(root) {
+    this._maskMats = [];
+    root?.traverse((node) => {
+      if (!node.isMesh || !node.material) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const material of mats) {
+        const name = material.name ?? '';
+        if (name === 'Mask face' || / mask$/.test(name)) {
+          material.userData.uMaskFade = { value: 1 };
+          material.userData.uMaskB = { value: null };
+          material.onBeforeCompile = (shader) => {
+            shader.uniforms.uMaskFade = material.userData.uMaskFade;
+            shader.uniforms.uMaskB = material.userData.uMaskB;
+            shader.fragmentShader = shader.fragmentShader
+              .replace('uniform float opacity;', 'uniform float opacity;\nuniform float uMaskFade;\nuniform sampler2D uMaskB;')
+              .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_MAP
+  vec4 maskB = texture2D(uMaskB, vMapUv);
+  diffuseColor = mix(diffuseColor, maskB, clamp(uMaskFade, 0.0, 1.0));
+#endif`);
+          };
+          material.needsUpdate = true;
+          this._maskMats.push(material);
+        } else if (canLoadTextures && (name === 'Illusioner' || /^Copy \d$/.test(name))) {
+          if (!this._ripple) {
+            const loader = new THREE.TextureLoader();
+            this._ripple = loader.load(assetUrl('animated/illusioner/shimmer-ripple.png'));
+            this._ripple.wrapS = this._ripple.wrapT = THREE.RepeatWrapping;
+            this._ripple.repeat.set(2.5, 2.5);
+          }
+          material.normalMap = this._ripple;
+          material.normalScale = new THREE.Vector2(0.22, 0.22);
+          material.needsUpdate = true;
+        }
+      }
+    });
+    if (canLoadTextures) void this._ensureMask('blank');
+  }
+
+  async _ensureMask(key) {
+    if (!canLoadTextures) return null;
+    if (this._maskMaps.has(key)) return this._maskMaps.get(key);
+    const file = ILLUSIONER_MASKS[key] ?? ILLUSIONER_MASKS.blank;
+    const map = await new THREE.TextureLoader().loadAsync(assetUrl(file));
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.flipY = false;
+    this._maskMaps.set(key, map);
+    return map;
+  }
+
+  /** Slowly fades the mask picture toward what this fake is pretending to be. */
+  async setMaskPicture(key) {
+    if (!canLoadTextures) return;
+    const next = ILLUSIONER_MASKS[key] ? key : 'blank';
+    if (next === this._maskNext) return;
+    const from = await this._ensureMask(this._maskKey);
+    const to = await this._ensureMask(next);
+    this._maskNext = next;
+    this._maskFade = 0;
+    for (const material of this._maskMats) {
+      material.map = from;
+      material.userData.uMaskB.value = to;
+      material.userData.uMaskFade.value = 0;
+      material.needsUpdate = true;
+    }
   }
 
   setExposed() {
@@ -547,12 +646,34 @@ export class IllusionerRiggedBody extends RiggedBody {
     this._gore = inst.root.userData._gore ?? null;
     this._current = null;
     this._lastClipName = null;
+    this._maskMats = [];
+    this._ripple = null;
   }
 
   update(dt, pose = {}) {
     super.update(dt, pose);
     const threat = pose.threat ?? this._animThreat;
-    if (threat?.state === 'haze') this.setExposed();
+    if (this._ripple) this._ripple.offset.x = (this._ripple.offset.x + dt * 0.08) % 1;
+    if (this._maskFade < 1 && this._maskMats.length) {
+      this._maskFade = Math.min(1, this._maskFade + dt / MASK_FADE_SECONDS);
+      for (const material of this._maskMats) material.userData.uMaskFade.value = this._maskFade;
+      if (this._maskFade >= 1) {
+        this._maskKey = this._maskNext;
+        const map = this._maskMaps.get(this._maskKey);
+        for (const material of this._maskMats) {
+          if (map) material.map = map;
+          material.userData.uMaskB.value = map;
+        }
+      }
+    }
+    if (!this.exposed && threat?.props?.length) {
+      const near = threat.props.reduce((best, prop) => {
+        const d = Math.hypot(prop.x - threat.x, prop.z - threat.z);
+        return !best || d < best.d ? { prop, d } : best;
+      }, null);
+      void this.setMaskPicture(maskKeyForProp(near?.prop));
+    }
+    if (threat?.state === 'haze' && threat.stateTime > 1.05) this.setExposed();
   }
 }
 

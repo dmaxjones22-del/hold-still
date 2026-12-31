@@ -574,6 +574,10 @@ check('illusioner: a mirror held on it, or salt at its feet, finds it out', () =
   mirror.step(1, () => mirror.monster.onMirror(mirror.player, DT));
   assert.deepEqual(mirror.game.banished, []);
   mirror.step(1.5, () => mirror.monster.onMirror(mirror.player, DT));
+  // Max's notes: Haze drops, then the exposed body, then it is gone.
+  assert.equal(mirror.monster.state, 'haze');
+  assert.deepEqual(mirror.game.banished, []);
+  mirror.step(2.2);
   assert.deepEqual(mirror.game.banished, ['illusioner']);
 
   const salt = setup('illusioner');
@@ -581,6 +585,8 @@ check('illusioner: a mirror held on it, or salt at its feet, finds it out', () =
   putAt(salt.player, { x: a.x + Math.sign(b.x - a.x) * 2, z: a.z + Math.sign(b.z - a.z) * 2 });
   salt.give('salt');
   assert.ok(useNewItem(salt.game, assert.fail));
+  assert.equal(salt.monster.state, 'haze');
+  salt.step(2.2);
   assert.deepEqual(salt.game.banished, ['illusioner']);
 });
 

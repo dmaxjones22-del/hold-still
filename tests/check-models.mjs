@@ -89,7 +89,7 @@ assert.ok(factories.createShadowModel().usesGlb);
 const STATES = {
   wraith: ['wander', 'windup', 'fly', 'lunge'], mourner: ['roam', 'sniff', 'track', 'chase'], cold: ['approach', 'wait'],
   inquisitor: ['walk', 'pause', 'sprint', 'interrogate'], sleeper: ['asleep', 'stirring', 'rise', 'chase'],
-  caller: ['lurk', 'call', 'rush'], reflection: ['lurk', 'step-out', 'chase'], illusioner: ['wander', 'stalk', 'windup'],
+  caller: ['lurk', 'call', 'rush'], reflection: ['lurk', 'step-out', 'chase'], illusioner: ['wander', 'stalk', 'windup', 'haze'],
 };
 for (const [kind, states] of Object.entries(STATES)) {
   const { actions } = cloneInstance(kind);
@@ -98,7 +98,8 @@ for (const [kind, states] of Object.entries(STATES)) {
     assert.ok(actions[clip.name], `${kind}/${state}: no clip ${clip.name}`);
   }
   assert.ok(actions[fallbackKillClip(kind)], `${kind}: no fallback kill clip`);
-  assert.ok(pickKillClip(kind, 0, false, actions)?.name, `${kind} has a kill clip`);
+  // Sleeper, Illusioner and Rot use the fallback kill camera until Max ships kill clips.
+  if (CLEAN_KILL_CLIPS[kind]) assert.ok(pickKillClip(kind, 0, false, actions)?.name, `${kind} has a kill clip`);
 }
 const wraithMaterials = [];
 factories.createWraithModel().mesh.traverse((n) => { if (n.isMesh) wraithMaterials.push(...[n.material].flat()); });

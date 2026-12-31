@@ -40,10 +40,15 @@ name in `src/models/killClips.js` too. Check with `npm test` and `npm run test:n
 | Inquisitor | `Kill 1 Confession` | `Gore Kill 1 Neck Sever` |
 | Caller | `Kill 1 Called to the lair` | `Gore Kill 1 Unhinged Bite` |
 | Reflection | `Kill 1 Out of the mirror` | `Gore Kill 1 Grinning Tear` |
-| Sleeper | `Kill 1 Woken hunger` | `Gore Kill 1 Split Maw` |
-| Illusioner | `Kill 1 Haze falls` | `Gore Kill 1 Shattered Mask` |
 
-The Rot needs none: the camera sinks into the floor.
+Still waiting (a name starts being used as soon as that clip is in the file):
+
+| Creature | Notes |
+|---|---|
+| Sleeper | Max's model is in; kill clips not yet. Fallback kill camera (Attack). |
+| Illusioner | Max's model + exposed are in; kill clips not yet. Fallback kill camera (Attack). |
+| Rot | Max's 2 m tiles are in; no body. Its catch sinks the camera. |
+
 
 Each GLB with a kill clip needs:
 
@@ -55,8 +60,8 @@ Each GLB with a kill clip needs:
 
 For co-op, what teammates see is a victim clip in `assets/models/animated/coop/survivor-paired-kills.glb`, listed in
 `coop/mapping.json`. For gore versions add rows to `coop/gore_mapping.json`. Both use the creature names in
-`KIND_TO_CHARACTER` (`src/models/coopPairedKills.js`): Wraith, Mourner, Cold One, Inquisitor, Sleeper, Caller, Reflection,
-Illusioner. Without one the victim plays `Death`. Both halves are played from the killer's own spot and heading, so the victim's
+`KIND_TO_CHARACTER` (`src/models/coopPairedKills.js`): Wraith, Mourner, Cold One, Inquisitor, Caller, Reflection.
+Without a paired clip the victim plays `Death`. Both halves are played from the killer's own spot and heading, so the victim's
 `Root` has to start in front of the killer (1.45 m). In co-op a kill is only shown when it takes the last survivor.
 
 The Inquisitor's `Interrogate` is not a kill clip. In co-op it plays after the kill. Its victim clip,

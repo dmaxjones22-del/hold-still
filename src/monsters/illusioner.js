@@ -32,6 +32,9 @@ const MIRROR_EXPOSES = 9;
 const MIRROR_SECONDS = 1.5;
 const SALT_BREAKS = 2.5;
 const SALT_EXPOSES = 3.5;
+/** Haze drops is ~1.1 s; stay as the exposed body a beat longer before vanishing. */
+const HAZE_SECONDS = 1.1;
+const EXPOSED_SECONDS = 0.9;
 const MISSION_FAKES = ['carkeys', 'keycard', 'medicine', 'fuel', 'camera'];
 const FAKE_ITEMS = Object.keys(ITEMS).filter((kind) => !isMissionItem(kind));
 
@@ -62,6 +65,15 @@ export class Illusioner extends PartyWalker {
 
   update(dt, player, survivors) {
     const party = this.living(player, survivors);
+    if (this.state === 'haze') {
+      this.begin(dt);
+      if (this.stateTime >= HAZE_SECONDS + EXPOSED_SECONDS) {
+        this.game?.banishWildcard?.('illusioner');
+        this.clearDecoys();
+      }
+      if (!this.banished) this.animate(dt);
+      return;
+    }
     this.plant(dt, party);
     if (!this.begin(dt)) this.think(dt, party);
     this.exposedFor = Math.max(0, this.exposedFor - dt * 0.25);
@@ -207,10 +219,12 @@ export class Illusioner extends PartyWalker {
   }
 
   foundOut() {
+    if (this.state === 'haze' || this.banished) return;
     this.props = [];
     cry(this, 'fakeScream');
-    this.game?.banishWildcard?.('illusioner');
-    this.clearDecoys();
+    // Max's notes: play Haze drops, then swap to the exposed body, then it is gone.
+    this.enter('haze');
+    this.banishProgress = 1;
   }
 
   isComingFor(player) {
