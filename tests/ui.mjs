@@ -55,7 +55,13 @@ async function openPage(path, options = {}) {
 }
 
 const press = (page, action) => page.click(`[data-action="${action}"]`);
-const pick = (page, field, value) => page.click(`[data-pick="${field}"][data-value="${value}"]`);
+const pick = async (page, field, value) => {
+  const option = page.locator(`.mode-picker-list [data-pick="${field}"][data-value="${value}"], [data-pick="${field}"][data-value="${value}"]`).last();
+  if (!(await option.isVisible().catch(() => false))) {
+    await page.click(`[data-picker-toggle="${field}"]`);
+  }
+  await option.click();
+};
 const screen = (page) => page.evaluate(() => window.holdStill.ui.screen);
 const onScreen = (page, name, ms) => until(page, (n) => window.holdStill?.ui.screen === n, name, ms);
 const hud = (page, part) => page.evaluate((name) => window.holdStill.ui.root.querySelector(`[data-h="${name}"]`).textContent, part);
