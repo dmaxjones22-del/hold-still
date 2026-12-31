@@ -4,7 +4,8 @@
  * Systems remain in src/cosmetics.js, src/prepRoom.js, src/cosmeticView.js and HoldStillUI.
  */
 import { PERKS, CHARMS, ico, esc, clock } from './catalog.js';
-import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, cosmeticsForSlot, colorToHex, defaultColorForSlot } from '../src/cosmetics.js';
+import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, SLOT_NAMES as COS_SLOT_NAMES, cosmeticsForSlot, colorToHex, defaultColorForSlot, TROPHY_DEFS } from '../src/cosmetics.js';
+import { CHAIN_PLACES, cleanHungTrophies, ownedTrophyIds, trophyProgress } from '../src/trophies.js';
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { SHOP_ITEMS, LEVEL_UNLOCKS, MAX_LEVEL, PERK_SLOT_UNLOCK_LEVELS } from '../src/progression/config.js';
 import { perkUnlockSpec, loadoutSlotCount } from '../src/progression/purchases.js';
@@ -36,11 +37,9 @@ const TABS = [
   ['stash', 'Item Loadout'],
   ['challenges', 'Progress'],
   ['look', 'Appearance'],
+  ['trophies', 'Trophies'],
 ];
-const SLOT_NAMES = {
-  head: 'Face / head', hair: 'Hair', jacket: 'Jacket', pants: 'Pants',
-  shoes: 'Shoes', hat: 'Hat', glasses: 'Glasses', backpack: 'Backpack',
-};
+const SLOT_NAMES = { ...COS_SLOT_NAMES };
 const JACKET_COLORS = { jacket_navy: '#778da8', jacket_grey: '#95948e', jacket_olive: '#747d56', jacket_rust: '#bd7146' };
 
 // Presentation-only icons. Replace these stand-ins with final artwork.
@@ -108,6 +107,10 @@ function cosmeticStatus(c, u) {
   if (unlock.type === 'marks') return unlock.marks + ' Marks' + (unlock.level > 1 ? ' · Lv ' + unlock.level : '');
   if (unlock.type === 'level') return 'Level ' + unlock.level;
   if (unlock.type === 'challenge') return CHALLENGE_LIST.find(ch => ch.id === unlock.id)?.label ?? 'Challenge';
+  if (unlock.type === 'conquer') {
+    const n = u.progress ?? 0;
+    return n >= 10 ? 'Conquered · Clean escapes: ' + n : 'Clean escapes: ' + n + ' / 10 to conquer';
+  }
   return 'Free';
 }
 
@@ -128,9 +131,9 @@ function lookPanel(vm) {
   const picker = '<label class="hpr-color"' + (pickerSlot === appearanceSlot ? '' : ' hidden') + '><span>Color</span><input type="color" data-color-slot="' + pickerSlot + '" value="' +
     esc(colorToHex(dyes[pickerSlot] ?? 0x888888)) + '" aria-label="Color for ' + esc(SLOT_NAMES[pickerSlot] ?? pickerSlot) + '"></label>';
   return '<div class="hpr-cats" aria-label="Appearance categories" role="group">' +
-    ['head', 'hair', 'jacket', 'pants', 'shoes'].filter(s => slots.includes(s)).map(cat).join('') +
+    ['head', 'hair', 'face', 'jacket', 'pants', 'shoes', 'gloves'].filter(s => slots.includes(s)).map(cat).join('') +
     '<div class="hpr-cat-label">Accessories</div>' +
-    ['hat', 'glasses', 'backpack'].filter(s => slots.includes(s)).map(cat).join('') + '</div>' +
+    ['hat', 'glasses', 'backpack', 'neck', 'cloak', 'chest', 'shoulder', 'arm'].filter(s => slots.includes(s)).map(cat).join('') + '</div>' +
     '<div class="hpr-looks">' + picker + slots.map(slot => {
       const options = cosmeticsForSlot(slot).map(c => {
         const equippedHere = equipped[slot] === c.id;
@@ -323,9 +326,35 @@ function overview(vm) {
     '</div>';
 }
 
+function trophyPanel(vm) {
+  const hung = cleanHungTrophies(vm.hungTrophies);
+  const owned = ownedTrophyIds(vm.snap);
+  const pick = vm.trophyPick ?? '';
+  const ownedHtml = owned.map((id) => {
+    const def = TROPHY_DEFS[id];
+    const p = trophyProgress(vm.snap, id);
+    const worn = Object.values(hung).some((row) => row.includes(id));
+    return '<button type="button" class="prep-opt hpr-option ' + (pick === id ? 'on' : '') + '" data-trophy-pick="' + esc(id) + '"><b>' +
+      esc(def?.monster ?? id) + '</b><small>Clean escapes: ' + p.n +
+      (p.conquered ? ' (conquered)' : ' (beaten)') + (worn ? ' · hung' : '') + '</small></button>';
+  }).join('') || '<p class="hpr-note">Earn a clean escape to take a beaten trophy.</p>';
+  const chain = (place, label) => {
+    const cap = CHAIN_PLACES[place].cap;
+    const hooks = hung[place].map((id, i) => {
+      const empty = !id;
+      return '<button type="button" class="hpr-hook' + (empty ? '' : ' filled') + '" data-trophy-hook="' + place + ':' + i + '">' +
+        (empty ? (i + 1) : esc(TROPHY_DEFS[id]?.monster ?? id)) + '</button>';
+    }).join('');
+    return '<fieldset class="prep-slot"><legend>' + esc(label) + ' (' + hung[place].filter(Boolean).length + '/' + cap + ')</legend>' + hooks + '</fieldset>';
+  };
+  return '<p class="hpr-note">Hang owned trophies on a chain. Empty chains stay hidden on your survivor. Pick a trophy, then a hook.</p>' +
+    '<div class="hpr-owned">' + ownedHtml + '</div>' +
+    chain('neck', 'Neck') + chain('arm', 'Left arm') + chain('waist', 'Waist');
+}
+
 export function renderPrepRoom(vm) {
   // Preserve compatibility with callers that omit panel: the original default was Appearance.
-  const known = ['overview', 'look', 'perks', 'charms', 'stash', 'challenges'];
+  const known = ['overview', 'look', 'perks', 'charms', 'stash', 'challenges', 'trophies'];
   const active = known.includes(vm.panel) ? vm.panel : 'challenges';
   const s = { ...vm.snap };
   vm = { ...vm, snap: s };
@@ -334,7 +363,8 @@ export function renderPrepRoom(vm) {
     : active === 'perks' ? perkPanel(vm)
     : active === 'charms' ? charmPanel(vm)
     : active === 'stash' ? stashPanel(vm)
-    : active === 'challenges' ? challengePanel(vm) : '';
+    : active === 'challenges' ? challengePanel(vm)
+    : active === 'trophies' ? trophyPanel(vm) : '';
   const tabIndex = TABS.findIndex(t => t[0] === active);
   const title = TABS[tabIndex]?.[1] ?? '';
   const side = active === 'stash' || active === 'challenges' ? 'right' : 'left';
@@ -421,6 +451,12 @@ export function renderProfilePage(vm) {
     stat('Teammates revived', st.teammatesRevived ?? 0) + stat('Monsters stunned', st.monstersStunned ?? 0) +
     '</dl></section>' +
     '<section class="hpr-panel hpr-static">' + head('04', 'Owned charms', found.length + ' / ' + CHARMS.length) + '<div class="hpr-owned">' + charms + '</div></section>' +
+    '<section class="hpr-panel hpr-static">' + head('04b', 'Trophies') + '<div class="hpr-owned">' +
+    Object.keys(TROPHY_DEFS).map((id) => {
+      const p = trophyProgress(s, id);
+      return '<span>' + esc(TROPHY_DEFS[id].monster) + ' · Clean escapes: ' + p.n +
+        (p.conquered ? ' (conquered)' : p.beaten ? ' (beaten)' : '') + '</span>';
+    }).join('') + '</div></section>' +
     '<section class="hpr-panel hpr-static">' + head('05', 'Challenge progress', (s.completedChallenges ?? []).length + ' / ' + CHALLENGE_LIST.length) +
     '<div class="hpr-challenge-grid">' + challengeRows(s) + '</div></section>' +
     '</div></div>' +

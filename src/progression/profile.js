@@ -18,6 +18,7 @@ import {
   cleanEquippedCosmetics, cleanUnlockedCosmetics, clampEquippedCosmetics, mergeCosmetics,
   cleanAppearanceColors,
 } from '../cosmetics.js';
+import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -39,6 +40,8 @@ function defaultProfile() {
     unlockedCosmetics: [],
     equippedCosmetics: {},
     appearanceColors: {},
+    cleanEscapes: {},
+    hungTrophies: {},
     stats: {
       runs: 0,
       escapes: 0,
@@ -115,6 +118,13 @@ export function migrateProfile(raw) {
     cleanEquippedCosmetics(p.equippedCosmetics),
   );
   p.appearanceColors = cleanAppearanceColors(p.appearanceColors, p.equippedCosmetics);
+  const ce = p.cleanEscapes && typeof p.cleanEscapes === 'object' ? p.cleanEscapes : {};
+  p.cleanEscapes = {};
+  for (const [k, v] of Object.entries(ce)) {
+    const n = Math.max(0, Math.floor(Number(v) || 0));
+    if (n) p.cleanEscapes[k] = n;
+  }
+  p.hungTrophies = cleanHungTrophies(p.hungTrophies);
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -138,6 +148,7 @@ export function applyMaxedProfile(profile) {
   p.unlockedCharms = [...CHARM_ID_SET];
   p.unlockedCosmetics = cleanUnlockedCosmetics([...COSMETIC_IDS]);
   p.completedChallenges = [...CHALLENGE_ID_SET];
+  p.cleanEscapes = maxedCleanEscapes();
   p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: MAX_LEVEL }, p.equippedCosmetics);
   p.appearanceColors = cleanAppearanceColors(p.appearanceColors, p.equippedCosmetics);
   return p;
@@ -154,6 +165,7 @@ export function keepStoredProgress(incoming, stored) {
   next.unlockedCosmetics = real.unlockedCosmetics;
   next.completedChallenges = real.completedChallenges;
   next.firstEscapes = real.firstEscapes;
+  next.cleanEscapes = real.cleanEscapes;
   return next;
 }
 
@@ -190,6 +202,8 @@ export function mergeProfiles(local, remote) {
     equippedLoadout: a.equippedLoadout?.length ? a.equippedLoadout : b.equippedLoadout,
     ...mergeCosmetics(a, b),
     appearanceColors: Object.keys(a.appearanceColors ?? {}).length ? a.appearanceColors : b.appearanceColors,
+    cleanEscapes: mergeCleanEscapes(a.cleanEscapes, b.cleanEscapes),
+    hungTrophies: mergeHungTrophies(a.hungTrophies, b.hungTrophies),
     stats,
   });
 }
@@ -411,6 +425,12 @@ export class ProfileStore {
   setAppearanceColors(colors) {
     const d = this.get();
     d.appearanceColors = cleanAppearanceColors(colors, d.equippedCosmetics);
+    this.save(d);
+  }
+
+  setHungTrophies(hung) {
+    const d = this.get();
+    d.hungTrophies = cleanHungTrophies(hung);
     this.save(d);
   }
 
