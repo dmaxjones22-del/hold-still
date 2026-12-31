@@ -47,8 +47,8 @@ function pickStrays(mainId, extras, { max, chance, rand, after80, mission }) {
   return ids;
 }
 
-function pickExtraMains(primary, level, rand, previousMains, after80, mission) {
-  const extraCount = rollExtraMainCount(level, [rand(), rand(), rand(), rand()]);
+function pickExtraMains(primary, level, rand, previousMains, after80, mission, rollExtra = rollExtraMainCount) {
+  const extraCount = rollExtra(level, [rand(), rand(), rand(), rand()]);
   const extras = [];
   const avoid = new Set([primary, ...(previousMains ?? [])]);
   for (let i = 0; i < extraCount; i++) {
@@ -77,24 +77,44 @@ function pickMap(rand, previous) {
   return pickAvoiding(MAP_IDS, rand, previous);
 }
 
+function rollExtraMainCountFromSlots(level, rolls, slotsFn) {
+  const { slots, chance } = slotsFn(level);
+  let count = 0;
+  for (let i = 0; i < slots; i++) {
+    const need = i < slots - 1 ? Math.min(1, chance + 0.25) : chance;
+    if ((rolls[i] ?? 1) < need) count += 1;
+    else break;
+  }
+  return count;
+}
+
 /**
  * Deterministic 100-level Gauntlet (or weekly) plan from a seed.
  */
-export function generateGauntletRun(seed, { weekly = false, modifiers = [] } = {}) {
+export function generateGauntletRun(seed, { weekly = false, modifiers = [], tables = null, levelCount = GAUNTLET_LEVELS } = {}) {
+  const strayCap = tables?.strayCapForLevel ?? strayCapForLevel;
+  const strayChance = tables?.strayChanceForLevel ?? strayChanceForLevel;
+  const extraSlots = tables?.extraMainSlotsForLevel ?? extraMainSlotsForLevel;
+  const rollExtra = tables?.rollExtraMainCount
+    ?? (tables?.extraMainSlotsForLevel
+      ? (level, rolls) => rollExtraMainCountFromSlots(level, rolls, extraSlots)
+      : rollExtraMainCount);
+  const difficultyOf = tables?.gauntletDifficulty ?? gauntletDifficulty;
+  const total = Math.max(1, Math.floor(Number(levelCount) || GAUNTLET_LEVELS));
   const numeric = typeof seed === 'number' ? seed >>> 0 : hashSeed(String(seed));
   const rand = mulberry32(numeric);
   const firstMains = mainsForFirstTwenty(rand);
   const firstModes = modesForFirstTwenty(rand);
   const levels = [];
-  for (let n = 1; n <= GAUNTLET_LEVELS; n++) {
+  for (let n = 1; n <= total; n++) {
     const prev = levels[n - 2];
-    const after80 = n > 80;
+    const after80 = n > (tables?.fairAfterLevel ?? 80);
     const mission = n <= 20 ? firstModes[n - 1] : pickMission(rand, prev?.mission);
     const mapId = pickMap(rand, prev?.mapId);
     const primary = n <= 20 ? firstMains[n - 1] : pickAvoiding(MAIN_IDS, rand, prev?.mains?.[0]);
-    const extras = pickExtraMains(primary, n, rand, prev?.mains, after80, mission);
-    const chance = strayChanceForLevel(n);
-    const max = strayCapForLevel(n);
+    const extras = pickExtraMains(primary, n, rand, prev?.mains, after80, mission, rollExtra);
+    const chance = strayChance(n);
+    const max = strayCap(n);
     let strays = pickStrays(primary, extras, { max, chance, rand, after80, mission });
     if (!after80 && !isFairCombo([primary, ...extras], strays, mission, { after80 })) {
       strays = [];
@@ -109,7 +129,7 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [] } = {
       mission,
       strayChance: chance,
       strayCap: max,
-      difficulty: gauntletDifficulty(n),
+      difficulty: difficultyOf(n),
     });
   }
   return {
