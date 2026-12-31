@@ -17,6 +17,7 @@ import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { taintCleanEscape, cleanHungTrophies } from '../trophies.js';
 import { setTrophyLod, trophyLodDistance } from '../cosmeticView.js';
+import { spectateCameraOffset } from './spectateCam.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { pairedSurvivorClipForKill } from '../models/coopPairedKills.js';
 import { POSSESSED_CLIPS, POSSESS_ATTACK, POSSESS_FRENZY, POSSESS_GRAB, POSSESS_HUNT, POSSESS_RISE, POSSESS_SPEED } from '../models/coopPossessed.js';
@@ -1751,23 +1752,11 @@ export class CoopSession {
     this._specHide = target || null;
     if (target) {
       target._spectateCam = true;
-      const yaw = target.yaw ?? 0;
-      const fx = -Math.sin(yaw);
-      const fz = -Math.cos(yaw);
-      const eyeY = (target.ground ?? 0) + (target.eye || 1.65) + 0.08;
-      let back = 1.55;
-      while (back > 0.45) {
-        const cx = target.x - fx * back;
-        const cz = target.z - fz * back;
-        const cell = level?.cellAt?.(cx, cz);
-        if (!level?.blocksMovement?.(cell)) break;
-        back -= 0.2;
-      }
+      const placed = spectateCameraOffset(target, level);
       camera.near = Math.min(camera.near ?? 0.1, 0.12);
-      camera.position.set(target.x - fx * back, eyeY, target.z - fz * back);
-      camera.rotation.set(target.pitch ?? 0, yaw, 0);
-      const dist = Math.hypot(camera.position.x - target.x, camera.position.z - target.z);
-      if (target.root) target.root.visible = dist >= 0.9 && !target.hidden && !target.escaped;
+      camera.position.set(placed.x, placed.y, placed.z);
+      camera.rotation.set(placed.pitch, placed.yaw, 0);
+      if (target.root) target.root.visible = !placed.hideMesh && !target.hidden && !target.escaped;
     } else {
       camera.position.set(player.x, player.ground + 0.6, player.z);
     }
