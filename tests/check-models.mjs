@@ -51,6 +51,11 @@ for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
   assert.ok(cloneTemplate(key), `clone failed ${key}`);
   if (ANIMATED_FILE[key]) assert.ok(isAnimatedTemplate(key), `expected animated ${key}`);
 }
+{
+  const body = cloneInstance('survivor');
+  assert.ok(body.root.getObjectByName('Survivor_Skin'), 'parts body missing Survivor_Skin');
+  assert.equal(Object.keys(body.actions).length, 12, 'survivor should keep 12 clips');
+}
 assert.ok(factories.createTaxidermyDummy(1).root, 'taxidermy pose dummy');
 
 for (const [kind, kills] of Object.entries(CLEAN_KILL_CLIPS)) {

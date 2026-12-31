@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   COSMETICS, DEFAULT_COSMETICS, cleanEquippedCosmetics, clampEquippedCosmetics,
   mergeCosmetics, cosmeticUnlockOk, jacketVariantKey, cleanAppearanceColors,
+  defaultColorForSlot, CHARM_MODELS,
 } from '../src/cosmetics.js';
 import { ProfileStore, mergeProfiles } from '../src/progression/profile.js';
 import { purchaseCosmetic, canUnlockCosmetic } from '../src/progression/purchases.js';
@@ -34,6 +35,15 @@ describe('cosmetics', () => {
     assert.equal(store.get().marks, before - COSMETICS[id].unlock.marks);
     store.setEquippedCosmetics({ ...DEFAULT_COSMETICS, hat: id });
     assert.equal(store.get().equippedCosmetics.hat, id);
+  });
+
+  it('uses cosmetics.json dye defaults for jacket and pants ids', () => {
+    assert.equal(defaultColorForSlot({ jacket: 'jacket_navy' }, 'jacket'), 0x778da8);
+    assert.equal(defaultColorForSlot({ jacket: 'jacket_grey' }, 'jacket'), 0x95948e);
+    assert.equal(defaultColorForSlot({ pants: 'pants_dark' }, 'pants'), 0x616674);
+    assert.equal(COSMETICS.jacket_navy.file, COSMETICS.jacket_rust.file);
+    assert.equal(COSMETICS.shoes_boot.file, 'clothes/boots_work.glb');
+    assert.ok(CHARM_MODELS.duskCloak.overPack);
   });
 
   it('dyes clothing without changing equipped item ids', () => {

@@ -1,0 +1,457 @@
+{
+ "items": [
+  {
+   "id": "hair_close_crop",
+   "name": "Close crop",
+   "slot": "hair",
+   "file": "hair/hair_close_crop.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": true,
+   "triangles": 180,
+   "materials": [
+    "dye"
+   ],
+   "hides": [
+    "Survivor_Old_Hair"
+   ],
+   "presets": {
+    "Brown": "#674b36",
+    "Black": "#3a3431",
+    "Dark brown": "#4a342a",
+    "Auburn": "#9a4a2a",
+    "Blonde": "#d2a565",
+    "Grey": "#b4b1ac"
+   }
+  },
+  {
+   "id": "hair_short",
+   "name": "Short",
+   "slot": "hair",
+   "file": "hair/hair_short.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": true,
+   "triangles": 374,
+   "materials": [
+    "dye"
+   ],
+   "hides": [
+    "Survivor_Old_Hair"
+   ],
+   "presets": {
+    "Brown": "#674b36",
+    "Black": "#3a3431",
+    "Dark brown": "#4a342a",
+    "Auburn": "#9a4a2a",
+    "Blonde": "#d2a565",
+    "Grey": "#b4b1ac"
+   }
+  },
+  {
+   "id": "hair_bun",
+   "name": "Bun",
+   "slot": "hair",
+   "file": "hair/hair_bun.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": true,
+   "triangles": 336,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Hair"
+   ],
+   "presets": {
+    "Brown": "#674b36",
+    "Black": "#3a3431",
+    "Dark brown": "#4a342a",
+    "Auburn": "#9a4a2a",
+    "Blonde": "#d2a565",
+    "Grey": "#b4b1ac"
+   }
+  },
+  {
+   "id": "hair_tied_back",
+   "name": "Tied back",
+   "slot": "hair",
+   "file": "hair/hair_tied_back.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": true,
+   "triangles": 364,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Hair"
+   ],
+   "presets": {
+    "Brown": "#674b36",
+    "Black": "#3a3431",
+    "Dark brown": "#4a342a",
+    "Auburn": "#9a4a2a",
+    "Blonde": "#d2a565",
+    "Grey": "#b4b1ac"
+   }
+  },
+  {
+   "id": "hat_cap",
+   "name": "Cap",
+   "slot": "hat",
+   "file": "hats/hat_cap.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": true,
+   "triangles": 340,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [],
+   "presets": {
+    "Charcoal": "#5a5c62",
+    "Forest": "#5d7359",
+    "Rust": "#9a4a35",
+    "Mustard": "#c0953e"
+   }
+  },
+  {
+   "id": "hat_beanie",
+   "name": "Beanie",
+   "slot": "hat",
+   "file": "hats/hat_beanie.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": true,
+   "triangles": 304,
+   "materials": [
+    "dye"
+   ],
+   "hides": [],
+   "presets": {
+    "Charcoal": "#5a5c62",
+    "Forest": "#5d7359",
+    "Rust": "#9a4a35",
+    "Mustard": "#c0953e"
+   }
+  },
+  {
+   "id": "glasses_round",
+   "name": "Round glasses",
+   "slot": "glasses",
+   "file": "glasses/glasses_round.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": true,
+   "triangles": 316,
+   "materials": [
+    "dye",
+    "lens",
+    "fixed"
+   ],
+   "hides": [],
+   "presets": {
+    "Black": "#3a3a3c",
+    "Tortoise": "#8a5a34",
+    "Silver": "#c9ccd0"
+   }
+  },
+  {
+   "id": "pack_daypack",
+   "name": "Day pack",
+   "slot": "pack",
+   "file": "packs/pack_daypack.glb",
+   "skinned": false,
+   "bone": "Chest",
+   "colorable": true,
+   "triangles": 512,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [],
+   "presets": {
+    "Olive": "#7d7a4e",
+    "Rust": "#8a4b3a",
+    "Slate": "#68727f",
+    "Tan": "#b0905f"
+   }
+  },
+  {
+   "id": "pack_duffel",
+   "name": "Duffel",
+   "slot": "pack",
+   "file": "packs/pack_duffel.glb",
+   "skinned": false,
+   "bone": "Chest",
+   "colorable": true,
+   "triangles": 418,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [],
+   "presets": {
+    "Olive": "#7d7a4e",
+    "Rust": "#8a4b3a",
+    "Slate": "#68727f",
+    "Tan": "#b0905f"
+   }
+  },
+  {
+   "id": "jacket_survivor",
+   "name": "Survivor jacket",
+   "slot": "jacket",
+   "file": "clothes/jacket_survivor.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": true,
+   "triangles": 836,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Jacket"
+   ],
+   "presets": {
+    "Navy": "#778da8",
+    "Grey": "#95948e",
+    "Olive": "#747d56",
+    "Rust": "#bd7146"
+   }
+  },
+  {
+   "id": "pants_work",
+   "name": "Work pants",
+   "slot": "pants",
+   "file": "clothes/pants_work.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": true,
+   "triangles": 540,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Pants"
+   ],
+   "presets": {
+    "Dark canvas": "#616674",
+    "Khaki": "#b39a6d",
+    "Black": "#3f4045"
+   }
+  },
+  {
+   "id": "boots_work",
+   "name": "Work boots",
+   "slot": "shoes",
+   "file": "clothes/boots_work.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": true,
+   "triangles": 536,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Shoes"
+   ],
+   "presets": {
+    "Work boots": "#9a6b3f"
+   }
+  },
+  {
+   "id": "boots_dark",
+   "name": "Dark boots",
+   "slot": "shoes",
+   "file": "clothes/boots_dark.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": true,
+   "triangles": 728,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Shoes"
+   ],
+   "presets": {
+    "Dark boots": "#4a4a4e"
+   }
+  },
+  {
+   "id": "boots_worn",
+   "name": "Worn boots",
+   "slot": "shoes",
+   "file": "clothes/boots_worn.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": true,
+   "triangles": 668,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Shoes"
+   ],
+   "presets": {
+    "Worn boots": "#8f7a5c"
+   }
+  },
+  {
+   "id": "charm_dusk_cloak",
+   "name": "Dusk Cloak",
+   "slot": "charm",
+   "file": "charms/charm_dusk_cloak.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 738,
+   "materials": [
+    "cloak",
+    "metal"
+   ],
+   "hides": [],
+   "use_instead_when_pack_worn": "charm_dusk_cloak_over_pack"
+  },
+  {
+   "id": "charm_rabbits_foot",
+   "name": "Rabbit's Foot",
+   "slot": "charm",
+   "file": "charms/charm_rabbits_foot.glb",
+   "skinned": false,
+   "bone": "Hips",
+   "colorable": false,
+   "triangles": 202,
+   "materials": [
+    "fixed"
+   ],
+   "hides": []
+  },
+  {
+   "id": "charm_owl_feather",
+   "name": "Owl Feather",
+   "slot": "charm",
+   "file": "charms/charm_owl_feather.glb",
+   "skinned": false,
+   "bone": "Chest",
+   "colorable": false,
+   "triangles": 188,
+   "materials": [
+    "fixed"
+   ],
+   "hides": []
+  },
+  {
+   "id": "charm_dried_lavender",
+   "name": "Dried Lavender",
+   "slot": "charm",
+   "file": "charms/charm_dried_lavender.glb",
+   "skinned": false,
+   "bone": "Hips",
+   "colorable": false,
+   "triangles": 480,
+   "materials": [
+    "fixed"
+   ],
+   "hides": []
+  },
+  {
+   "id": "charm_cracked_lens",
+   "name": "Cracked Lens",
+   "slot": "charm",
+   "file": "charms/charm_cracked_lens.glb",
+   "skinned": false,
+   "bone": "Chest",
+   "colorable": false,
+   "triangles": 194,
+   "materials": [
+    "fixed"
+   ],
+   "hides": []
+  },
+  {
+   "id": "charm_ember_stone",
+   "name": "Ember Stone",
+   "slot": "charm",
+   "file": "charms/charm_ember_stone.glb",
+   "skinned": false,
+   "bone": "Hips",
+   "colorable": false,
+   "triangles": 256,
+   "materials": [
+    "fixed",
+    "ember"
+   ],
+   "hides": []
+  },
+  {
+   "id": "charm_lead_coin",
+   "name": "Lead Coin",
+   "slot": "charm",
+   "file": "charms/charm_lead_coin.glb",
+   "skinned": false,
+   "bone": "Hips",
+   "colorable": false,
+   "triangles": 128,
+   "materials": [
+    "fixed"
+   ],
+   "hides": []
+  },
+  {
+   "id": "charm_veiled_locket",
+   "name": "Veiled Locket",
+   "slot": "charm",
+   "file": "charms/charm_veiled_locket.glb",
+   "skinned": false,
+   "bone": "Neck1",
+   "colorable": false,
+   "triangles": 196,
+   "materials": [
+    "fixed",
+    "veil"
+   ],
+   "hides": []
+  },
+  {
+   "id": "charm_last_breath",
+   "name": "The Last Breath",
+   "slot": "charm",
+   "file": "charms/charm_last_breath.glb",
+   "skinned": false,
+   "bone": "Chest",
+   "colorable": false,
+   "triangles": 286,
+   "materials": [
+    "breath",
+    "fixed"
+   ],
+   "hides": []
+  },
+  {
+   "id": "charm_dusk_cloak_over_pack",
+   "name": "Dusk Cloak (over a pack)",
+   "slot": "charm",
+   "file": "charms/charm_dusk_cloak_over_pack.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 738,
+   "materials": [
+    "cloak",
+    "metal"
+   ],
+   "hides": []
+  }
+ ]
+}
