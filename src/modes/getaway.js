@@ -46,7 +46,8 @@ export function setup(o) {
   o.fuelLoaded = 0;
   o.keysLoaded = false;
   o.vehicleStarted = false;
-  o.startHold = new HoldAction(GETAWAY_START_HOLD, GETAWAY_START_NOISE);
+  const objMul = o.game.handicap?.objectiveMul ?? 1;
+  o.startHold = new HoldAction(GETAWAY_START_HOLD * objMul, GETAWAY_START_NOISE);
   o.crankIn = 0;
 
   o.fuelThings = anchors.fuel.map((cell, index) => o.addThing({

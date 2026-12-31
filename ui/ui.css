@@ -135,6 +135,9 @@ input::placeholder { color:#8d8778; }
 .map-card.chosen .map-check { display:grid; }
 .map-card.chosen img,:where(.hs[data-input="mouse"]) .map-card:hover img { filter:brightness(1.45) saturate(1); }
 .map-description { margin-top:14px; color:var(--muted); font-size:14px; }
+.chapter-list { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.chapter-card.locked { opacity:.45; }
+@media (max-width: 720px) { .chapter-list { grid-template-columns:1fr; } }
 .map-art { display:block; width:100%; height:100%; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 45%,#514734 0%,#211f18 35%,#0b0b09 75%); }
 .map-art::after { content:""; position:absolute; inset:0; background:linear-gradient(115deg,transparent 47%,rgba(217,210,192,.18) 48%,transparent 50%),linear-gradient(65deg,transparent 48%,rgba(217,210,192,.15) 49%,transparent 51%); }
 .map-art-flooded { background:radial-gradient(ellipse at 50% 45%,#314d4b,#101d1c 40%,#090b0a 78%); }

@@ -49,7 +49,7 @@ export function setup(o) {
     light.distance = FIRE_RANGE;
     return o.addThing({
       kind: 'beacon', index, x: cell.x, z: cell.z, reach: 2.4, holdable: true,
-      fire: o.placeProp(buildBeacon(), cell), fireLight: light, hold: new HoldAction(BEACONS_HOLD, BEACONS_HOLD_NOISE),
+      fire: o.placeProp(buildBeacon(), cell), fireLight: light, hold: new HoldAction(BEACONS_HOLD * (o.game.handicap?.objectiveMul ?? 1), BEACONS_HOLD_NOISE),
     });
   });
   const { extract } = anchors;

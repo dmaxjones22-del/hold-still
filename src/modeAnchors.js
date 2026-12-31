@@ -169,11 +169,12 @@ export const MODE_ANCHOR_NEEDS = {
 };
 
 /** Resolve every needed spot for a mode into `{ [key]: cell | cell[] | safeRoom }`. */
-export function resolveModeAnchors(level, modeId, { avoid = [] } = {}) {
+export function resolveModeAnchors(level, modeId, { avoid = [], extraCounts = {} } = {}) {
   const needs = MODE_ANCHOR_NEEDS[modeId] ?? [];
   const out = {};
   const used = [...avoid];
   for (const need of needs) {
+    const count = Number.isInteger(extraCounts[need.key]) ? extraCounts[need.key] : need.count;
     if (need.key === 'safeRoom') {
       out.safeRoom = resolveSafeRoom(level);
       used.push(...out.safeRoom.cells);
@@ -184,8 +185,8 @@ export function resolveModeAnchors(level, modeId, { avoid = [] } = {}) {
       used.push(out[need.key]);
       continue;
     }
-    const spots = anchorSpots(level, modeId, need.key, need.count, { avoid: used });
-    out[need.key] = need.count === 1 ? spots[0] : spots;
+    const spots = anchorSpots(level, modeId, need.key, count, { avoid: used });
+    out[need.key] = count === 1 ? spots[0] : spots;
     used.push(...spots);
   }
   return out;

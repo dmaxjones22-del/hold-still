@@ -38,8 +38,9 @@ export function getSenseMul(player, sense) {
   const perk = mulOf(player?.perkMods, sense);
   const charm = mulOf(player?.charmMods, sense);
   const extra = typeof player?.senseMul === 'function' ? player.senseMul(sense) : 1;
-  const out = perk * charm * (Number.isFinite(extra) ? extra : 1);
-  return Math.max(0.15, Math.min(2.5, out));
+  const handicap = Number(player?.handicapSenseMul);
+  const out = perk * charm * (Number.isFinite(extra) ? extra : 1) * (Number.isFinite(handicap) && handicap > 0 ? handicap : 1);
+  return Math.max(0.15, Math.min(3.5, out));
 }
 
 /** Scale a detection range by the survivor's sense mul. */

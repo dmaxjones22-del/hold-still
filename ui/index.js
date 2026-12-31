@@ -16,11 +16,12 @@ import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS } from '../src
 import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
+import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
-export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','none'];
+export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','none'];
 const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup' };
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
@@ -38,7 +39,8 @@ export class HoldStillUI {
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
-    this.selection = { map:'original', monster:'watcher', mission:'fuses', soloPerks:[], ...(options.selection ?? {}) };
+    this.selection = { map:'original', monster:'watcher', mission:'fuses', soloPerks:[], campaignChapter:0, ...(options.selection ?? {}) };
+    this.briefingChapter = 1;
     this.setupMode = 'solo';
     this.joinCode = options.room ?? '';
     this.lobby = { code:'----', invite:'', hostId:null, playerId:null, players:[], settings:{...this.selection} };
@@ -221,6 +223,7 @@ export class HoldStillUI {
     if (sub.includes(name) && !sub.includes(this.screen)) this.returnTo = this.screen ?? 'menu';
     if (data.tab) this.tab = data.tab;
     if (data.mode) this.setupMode = data.mode;
+    if (data.chapter) this.briefingChapter = data.chapter;
     if (name === 'menu') this.pending = false;
     this.previous = this.screen;
     this.screen = name;
@@ -239,7 +242,8 @@ export class HoldStillUI {
     if (this.modal.childElementCount) { this.closeModal(); return; }
     switch (this.screen) {
       case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
-      case 'setup': case 'coop': this.show('menu'); break;
+      case 'setup': case 'coop': case 'campaign': this.show('menu'); break;
+      case 'briefing': this.show('campaign'); break;
       case 'pause': this.emit('resume', {}); break;
       case 'lobby': this.confirmLeave(); break;
       default: break;
@@ -391,6 +395,7 @@ export class HoldStillUI {
     const snap = this.profileSnapshot();
     const signed = this.signedInUser();
     const items = [
+      ['campaign','Campaign','book'],
       ['solo','Play solo','solo'],
       ['coop','Play co-op','team'],
       ['prep','Prep Room','team'],
@@ -443,7 +448,7 @@ export class HoldStillUI {
 
   profileSnapshot() {
     const p = this.profile?.get();
-    if (!p) return { level: 1, xp: 0, marks: 0, unlockedPerks: [], unlockedCharms: [], stash: {}, stats: {} };
+    if (!p) return { level: 1, xp: 0, marks: 0, unlockedPerks: [], unlockedCharms: [], stash: {}, stats: {}, completedChapters: [] };
     const prog = xpProgress(p.xp);
     return { ...p, level: prog.level, xpIntoLevel: prog.current, xpToNext: prog.needed };
   }
@@ -662,14 +667,59 @@ export class HoldStillUI {
       ' Charms are yours alone in co-op.</p><div class="choice-list perk-grid">' + cards + '</div></section>';
   }
 
+  renderCampaign() {
+    const snap = this.profileSnapshot();
+    const done = new Set(snap.completedChapters ?? []);
+    const cards = CHAPTERS.map((ch) => {
+      const unlocked = isChapterUnlocked(snap, ch.id);
+      const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
+      const mission = this.catalog.missions.find((m) => m.id === ch.mission);
+      const status = !unlocked ? 'Locked' : (done.has(ch.id) ? 'Cleared' : 'Open');
+      return '<button type="button" class="choice-card chapter-card ' + (unlocked ? '' : 'locked') + (done.has(ch.id) ? ' chosen' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
+        (unlocked ? '' : 'disabled ') + '><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' +
+        ch.id + '. ' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + ' · ' + status + '</small></span></button>';
+    }).join('');
+    return this.header('Campaign') +
+      '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">Main campaign · 20 chapters</div>' +
+      '<h2>Find Nell</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<p class="lede small-lede">Clear a chapter to unlock its monster, mode and the next night. Fail and retry. The ten existing maps stay open in free play; new maps will replace the stand-ins in this list.</p>' +
+      '<div class="choice-list chapter-list">' + cards + '</div></div></div>' +
+      this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
+  }
+
+  renderBriefing() {
+    const ch = chapterById(this.briefingChapter) ?? CHAPTERS[0];
+    const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
+    const mission = this.catalog.missions.find((m) => m.id === ch.mission);
+    const map = this.catalog.maps.find((m) => m.id === ch.mapId);
+    return this.header('Chapter ' + ch.id) +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Briefing</div>' +
+      '<h2>' + esc(monster?.name ?? ch.monster) + '</h2></div>' + btn('back', ico('back') + ' Chapters','ghost') + '</div>' +
+      '<p class="lede">' + esc(ch.story) + '</p>' +
+      '<section class="panel coop-card"><div class="eyebrow">Tonight</div>' +
+      '<p><b>' + esc(mission?.name ?? ch.mission) + '</b> · stand-in map: ' + esc(map?.name ?? ch.mapId) + '</p>' +
+      '<p class="muted">' + esc(ch.mapBlurb) + '</p>' +
+      '<p><b>Remember:</b> ' + esc(ch.teaches) + '</p></section>' +
+      '<div class="setup-bottom panel" style="margin-top:20px">' +
+      btn('start-campaign', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('host-campaign', 'Host co-op', 'ghost large') +
+      '</div></div>' + this.footer('Retry on fail. Progress saves to your profile.');
+  }
+
   renderSetup() {
     const hosting = this.setupMode === 'host';
     const s = this.selection;
+    const snap = this.profileSnapshot();
+    const campaignRun = Number(s.campaignChapter) > 0;
     const option = (field, entry) => {
       const on = s[field] === entry.id;
-      return '<button type="button" class="choice-card ' + (on ? 'chosen' : '') + '" data-pick="' + field + '" data-value="' + esc(entry.id) + '" aria-pressed="' + on + '">' +
+      const locked = campaignRun ? false
+        : field === 'monster' ? !isMonsterUnlocked(snap, entry.id)
+        : field === 'mission' ? !isMissionUnlocked(snap, entry.id) : false;
+      return '<button type="button" class="choice-card ' + (on ? 'chosen' : '') + (locked ? ' locked' : '') + '" data-pick="' + field + '" data-value="' +
+        esc(entry.id) + '" aria-pressed="' + on + '"' + (locked ? ' disabled' : '') + '>' +
         '<span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' + esc(entry.name) + '</b>' +
-        '<small>' + esc(entry.description ?? entry.blurb ?? '') + '</small></span></button>';
+        '<small>' + esc(locked ? 'Clear the campaign chapter to unlock' : (entry.description ?? entry.blurb ?? '')) + '</small></span></button>';
     };
     return this.header(hosting ? 'Co-op / Host a room' : 'Solo / Prepare to go in') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">' + (hosting ? 'Online co-op · 2–4 survivors' : 'Single player') + '</div>' +
@@ -1250,6 +1300,7 @@ export class HoldStillUI {
       return;
     }
     if (el.dataset.pick) {
+      if (Number(this.selection.campaignChapter) > 0) return;
       const field = el.dataset.pick, value = el.dataset.value;
       const nameInput = this.view.querySelector('#hs-host-name');
       if (nameInput) this.settings.set('playerName', nameInput.value);
@@ -1263,7 +1314,13 @@ export class HoldStillUI {
     const action = el.dataset.action;
     if (!action) return;
     switch (action) {
-      case 'solo': this.show('setup',{mode:'solo'}); break;
+      case 'campaign': this.show('campaign'); break;
+      case 'briefing': {
+        this.briefingChapter = Number(el.dataset.chapter) || 1;
+        this.show('briefing', { chapter: this.briefingChapter });
+        break;
+      }
+      case 'solo': this.show('setup',{mode:'solo'}); this.selection.campaignChapter = 0; break;
       case 'host': this.show('setup',{mode:'host'}); break;
       case 'coop': this.show('coop'); break;
       case 'profile': this.show('profile'); break;
@@ -1276,7 +1333,22 @@ export class HoldStillUI {
       case 'howto': this.show('howto'); break;
       case 'credits': this.show('credits'); break;
       case 'back': this.back(); break;
-      case 'start-solo': this.emit('solo',{...this.selection}); break;
+      case 'start-solo': this.emit('solo',{...this.selection, campaignChapter: 0}); break;
+      case 'start-campaign': {
+        const ch = chapterById(this.briefingChapter);
+        if (!ch) break;
+        Object.assign(this.selection, { campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
+        this.emit('solo', { ...this.selection });
+        break;
+      }
+      case 'host-campaign': {
+        const ch = chapterById(this.briefingChapter);
+        if (!ch) break;
+        Object.assign(this.selection, { campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
+        this.show('setup', { mode: 'host' });
+        this.setSelection({ campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
+        break;
+      }
       case 'create-room': {
         const name = this.view.querySelector('#hs-host-name')?.value.trim() || 'Survivor';
         this.settings.set('playerName',name);

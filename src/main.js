@@ -18,6 +18,7 @@ import {
   applySignedInSession, guestHasProgress, loginAndLoad, registerAndLoad, signOut,
 } from './progression/accountSession.js';
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
+import { chapterById } from './campaign/chapters.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -140,6 +141,8 @@ function grantRunLoadout() {
   const mine = ui.equippedLoadout ?? store.get().equippedLoadout;
   const kinds = prepareRunLoadout(store, mine);
   applyStartingLoadout(game, kinds);
+  const extra = chapterById(game.campaignChapter)?.extraItem;
+  if (extra) applyStartingLoadout(game, [extra]);
   return kinds;
 }
 
@@ -236,7 +239,11 @@ ui.on('selection', (selection) => { useSelection(selection); });
 /** Loads the picked map if it isn't this one, to carry on with `action` there. */
 function loadPickedMap(selection, action) {
   if (selection.map === HERE) return false;
-  try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ action, name: selection.name })); } catch { /* the menu opens instead */ }
+  try {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify({
+      action, name: selection.name, campaignChapter: selection.campaignChapter || 0,
+    }));
+  } catch { /* the menu opens instead */ }
   const url = settingsUrl(selection);
   url.searchParams.delete('host');
   ui.setLoading({ progress: 0.05, label: `Loading ${ui.map(selection).name}…`, selection });
@@ -258,13 +265,14 @@ function layoutSeedFor(mapId, raw = new URLSearchParams(location.search).get('se
   return resolveLayoutSeed(mapId, raw);
 }
 
-function settingsUrl({ map, monster, mission, room, mapSeed }) {
+function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter }) {
   const url = new URL('/play/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
   const seed = layoutSeedFor(map || HERE, mapSeed);
   if (seed) url.searchParams.set('seed', String(seed));
   if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
+  if (campaignChapter) url.searchParams.set('campaign', String(campaignChapter));
   if (room) url.searchParams.set('room', room);
   if (new URLSearchParams(location.search).has('debug')) url.searchParams.set('debug', '');
   const server = serverOverride();
@@ -391,16 +399,18 @@ function playSolo() {
   if (game.coop?.active) return;
   game.coop = null; // the room has gone, so play on alone
   useSelection(ui.selection);
+  game.campaignChapter = Number(ui.selection.campaignChapter) || 0;
   game.soloPerks = ui.filteredSoloPerks?.() ?? ui.selection.soloPerks ?? [];
   play();
 }
 
-function hostRoom({ name, map, monster, mission }) {
+function hostRoom({ name, map, monster, mission, campaignChapter }) {
   ui.clearChat();
   const wildcardMax = ui.settings.values.wildcardMax ?? 1;
   const wildcardChance = ui.settings.values.wildcardChance ?? 35;
   connect(() => coop.hostGame({
     name, map, monster, mission, wildcardMax, wildcardChance, mapSeed: layoutSeedFor(map),
+    campaignChapter: campaignChapter || 0,
   }));
 }
 
@@ -546,6 +556,10 @@ if (saved) {
   ui.show('coop');
   announceNamedServer();
 } else if (pending) {
+  if (pending.campaignChapter) {
+    const ch = chapterById(pending.campaignChapter);
+    if (ch) ui.setSelection({ campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
+  }
   ui.show('setup', { mode: pending.action });
   if (pending.action === 'host') {
     ui.setPending(true);

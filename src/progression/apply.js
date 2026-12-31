@@ -5,6 +5,7 @@ import { isInventoryItem, itemInPlay } from '../inventory.js';
 import { evaluateChallenges } from './challenges.js';
 import { charmsKeptOnEscape, charmsLostOnDeath } from '../charms.js';
 import { applyCleanEscapes, isCleanEscape, matchThreatKinds } from '../trophies.js';
+import { chapterById, shouldUnlockChapterOnResult } from '../campaign/progress.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -16,6 +17,11 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const profile = store.get();
   summary.playerLevel = store.level;
   summary.firstEscapeThreat = !!(summary.escaped && summary.monsterKind && !profile.firstEscapes?.[summary.monsterKind]);
+  const chapterId = Number(game?.campaignChapter) || 0;
+  const chapter = chapterById(chapterId);
+  const teamWin = shouldUnlockChapterOnResult(result);
+  summary.firstClearChapter = !!(teamWin && chapter && !(profile.completedChapters ?? []).includes(chapter.id));
+  if (teamWin && chapter) store.completeCampaignChapter(chapter.id);
 
   if (summary.escaped) {
     store.unlockCharms(charmsKeptOnEscape(player));

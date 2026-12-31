@@ -75,6 +75,10 @@ export function computePayout(run) {
     push('firstEscape', 'First escape vs this threat', PAYOUTS.firstEscapeThreat.xp, PAYOUTS.firstEscapeThreat.marks);
   }
 
+  if (run.escaped && run.firstClearChapter) {
+    push('firstClear', 'First campaign chapter clear', PAYOUTS.firstClearChapter.xp, PAYOUTS.firstClearChapter.marks);
+  }
+
   let xp = lines.reduce((s, l) => s + l.xp, 0);
   let marks = lines.reduce((s, l) => s + l.marks, 0);
 

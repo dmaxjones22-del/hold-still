@@ -11,7 +11,7 @@ import { getSenseMul } from '../src/senses.js';
 import { getCharmSpawnSpots, spawnCharm, setCharmSpotProvider, listCharmSpots } from '../src/charmSpots.js';
 import { computePayout } from '../src/progression/payouts.js';
 import { ProfileStore, mergeProfiles, migrateProfile } from '../src/progression/profile.js';
-import { UNLOCK_ALL, SHOP_ITEMS, PERK_UNLOCKS, CHARM_SLOT_LEVEL } from '../src/progression/config.js';
+import { UNLOCK_ALL, SHOP_ITEMS, PERK_UNLOCKS, CHARM_SLOT_LEVEL, PROFILE_VERSION } from '../src/progression/config.js';
 import { evaluateChallenges } from '../src/progression/challenges.js';
 import { applyRunRewards } from '../src/progression/apply.js';
 import { canUnlockPerk } from '../src/progression/purchases.js';
@@ -213,7 +213,7 @@ describe('profile merge and payouts', () => {
     });
     assert.ok(p.unlockedPerks.includes('sureSwing'));
     assert.equal(p.unlockedPerks.includes('steadyHands'), false);
-    assert.equal(p.version, 4);
+    assert.equal(p.version, PROFILE_VERSION);
   });
 
   it('merge unions charms and challenges', () => {

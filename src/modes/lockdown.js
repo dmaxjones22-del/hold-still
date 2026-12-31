@@ -52,7 +52,7 @@ export function setup(o) {
   const anchors = resolveModeAnchors(level, 'lockdown', { avoid: o.itemSpots() });
   o.breakersNeeded = LOCKDOWN_BREAKERS;
   o.doorOpen = false;
-  o.blastHold = new HoldAction(LOCKDOWN_BLAST_HOLD, LOCKDOWN_BLAST_NOISE);
+  o.blastHold = new HoldAction(LOCKDOWN_BLAST_HOLD * (o.game.handicap?.objectiveMul ?? 1), LOCKDOWN_BLAST_NOISE);
   o.alarmIn = 0;
 
   o.breakers = anchors.breakers.map((cell, index) => {

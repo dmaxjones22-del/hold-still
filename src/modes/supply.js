@@ -54,9 +54,12 @@ function buildSafeFloor(cells) {
 }
 
 export function setup(o) {
-  const { safeRoom, medicine } = resolveModeAnchors(o.game.level, 'supply', { avoid: o.itemSpots() });
+  o.medicineNeeded = o.game.handicap?.supplyNeeded ?? SUPPLY_NEEDED;
+  const { safeRoom, medicine } = resolveModeAnchors(o.game.level, 'supply', {
+    avoid: o.itemSpots(),
+    extraCounts: { medicine: o.medicineNeeded },
+  });
   o.safeRoom = safeRoom;
-  o.medicineNeeded = SUPPLY_NEEDED;
   o.delivered = 0;
   o.checkpoint = false;
   o.placeProp(buildSafeMarker(), safeRoom.cell);

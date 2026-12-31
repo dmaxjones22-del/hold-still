@@ -193,13 +193,14 @@ export function wildcardScale(id) {
   return base;
 }
 
-export function compatibleWildcards(mainId, taken = []) {
+export function compatibleWildcards(mainId, taken = [], allowedPool = null) {
   const blocked = new Set(INCOMPATIBLE[mainId] ?? []);
   for (const id of taken) {
     blocked.add(id);
     for (const other of INCOMPATIBLE[id] ?? []) blocked.add(other);
   }
-  return WILDCARD_POOL.filter((id) => id !== mainId && !blocked.has(id));
+  const source = Array.isArray(allowedPool) && allowedPool.length ? allowedPool : WILDCARD_POOL;
+  return source.filter((id) => WILDCARD_POOL.includes(id) && id !== mainId && !blocked.has(id));
 }
 
 function mulberry32(seed) {
@@ -276,6 +277,8 @@ export function rollWildcards({
   urlMax = null,
   urlChance = null,
   seed,
+  allowedPool = null,
+  chanceMul = 1,
 }) {
   const maxSlots = clampInt(urlMax ?? max, 0, 3, 1);
   // `chance` is a 0–1 probability. URL `wildcardChance` is 0–100.
@@ -285,7 +288,9 @@ export function rollWildcards({
     }
     const c = Number(chance);
     if (!Number.isFinite(c)) return 0.35;
-    return Math.min(1, Math.max(0, c));
+    const mul = Number(chanceMul);
+    const scaled = c * (Number.isFinite(mul) && mul > 0 ? mul : 1);
+    return Math.min(1, Math.max(0, scaled));
   })();
 
   if (urlOverride === 'off' || urlOverride === '0' || urlOverride === 'false') return { ids: [], seed };
@@ -307,16 +312,18 @@ export function rollWildcards({
   }
   for (const id of homeOrder) {
     if (ids.length >= maxSlots) break;
-    if (!compatibleWildcards(mainId, ids).includes(id)) continue;
+    if (!compatibleWildcards(mainId, ids, allowedPool).includes(id)) continue;
     const chanceHome = homeChance(id, mapId, missionId);
     if (chanceHome == null) continue;
-    if (rand() < chanceHome) ids.push(id);
+    const mul = Number(chanceMul);
+    const scaledHome = chanceHome * (Number.isFinite(mul) && mul > 0 ? mul : 1);
+    if (rand() < Math.min(1, scaledHome)) ids.push(id);
   }
 
   // 2. Fill remaining slots with the general spawn-chance roll.
   while (ids.length < maxSlots) {
     if (rand() >= generalChance) break;
-    const pool = compatibleWildcards(mainId, ids);
+    const pool = compatibleWildcards(mainId, ids, allowedPool);
     if (!pool.length) break;
     const pick = pickWeighted(pool, rand);
     if (!pick) break;
