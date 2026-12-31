@@ -1,5 +1,5 @@
 // Map selection on the title screen. Changing maps reloads the page with ?map=, so the whole game starts clean.
-import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
+import { DEFAULT_MAP, MAP_CHOICES, MONSTER_FOR_MAP, selectedMap } from './maps.js';
 
 export function mountMapPicker() {
   const current = selectedMap.id;
@@ -35,8 +35,13 @@ export function mountMapPicker() {
   document.querySelector('#start').before(wrapper);
 
   const go = (id) => {
-    const parts = location.search.slice(1).split('&').filter((part) => part && part.split('=')[0] !== 'map');
+    const parts = location.search.slice(1).split('&').filter((part) => {
+      const key = part.split('=')[0];
+      return part && key !== 'map' && key !== 'monster';
+    });
     if (id !== DEFAULT_MAP) parts.push('map=' + encodeURIComponent(id));
+    const home = MONSTER_FOR_MAP[id];
+    if (home && home !== 'watcher') parts.push('monster=' + encodeURIComponent(home));
     const url = new URL(location.href);
     url.search = parts.join('&');
     location.assign(url.href);

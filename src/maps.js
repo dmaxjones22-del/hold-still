@@ -29,7 +29,24 @@ for (const id of Object.keys(INFO)) {
 }
 
 export const DEFAULT_MAP = 'original';
-export const MAP_CHOICES = Object.entries(INFO).map(([id, [name, description]]) => ({ id, name, description }));
+
+/** Free-play home threat per map. Campaign chapters keep their own monster table. */
+export const MONSTER_FOR_MAP = {
+  original: 'watcher',
+  school: 'still',
+  flooded: 'moth',
+  mine: 'crawler',
+  forest: 'hollow',
+  warehouse: 'taxidermist',
+  hospital: 'lullaby',
+  farm: 'rot',
+  subway: 'echo',
+  lodge: 'cold',
+};
+
+export const MAP_CHOICES = Object.entries(INFO).map(([id, [name, description]]) => ({
+  id, name, description, monster: MONSTER_FOR_MAP[id],
+}));
 
 /** No ?map=, or an unknown one, loads the default map. */
 function selectMap() {

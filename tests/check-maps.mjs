@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Level, SIDES } from '../src/level.js';
 import { MODE_ANCHOR_NEEDS, resolveModeAnchors } from '../src/modeAnchors.js';
-import { MAPS } from '../src/maps.js';
+import { MAPS, MONSTER_FOR_MAP } from '../src/maps.js';
 
 const allowed = new Set('#.SMX^v<>CHPFBO*NA+/,=%T-|');
 const facing = { '^': SIDES[0], v: SIDES[1], '<': SIDES[2], '>': SIDES[3] };
@@ -96,3 +96,6 @@ for (const map of Object.values(MAPS)) {
 }
 
 assert.equal(new Level().rows, MAPS.original.grid.length, 'default should be the generated original map');
+for (const id of Object.keys(MAPS)) {
+  assert.ok(MONSTER_FOR_MAP[id], `${id}: missing MONSTER_FOR_MAP`);
+}

@@ -3,12 +3,17 @@ import { createUI } from '/ui/index.js';
 import { ITEMS } from './inventory.js';
 import { ProfileStore } from './progression/profile.js';
 import { restoreSignedInSession } from './progression/accountSession.js';
-import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
+import { DEFAULT_MAP, MAP_CHOICES, MONSTER_FOR_MAP, selectedMap } from './maps.js';
 
 const { showSource, sourceUrl } = window.HOLD_STILL_SITE ?? {};
 const ui = createUI({
   initialScreen: 'loading',
-  selection: { map: selectedMap.id },
+  selection: {
+    map: selectedMap.id,
+    monster: new URLSearchParams(location.search).get('monster')
+      || MONSTER_FOR_MAP[selectedMap.id]
+      || 'watcher',
+  },
   maps: MAP_CHOICES,
   items: ITEMS,
   sourceUrl: showSource ? sourceUrl : null,

@@ -1253,6 +1253,10 @@ export class HoldStillUI {
       const nameInput = this.view.querySelector('#hs-host-name');
       if (nameInput) this.settings.set('playerName', nameInput.value);
       this.selection[field] = value;
+      if (field === 'map') {
+        const home = this.catalog.maps.find((m) => m.id === value)?.monster;
+        if (home && this.catalog.monsters.some((m) => m.id === home)) this.selection.monster = home;
+      }
       this.emit('selection', {...this.selection, changed:field});
       this.render();
       const next = [...this.view.querySelectorAll('[data-pick]')].find((x)=>x.dataset.pick===field && x.dataset.value===value);
