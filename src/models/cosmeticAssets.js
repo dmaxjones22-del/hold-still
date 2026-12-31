@@ -41,6 +41,11 @@ function ownMaterials(mesh) {
     const clone = m.clone();
     clone.name = m.name;
     clone.userData.owned = true;
+    if (m.name === 'ghost' || m.name === 'net') {
+      clone.transparent = false;
+      clone.alphaTest = 0.45;
+      clone.depthWrite = true;
+    }
     return clone;
   });
   mesh.material = Array.isArray(mesh.material) ? next : next[0];
@@ -75,7 +80,7 @@ export function attachSkinnedMeshes(body, meshes) {
   return attached;
 }
 
-export function attachRigidMeshes(body, meshes, boneName) {
+export function attachRigidMeshes(body, meshes, boneName, extraMatrix = null) {
   const skin = findSkin(body);
   const bones = skin?.skeleton?.bones;
   if (!bones?.length) return [];
@@ -84,6 +89,7 @@ export function attachRigidMeshes(body, meshes, boneName) {
   const attached = [];
   const inverse = skin.skeleton.boneInverses[i];
   for (const mesh of meshes) {
+    if (extraMatrix) mesh.applyMatrix4(extraMatrix);
     mesh.applyMatrix4(inverse);
     bones[i].add(mesh);
     attached.push(mesh);

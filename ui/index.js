@@ -12,6 +12,7 @@ import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { charmLabel } from '../src/charms.js';
 import { canUnlockCosmetic, purchaseCosmetic } from '../src/progression/purchases.js';
 import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS } from '../src/cosmetics.js';
+import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 
@@ -51,6 +52,8 @@ export class HoldStillUI {
     this.equippedCharms = this.profile?.get()?.equippedCharms ?? [];
     this.equippedCosmetics = this.profile?.get()?.equippedCosmetics ?? {};
     this.appearanceColors = this.profile?.get()?.appearanceColors ?? {};
+    this.hungTrophies = this.profile?.get()?.hungTrophies ?? {};
+    this.trophyPick = '';
     this.previewCosmetics = {};
     this.prepPanel = 'overview';
     this._prepStage = null;
@@ -474,7 +477,23 @@ export class HoldStillUI {
     const next = cleanEquippedCosmetics(equipped);
     this.equippedCosmetics = next;
     this.profile?.setEquippedCosmetics?.(next);
-    if (this.screen === 'lobby') this.emit('pick-cosmetics', { cosmetics: next, colors: this.appearanceColors });
+    if (this.screen === 'lobby') this.emitPickCosmetics();
+    this.render();
+  }
+
+  emitPickCosmetics() {
+    this.emit('pick-cosmetics', {
+      cosmetics: this.equippedCosmetics,
+      colors: this.appearanceColors,
+      hungTrophies: this.hungTrophies,
+      cleanEscapes: this.profile?.get()?.cleanEscapes,
+    });
+  }
+
+  setHungTrophies(hung) {
+    this.hungTrophies = cleanHungTrophies(hung);
+    this.profile?.setHungTrophies?.(this.hungTrophies);
+    if (this.screen === 'lobby') this.emitPickCosmetics();
     this.render();
   }
 
@@ -482,7 +501,7 @@ export class HoldStillUI {
     const next = cleanAppearanceColors({ ...this.appearanceColors, [slot]: value }, this.equippedCosmetics);
     this.appearanceColors = next;
     this.profile?.setAppearanceColors?.(next);
-    if (this.screen === 'lobby') this.emit('pick-cosmetics', { cosmetics: this.equippedCosmetics, colors: next });
+    if (this.screen === 'lobby') this.emitPickCosmetics();
     this.render();
   }
 
@@ -951,6 +970,8 @@ export class HoldStillUI {
       slotTarget: this.prepSlotTarget ?? null,
       equippedLoadout: this.equippedLoadout ?? snap.equippedLoadout ?? [],
       colors: cleanAppearanceColors(this.appearanceColors ?? snap.appearanceColors, equipped),
+      hungTrophies: this.hungTrophies ?? snap.hungTrophies,
+      trophyPick: this.trophyPick ?? '',
       equippedCharms: this.equippedCharms ?? [],
       charmSlots: charmEquipSlots(snap.level),
       ownedCharms: new Set(unlockAllEnabled() ? CHARMS.map((c) => c.id) : (snap.unlockedCharms ?? [])),
@@ -1119,6 +1140,22 @@ export class HoldStillUI {
       this.prepPanel = el.dataset.prepPanel;
       if (!this.prepSlotTarget || this.prepSlotTarget.kind !== this.prepPanel) this.prepSlotTarget = null;
       this.render();
+      return;
+    }
+    if (el.dataset.trophyPick) {
+      this.trophyPick = this.trophyPick === el.dataset.trophyPick ? '' : el.dataset.trophyPick;
+      this.render();
+      return;
+    }
+    if (el.dataset.trophyHook) {
+      const [place, idx] = el.dataset.trophyHook.split(':');
+      const i = Number(idx);
+      const hung = cleanHungTrophies(this.hungTrophies);
+      if (hung[place]?.[i] && !this.trophyPick) this.setHungTrophies(unhangAt(hung, place, i));
+      else if (this.trophyPick) {
+        this.setHungTrophies(hangTrophy(hung, place, i, this.trophyPick));
+        this.trophyPick = '';
+      }
       return;
     }
     if (el.dataset.perkRemove) {
@@ -1324,6 +1361,8 @@ export class HoldStillUI {
       cosmetics,
       charmIds: this.equippedCharms ?? [],
       colors: cleanAppearanceColors(this.appearanceColors, cosmetics),
+      hungTrophies: this.hungTrophies,
+      profile: this.profile?.get?.(),
     };
   }
 
@@ -1333,6 +1372,8 @@ export class HoldStillUI {
       cosmetics: p.id === this.lobby.playerId ? this.equippedCosmetics : p.cosmetics,
       charmIds: p.id === this.lobby.playerId ? this.equippedCharms : (p.charmIds ?? []),
       colors: p.id === this.lobby.playerId ? this.appearanceColors : p.colors,
+      hungTrophies: p.id === this.lobby.playerId ? this.hungTrophies : p.hungTrophies,
+      profile: { cleanEscapes: p.cleanEscapes ?? this.profile?.get()?.cleanEscapes },
     }));
   }
 

@@ -67,7 +67,10 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
   const APPEARANCE = new Set(['look', 'head', 'hair', 'hat', 'glasses', 'jacket', 'pants', 'shoes', 'backpack']);
   const normalizeShot = (name) => {
     // Appearance always uses the full-body look shot. Cosmetic mesh bounds must not reframe the camera.
-    if (APPEARANCE.has(name)) return 'look';
+    if (APPEARANCE.has(name) || name === 'trophies'
+      || ['hair', 'face', 'hat', 'glasses', 'gloves', 'neck', 'cloak', 'chest', 'shoulder', 'arm'].includes(name)) {
+      return 'look';
+    }
     return SHOTS[name] ? name : 'overview';
   };
   let shotName = 'overview';
@@ -175,7 +178,7 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
 
   async function setLook(look = {}) {
     const jacket = jacketVariantKey(look.cosmetics);
-    const key = jacket + '|' + JSON.stringify(look.cosmetics ?? {}) + '|' + (look.charmIds ?? []).join(',') + '|' + JSON.stringify(look.colors ?? {});
+    const key = jacket + '|' + JSON.stringify(look.cosmetics ?? {}) + '|' + (look.charmIds ?? []).join(',') + '|' + JSON.stringify(look.colors ?? {}) + '|' + JSON.stringify(look.hungTrophies ?? {});
     if (key === lookKey && pivot?.children.length) return;
     lookKey = key;
     if (!isKeyLoaded(jacket)) await loadKeys(SURVIVOR_VARIANTS);
@@ -276,7 +279,7 @@ export function createLobbyLineup({ maxPixelRatio = 1.1 } = {}) {
 
   async function setPlayers(players) {
     const list = (players ?? []).slice(0, 4);
-    const next = list.map((p) => jacketVariantKey(p.cosmetics) + JSON.stringify(p.cosmetics) + (p.charmIds ?? []).join(',') + JSON.stringify(p.colors ?? {}) + (p.name ?? '')).join('|');
+    const next = list.map((p) => jacketVariantKey(p.cosmetics) + JSON.stringify(p.cosmetics) + (p.charmIds ?? []).join(',') + JSON.stringify(p.colors ?? {}) + JSON.stringify(p.hungTrophies ?? {}) + (p.name ?? '')).join('|');
     if (next === sig && row?.children.length) return;
     sig = next;
     await loadKeys(SURVIVOR_VARIANTS);

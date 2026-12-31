@@ -1,14 +1,18 @@
+import * as THREE from 'three';
 import {
-  COSMETICS, CHARM_MODELS, DEFAULT_COSMETICS,
-  cleanEquippedCosmetics, cleanAppearanceColors,
+  COSMETICS, CHARM_MODELS, DEFAULT_COSMETICS, COSMETIC_SLOTS,
+  cleanEquippedCosmetics, cleanAppearanceColors, TROPHY_CHAINS,
 } from './cosmetics.js';
 import {
   loadCosmeticTemplate, cloneCosmeticMeshes, attachSkinnedMeshes, attachRigidMeshes,
   paintNamedMaterial, disposeAttached, findSkin,
 } from './models/cosmeticAssets.js';
+import { CHAIN_PLACES, chainOccupied, trophyFileFor, cleanHungTrophies } from './trophies.js';
 
 const HIDEABLE = ['Survivor_Old_Hair', 'Survivor_Old_Jacket', 'Survivor_Old_Pants', 'Survivor_Old_Shoes'];
-const WEAR_SLOTS = ['hair', 'hat', 'glasses', 'backpack', 'jacket', 'pants', 'shoes'];
+const WEAR_SLOTS = COSMETIC_SLOTS.filter((s) => s !== 'head');
+const BELT_CHARMS = new Set(['rabbitsFoot', 'driedLavender', 'emberStone', 'leadCoin']);
+const TROPHY_LOD_M = 8;
 
 function setPartVisible(root, name, visible) {
   const node = root.getObjectByName(name);
@@ -28,10 +32,27 @@ export function clearSurvivorLook(root) {
   disposeAttached(root.userData.attachedCosmetics);
   root.userData.attachedCosmetics = [];
   root.userData.duskCloak = null;
+  root.userData.trophyMeshes = [];
   resetHides(root);
 }
 
-async function attachSpec(root, spec, color) {
+function hairSpecFor(look) {
+  const worn = COSMETIC_SLOTS.map((s) => COSMETICS[look[s]]).filter(Boolean);
+  const force = worn.find((s) => s.use_hair);
+  if (force?.use_hair && COSMETICS[force.use_hair]) return COSMETICS[force.use_hair];
+  const hair = COSMETICS[look.hair];
+  if (look.hat && look.hat !== 'hat_none' && hair?.use_instead_when_hat_worn) {
+    return COSMETICS[hair.use_instead_when_hat_worn] ?? hair;
+  }
+  return hair;
+}
+
+function specForSlot(look, slot) {
+  if (slot === 'hair') return hairSpecFor(look);
+  return COSMETICS[look[slot]];
+}
+
+async function attachSpec(root, spec, color, skinTone) {
   if (!spec?.file) return [];
   const tpl = await loadCosmeticTemplate(spec.file);
   if (!tpl) return [];
@@ -41,6 +62,9 @@ async function attachSpec(root, spec, color) {
     : attachRigidMeshes(root, meshes, spec.bone);
   if (color != null) {
     for (const mesh of attached) paintNamedMaterial(mesh, 'dye', color);
+  }
+  if (skinTone != null) {
+    for (const mesh of attached) paintNamedMaterial(mesh, 'skin', skinTone);
   }
   hideParts(root, spec.hides);
   return attached;
@@ -52,7 +76,7 @@ export async function applyAccessories(root, equipped, colors) {
   const dye = cleanAppearanceColors(colors, look);
   const attached = [];
   for (const slot of WEAR_SLOTS) {
-    attached.push(...await attachSpec(root, COSMETICS[look[slot]], dye[slot]));
+    attached.push(...await attachSpec(root, specForSlot(look, slot), dye[slot], dye.head));
   }
   return attached;
 }
@@ -64,28 +88,95 @@ export function applyBodyTints(root, equipped, colors) {
   paintNamedMaterial(findSkin(root) ?? root, 'skin', dye.head);
 }
 
-async function attachCharm(root, id, packWorn) {
+function beltPush(look) {
+  const worn = COSMETIC_SLOTS.map((s) => COSMETICS[look[s]]).filter(Boolean);
+  return worn.reduce((n, s) => Math.max(n, Number(s.push_belt_charms_out) || 0), 0);
+}
+
+async function attachCharm(root, id, packWorn, look) {
   const spec = CHARM_MODELS[id];
   if (!spec) return [];
   const file = id === 'duskCloak' && packWorn && spec.overPack ? spec.overPack : spec.file;
   const tpl = await loadCosmeticTemplate(file);
   if (!tpl) return [];
   const meshes = cloneCosmeticMeshes(tpl);
-  return spec.skinned
+  const attached = spec.skinned
     ? attachSkinnedMeshes(root, meshes)
     : attachRigidMeshes(root, meshes, spec.bone);
-}
-
-export async function applyWornCharms(root, charmIds, { packWorn = false } = {}) {
-  if (!root) return [];
-  const attached = [];
-  for (const id of [...new Set(charmIds ?? [])]) {
-    attached.push(...await attachCharm(root, id, packWorn));
+  const push = beltPush(look);
+  if (push && BELT_CHARMS.has(id)) {
+    for (const mesh of attached) mesh.position.z += push;
   }
   return attached;
 }
 
-export async function applySurvivorLook(root, { cosmetics, charmIds, colors } = {}) {
+export async function applyWornCharms(root, charmIds, { packWorn = false, look = DEFAULT_COSMETICS } = {}) {
+  if (!root) return [];
+  const attached = [];
+  for (const id of [...new Set(charmIds ?? [])]) {
+    attached.push(...await attachCharm(root, id, packWorn, look));
+  }
+  return attached;
+}
+
+function chainById(id) {
+  return TROPHY_CHAINS.find((c) => c.id === id);
+}
+
+async function attachChainAndTrophies(root, hung, profile) {
+  const attached = [];
+  const trophies = [];
+  const layout = cleanHungTrophies(hung);
+  for (const [place, meta] of Object.entries(CHAIN_PLACES)) {
+    if (!chainOccupied(layout, place)) continue;
+    const primary = chainById(meta.chainId);
+    if (primary) {
+      const tpl = await loadCosmeticTemplate(primary.file);
+      if (tpl) attached.push(...attachRigidMeshes(root, cloneCosmeticMeshes(tpl), primary.bone));
+    }
+    if (meta.row2Id && layout[place].slice(20).some(Boolean)) {
+      const row2 = chainById(meta.row2Id);
+      if (row2) {
+        const tpl = await loadCosmeticTemplate(row2.file);
+        if (tpl) attached.push(...attachRigidMeshes(root, cloneCosmeticMeshes(tpl), row2.bone));
+      }
+    }
+    const chain = place === 'waist' ? chainById(meta.chainId) : primary;
+    const row2 = place === 'waist' ? chainById(meta.row2Id) : null;
+    for (let i = 0; i < layout[place].length; i++) {
+      const id = layout[place][i];
+      if (!id) continue;
+      const file = trophyFileFor(profile, id);
+      if (!file) continue;
+      const onRow2 = place === 'waist' && i >= 20;
+      const host = onRow2 ? row2 : chain;
+      const hook = host?.hooks?.[onRow2 ? i - 20 : i];
+      if (!host || !hook) continue;
+      const tpl = await loadCosmeticTemplate(file);
+      if (!tpl) continue;
+      const placeMat = new THREE.Matrix4().compose(
+        new THREE.Vector3(...hook.position),
+        new THREE.Quaternion(...hook.quaternion),
+        new THREE.Vector3(1, 1, 1),
+      );
+      const meshes = attachRigidMeshes(root, cloneCosmeticMeshes(tpl), host.bone, placeMat);
+      attached.push(...meshes);
+      trophies.push(...meshes);
+    }
+  }
+  root.userData.trophyMeshes = trophies;
+  return attached;
+}
+
+export function setTrophyLod(root, hide) {
+  for (const mesh of root?.userData?.trophyMeshes ?? []) mesh.visible = !hide;
+}
+
+export function trophyLodDistance() {
+  return TROPHY_LOD_M;
+}
+
+export async function applySurvivorLook(root, { cosmetics, charmIds, colors, hungTrophies, profile } = {}) {
   if (!root) return null;
   const gen = (root.userData.lookGen ?? 0) + 1;
   root.userData.lookGen = gen;
@@ -99,7 +190,7 @@ export async function applySurvivorLook(root, { cosmetics, charmIds, colors } = 
     disposeAttached(attached);
     return look;
   }
-  const charms = await applyWornCharms(root, charmIds, { packWorn: look.backpack !== 'pack_none' });
+  const charms = await applyWornCharms(root, charmIds, { packWorn: look.backpack !== 'pack_none', look });
   attached.push(...charms);
   if (root.userData.lookGen !== gen) {
     disposeAttached(attached);
@@ -107,6 +198,11 @@ export async function applySurvivorLook(root, { cosmetics, charmIds, colors } = 
   }
   if (charmIds?.includes('duskCloak')) {
     root.userData.duskCloak = charms.filter((m) => m.parent);
+  }
+  attached.push(...await attachChainAndTrophies(root, hungTrophies, profile));
+  if (root.userData.lookGen !== gen) {
+    disposeAttached(attached);
+    return look;
   }
   root.userData.attachedCosmetics = attached;
   return look;

@@ -31,6 +31,7 @@ export async function applySignedInSession(profile, ui, { token, username, remot
     ui.equippedCharms = profile.get().equippedCharms ?? [];
     ui.equippedCosmetics = profile.get().equippedCosmetics ?? {};
     ui.appearanceColors = profile.get().appearanceColors ?? {};
+    ui.hungTrophies = profile.get().hungTrophies ?? {};
   }
   await profile.pushToCloud();
 }
@@ -66,6 +67,7 @@ export async function restoreSignedInSession(profile, ui, auth = defaultAuth) {
       ui.equippedCharms = profile.get().equippedCharms ?? [];
       ui.equippedCosmetics = profile.get().equippedCosmetics ?? {};
       ui.appearanceColors = profile.get().appearanceColors ?? {};
+      ui.hungTrophies = profile.get().hungTrophies ?? {};
     }
     if (localAhead) await profile.pushToCloud().catch(() => {});
     return true;
@@ -85,5 +87,6 @@ export function signOut(profile, ui) {
     ui.equippedCharms = [];
     ui.equippedCosmetics = {};
     ui.appearanceColors = {};
+    ui.hungTrophies = {};
   }
 }

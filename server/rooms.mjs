@@ -1,6 +1,7 @@
 // Rooms: who is in them, who hosts, and passing messages along. The host player's browser decides the gameplay.
 import { randomBytes, randomInt } from 'node:crypto';
 import { cleanEquippedCosmetics, cleanAppearanceColors } from '../src/cosmetics.js';
+import { cleanHungTrophies } from '../src/trophies.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
 
@@ -95,6 +96,8 @@ function lobbyPayload(room) {
       loadout: cleanLoadout(p.loadout), charmIds: cleanCharmList(p.charmIds),
       cosmetics: cleanEquippedCosmetics(p.cosmetics),
       colors: cleanAppearanceColors(p.colors, p.cosmetics),
+      hungTrophies: cleanHungTrophies(p.hungTrophies),
+      cleanEscapes: p.cleanEscapes && typeof p.cleanEscapes === 'object' ? p.cleanEscapes : {},
     })),
   };
 }
@@ -107,6 +110,8 @@ const startedPayload = (room) => ({
     id: p.id, name: p.name, perkId: cleanPerk(p.perkId) || null, loadout: cleanLoadout(p.loadout),
     charmIds: cleanCharmList(p.charmIds), cosmetics: cleanEquippedCosmetics(p.cosmetics),
     colors: cleanAppearanceColors(p.colors, p.cosmetics),
+    hungTrophies: cleanHungTrophies(p.hungTrophies),
+    cleanEscapes: p.cleanEscapes && typeof p.cleanEscapes === 'object' ? p.cleanEscapes : {},
   })),
 });
 
@@ -522,6 +527,8 @@ export class RoomHub {
         if (!player) return { room, out: [] };
         player.cosmetics = cleanEquippedCosmetics(msg.cosmetics);
         player.colors = cleanAppearanceColors(msg.colors, player.cosmetics);
+        player.hungTrophies = cleanHungTrophies(msg.hungTrophies);
+        player.cleanEscapes = msg.cleanEscapes && typeof msg.cleanEscapes === 'object' ? msg.cleanEscapes : {};
         return { room, out: [{ msg: lobby(room) }] };
       });
       return undefined;

@@ -43,7 +43,7 @@ function makeLabel(name) {
 }
 
 export class RemotePlayer {
-  constructor(scene, { id, name, cosmetics, charmIds }, level, { roster = [] } = {}) {
+  constructor(scene, { id, name, cosmetics, charmIds, hungTrophies, colors, cleanEscapes }, level, { roster = [] } = {}) {
     this.level = level;
     this.id = id;
     this.name = name || 'Survivor';
@@ -70,13 +70,13 @@ export class RemotePlayer {
     this.flashlightOn = false;
     this.stride = 0;
     this.reset({ x: 0, z: 0 }, 0);
-    this.applyLook({ cosmetics, charmIds });
+    this.applyLook({ cosmetics, charmIds, colors, hungTrophies, profile: { cleanEscapes } });
 
     scene.add(this.root);
   }
 
-  applyLook({ cosmetics, charmIds, colors } = {}) {
-    this._lookPromise = applySurvivorLook(this.root, { cosmetics, charmIds, colors });
+  applyLook({ cosmetics, charmIds, colors, hungTrophies, profile } = {}) {
+    this._lookPromise = applySurvivorLook(this.root, { cosmetics, charmIds, colors, hungTrophies, profile });
     return this._lookPromise;
   }
 
