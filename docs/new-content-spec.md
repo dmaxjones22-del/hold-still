@@ -77,6 +77,7 @@ They can't be removed.
 | **Inquisitor** | Movement and iron: 9 m bare, up to 30 m loaded. 1 to 2 m if you hold still | Stop dead and hold still, change direction, carry less metal | Chain links settling each time it stops to feel for you |
 | **Sleeper** | Asleep until noise, light and items used near it fill its meter. Then always | Keep quiet; a Music Box settles it. Awake: 6.8 m/s and it never stops. Tape, wedges, snares and stuns buy time | Slow breathing that quickens as it wakes |
 | **Rot** | Grows towards noise and warmth, over at most 45% of the floor | Salt holds a patch for 40 s, a Flare burns it for about 14 s, a Bandage clears infection | Wet creaking, spores in the flashlight beam |
+| **Echo** | Your own path, a few seconds behind (one trail per living player in co-op) | Do not double back. A stun only freezes it; it cannot be banished | Your own footstep returning a beat late from the wrong place |
 
 In co-op, after a kill the Inquisitor learns where one other living player is for six seconds. That player is **not told**.
 
