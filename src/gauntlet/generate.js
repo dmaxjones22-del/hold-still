@@ -1,5 +1,5 @@
 import {
-  EARLY_MAIN_COUNT, GAUNTLET_LEVELS, MAIN_IDS, MAP_IDS, MISSION_IDS,
+  GAUNTLET_LEVELS, MAIN_IDS, MAP_IDS, MISSION_IDS,
   extraMainSlotsForLevel, gauntletDifficulty, rollExtraMainCount,
   strayCapForLevel, strayChanceForLevel,
 } from './config.js';
@@ -7,23 +7,29 @@ import { isFairCombo } from './fairness.js';
 import { hashSeed, mulberry32, pickAvoiding, shuffleInPlace } from './rng.js';
 import { WILDCARD_POOL, compatibleWildcards } from '../monsters/wildcard.js';
 
-function modesForFirstTwenty(rand) {
-  const a = shuffleInPlace([...MISSION_IDS], rand);
-  const b = shuffleInPlace([...MISSION_IDS], rand);
-  if (a[a.length - 1] === b[0]) {
-    const swap = b.findIndex((id) => id !== a[a.length - 1]);
-    if (swap > 0) [b[0], b[swap]] = [b[swap], b[0]];
+function shuffleNoAdjacent(ids, rand, count) {
+  if (!ids.length) return [];
+  const out = [];
+  const bag = shuffleInPlace([...ids], rand);
+  while (out.length < count) {
+    const avoid = out[out.length - 1];
+    let next = bag.find((id) => id !== avoid);
+    if (!next) {
+      shuffleInPlace(bag, rand);
+      next = bag.find((id) => id !== avoid) ?? bag[0];
+    }
+    const i = bag.indexOf(next);
+    if (i >= 0) bag.splice(i, 1);
+    out.push(next);
+    if (!bag.length) bag.push(...shuffleInPlace([...ids], rand));
   }
-  return [...a, ...b];
+  return out;
 }
 
-function mainsForFirstTwenty(rand) {
-  const early = shuffleInPlace(MAIN_IDS.slice(0, EARLY_MAIN_COUNT), rand);
-  const rest = shuffleInPlace(MAIN_IDS.slice(EARLY_MAIN_COUNT), rand);
-  const firstThree = early.slice(0, 3);
-  const leftoverEarly = early.slice(3);
-  const restOfRun = shuffleInPlace([...leftoverEarly, ...rest], rand);
-  return [...firstThree, ...restOfRun];
+function uniqueThenCycle(ids, rand, count) {
+  const shuffled = shuffleInPlace([...ids], rand);
+  if (shuffled.length >= count) return shuffled.slice(0, count);
+  return [...shuffled, ...shuffleNoAdjacent(ids, rand, count - shuffled.length)];
 }
 
 function pickStrays(mainId, extras, { max, chance, rand, after80, mission }) {
@@ -89,7 +95,9 @@ function rollExtraMainCountFromSlots(level, rolls, slotsFn) {
 }
 
 /**
- * Deterministic 100-level Gauntlet (or weekly) plan from a seed.
+ * Deterministic 20-level Gauntlet (or weekly) plan from a seed.
+ * Unique mains; unique maps while the pool lasts; modes never back-to-back.
+ * Pairings stay fair for the whole run.
  */
 export function generateGauntletRun(seed, { weekly = false, modifiers = [], tables = null, levelCount = GAUNTLET_LEVELS } = {}) {
   const strayCap = tables?.strayCapForLevel ?? strayCapForLevel;
@@ -103,15 +111,16 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
   const total = Math.max(1, Math.floor(Number(levelCount) || GAUNTLET_LEVELS));
   const numeric = typeof seed === 'number' ? seed >>> 0 : hashSeed(String(seed));
   const rand = mulberry32(numeric);
-  const firstMains = mainsForFirstTwenty(rand);
-  const firstModes = modesForFirstTwenty(rand);
+  const firstMains = uniqueThenCycle(MAIN_IDS, rand, total);
+  const firstMaps = uniqueThenCycle(MAP_IDS, rand, total);
+  const firstModes = shuffleNoAdjacent(MISSION_IDS, rand, total);
   const levels = [];
   for (let n = 1; n <= total; n++) {
     const prev = levels[n - 2];
-    const after80 = n > (tables?.fairAfterLevel ?? 80);
-    let mission = n <= 20 ? firstModes[n - 1] : pickMission(rand, prev?.mission);
-    const mapId = pickMap(rand, prev?.mapId);
-    const primary = n <= 20 ? firstMains[n - 1] : pickAvoiding(MAIN_IDS, rand, prev?.mains?.[0]);
+    const after80 = n > (tables?.fairAfterLevel ?? GAUNTLET_LEVELS);
+    let mission = firstModes[n - 1] ?? pickMission(rand, prev?.mission);
+    const mapId = firstMaps[n - 1] ?? pickMap(rand, prev?.mapId);
+    const primary = firstMains[n - 1] ?? pickAvoiding(MAIN_IDS, rand, prev?.mains?.[0]);
     if (!after80 && !isFairCombo([primary], [], mission, { after80 })) {
       const avoid = new Set([mission, prev?.mission].filter(Boolean));
       const fair = MISSION_IDS.filter((id) => !avoid.has(id) && isFairCombo([primary], [], id, { after80 }));

@@ -25,6 +25,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   summary.firstClearChapter = !!(teamWin && chapter && !(profile.completedChapters ?? []).includes(chapter.id));
   if (teamWin && chapter) store.completeCampaignChapter(chapter.id);
 
+  const skipChallengeRewards = !!(game?.gauntletRun || game?.weekly);
   if (game?.gauntletRun) {
     const players = game.coop?.roster?.length || game.gauntletRun.players || 1;
     const board = game.gauntletRun.board || boardForPlayers(players);
@@ -67,7 +68,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
     store.save(d, { asStored: true });
     payout.lines.push(...awarded.lines);
   }
-  const challenges = evaluateChallenges(store.get(), summary);
+  const challenges = skipChallengeRewards ? [] : evaluateChallenges(store.get(), summary);
   const challengeReward = store.completeChallenges(challenges);
   if (challengeReward.marks) {
     payout.lines.push({

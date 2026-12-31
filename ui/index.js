@@ -18,7 +18,7 @@ import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
 import { isGauntletUnlocked } from '../src/gauntlet/run.js';
-import { SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
+import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
@@ -700,10 +700,10 @@ export class HoldStillUI {
     const depth = snap.gauntlet?.bestDepth?.solo || 0;
     const resume = snap.gauntletRun && !snap.gauntletRun.ended && !snap.gauntletRun.weekly;
     return this.header('Gauntlet') +
-      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">100 nights · permadeath</div>' +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">' + GAUNTLET_LEVELS + ' nights · permadeath</div>' +
       '<h2>The Gauntlet</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
       (open
-        ? '<p class="lede">Reach and escape night 100. Items carry. Dead co-op players are out until the run ends.</p>'
+        ? '<p class="lede">Reach and escape night ' + GAUNTLET_LEVELS + '. Full missions. Items carry. Dead co-op players are out until the run ends. Challenges grant no extra items.</p>'
         : '<p class="lede">Unlocks after you clear campaign chapter 20.</p>') +
       '<section class="panel coop-card"><div class="eyebrow">Best depth</div><p>Solo ' + depth +
       ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p></section>' +
