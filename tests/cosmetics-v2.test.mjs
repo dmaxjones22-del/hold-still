@@ -107,6 +107,32 @@ describe('clean escape trophies', () => {
     applyRunRewards(store2, dirty, { escaped: true, seconds: 10 });
     assert.equal(store2.stored().cleanEscapes.watcher, undefined);
   });
+
+  it('guest clean-escape trophy follows the host teamTainted verdict', () => {
+    const store = new ProfileStore();
+    store.useMemory();
+    const guestGame = {
+      runStats: createRunStats(),
+      monster: { kind: 'wendigo' },
+      wildcardIds: [],
+      player: {},
+      seconds: 40,
+    };
+    applyRunRewards(store, guestGame, { escaped: true, seconds: 40, coop: true, teamTainted: true });
+    assert.equal(store.stored().cleanEscapes.wendigo, undefined);
+
+    const store2 = new ProfileStore();
+    store2.useMemory();
+    const hostSaidClean = {
+      runStats: { ...createRunStats(), teamTainted: true },
+      monster: { kind: 'wendigo' },
+      wildcardIds: [],
+      player: {},
+      seconds: 40,
+    };
+    applyRunRewards(store2, hostSaidClean, { escaped: true, seconds: 40, coop: true, teamTainted: false });
+    assert.equal(store2.stored().cleanEscapes.wendigo, 1);
+  });
 });
 
 describe('hung trophies persist and sync', () => {

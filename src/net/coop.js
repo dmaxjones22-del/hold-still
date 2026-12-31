@@ -458,6 +458,7 @@ export class CoopSession {
       wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 3),
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
+      teamTainted: !!game.runStats?.teamTainted,
     };
     this.cries = [];
     this.hits = [];
@@ -499,6 +500,7 @@ export class CoopSession {
     }
     game.objectives.applySnapshot(state.objectives, this.playerId);
     this._applyPossessSnapshot(state.possess);
+    if (state.teamTainted) taintCleanEscape(game);
 
     for (const member of state.players) {
       if (member.id === this.playerId) this._applySelf(member);
@@ -1498,7 +1500,12 @@ export class CoopSession {
     if (this.resolved) return;
     this.teamWipeKill = false;
     this.resolved = true;
-    const result = { ...outcome, seconds: this.game.seconds, coop: true };
+    const result = {
+      ...outcome,
+      seconds: this.game.seconds,
+      coop: true,
+      teamTainted: !!this.game.runStats?.teamTainted,
+    };
     this.game.setMode('over');
     this.net.state(this.buildSnapshot()); // so the others' end screens show who got out
     this.net.gameOver(result);

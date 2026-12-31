@@ -314,6 +314,7 @@ export function readSnapshot(raw) {
     wildcardBodies: list(state.wildcardBodies, 3)
       .map((raw) => readWildcardBody(object(raw)))
       .filter((body) => body.kind),
+    teamTainted: state.teamTainted === true,
     possess: isObject(state.possess) ? {
       id: whole(state.possess.id, 0, 2 ** 31),
       phase: text(state.possess.phase, 12),
@@ -334,5 +335,6 @@ export function readResult(raw) {
     seconds: number(result.seconds, 0, 1e6),
     title: text(result.title, 80) || 'The round is over',
     note: text(result.note, 300),
+    teamTainted: result.teamTainted === true,
   };
 }
