@@ -3,6 +3,23 @@
 /** Production: gates on. Dev: URL `?unlockAll` / `?unlock=all`, or `globalThis.HOLD_STILL_UNLOCK_ALL = true`. */
 export const UNLOCK_ALL = false;
 
+/**
+ * Testing: treat every profile as level 50 with all unlocks and a large Marks balance.
+ * MUST be set to `false` before launch. Overlay is applied at read time only — disk/cloud
+ * saves stay real, so flipping this off restores actual progress.
+ */
+export const TEST_MAXED_PROFILE = true;
+export const MAXED_PROFILE_MARKS = 100000;
+
+export function maxedProfileEnabled() {
+  if (!TEST_MAXED_PROFILE) return false;
+  try {
+    // node --test: keep unit tests on stored progress. Browser / smoke still overlay.
+    if (typeof process !== 'undefined' && process.env?.NODE_TEST_CONTEXT) return false;
+  } catch { /* ignore */ }
+  return true;
+}
+
 export function unlockAllEnabled() {
   if (UNLOCK_ALL) return true;
   try {

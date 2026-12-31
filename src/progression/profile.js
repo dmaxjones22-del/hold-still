@@ -1,15 +1,20 @@
 import {
   FREE_PERKS,
+  MAX_LEVEL,
+  MAXED_PROFILE_MARKS,
   PROFILE_STORAGE_KEY,
   PROFILE_VERSION,
   SHOP_ITEMS,
   levelFromTotalXp,
   levelUpMarks,
+  maxedProfileEnabled,
+  totalXpForLevel,
 } from './config.js';
 import { CHARMS, cleanCharmId } from '../charms.js';
 import { CHALLENGES } from './challenges.js';
 import { PERKS } from '../perks.js';
 import {
+  COSMETIC_IDS,
   cleanEquippedCosmetics, cleanUnlockedCosmetics, clampEquippedCosmetics, mergeCosmetics,
   cleanAppearanceColors,
 } from '../cosmetics.js';
@@ -124,6 +129,34 @@ export function migrateProfile(raw) {
   return p;
 }
 
+/** In-memory view while TEST_MAXED_PROFILE is on. Does not mutate `profile`. */
+export function applyMaxedProfile(profile) {
+  const p = migrateProfile(profile);
+  p.xp = totalXpForLevel(MAX_LEVEL);
+  p.marks = Math.max(p.marks, MAXED_PROFILE_MARKS);
+  p.unlockedPerks = [...PERK_ID_SET];
+  p.unlockedCharms = [...CHARM_ID_SET];
+  p.unlockedCosmetics = cleanUnlockedCosmetics([...COSMETIC_IDS]);
+  p.completedChallenges = [...CHALLENGE_ID_SET];
+  p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: MAX_LEVEL }, p.equippedCosmetics);
+  p.appearanceColors = cleanAppearanceColors(p.appearanceColors, p.equippedCosmetics);
+  return p;
+}
+
+/** Keep stored XP / unlocks when a maxed view is written back. */
+export function keepStoredProgress(incoming, stored) {
+  const next = migrateProfile(incoming);
+  const real = migrateProfile(stored);
+  next.xp = real.xp;
+  next.marks = real.marks;
+  next.unlockedPerks = real.unlockedPerks;
+  next.unlockedCharms = real.unlockedCharms;
+  next.unlockedCosmetics = real.unlockedCosmetics;
+  next.completedChallenges = real.completedChallenges;
+  next.firstEscapes = real.firstEscapes;
+  return next;
+}
+
 /** Combine guest local progress with a server profile after first sign-in. */
 export function mergeProfiles(local, remote) {
   const a = migrateProfile(local);
@@ -191,7 +224,7 @@ export class ProfileStore {
   async pushToCloud() {
     if (!this.accountToken) return;
     const { saveCloudProfile } = await import('../net/accountAuth.js');
-    await saveCloudProfile(this.accountToken, this.get());
+    await saveCloudProfile(this.accountToken, this.stored());
   }
 
   _scheduleCloudPush() {
@@ -240,12 +273,19 @@ export class ProfileStore {
     return this.get();
   }
 
-  get() {
+  stored() {
     return migrateProfile(JSON.parse(JSON.stringify(this.data)));
   }
 
-  save(next) {
-    this.data = migrateProfile(next);
+  get() {
+    const real = this.stored();
+    return maxedProfileEnabled() ? applyMaxedProfile(real) : real;
+  }
+
+  save(next, { asStored = false } = {}) {
+    let p = migrateProfile(next);
+    if (maxedProfileEnabled() && !asStored) p = keepStoredProgress(p, this.data);
+    this.data = p;
     this._writeStorage(JSON.stringify(this.data));
     this._scheduleCloudPush();
     return this.get();
@@ -259,12 +299,12 @@ export class ProfileStore {
   }
 
   get level() {
-    return levelFromTotalXp(this.data.xp);
+    return levelFromTotalXp(this.get().xp);
   }
 
   addRewards({ xp = 0, marks = 0 }, runMeta = {}) {
-    const before = this.level;
-    const d = this.get();
+    const d = this.stored();
+    const before = levelFromTotalXp(d.xp);
     d.xp += Math.max(0, Math.floor(xp));
     d.marks += Math.max(0, Math.floor(marks));
     const afterXpLevel = levelFromTotalXp(d.xp);
@@ -282,26 +322,26 @@ export class ProfileStore {
     d.stats.teammatesRevived += Math.max(0, runMeta.teammatesRevived || 0);
     d.stats.straysRemoved += Math.max(0, runMeta.straysRemoved || 0);
     d.stats.straysPleased += Math.max(0, runMeta.straysPleased || 0);
-    this.save(d);
-    return { beforeLevel: before, afterLevel: this.level, leveledUp: this.level > before };
+    this.save(d, { asStored: true });
+    return { beforeLevel: before, afterLevel: levelFromTotalXp(this.data.xp), leveledUp: levelFromTotalXp(this.data.xp) > before };
   }
 
   isPerkUnlocked(id) {
-    return this.data.unlockedPerks.includes(id);
+    return this.get().unlockedPerks.includes(id);
   }
 
   unlockPerk(id) {
-    const d = this.get();
+    const d = this.stored();
     if (!d.unlockedPerks.includes(id)) d.unlockedPerks.push(id);
-    this.save(d);
+    this.save(d, { asStored: true });
   }
 
   isCharmUnlocked(id) {
-    return this.data.unlockedCharms.includes(id);
+    return this.get().unlockedCharms.includes(id);
   }
 
   unlockCharms(ids) {
-    const d = this.get();
+    const d = this.stored();
     let changed = false;
     for (const id of ids ?? []) {
       const c = cleanCharmId(id);
@@ -309,7 +349,7 @@ export class ProfileStore {
       d.unlockedCharms.push(c);
       changed = true;
     }
-    if (changed) this.save(d);
+    if (changed) this.save(d, { asStored: true });
     return changed;
   }
 
@@ -322,7 +362,7 @@ export class ProfileStore {
   }
 
   completeChallenges(challenges) {
-    const d = this.get();
+    const d = this.stored();
     let marks = 0;
     const newly = [];
     for (const ch of challenges ?? []) {
@@ -333,33 +373,33 @@ export class ProfileStore {
       marks += spec?.marks ?? 0;
       newly.push(spec ?? { id });
     }
-    if (newly.length) this.save(d);
+    if (newly.length) this.save(d, { asStored: true });
     return { marks, newly };
   }
 
   addStash(kind, count = 1) {
     if (!SHOP_ITEM_IDS.has(kind)) return;
-    const d = this.get();
+    const d = this.stored();
     d.stash[kind] = (d.stash[kind] || 0) + count;
-    this.save(d);
+    this.save(d, { asStored: true });
   }
 
   consumeLoadout(ids) {
-    const d = this.get();
+    const d = this.stored();
     const kinds = [...new Set(ids)];
     for (const kind of kinds) {
       if (!d.stash[kind]) return false;
       d.stash[kind] -= 1;
       if (d.stash[kind] <= 0) delete d.stash[kind];
     }
-    this.save(d);
+    this.save(d, { asStored: true });
     return true;
   }
 
   unlockCosmetic(id) {
-    const d = this.get();
+    const d = this.stored();
     if (!d.unlockedCosmetics.includes(id)) d.unlockedCosmetics.push(id);
-    this.save(d);
+    this.save(d, { asStored: true });
   }
 
   setEquippedCosmetics(equipped) {
