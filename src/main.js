@@ -206,9 +206,11 @@ function showEnd(result) {
   if (g && result.escaped && !g.ended) {
     ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: 60, weekly: g.weekly };
     ui.show('saferoom');
+    ui.presentRunRewards?.(progression);
     return;
   }
   ui.showResults(resultData(ui, game, hud.run, result, { progression }));
+  ui.presentRunRewards?.(progression);
 }
 
 let hadPointerLock = false;

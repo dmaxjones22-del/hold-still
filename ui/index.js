@@ -20,6 +20,7 @@ import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionU
 import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
+import { ItemReceived, rewardsFromProgression } from './itemReceived.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
@@ -83,7 +84,7 @@ export class HoldStillUI {
     this.fontStyle.textContent = fonts;
     if (!document.getElementById('hold-still-ui-fonts')) document.head.append(this.fontStyle);
 
-    for (const file of ['theme.css','ui.css']) {
+    for (const file of ['theme.css','ui.css','itemReceived.css']) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = new URL('./' + file, import.meta.url).href;
@@ -91,7 +92,7 @@ export class HoldStillUI {
     }
     const hs = document.createElement('div');
     hs.className = 'hs';
-    hs.innerHTML = '<div class="view hud-view" hidden></div><div class="view screen-view"></div><div class="modal-layer"></div><div class="toasts" aria-live="polite"></div>';
+    hs.innerHTML = '<div class="view hud-view" hidden></div><div class="view screen-view"></div><div class="modal-layer"></div><div class="toasts" aria-live="polite"></div><div class="item-received-layer"></div>';
     this.root.append(hs);
     this.hs = hs;
     this.setInputMode('keys');
@@ -99,6 +100,7 @@ export class HoldStillUI {
     this.view = hs.querySelector('.screen-view');
     this.modal = hs.querySelector('.modal-layer');
     this.hud = new GameHud(this, this.hudView);
+    this.itemReceived = new ItemReceived(this, hs.querySelector('.item-received-layer'));
 
     // Change and submit events do not cross the shadow root to the host.
     this.root.addEventListener('click', (e) => this.onClick(e));
@@ -212,7 +214,23 @@ export class HoldStillUI {
   }
 
   get blocksInput() {
-    return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0;
+    return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0 || !!this.itemReceived?.open;
+  }
+
+  get itemReceivedOpen() { return !!this.itemReceived?.open; }
+
+  showItemReceived(item, options = {}) {
+    return this.itemReceived.show(item, options);
+  }
+
+  showItemsReceived(items, options = {}) {
+    return this.itemReceived.showMany(items, options);
+  }
+
+  presentRunRewards(progression) {
+    const items = rewardsFromProgression(this, progression);
+    if (items.length) this.showItemsReceived(items, { mode: 'reveal' });
+    return items;
   }
 
   show(name, data = {}) {
@@ -231,6 +249,8 @@ export class HoldStillUI {
     this.previous = this.screen;
     this.screen = name;
     this.errorText = '';
+    if (name !== 'hud') this.itemReceived?.clearToasts();
+    if (!['results', 'saferoom', 'prep', 'profile'].includes(name)) this.itemReceived?.dismissAll?.();
     this.render();
     this.emit('screen', { screen:name, previous:this.previous });
     if (name !== 'hud' && name !== 'none' && name !== 'loading') {
@@ -482,7 +502,7 @@ export class HoldStillUI {
     if (!this.profile) return;
     const r = purchasePerk(this.profile, perkId);
     if (!r.ok) this.toast(r.reason === 'marks' ? 'Not enough Marks' : r.reason === 'level' ? 'Level too low' : 'Cannot unlock', 'danger');
-    else this.toast('Perk unlocked', 'info');
+    else this.showItemReceived({ id: perkId, type: 'Perk' }, { mode: 'reveal' });
     this.render();
   }
 
@@ -530,6 +550,7 @@ export class HoldStillUI {
       this.render();
       return;
     }
+    const unlocking = !check.owned;
     if (!check.owned && spec.unlock?.type === 'marks' && check.cost > 0) {
       const r = purchaseCosmetic(this.profile, id);
       if (!r.ok) {
@@ -544,6 +565,12 @@ export class HoldStillUI {
     this.previewCosmetics = preview;
     const next = { ...cleanEquippedCosmetics(this.equippedCosmetics), [spec.slot]: id };
     this.setEquippedCosmetics(next);
+    if (unlocking && spec.unlock?.type !== 'free') {
+      this.showItemReceived({
+        id, name: spec.name, type: 'Cosmetic',
+        description: spec.slot ? ('Unlocked for ' + spec.slot + '.') : 'Unlocked.',
+      }, { mode: 'reveal' });
+    }
   }
 
   chooseLoadoutItem(id) {
@@ -580,7 +607,7 @@ export class HoldStillUI {
     if (!this.profile) return;
     const r = purchaseItem(this.profile, itemId);
     if (!r.ok) this.toast(r.reason === 'marks' ? 'Not enough Marks' : r.reason === 'level' ? 'Level too low' : 'Cannot buy', 'danger');
-    else this.toast('Added to stash', 'info');
+    else this.showItemReceived({ id: itemId, qty: 1, type: 'Stash' }, { mode: 'reveal' });
     this.render();
   }
 
@@ -1740,6 +1767,8 @@ export class HoldStillUI {
     const editing=target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable);
     if (!editing || ['Tab','Escape'].includes(e.code)) this.setInputMode('keys');
 
+    if (this.itemReceived?.onKey(e)) return;
+
     if(this.capturing){
       e.preventDefault(); e.stopImmediatePropagation();
       if(e.repeat) return;
@@ -1840,6 +1869,7 @@ export class HoldStillUI {
     document.removeEventListener('fullscreenchange',this._fullscreen);
     this.unsubscribe();
     clearTimeout(this.toastTimer);
+    this.itemReceived?.destroy();
     this.hud.destroy();
     this.audioCtx?.close().catch(()=>{});
     this.host.remove();
