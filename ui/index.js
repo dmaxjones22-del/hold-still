@@ -26,7 +26,7 @@ export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
 export const SCREENS = ['menu','play','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','gauntlet','weekly','challenges','mode','saferoom','boards','none'];
 const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup', weekly:'challenges', solo:'freeplay', modes:'play', modepage:'mode' };
-const DIFFICULTIES = [['story','Story'],['standard','Standard'],['hard','Hard']];
+const DIFFICULTIES = [['story','Easy'],['standard','Standard'],['hard','Hard']];
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
   'A flashlight burst uses a quarter of your battery.',
@@ -559,7 +559,7 @@ export class HoldStillUI {
     const snap = this.profileSnapshot();
     const preview = this.modePreview();
     const map = this.catalog.maps.find((m) => m.id === preview.map) ?? this.map();
-    const difficulty = this.selection.difficulty || 'standard';
+    const difficulty = this.selection.difficulty === 'easy' ? 'story' : (this.selection.difficulty || 'standard');
     const titles = { campaign: 'Campaign', gauntlet: 'Gauntlet', challenges: 'Challenges', freeplay: 'Free Play' };
     const resume = kind === 'gauntlet' && canResumeGauntlet(snap.gauntletRun) && !snap.gauntletRun.weekly
       || kind === 'challenges' && canResumeGauntlet(snap.gauntletRun) && snap.gauntletRun.weekly;
