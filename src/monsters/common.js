@@ -105,12 +105,14 @@ export class Walker {
     // What goes through walls goes through floors too: straight up or down, then on its way.
     if (this.throughWalls && this.level.storeys) this.x = this.level.fold(this, target.x).x;
     const next = this.throughWalls ? target : this.nextWaypoint(target, dt);
-    const distance = this.distanceTo(next) || 1;
+    // Walk toward the stair landing on this storey, not the other storey's plan coordinates.
+    const aim = this.level.toward(next, this);
+    const distance = Math.hypot(aim.x - this.x, aim.z - this.z) || 1;
     const pace = easePace(this, next, speed * (this.handicapSpeedMul ?? 1) * (1 + this.anger * 0.12), dt);
     const step = Math.min(pace * dt, distance);
-    this.turnTowards(next, dt * 8);
-    this.x += ((next.x - this.x) / distance) * step;
-    this.z += ((next.z - this.z) / distance) * step;
+    this.turnTowards(aim, dt * 8);
+    this.x += ((aim.x - this.x) / distance) * step;
+    this.z += ((aim.z - this.z) / distance) * step;
     if (this.throughWalls) this.level.cross(this);
     else this.level.collide(this, 0.25);
     this.speed = pace;

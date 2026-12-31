@@ -570,8 +570,9 @@ export class Objectives {
       const next = survivor.path[0];
       const goal = next && (survivor.path.length > 1 || level.storeyOf(player.x) !== level.storeyOf(survivor.x)) ? next : player;
       if (next && between(survivor, next) < 0.35) survivor.path.shift();
-      const dx = goal.x - survivor.x;
-      const dz = goal.z - survivor.z;
+      const aim = level.toward(goal, survivor);
+      const dx = aim.x - survivor.x;
+      const dz = aim.z - survivor.z;
       const d = Math.hypot(dx, dz) || 1;
       const speed = gap > 6 ? 4.6 : 2.9;
       const step = Math.min(d, speed * dt);

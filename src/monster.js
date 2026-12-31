@@ -371,12 +371,14 @@ export class Monster {
     if (this.distanceTo(target) < (taken ? FACE_TO_FACE : 0.3)) return true;
 
     const next = this.stepAround(this.nextWaypoint(target, dt));
-    const distance = this.distanceTo(next) || 1;
+    // Walk toward the stair landing on this storey, not the other storey's plan coordinates.
+    const aim = this.level.toward(next, this);
+    const distance = Math.hypot(aim.x - this.x, aim.z - this.z) || 1;
     const pace = easePace(this, next, speed * (this.handicapSpeedMul ?? 1) * (1 + this.anger * 0.12), dt);
     const step = Math.min(pace * dt, distance);
-    this.turnTowards(next, dt * 8);
-    this.x += ((next.x - this.x) / distance) * step;
-    this.z += ((next.z - this.z) / distance) * step;
+    this.turnTowards(aim, dt * 8);
+    this.x += ((aim.x - this.x) / distance) * step;
+    this.z += ((aim.z - this.z) / distance) * step;
     this.level.collide(this, 0.25);
     this.keepClear();
     this.speed = pace;

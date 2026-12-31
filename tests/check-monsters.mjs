@@ -266,7 +266,8 @@ function findThroughWall(level, loudness = 18) {
         const occ = soundOcclusion(level, cell.x, cell.z, far.x, far.z);
         if (occ.path !== 'wall') continue;
         const dist = Math.hypot(cell.x - far.x, cell.z - far.z);
-        const muted = hearingRange('watcher', loudness * occ.transmission);
+        const heard = soundOcclusion(level, cell.x, cell.z, far.x, far.z, { pierceKind: 'watcher' });
+        const muted = hearingRange('watcher', loudness * heard.transmission);
         if (dist > muted && dist < openRange) return { a: cell, throughWall: far };
       }
     }
@@ -308,7 +309,9 @@ function findWallAndDoor(level, loudness = 18) {
         const occ = soundOcclusion(level, cell.x, cell.z, far.x, far.z);
         if (occ.path !== 'wall') continue;
         const dist = Math.hypot(cell.x - far.x, cell.z - far.z);
-        const muted = hearingRange('watcher', loudness * occ.transmission);
+        // Hearing applies the Watcher's pierce, so the pair has to stay muted after that too.
+        const heard = soundOcclusion(level, cell.x, cell.z, far.x, far.z, { pierceKind: 'watcher' });
+        const muted = hearingRange('watcher', loudness * heard.transmission);
         if (dist > muted && dist < openRange) {
           throughWall = far;
           break;
@@ -1140,8 +1143,9 @@ check('hearing: walls mute footsteps that an open doorway still carries', () => 
   const distWall = between(listener, behindWall);
   // Loud enough in open air, quiet enough once the wall multiplies loudness.
   const loudness = 18;
+  const heardOcc = soundOcclusion(level, listener.x, listener.z, behindWall.x, behindWall.z, { pierceKind: 'watcher' });
   assert.ok(distWall < hearingRange('watcher', loudness));
-  assert.ok(distWall > hearingRange('watcher', loudness * wallOcc.transmission));
+  assert.ok(distWall > hearingRange('watcher', loudness * heardOcc.transmission));
 
   game.makeNoise(behindWall.x, behindWall.z, loudness);
   assert.equal(monster.state, 'patrol', 'closed wall should hide a moderate footstep');
