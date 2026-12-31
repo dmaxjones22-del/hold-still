@@ -1,10 +1,10 @@
 // Plays the newer monsters' own kills through the real kill camera, with gore on and off, on the real renderer.
 // Usage: node tests/new-kills-smoke.mjs   (KILL_SHOTS=folder also saves a picture of each; ONLY=wraith,caller runs part of it)
-import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const PORT = Number(process.env.KILL_TEST_PORT) || 18097;
+const { port: PORT, stop: stopServer } = await startGameServer({ port: envPort('KILL_TEST_PORT') });
 const SHOTS = process.env.KILL_SHOTS;
 const only = process.env.ONLY?.split(',');
 const STRAYS = ['caller', 'reflection', 'illusioner'];
@@ -17,7 +17,6 @@ function check(name, ok, detail) {
   if (!ok) failures.push(name);
 }
 
-const server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: 'ignore' });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome',
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
@@ -25,7 +24,6 @@ const browser = await chromium.launch({
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 try {
-  for (let i = 0; i < 50 && !(await fetch(`http://127.0.0.1:${PORT}/`).catch(() => null)); i++) await new Promise((resolve) => setTimeout(resolve, 100));
   for (const kind of KINDS) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     const errors = [];
@@ -82,7 +80,7 @@ try {
   }
 } finally {
   await browser.close();
-  server.kill();
+  stopServer();
 }
 console.log(failures.length ? `\n${failures.length} failed` : '\nEvery new kill plays.');
 process.exit(failures.length ? 1 : 0);

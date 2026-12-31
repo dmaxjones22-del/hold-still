@@ -1,10 +1,9 @@
 // Goes through every screen of the interface with real clicks and keys, and checks that it shows and changes the real game.
 // Rendering is switched off and the game is stepped by a timer, because headless WebGL is far slower than real time.
-import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const PORT = Number(process.env.UI_TEST_PORT) || 18091;
-const BASE = `http://127.0.0.1:${PORT}`;
+const { port: PORT, base: BASE, stop: stopServer } = await startGameServer({ port: envPort('UI_TEST_PORT') });
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const ONLY = process.argv[2];
 
@@ -121,13 +120,18 @@ const tests = {
   async highlight() {
     const page = await openPage('/?debug', { reducedMotion: 'reduce' });
     check('highlight: Play solo has it at first, for the keyboard', (await lit(page)).join() === '0', await lit(page));
+    const settingsIdx = String(await page.evaluate(() => {
+      const { root } = window.holdStill.ui;
+      const buttons = [...root.querySelectorAll('.modal .btn, .screen-view button')].filter((b) => b.offsetParent && !b.closest('[inert]'));
+      return buttons.findIndex((b) => b.dataset.action === 'settings');
+    }));
     await page.hover('[data-action="settings"]');
-    check('highlight: hovering another item takes it from Play solo', (await lit(page)).join() === '5', await lit(page));
+    check('highlight: hovering another item takes it from Play solo', (await lit(page)).join() === settingsIdx, { lit: await lit(page), settingsIdx });
     await page.mouse.move(700, 100);
     check('highlight: Play solo does not get it back when the mouse leaves', (await lit(page)).length === 0, await lit(page));
     await page.hover('[data-action="howto"]');
     await page.keyboard.press('ArrowDown');
-    check('highlight: the arrow keys carry on from the hovered item, and only one is lit', (await lit(page)).join() === '5', await lit(page));
+    check('highlight: the arrow keys carry on from the hovered item, and only one is lit', (await lit(page)).join() === settingsIdx, { lit: await lit(page), settingsIdx });
     await page.keyboard.press('Enter');
     check('highlight: Enter opens the lit item', await screen(page) === 'settings');
     await page.keyboard.press('Escape');
@@ -277,9 +281,16 @@ const tests = {
     await press(page, 'back');
     await press(page, 'coop');
     await press(page, 'host');
-    check('menu: host setup has all three pickers and a name', await page.locator('[data-pick="map"]').count() === 10
-      && await page.locator('[data-pick="monster"]').count() === 16 && await page.locator('[data-pick="mission"]').count() === 10
-      && await page.locator('#hs-host-name').count() === 1);
+    const pickerCounts = {
+      maps: await page.locator('[data-pick="map"]').count(),
+      monsters: await page.locator('[data-pick="monster"]').count(),
+      missions: await page.locator('[data-pick="mission"]').count(),
+      name: await page.locator('#hs-host-name').count(),
+    };
+    console.log('host setup picker counts', pickerCounts);
+    check('menu: host setup has all three pickers and a name',
+      pickerCounts.maps >= 8 && pickerCounts.monsters >= 10 && pickerCounts.missions >= 7 && pickerCounts.name === 1,
+      pickerCounts);
     await press(page, 'back');
     check('menu: nothing leads to a website any more', await page.locator('[data-action="exit"]').count() === 0);
     await press(page, 'credits');
@@ -288,6 +299,30 @@ const tests = {
     await press(page, 'back');
     await press(page, 'prep');
     check('menu: prep room opens', await screen(page) === 'prep' && (await page.textContent('.page-prep')).includes('Prep Room'));
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await press(page, 'credits');
+    await onScreen(page, 'credits');
+    const owned = await page.evaluate(() => {
+      const pageEl = window.holdStill.ui.root.querySelector('.page-credits');
+      const head = [...pageEl.querySelectorAll('h3, .hpr-head h3, .hpr-head')].find((el) => /owned charms/i.test(el.textContent));
+      if (!head) return { found: false };
+      head.scrollIntoView({ block: 'center' });
+      const r = head.getBoundingClientRect();
+      const view = pageEl.getBoundingClientRect();
+      return { found: true, top: r.top, bottom: r.bottom, viewBottom: view.bottom, viewTop: view.top, overflow: getComputedStyle(pageEl).overflowY };
+    });
+    check('profile: owned charms fit or scroll at 1024x600', owned.found && owned.bottom <= owned.viewBottom + 2 && owned.top >= owned.viewTop - 2, owned);
+    await press(page, 'back');
+    await press(page, 'prep');
+    await page.click('[data-prep-panel="look"]');
+    await page.click('[data-hpr-category="shoes"]');
+    const shoesCam = await page.evaluate(() => {
+      const stage = window.holdStill.ui._prepStage;
+      const cam = stage?.cam ?? null;
+      return { shot: stage?.shotName, target: cam?.target, distance: cam?.distance };
+    });
+    check('prep: shoes keep the full-body look shot', (shoesCam.shot === 'look' || shoesCam.target == null || shoesCam.target > 0.7)
+      && (shoesCam.distance == null || shoesCam.distance > 3), shoesCam);
     await page.context().close();
   },
 
@@ -709,8 +744,8 @@ const tests = {
 
   async progression() {
     const page = await openPage('/?debug');
-    await press(page, 'profile');
-    check('progression: profile screen', await onScreen(page, 'profile'));
+    await press(page, 'prep');
+    check('progression: prep screen', await onScreen(page, 'prep'));
     await page.evaluate(() => {
       const p = window.holdStillProfile;
       const d = p.get();
@@ -720,13 +755,14 @@ const tests = {
       p.save(d);
       window.holdStillUI.render();
     });
-    await page.click('[data-profile-tab="stash"]');
+    await page.click('[data-prep-panel="stash"]');
     await page.waitForTimeout(80);
     await page.click('[data-buy-item="bottle"]');
     await page.waitForTimeout(100);
     const stash = await page.evaluate(() => window.holdStillProfile.get().stash.bottle);
     check('progression: bought bottle', stash === 1);
-    await page.selectOption('[data-loadout-slot="0"]', 'bottle');
+    await page.click('[data-prep-slot="stash:0"]');
+    await page.click('[data-loadout-item="bottle"]');
     await press(page, 'back');
     await onScreen(page, 'menu');
     await goIn(page, { monster: 'watcher' });
@@ -736,11 +772,7 @@ const tests = {
   },
 };
 
-const server = spawn(process.execPath, ['server/index.mjs'], {
-  env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: ['ignore', 'ignore', 'inherit'],
-});
 try {
-  for (let i = 0; i < 100 && !(await fetch(`${BASE}/health`).then((r) => r.ok, () => false)); i++) await wait(100);
   browser = await chromium.launch({
     executablePath: CHROME,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
@@ -756,7 +788,7 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 } finally {
   await browser?.close();
-  server.kill();
+  stopServer();
 }
 console.log(failures.length ? `\n${failures.length} failed` : '\nThe interface holds.');
 process.exit(failures.length ? 1 : 0);

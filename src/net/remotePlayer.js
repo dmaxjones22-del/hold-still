@@ -93,6 +93,7 @@ export class RemotePlayer {
     this.isStill = true;
     // The host decides everything below. Nothing a client sends can set it.
     this.downed = false;
+    this.dead = false;
     this.escaped = false;
     this.killer = null;
     this._pairedKillClip = null;
@@ -122,7 +123,7 @@ export class RemotePlayer {
     this.aimCamera();
   }
 
-  get living() { return !this.downed && !this.escaped; }
+  get living() { return !this.downed && !this.dead && !this.escaped; }
   get hidden() { return this.lockerIndex >= 0; }
 
   /** Jumps to a place, rather than gliding there. */
@@ -164,6 +165,7 @@ export class RemotePlayer {
     this.burst = state.burst;
     this.battery = state.battery;
     this.downed = !!state.downed;
+    this.dead = !!state.dead;
     this.escaped = !!state.escaped;
     this.inventory = state.inventory;
     this.selected = state.selected;
@@ -245,7 +247,8 @@ export class RemotePlayer {
     const slideDrop = this.sliding ? 0.42 : 0;
     // Both halves of a kill are drawn from the killer's own spot, so the victim's clip has to start there too.
     const killer = this._pairedKillClip ? this.killer : null;
-    const lying = this.downed && !killer;
+    const possessed = !!this._possessedClip;
+    const lying = this.downed && !killer && !possessed;
     if (killer) this.root.position.set(killer.x, this.level.heightAt(killer.x, killer.z), killer.z);
     else this.root.position.set(this.x, this.ground + (lying ? -0.55 : -slideDrop), this.z);
     this.root.rotation.y = killer?.heading ?? this.yaw;

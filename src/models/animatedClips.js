@@ -306,11 +306,14 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   }
   if (remote._playDeath) return { name: 'Death', once: true };
   if (remote.sliding) return { name: 'Hurt', speed: 0.35 };
-  if (remote.downed) return { name: 'Hurt', speed: 0.2 };
+  const spd = Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
+  if (remote.downed) {
+    if (spd > 0.2) return { name: 'Crouch walk', speed: 0.45 };
+    return { name: 'Hurt', speed: 0.2 };
+  }
   if (remote.reviveProgress > 0) return { name: 'Use', speed: 0.9 };
   if (remote.hidden) return { name: 'Hide in locker' };
   if (remote.holdingBreath) return { name: 'Hold still' };
-  const spd = Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
   const crouch = (remote.eye ?? 1.65) < 1.2;
   if (crouch) {
     if (spd > 0.5) return { name: 'Crouch walk', speed: Math.min(1.8, spd / 2) };

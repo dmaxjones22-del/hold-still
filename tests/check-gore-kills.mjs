@@ -1,9 +1,10 @@
 // Gore kills: clip pick + prop spawn when on; fallback without props when off.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const BASE = process.env.BASE || 'http://127.0.0.1:8821';
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
+const { base: BASE, stop: stopServer } = await startGameServer({ port: envPort('GORE_KILL_PORT') });
 
 const browser = await chromium.launch({
   headless: true,
@@ -61,4 +62,5 @@ assert.ok(off.clip?.startsWith('Kill '), `expected clean fallback clip, got ${of
 assert.equal(off.props, 0, 'gore off should not spawn props');
 
 await browser.close();
+stopServer();
 console.log('Gore kill checks passed.', { on, off });

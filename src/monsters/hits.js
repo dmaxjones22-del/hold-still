@@ -32,6 +32,13 @@ export function tryHitMonster(threat, kind, at, { game } = {}) {
   if (Math.hypot(dx, dz) > HIT_RADIUS) return false;
   if (Math.abs(dy) > 2.8) return false;
 
+  const grab = game?.coop?.grab;
+  if (grab && grab.killer === threat) {
+    const saved = game.coop.tryKillSaveHit(threat, kind);
+    if (saved) return true;
+    return false;
+  }
+
   const now = game?.seconds ?? threat.alive ?? 0;
   if ((threat.hitCooldownUntil ?? 0) > now) return false;
 

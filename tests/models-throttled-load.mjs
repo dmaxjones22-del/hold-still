@@ -4,13 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 9883;
-const BASE = `http://127.0.0.1:${PORT}`;
+const { base: BASE, stop: stopServer } = await startGameServer({ port: envPort('THROTTLE_TEST_PORT') });
 const DELAY_MS = 1500;
 
 function meshHasSkinned(object) {
@@ -24,36 +20,6 @@ function modelUsesRiggedGlb(model) {
   if (!model?.root) return false;
   return meshHasSkinned(model.root);
 }
-
-const server = spawn('node', ['server/index.mjs'], {
-  cwd: ROOT,
-  env: { ...process.env, PORT: String(PORT) },
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
-let serverLog = '';
-server.stdout.on('data', (d) => { serverLog += d; });
-server.stderr.on('data', (d) => { serverLog += d; });
-
-async function waitForServer() {
-  const start = Date.now();
-  while (Date.now() - start < 20000) {
-    try {
-      const res = await fetch(`${BASE}/`);
-      if (res.ok) return;
-    } catch { /* retry */ }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error(`server did not start\n${serverLog}`);
-}
-
-function shutdown() {
-  server.kill('SIGTERM');
-}
-
-process.on('exit', shutdown);
-process.on('SIGINT', () => { shutdown(); process.exit(1); });
-
-await waitForServer();
 
 const browser = await chromium.launch({
   headless: true,
@@ -110,5 +76,5 @@ assert.ok(skinnedSource('watcher') === 'animated-glb' || skinnedSource('watcher'
 
 console.log('Throttled model load checks passed.');
 await browser.close();
-shutdown();
+stopServer();
 process.exit(0);

@@ -73,6 +73,16 @@ function readNet(raw) {
     }));
   }
   if ('marked' in raw) net.marked = text(String(raw.marked), 12);
+  if ('glitch' in raw) net.glitch = number(raw.glitch, 0, 1);
+  if ('shadows' in raw) {
+    net.shadows = list(raw.shadows, 8).filter(isObject).map((shadow) => ({
+      id: whole(shadow.id, 0, 2 ** 31),
+      ...place(shadow),
+      yaw: number(shadow.yaw, -10, 10),
+      speed: number(shadow.speed, 0, 20),
+      near: shadow.near === true,
+    }));
+  }
   return net;
 }
 
@@ -178,6 +188,7 @@ function readPlayer(raw) {
     flashlightOn: raw.flashlightOn === true,
     isStill: raw.isStill === true,
     downed: raw.downed === true,
+    dead: raw.dead === true,
     escaped: raw.escaped === true,
     locker: whole(raw.locker, -1, FAR, -1),
     fuses: whole(raw.fuses, 0, 20),

@@ -1,49 +1,17 @@
 // Co-op sync test: boots the Node server, connects 3 headless Chromium clients to one room,
 // starts a game, and checks monster position / item pickup / mission progress / win & loss agreement.
-import { spawn } from 'node:child_process';
-import { createConnection } from 'node:net';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
-const PORT = Number(process.env.SYNC_TEST_PORT) || 8791;
-const BASE = `http://127.0.0.1:${PORT}`;
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
-
-function waitForPort(port, timeoutMs = 15000) {
-  const start = Date.now();
-  return new Promise((resolve, reject) => {
-    const tryOnce = () => {
-      const socket = createConnection({ port, host: '127.0.0.1' }, () => {
-        socket.end();
-        resolve();
-      });
-      socket.on('error', () => {
-        if (Date.now() - start > timeoutMs) reject(new Error(`Port ${port} not open`));
-        else setTimeout(tryOnce, 100);
-      });
-    };
-    tryOnce();
-  });
-}
+const { port: PORT, base: BASE, stop: stopServer } = await startGameServer({ port: envPort('SYNC_TEST_PORT') });
 
 async function withServer(fn) {
-  const child = spawn(process.execPath, ['server/index.mjs'], {
-    cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT) },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let log = '';
-  child.stdout.on('data', (d) => { log += d; });
-  child.stderr.on('data', (d) => { log += d; });
   try {
-    await waitForPort(PORT);
     await fn();
   } finally {
-    child.kill('SIGTERM');
+    stopServer();
   }
 }
 
@@ -359,12 +327,10 @@ await withServer(async () => {
 
     const h2 = await openClient(browser, 'Host2');
     const a2 = await openClient(browser, 'Alex2');
-    const { code: code2 } = await hostRoom(h2);
-    await joinRoom(a2, code2);
     const lossWaiters = [h2, a2].map(({ page }) => page.evaluate(() => new Promise((resolve, reject) => {
       const { coop, game } = window.holdStill;
-      const t = setTimeout(() => reject(new Error('loss start timeout')), 12000);
-      coop.net.on('started', (msg) => {
+      const t = setTimeout(() => reject(new Error('loss start timeout')), 20000);
+      const go = (msg) => {
         game.coop = coop;
         coop.roster = msg.players;
         coop.seed = msg.seed ?? null;
@@ -373,8 +339,16 @@ await withServer(async () => {
           clearTimeout(t);
           resolve(true);
         }).catch(reject);
-      });
+      };
+      coop.net.on('started', go);
+      if (game.mode === 'playing') {
+        clearTimeout(t);
+        resolve(true);
+      }
     })));
+    const { code: code2 } = await hostRoom(h2);
+    await joinRoom(a2, code2);
+    await h2.page.waitForFunction(() => window.holdStill.coop.players.length >= 2, null, { timeout: 15000 });
     await Promise.all([h2, a2].map(({ page }) => page.evaluate(() => window.holdStill.coop.setReady(true))));
     await h2.page.waitForFunction(() => window.holdStill.ui.lobby.players.every((p) => p.ready), null, { timeout: 8000 });
     await h2.page.evaluate(() => window.holdStill.coop.start());

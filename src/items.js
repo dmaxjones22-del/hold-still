@@ -402,6 +402,7 @@ export class ActiveItems {
         hit = true;
       }
       if (threat.overload?.(at)) hit = true;
+      game.coop?.tryKillSaveHit?.(threat, 'soundgrenade');
     }
     if (hit) game.hud.say(monster.kind === 'hollow' ? 'It’s stunned. Move.' : 'It can’t hear anything. Move.', 3);
     else game.makeNoise(at.x, at.z, GRENADE_NOISE);
@@ -511,6 +512,7 @@ export class ActiveItems {
     const { game } = this;
     if (game.mode !== 'playing') return;
     for (const item of [...this.active]) {
+      if (!item?.mesh) continue;
       const { mesh, velocity } = item;
       if (!item.landed) {
         if (this.isGuest) continue; // the host moves it

@@ -3,11 +3,12 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const BASE = process.env.BASE || 'http://127.0.0.1:8821';
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const SHOT = process.env.KILL_CAM_SHOT || (process.env.CURSOR_ARTIFACTS ? '/opt/cursor/artifacts/kill-camera-mid.png' : '');
 
+const { base: BASE, stop: stopServer } = await startGameServer({ port: envPort('KILL_CAM_PORT') });
 const browser = await chromium.launch({
   headless: true,
   executablePath: CHROME,
@@ -122,4 +123,5 @@ assert.equal(result.sampled, true, 'should sample a mid-kill frame');
 assert.equal(result.cameraInScene, true, 'camera must be in scene for kill fill light');
 assert.ok(result.midLuma >= 18, `kill frame too dark (mid luma ${result.midLuma})`);
 await browser.close();
+stopServer();
 console.log('Kill camera check passed.', result);
