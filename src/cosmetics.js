@@ -1,6 +1,8 @@
 /** Data-driven survivor cosmetics. Max can add GLB `part` paths later; placeholders use `mesh` ids. */
 
 export const COSMETIC_SLOTS = ['head', 'hair', 'jacket', 'pants', 'shoes', 'hat', 'glasses', 'backpack'];
+/** Clothing slots that take an independent color picker (not glasses). */
+export const COLOR_SLOTS = ['head', 'hair', 'jacket', 'pants', 'shoes', 'hat', 'backpack'];
 
 export const COSMETICS = {
   head_fair: { id: 'head_fair', slot: 'head', name: 'Fair', unlock: { type: 'free' }, tint: 0xc9a07a },
@@ -132,6 +134,40 @@ export function clampEquippedCosmetics(profile, equipped) {
     if (!check.ok && !isFreeCosmetic(id)) next[slot] = DEFAULT_COSMETICS[slot];
   }
   return next;
+}
+
+export function defaultColorForSlot(equipped, slot) {
+  const look = cleanEquippedCosmetics(equipped);
+  const spec = COSMETICS[look[slot]];
+  if (spec?.tint != null) return spec.tint;
+  if (spec?.color != null) return spec.color;
+  return 0x888888;
+}
+
+function parseColor(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 0xffffff) {
+    return Math.floor(value);
+  }
+  if (typeof value === 'string') {
+    const hex = value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(hex)) return parseInt(hex.slice(1), 16);
+  }
+  return null;
+}
+
+export function colorToHex(n) {
+  return '#' + (Number(n) >>> 0).toString(16).padStart(6, '0').slice(-6);
+}
+
+/** Independent dyes. Missing slots fall back to the equipped clothing item's tint. */
+export function cleanAppearanceColors(raw, equipped) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (const slot of COLOR_SLOTS) {
+    const parsed = parseColor(src[slot]);
+    out[slot] = parsed != null ? parsed : defaultColorForSlot(equipped, slot);
+  }
+  return out;
 }
 
 export function mergeCosmetics(a, b) {

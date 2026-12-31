@@ -84,6 +84,9 @@ async function startRound(host, guest) {
     await host.click('[data-action="return-lobby"]');
     await until(guest, inLobby);
   }
+  await host.evaluate(() => window.holdStill.coop.setReady(true));
+  await guest.evaluate(() => window.holdStill.coop.setReady(true));
+  await until(host, () => window.holdStill.ui.lobby.players.every((p) => p.ready));
   await host.click('[data-action="start-coop"]');
   for (const page of [host, guest]) {
     await until(page, () => window.holdStill.game.mode === 'playing');

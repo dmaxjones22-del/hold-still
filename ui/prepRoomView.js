@@ -4,9 +4,9 @@
  * Systems remain in src/cosmetics.js, src/prepRoom.js, src/cosmeticView.js and HoldStillUI.
  */
 import { PERKS, CHARMS, ico, esc, clock } from './catalog.js';
-import { COSMETIC_SLOTS, COSMETICS, cosmeticsForSlot } from '../src/cosmetics.js';
+import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, cosmeticsForSlot, colorToHex } from '../src/cosmetics.js';
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
-import { SHOP_ITEMS, LEVEL_UNLOCKS } from '../src/progression/config.js';
+import { SHOP_ITEMS, LEVEL_UNLOCKS, MAX_LEVEL, PERK_SLOT_UNLOCK_LEVELS } from '../src/progression/config.js';
 import { perkUnlockSpec, loadoutSlotCount } from '../src/progression/purchases.js';
 
 // Load inside the game's shadow root without requiring a change to ui/index.js.
@@ -83,8 +83,8 @@ function panelNav(active) {
 
 function xpBar(s) {
   
-  const pct = s.level >= 30 ? 100 : s.xpToNext > 0 ? Math.max(0, Math.min(100, (s.xpIntoLevel / s.xpToNext) * 100)) : 0;
-  const label = s.level >= 30 ? 'Max level' : (s.xpIntoLevel ?? 0) + ' / ' + (s.xpToNext ?? 0) + ' XP';
+  const pct = s.level >= MAX_LEVEL ? 100 : s.xpToNext > 0 ? Math.max(0, Math.min(100, (s.xpIntoLevel / s.xpToNext) * 100)) : 0;
+  const label = s.level >= MAX_LEVEL ? 'Max level' : (s.xpIntoLevel ?? 0) + ' / ' + (s.xpToNext ?? 0) + ' XP';
   return '<div class="hpr-xp"><div class="hpr-bar" role="progressbar" aria-label="Experience" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '"><i style="width:' + Math.round(pct) + '%"></i></div><small>' + esc(label) + '</small></div>';
 }
 
@@ -115,28 +115,38 @@ function cosmeticStatus(c, u) {
 let appearanceSlot = 'jacket';
 function lookPanel(vm) {
   const equipped = vm.equipped ?? {};
+  const preview = vm.preview ?? {};
+  const dyes = vm.colors ?? {};
   const unlocks = vm.unlocks ?? {};
   const slots = COSMETIC_SLOTS;
   if (!slots.includes(appearanceSlot)) appearanceSlot = slots[0];
+  const shown = slot => preview[slot] ?? equipped[slot];
   const cat = slot => '<button type="button" class="hpr-cat ' + (slot === appearanceSlot ? 'active' : '') + '" data-hpr-category="' + slot + '" aria-pressed="' + (slot === appearanceSlot) + '"><span>' +
-    esc(SLOT_NAMES[slot] ?? slot) + '</span><small>' + esc(COSMETICS[equipped[slot]]?.name ?? '') + '</small></button>';
+    esc(SLOT_NAMES[slot] ?? slot) + '</span><small>' + esc(COSMETICS[shown(slot)]?.name ?? '') + '</small></button>';
+  const picker = COLOR_SLOTS.includes(appearanceSlot)
+    ? '<label class="hpr-color"><span>Color</span><input type="color" data-color-slot="' + appearanceSlot + '" value="' +
+      esc(colorToHex(dyes[appearanceSlot] ?? 0x888888)) + '" aria-label="Color for ' + esc(SLOT_NAMES[appearanceSlot] ?? appearanceSlot) + '"></label>'
+    : '';
   return '<div class="hpr-cats" aria-label="Appearance categories" role="group">' +
     ['head', 'hair', 'jacket', 'pants', 'shoes'].filter(s => slots.includes(s)).map(cat).join('') +
     '<div class="hpr-cat-label">Accessories</div>' +
     ['hat', 'glasses', 'backpack'].filter(s => slots.includes(s)).map(cat).join('') + '</div>' +
+    picker +
     '<div class="hpr-looks">' + slots.map(slot => {
       const options = cosmeticsForSlot(slot).map(c => {
-        const on = equipped[slot] === c.id;
+        const equippedHere = equipped[slot] === c.id;
+        const on = shown(slot) === c.id;
         const u = unlocks[c.id] ?? { ok: false };
         const locked = !u.ok && !u.owned;
         const buy = !u.owned && c.unlock?.type === 'marks' && u.ok;
         const color = cosmeticColor(c);
+        const state = equippedHere ? 'Equipped' : (on && locked ? 'Preview' : '');
         return '<label class="prep-opt hpr-option ' + (on ? 'on' : '') + (locked ? ' locked' : '') + (buy ? ' buy' : '') + '">' +
-          '<input type="radio" name="cos-' + esc(slot) + '" data-cosmetic="' + esc(c.id) + '" ' + (on ? 'checked' : '') + (locked && !buy ? ' disabled' : '') + '>' +
+          '<input type="radio" name="cos-' + esc(slot) + '" data-cosmetic="' + esc(c.id) + '" ' + (on ? 'checked' : '') + '>' +
           '<span class="hpr-swatch" aria-hidden="true"' + (color ? ' style="background:' + color + '"' : '') + '>' + (color ? '' : glyph('person')) + '</span>' +
           '<span class="hpr-option-text"><b>' + esc(c.name) + '</b><small>' + (locked ? glyph('lock') : '') +
-          esc(buy ? 'Buy and equip · ' + cosmeticStatus(c, u) : cosmeticStatus(c, u)) + '</small></span>' +
-          (on ? '<span class="hpr-state">Equipped</span>' : '') + '</label>';
+          esc(buy ? 'Buy and equip · ' + cosmeticStatus(c, u) : locked ? 'Preview · ' + cosmeticStatus(c, u) : cosmeticStatus(c, u)) + '</small></span>' +
+          (state ? '<span class="hpr-state">' + state + '</span>' : '') + '</label>';
       }).join('');
       return '<fieldset class="prep-slot hpr-fieldset" data-hpr-group="' + slot + '"' + '><legend>' + esc(SLOT_NAMES[slot] ?? slot) + '</legend>' + options + '</fieldset>';
     }).join('') + '</div>';
@@ -145,10 +155,15 @@ function lookPanel(vm) {
 function perkPanel(vm) {
   const unlocked = asSet(vm.unlockedPerks);
   const active = vm.soloPerks ?? [];
-  const limit = vm.perkLimit ?? 2;
+  const unlocks = vm.perkSlotUnlocks ?? PERK_SLOT_UNLOCK_LEVELS;
+  const limit = vm.perkLimit ?? 1;
   const full = active.length >= limit;
-  return '<div class="hpr-slots">' + Array.from({ length: limit }, (_, i) => {
-    const p = PERKS.find(x => x.id === active[i]);
+  return '<div class="hpr-slots">' + unlocks.map((need, i) => {
+    const open = i < limit;
+    const p = open ? PERKS.find(x => x.id === active[i]) : null;
+    if (!open) {
+      return '<div class="hpr-slot locked">' + glyph('lock') + '<div><span class="hpr-meta">Perk slot ' + (i + 1) + '</span><b>Unlocks at level ' + need + '</b></div></div>';
+    }
     return '<div class="hpr-slot ' + (p ? 'filled' : '') + '"><span class="hpr-meta">Solo perk ' + (i + 1) + '</span><b>' + esc(p?.name ?? 'Empty') + '</b></div>';
   }).join('') + '</div>' +
   '<p class="hpr-note">' + (full ? 'Remove an equipped perk to choose another. ' : '') + 'Every perk has a downside. In co-op, choose one unique perk for the team in the lobby.</p>' +
@@ -235,7 +250,7 @@ function challengePanel(vm) {
   const s = vm.snap;
   const done = (s.completedChallenges ?? []).length;
   const next = Object.keys(LEVEL_UNLOCKS).map(Number).filter(l => l > s.level).sort((a, b) => a - b).slice(0, 4);
-  return '<div class="hpr-progress-top"><div><span class="hpr-meta">Level</span><div class="hpr-big">' + esc(s.level) + '<small> / 30</small></div>' + xpBar(s) + '</div>' +
+  return '<div class="hpr-progress-top"><div><span class="hpr-meta">Level</span><div class="hpr-big">' + esc(s.level) + '<small> / ' + MAX_LEVEL + '</small></div>' + xpBar(s) + '</div>' +
     '<div><span class="hpr-meta">Currency</span><div class="hpr-big">' + esc(s.marks ?? 0) + '<small> Marks</small></div></div></div>' +
     (next.length ? '<div class="hpr-subhead"><h4>Upcoming unlocks</h4></div><div class="hpr-unlocks">' + next.map(l =>
       '<div><span class="hpr-num">Lv ' + l + '</span><span>' + esc(LEVEL_UNLOCKS[l].join(' · ')) + '</span></div>').join('') + '</div>' : '') +
@@ -262,7 +277,7 @@ function overview(vm) {
   const owned = asSet(vm.ownedCharms);
   const done = (s.completedChallenges ?? []).length;
   return '<div class="hpr-overview">' +
-    summaryPanel('perks', '01', 'Perks', perks.length + ' / ' + (vm.perkLimit ?? 2),
+    summaryPanel('perks', '01', 'Perks', perks.length + ' / ' + (vm.perkLimit ?? 1),
       perks.length ? perks.map(p => line('perks', p.name, '<span class="hpr-up">+ ' + esc(p.upside) + '</span><br><span class="hpr-down">− ' + esc(p.downside) + '</span>')).join('') :
         '<p class="hpr-note">No perks equipped. Each perk gives an advantage at a cost.</p>') +
     summaryPanel('charms', '02', 'Charms', owned.size + ' / ' + CHARMS.length + ' found', '<div class="hpr-stack">' + charmSlots(vm) + '</div>') +

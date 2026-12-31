@@ -191,7 +191,7 @@ describe('profile merge and payouts', () => {
     }
   });
 
-  it('new perks sit on the unlock curve to 30', () => {
+  it('new perks sit on the unlock curve to 30; charm slot still 15', () => {
     assert.ok(PERK_UNLOCKS.ironGut.level <= 30);
     assert.ok(PERK_UNLOCKS.lucky.level >= 10);
     assert.equal(CHARM_SLOT_LEVEL, 15);

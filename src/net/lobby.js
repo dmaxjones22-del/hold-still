@@ -92,6 +92,7 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     <div class="lobby-settings" id="lobby-settings"></div>
     <ul class="roster" id="lobby-roster"></ul>
     <div id="lobby-actions" style="display:flex;gap:10px;flex-wrap:wrap">
+      <button type="button" class="btn" id="lobby-ready">Ready</button>
       <button type="button" class="btn" id="lobby-start">Start</button>
       <button type="button" class="btn ghost" id="lobby-leave">Leave</button>
     </div>
@@ -169,7 +170,7 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     roster.replaceChildren(...msg.players.map((p) => {
       const line = document.createElement('li');
       line.classList.toggle('host', p.isHost);
-      line.textContent = `${p.name}${p.isHost ? ' · host' : ''}`;
+      line.textContent = `${p.name}${p.isHost ? ' · host' : ''}${p.ready ? ' · ready' : ' · not ready'}`;
       return line;
     }));
     const map = lobby.querySelector('#lobby-map');
@@ -183,12 +184,18 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     wildMax.value = String(msg.settings.wildcardMax ?? 1);
     wildChance.value = String(msg.settings.wildcardChance ?? 35);
     const host = msg.hostId === coop.playerId || msg.players.find((p) => p.id === coop.playerId)?.isHost;
+    const me = msg.players.find((p) => p.id === coop.playerId);
+    const allReady = msg.players.length > 0 && msg.players.every((p) => p.ready);
     map.disabled = true;
     monster.disabled = !host;
     mission.disabled = !host;
     wildMax.disabled = !host;
     wildChance.disabled = !host;
-    lobby.querySelector('#lobby-start').style.display = host ? '' : 'none';
+    const readyBtn = lobby.querySelector('#lobby-ready');
+    readyBtn.textContent = me?.ready ? 'Unready' : 'Ready';
+    const startBtn = lobby.querySelector('#lobby-start');
+    startBtn.style.display = host ? '' : 'none';
+    startBtn.disabled = !allReady;
     // The roster also changes when someone drops out of a round, which shouldn't pull the others out of it.
     if (msg.phase === 'lobby') showScreen('lobby');
     setChatVisible(true);
@@ -223,6 +230,10 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
     } catch {
       lobby.querySelector('#lobby-link').select();
     }
+  };
+  lobby.querySelector('#lobby-ready').onclick = () => {
+    const on = lobby.querySelector('#lobby-ready').textContent !== 'Unready';
+    coop.setReady(on);
   };
   lobby.querySelector('#lobby-start').onclick = () => coop.start();
   lobby.querySelector('#lobby-leave').onclick = () => {

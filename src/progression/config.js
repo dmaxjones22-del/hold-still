@@ -19,8 +19,10 @@ export function unlockAllEnabled() {
 
 export const PROFILE_VERSION = 4;
 export const PROFILE_STORAGE_KEY = 'holdStill.progression.profile.v1';
-export const MAX_LEVEL = 30;
+export const MAX_LEVEL = 50;
 export const CHARM_SLOT_LEVEL = 15;
+/** Solo perk slots unlock at these levels (max 3). Co-op stays one unique perk per player. */
+export const PERK_SLOT_UNLOCK_LEVELS = [1, 25, 50];
 
 /** Cumulative XP required to reach this level (level 1 = 0). */
 export function totalXpForLevel(level) {
@@ -43,7 +45,14 @@ export function levelFromTotalXp(totalXp) {
 /** Perks selectable without purchase. */
 export const FREE_PERKS = ['lightFeet', 'keenEars'];
 
-/** Perk unlock: marks cost and minimum level (after free list). Curve to 30. */
+/** Extra Marks granted when reaching a level. Levels 1–30 keep historical 0; 31–50 ramp smoothly. */
+export function levelUpMarks(level) {
+  const n = Math.floor(level);
+  if (n < 31 || n > MAX_LEVEL) return 0;
+  return 8 + (n - 31);
+}
+
+/** Perk unlock: marks cost and minimum level (after free list). */
 export const PERK_UNLOCKS = {
   nightEyes: { marks: 90, level: 2 },
   deepLungs: { marks: 110, level: 3 },
@@ -154,5 +163,12 @@ export const LEVEL_UNLOCKS = {
   18: ['Lucky perk'],
   20: ['10% bonus XP from objectives'],
   22: ['Iron Gut perk'],
-  30: ['Maximum level'],
+  25: ['Second perk slot'],
+  30: ['Level 30 milestone'],
+  50: ['Third perk slot · Maximum level'],
 };
+
+for (let level = 31; level <= 49; level += 1) {
+  LEVEL_UNLOCKS[level] = [`+${levelUpMarks(level)} Marks`];
+}
+LEVEL_UNLOCKS[50] = ['Third perk slot · Maximum level', `+${levelUpMarks(50)} Marks`];
