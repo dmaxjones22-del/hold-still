@@ -516,8 +516,14 @@ wireMonsterCatch();
 const invitedTo = parseRoomFromUrl();
 const saved = takeSession(invitedTo);
 const pending = takePending();
+function announceNamedServer() {
+  if (!serverOverride()) return;
+  let host = '';
+  try { host = new URL(wsUrl()).host; } catch { host = String(serverOverride()); }
+  if (host) ui.toast(`Co-op server: ${host}`, 'info', 20);
+}
 // An invite link can name any server, so say which one it is.
-if (serverOverride()) ui.toast(`Co-op server: ${new URL(wsUrl()).host}`, 'info', 8);
+announceNamedServer();
 if (saved) {
   ui.setLoading({ progress: 0.95, label: 'Going back into the room…' });
   connecting({ graceMs: 120_000 });
@@ -528,6 +534,7 @@ if (saved) {
 } else if (invitedTo) {
   ui.joinCode = invitedTo;
   ui.show('coop');
+  announceNamedServer();
 } else if (pending) {
   ui.show('setup', { mode: pending.action });
   if (pending.action === 'host') {

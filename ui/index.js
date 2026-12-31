@@ -322,6 +322,7 @@ export class HoldStillUI {
     t.className = 'toast ' + (type === 'danger' ? 'danger' : '');
     t.setAttribute('role', type === 'danger' ? 'alert' : 'status');
     t.innerHTML = ico(type === 'danger' ? 'warn' : 'check') + '<span>' + esc(text) + '</span>';
+    this.lastToast = String(text ?? '');
     box.replaceChildren(t);
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => t.remove(), seconds * 1000);
