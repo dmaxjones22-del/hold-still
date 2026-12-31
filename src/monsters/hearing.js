@@ -21,6 +21,10 @@ export const HEARING = {
   // Sight / presence based — short range only.
   still: { mul: 0.28, note: 'Mostly vision; a close smash can draw its stare.' },
   moth: { mul: 0.25, note: 'Light-hunter; barely notices sound.' },
+  lantern: { mul: 0.25, note: 'Sees in the dark; barely notices sound.' },
+  twins: { mul: 0.28, note: 'The Watcher twin looks; short hearing like the Still One.' },
+  understudy: { mul: 0.5, note: 'Learns routes more than it listens.' },
+  warden: { mul: 0.4, note: 'Seals rooms; short ears for footfalls.' },
   grinner: { mul: 0.22, note: 'Peripheral vision; short hearing.' },
   taxidermist: { mul: 0.3, note: 'Waits on flicker; hears only close noise.' },
   shadow: { mul: 0.3, note: 'Hunts light; short hearing when detached.' },

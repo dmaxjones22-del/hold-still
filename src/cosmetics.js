@@ -235,11 +235,11 @@ function trophyKind(def) {
 /** Game monster ids for each trophy. */
 export const TROPHY_KIND = {
   trophy_watcher: 'watcher', trophy_still_one: 'still', trophy_hollow: 'hollow', trophy_crawler: 'crawler',
-  trophy_mimic: 'mimic', trophy_tally: 'tally', trophy_moth: 'moth', trophy_lullaby: 'lullaby',
-  trophy_taxidermist: 'taxidermist', trophy_grinner: 'grinner', trophy_mourner: 'mourner', trophy_cold_one: 'cold',
+  trophy_mimic: 'mimic', trophy_tally: 'twins', trophy_moth: 'moth', trophy_lullaby: 'lullaby',
+  trophy_taxidermist: 'taxidermist', trophy_grinner: 'grinner', trophy_mourner: 'mourner', trophy_cold_one: 'lantern',
   trophy_wraith: 'wraith', trophy_inquisitor: 'inquisitor', trophy_sleeper: 'sleeper', trophy_rot: 'rot',
-  trophy_wendigo: 'wendigo', trophy_black_shuck: 'shuck', trophy_gashadokuro: 'gashadokuro', trophy_echo: 'echo',
-  trophy_hunger: 'hunger', trophy_faceless: 'faceless', trophy_tenant: 'tenant', trophy_collector: 'collector',
+  trophy_wendigo: 'wendigo', trophy_black_shuck: 'understudy', trophy_gashadokuro: 'gashadokuro', trophy_echo: 'echo',
+  trophy_hunger: 'hunger', trophy_faceless: 'faceless', trophy_tenant: 'warden', trophy_collector: 'collector',
   trophy_hostess: 'hostess', trophy_hush: 'hush', trophy_second_shadow: 'shadow', trophy_puppeteer: 'puppeteer',
   trophy_swarm: 'swarm', trophy_caller: 'caller', trophy_reflection: 'reflection', trophy_illusioner: 'illusioner',
   trophy_krasue: 'krasue', trophy_la_llorona: 'llorona', trophy_kuchisake_onna: 'kuchisake', trophy_domovoi: 'domovoi',

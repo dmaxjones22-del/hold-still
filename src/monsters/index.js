@@ -1,15 +1,20 @@
 // The monster roster and the picker.
 //
-// Selectable (?monster=): watcher | still | hollow | crawler | mimic | tally | moth | lullaby | taxidermist | grinner
-//   | wraith | mourner | cold | inquisitor | sleeper | rot | echo | wendigo | shuck | gashadokuro
-// Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
-// Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess,
+// Selectable (?monster=): watcher | still | hollow | crawler | mimic | twins | moth | lullaby | taxidermist | grinner
+//   | wraith | mourner | lantern | inquisitor | sleeper | rot | echo | wendigo | understudy | gashadokuro
+// Cut but still loadable: tally, cold, shuck.  Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
+// Wildcards (not in the picker): hunger, faceless, warden, collector, hostess,
 //   hush, shadow, puppeteer, swarm, caller, reflection, illusioner,
 //   llorona, kuchisake, domovoi, hungryghost, banshee, krasue, jorogumo, kappa
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
+import { DISABLED_MAINS } from './disabledRoster.js';
 import { StillOne } from './stillOne.js';
 import { Hollow } from './hollow.js';
+import { LanternMan } from './lantern.js';
+import { Twins } from './twins.js';
+import { Understudy } from './understudy.js';
+import { Warden } from './warden.js';
 import { Crawler } from './crawler.js';
 import { Watcher } from './watcher.js';
 import {
@@ -99,14 +104,25 @@ export const ROSTER = [
   {
     id: 'mimic',
     name: 'The Mimic',
-    blurb: 'It wears your friends’ faces and learns how you hide. Watch the gait and the name tag. It remembers across rounds.',
+    blurb: 'It wears your friends’ faces. Watch the gait and the name tag. A hand mirror shows it has no reflection.',
     make: (options) => new Mimic({ ...options, model: createMimicModel() }),
   },
   {
     id: 'tally',
     name: 'The Tally',
     blurb: 'It counts your breaths. Hold your breath to go quiet — but run out and the gasp gives you away.',
+    disabled: true,
     make: (options) => new Tally({ ...options, model: createTallyModel() }),
+  },
+  {
+    id: 'twins',
+    name: 'The Twins',
+    blurb: 'Two bodies, one mind. Keep eyes on the Watcher so it cannot move. The Hunter is blind until the Watcher sees you. A hand mirror or stun on the Watcher blinds the link.',
+    make: (options) => {
+      const twins = new Twins({ ...options, model: createWatcherModel() });
+      twins.attachWatchModel(() => createStillOneModel());
+      return twins;
+    },
   },
   {
     id: 'moth',
@@ -148,7 +164,14 @@ export const ROSTER = [
     id: 'cold',
     name: 'The Cold One',
     blurb: 'It never stops walking towards you, and it is faster in rooms it has frozen. Keep warm: heat holds it off.',
+    disabled: true,
     make: (options) => new ColdOne({ ...options, model: createColdModel() }),
+  },
+  {
+    id: 'lantern',
+    name: 'The Lantern Man',
+    blurb: 'It only sees you in the dark. Flashlight, flares and work lamps hide you — a dead battery does not.',
+    make: (options) => new LanternMan({ ...options, model: createHollowModel() }),
   },
   {
     id: 'inquisitor',
@@ -184,7 +207,14 @@ export const ROSTER = [
     id: 'shuck',
     name: 'Black Shuck',
     blurb: 'A huge black dog at the edge of your vision. Each glimpse marks you; enough marks and it hunts you down.',
+    disabled: true,
     make: (options) => new BlackShuck({ ...options, model: createBlackShuckModel() }),
+  },
+  {
+    id: 'understudy',
+    name: 'The Understudy',
+    blurb: 'It studies how you hide and the paths you take. Clumsy at first, then waiting on your routes. Change lockers each round.',
+    make: (options) => new Understudy({ ...options, model: createInquisitorModel() }),
   },
   {
     id: 'gashadokuro',
@@ -212,7 +242,14 @@ export const WILDCARD_ROSTER = [
     id: 'tenant',
     name: 'The Tenant',
     blurb: 'It locks and unlocks doors, herding you toward it.',
+    disabled: true,
     make: (options) => new Tenant({ ...options, model: createTenantModel() }),
+  },
+  {
+    id: 'warden',
+    name: 'The Warden',
+    blurb: 'It seals rooms: doors, vents, lights. Pry with the crowbar, wedge with tape. Smash its key ring with the crowbar to banish it.',
+    make: (options) => new Warden({ ...options, model: createTenantModel() }),
   },
   {
     id: 'collector',
@@ -321,6 +358,8 @@ export const WILDCARD_ROSTER = [
 const ALL = [...ROSTER, ...WILDCARD_ROSTER];
 const STORE_KEY = 'holdStill.monster';
 
+export const ACTIVE_ROSTER = ROSTER.filter((e) => !e.disabled && !DISABLED_MAINS.includes(e.id));
+
 export function resolveMonsterId(id) {
   if (!id) return DEFAULT_ID;
   if (FALLBACK_TO_DEFAULT.has(id)) return DEFAULT_ID;
@@ -371,7 +410,7 @@ export function setMonster(game, id, { force = false } = {}) {
 
 function spawnWildcardMonster(game, id) {
   const entry = anyEntry(id);
-  if (!entry || !WILDCARD_POOL.includes(entry.id)) return null;
+  if (!entry) return null;
   // Those with `ownKill` are shown doing it themselves. The rest leave the kill view to the main monster.
   const monster = entry.make({
     level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason, monster.ownKill ? monster : undefined),
@@ -450,7 +489,7 @@ export async function prepareRunModels(game, onProgress) {
 export function clearWildcards(game) {
   for (const monster of game.wildcards ?? []) {
     monster?.clearDecoys?.();
-    if (monster?.kind === 'tenant' && monster._keysPickup) {
+    if ((monster?.kind === 'tenant' || monster?.kind === 'warden') && monster._keysPickup) {
       game.scene.remove(monster._keysPickup);
       monster._keysPickup = null;
     }
@@ -479,7 +518,7 @@ function buildPicker(game, current) {
   box.innerHTML = '<span class="picker-label">What’s down there</span><div class="picker-options"></div><p class="picker-blurb"></p>';
   const options = box.querySelector('.picker-options');
   const blurb = box.querySelector('.picker-blurb');
-  const buttons = ROSTER.map((entry) => {
+  const buttons = ACTIVE_ROSTER.map((entry) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'pick';

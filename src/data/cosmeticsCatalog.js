@@ -2418,7 +2418,8 @@ export default {
   },
   {
    "id": "trophy_tally",
-   "monster": "The Tally",
+   "monster": "The Twins",
+   "placeholderFrom": "The Tally",
    "kind": "main",
    "triangles": 116,
    "unlocks": "signature_tally_lung_pack",
@@ -2472,7 +2473,8 @@ export default {
   },
   {
    "id": "trophy_cold_one",
-   "monster": "The Cold One",
+   "monster": "The Lantern Man",
+   "placeholderFrom": "The Cold One",
    "kind": "main",
    "triangles": 234,
    "unlocks": "signature_cold_one_scarf",
@@ -2526,7 +2528,8 @@ export default {
   },
   {
    "id": "trophy_black_shuck",
-   "monster": "Black Shuck",
+   "monster": "The Understudy",
+   "placeholderFrom": "Black Shuck",
    "kind": "main",
    "triangles": 164,
    "unlocks": "signature_black_shuck_pelt",
@@ -2571,7 +2574,8 @@ export default {
   },
   {
    "id": "trophy_tenant",
-   "monster": "The Tenant",
+   "monster": "The Warden",
+   "placeholderFrom": "The Tenant",
    "kind": "stray",
    "triangles": 118,
    "unlocks": "signature_tenant_keyhole_mask",

@@ -408,8 +408,16 @@ export function templateFaceY(key) {
   return box.max.y - box.min.y * 0.08;
 }
 
+const STAND_IN_KEYS = {
+  lantern: ['hollow'],
+  twins: ['watcher', 'still'],
+  understudy: ['inquisitor'],
+  warden: ['tenant', 'tenant-keys'],
+};
+
 export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
-  const keys = new Set(monsterId === 'wendigo' ? [] : [monsterId]);
+  const standIn = STAND_IN_KEYS[monsterId];
+  const keys = new Set(monsterId === 'wendigo' ? [] : (standIn ?? [monsterId]));
   if (monsterId === 'rot') {
     keys.add('rot');
     for (const k of ROT_KEYS) keys.add(k);
@@ -447,7 +455,7 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
       keys.add('hunger-patch-swallowed');
     }
     if (id === 'faceless') for (const k of FACELESS_VARIANTS) keys.add(k);
-    if (id === 'tenant') keys.add('tenant');
+    if (id === 'tenant' || id === 'warden') keys.add('tenant');
     if (id === 'hostess') keys.add('hostess');
     if (id === 'echo') {
       keys.add('echo');
@@ -459,7 +467,7 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
       keys.add('swarm');
       keys.add('swarm-bug');
     }
-    if (id === 'tenant') keys.add('tenant-keys');
+    if (id === 'tenant' || id === 'warden') keys.add('tenant-keys');
     if (id === 'caller') keys.add(id);
     if (id === 'illusioner') {
       keys.add('illusioner');

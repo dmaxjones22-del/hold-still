@@ -31,7 +31,6 @@ const MAKERS = {
 /**
  * Home main for each map (kind ids). Roster-swap pairing is already here:
  * lantern → flooded, twins → moor, understudy → lodge.
- * `homeMonsterForMap` in maps.js falls back to tally/shuck/cold until those kinds exist.
  */
 export const MONSTER_FOR_MAP = {
   original: 'watcher', garden: 'still', mine: 'hollow', apartments: 'crawler', school: 'mimic',

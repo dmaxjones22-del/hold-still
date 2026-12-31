@@ -3,16 +3,8 @@
 import { GENERATORS, MONSTER_FOR_MAP } from './maps/gen/index.js';
 import { chosenSeed } from './maps/gen/plan.js';
 
-/** Cut-main fallbacks until the roster-swap PR lands. */
-export const MONSTER_FOR_MAP_UNTIL_ROSTER = {
-  lantern: 'tally', twins: 'shuck', understudy: 'cold',
-};
-
-export function homeMonsterForMap(mapId, rosterIds) {
-  const intended = MONSTER_FOR_MAP[mapId];
-  if (!intended) return 'watcher';
-  if (rosterIds?.includes(intended)) return intended;
-  return MONSTER_FOR_MAP_UNTIL_ROSTER[intended] ?? intended;
+export function homeMonsterForMap(mapId) {
+  return MONSTER_FOR_MAP[mapId] ?? 'watcher';
 }
 
 /** Campaign chapters: the map built for this main. Cut ids share the swap maps. */

@@ -1,4 +1,5 @@
 import { PERK_UNLOCKS, SHOP_ITEMS, FREE_PERKS, maxedProfileEnabled, unlockAllEnabled } from './config.js';
+import { itemInPlay } from '../inventory.js';
 import { PERKS as PERK_DEFS } from '../perks.js';
 import { SHOP_ITEM_IDS } from './profile.js';
 import { loadoutSlotsForLevel } from './unlocks.js';
@@ -37,7 +38,7 @@ export function purchasePerk(store, id) {
 
 export function canBuyItem(profile, kind) {
   const spec = SHOP_ITEMS[kind];
-  if (!spec || !SHOP_ITEM_IDS.has(kind)) return { ok: false, reason: 'unknown' };
+  if (!spec || !SHOP_ITEM_IDS.has(kind) || !itemInPlay(kind)) return { ok: false, reason: 'unknown' };
   if (unlockAllEnabled()) return { ok: true, cost: 0 };
   const level = profile.level ?? 1;
   if (level < spec.level) return { ok: false, reason: 'level', need: spec.level };
@@ -56,7 +57,7 @@ export function purchaseItem(store, kind) {
 
 export function validateEquippedLoadout(profile, ids, level) {
   const slots = loadoutSlotCount(level);
-  const clean = ids.filter((id) => SHOP_ITEM_IDS.has(id)).slice(0, slots);
+  const clean = ids.filter((id) => SHOP_ITEM_IDS.has(id) && itemInPlay(id)).slice(0, slots);
   const stash = profile.stash || {};
   for (const id of clean) {
     if (!stash[id]) return { ok: false, reason: 'stash' };
@@ -67,7 +68,7 @@ export function validateEquippedLoadout(profile, ids, level) {
 /** Remove stash entries and return kinds to place in inventory at run start. */
 export function consumeEquippedForRun(store, equipped, level) {
   const slots = loadoutSlotCount(level);
-  const ids = equipped.filter((id) => SHOP_ITEM_IDS.has(id)).slice(0, slots);
+  const ids = equipped.filter((id) => SHOP_ITEM_IDS.has(id) && itemInPlay(id)).slice(0, slots);
   if (!ids.length) return [];
   if (!store.consumeLoadout(ids)) return [];
   return ids;

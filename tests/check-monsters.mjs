@@ -72,7 +72,11 @@ const {
   catchInSnare, SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, tickSnarePin,
 } = await import('../src/snareTrap.js');
 const { FLOOR_SCALE, GRIPS, ITEM_NAMES, SET_SNARE_SCALE, buildPickup } = await import('../src/itemModels.js');
-const { resolveMonsterId, ROSTER } = await import('../src/monsters/index.js');
+const { resolveMonsterId, ROSTER, ACTIVE_ROSTER } = await import('../src/monsters/index.js');
+const { LanternMan } = await import('../src/monsters/lantern.js');
+const { Twins } = await import('../src/monsters/twins.js');
+const { Understudy } = await import('../src/monsters/understudy.js');
+const { Warden } = await import('../src/monsters/warden.js');
 const { tryHitMonster, STUN_DEFAULT, STUN_LOUD } = await import('../src/monsters/hits.js');
 const {
   rollWildcards, compatibleWildcards, WILDCARD_POOL, INCOMPATIBLE, AFFINITY, homeChance,
@@ -88,16 +92,16 @@ const { AudioEngine } = await import('../src/audio.js');
 const { Settings, DEFAULTS } = await import('../ui/settings.js');
 
 const KINDS = {
-  watcher: Watcher, hollow: Hollow, still: StillOne, crawler: Crawler,
+  watcher: Watcher, lantern: LanternMan, still: StillOne, crawler: Crawler,
   mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby,
-  taxidermist: Taxidermist, grinner: Grinner,
+  taxidermist: Taxidermist, twins: Twins, hollow: Hollow, grinner: Grinner, shuck: BlackShuck,
   wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot,
-  echo: Echo, wendigo: Wendigo, shuck: BlackShuck, gashadokuro: Gashadokuro,
+  echo: Echo, wendigo: Wendigo, understudy: Understudy, gashadokuro: Gashadokuro,
 };
 /** Mains with no body to hit, stun or trap. */
 const BODILESS = new Set(['rot']);
 const WILDCARDS = {
-  hunger: Hunger, hostess: Hostess, collector: Collector, tenant: Tenant, faceless: Faceless,
+  hunger: Hunger, hostess: Hostess, collector: Collector, tenant: Tenant, warden: Warden, faceless: Faceless,
   hush: Hush, shadow: SecondShadow, puppeteer: Puppeteer, swarm: Swarm,
   caller: Caller, reflection: Reflection, illusioner: Illusioner,
   llorona: LaLlorona, kuchisake: KuchisakeOnna, domovoi: Domovoi, hungryghost: HungryGhost,
@@ -201,7 +205,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
       const jump = between(monster, was);
       // Taxidermist swaps between posed decoys; Grinner blink-jumps. Both teleport.
       // The Rot has no body: its place is whichever patch is nearest.
-      if (!['taxidermist', 'grinner', 'rot', 'echo', 'wendigo', 'shuck'].includes(kind)) {
+      if (!['taxidermist', 'grinner', 'twins', 'rot', 'echo', 'wendigo', 'shuck'].includes(kind)) {
         assert(jump < 1.2, `${name}: jumped ${jump.toFixed(2)} m in one frame while in ${monster.state}`);
       }
       was = { x: monster.x, z: monster.z };
@@ -318,11 +322,14 @@ function findWallAndDoor(level, loudness = 18) {
 }
 
 check('roster is twenty selectable mains', () => {
-  assert.deepEqual(ROSTER.map((e) => e.id), [
-    'watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
-    'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'echo',
-    'wendigo', 'shuck', 'gashadokuro',
+  assert.deepEqual(ACTIVE_ROSTER.map((e) => e.id), [
+    'watcher', 'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist', 'grinner',
+    'wraith', 'mourner', 'lantern', 'inquisitor', 'sleeper', 'rot', 'echo',
+    'wendigo', 'understudy', 'gashadokuro',
   ]);
+  assert.ok(ROSTER.some((e) => e.id === 'tally' && e.disabled));
+  assert.ok(ROSTER.some((e) => e.id === 'cold' && e.disabled));
+  assert.ok(ROSTER.some((e) => e.id === 'shuck' && e.disabled));
 });
 
 check('inventory is exactly twenty carryables', () => {
@@ -366,7 +373,7 @@ check('specials match the monster', () => {
     watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
     mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
     taxidermist: ['worklamp'], grinner: ['salts'],
-    wraith: ['salt'], mourner: ['airfreshener'], cold: ['handwarmer'], inquisitor: ['soundgrenade'],
+    wraith: ['salt'], mourner: ['airfreshener'], cold: ['soulcandle'], inquisitor: ['soundgrenade'],
     sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
     wendigo: ['flare'], shuck: ['salts'], gashadokuro: ['bottle'],
   };
@@ -793,7 +800,7 @@ check('banish: hostess three flashlight catches', () => {
 });
 
 check('advice to hold still only comes from the blind ones', () => {
-  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['hollow', 'inquisitor']);
+  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['twins', 'hollow', 'inquisitor']);
   assert.equal(setup('watcher').monster.weakSight, true);
 });
 
@@ -853,7 +860,7 @@ check('watcher sight: nothing behind the creature', () => {
 
 check('twenty wildcards in the pool; twenty selectable mains', () => {
   assert.equal(WILDCARD_POOL.length, 20);
-  assert.equal(ROSTER.length, 20);
+  assert.equal(ACTIVE_ROSTER.length, 20);
   assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
   assert.equal(homeChance('hush', 'lodge', 'fuses'), 0.4);
   assert.equal(homeChance('shadow', 'mine', 'fuses'), 0.4);

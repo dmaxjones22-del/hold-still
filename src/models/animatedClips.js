@@ -77,6 +77,7 @@ function resolveBasicClip(kind, threat) {
       if (speed > 0.2) return { name: WALK, speed: Math.max(0.6, speed / 1.3) };
       return { name: IDLE };
     case 'inquisitor':
+    case 'understudy':
       if (st === 'interrogate') return { name: 'Interrogate', once: true };
       break;
     case 'caller':
@@ -174,6 +175,7 @@ export function resolveAnimatedMonsterClip(kind, threat) {
       if (st === 'attack' || st === 'hunt') return st === 'attack' ? { name: ATTACK } : move(threat);
       return move(threat);
     case 'hollow':
+    case 'lantern':
       if (st === 'entranced') return { name: 'Music Box' };
       if (st === 'listen' || st === 'alert') return { name: 'Hears you' };
       if (st === 'attack') return { name: ATTACK };
@@ -224,6 +226,7 @@ export function resolveAnimatedMonsterClip(kind, threat) {
       if (st === 'attack') return { name: ATTACK };
       return move(threat);
     case 'grinner':
+    case 'twins':
       if (st === 'recoil') return { name: 'Eyes open' };
       if (st === 'attack') return { name: ATTACK };
       if (threat.model?.grin > 0.5 || st === 'stalk') return { name: 'Staring' };
@@ -250,6 +253,7 @@ export function resolveAnimatedMonsterClip(kind, threat) {
       if (st === 'attack' || st === 'charge') return { name: ATTACK };
       return move(threat);
     case 'tenant':
+    case 'warden':
       if (threat._playLock) return { name: 'Lock a locker', once: true };
       if (st === 'attack' || st === 'ambush') return { name: ATTACK };
       return move(threat);

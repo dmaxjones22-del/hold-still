@@ -8,7 +8,7 @@
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 
 export const WILDCARD_POOL = [
-  'hunger', 'faceless', 'tenant', 'collector', 'hostess',
+  'hunger', 'faceless', 'warden', 'collector', 'hostess',
   'hush', 'shadow', 'puppeteer', 'swarm',
   'caller', 'reflection', 'illusioner',
   'llorona', 'kuchisake', 'domovoi', 'hungryghost', 'banshee', 'krasue', 'jorogumo', 'kappa',
@@ -16,8 +16,7 @@ export const WILDCARD_POOL = [
 
 /** Pairs that are confusing or unfair together. Main id → wildcards to skip. */
 export const INCOMPATIBLE = {
-  mimic: new Set(['faceless', 'echo', 'caller', 'illusioner']),
-  echo: new Set(['mimic', 'faceless']),
+  echo: new Set(['mimic', 'faceless', 'twins']),
   faceless: new Set(['mimic', 'echo']),
   hostess: new Set(['hostess']),
   collector: new Set(['collector']),
@@ -27,8 +26,13 @@ export const INCOMPATIBLE = {
   shadow: new Set(['shadow']),
   puppeteer: new Set(['puppeteer', 'faceless']),
   swarm: new Set(['swarm']),
-  moth: new Set(['swarm']),
-  rot: new Set(['hunger']),
+  moth: new Set(['swarm', 'lantern']),
+  lantern: new Set(['moth', 'shadow', 'hush']),
+  twins: new Set(['still', 'mimic', 'echo']),
+  understudy: new Set(['mimic']),
+  mimic: new Set(['faceless', 'echo', 'caller', 'illusioner', 'understudy', 'twins']),
+  warden: new Set(['rot', 'hostess', 'tenant']),
+  rot: new Set(['hunger', 'warden']),
   sleeper: new Set(['swarm']),
   grinner: new Set(['shuck']),
   shuck: new Set(['grinner']),
@@ -45,9 +49,13 @@ export const INCOMPATIBLE = {
  */
 export const AFFINITY = {
   tenant: {
+    weight: 0,
+    homes: [],
+  },
+  warden: {
     weight: 1,
     homes: [
-      { maps: ['school', 'hospital', 'original'], chance: 0.35 },
+      { maps: ['school', 'hospital', 'original', 'lodge'], chance: 0.34 },
     ],
   },
   hunger: {
@@ -175,6 +183,7 @@ export function wildcardScale(id) {
   if (id === 'echo') return { ...base, delayBonus: 2.5, speed: 0.7 };
   if (id === 'faceless') return { ...base, speed: 0.7, charge: 0.75 };
   if (id === 'tenant') return { ...base, lockRate: 0.55 };
+  if (id === 'warden') return { ...base, lockRate: 0.55, speed: 0.68 };
   if (id === 'collector') return { ...base, linger: 1.35, speed: 0.7 };
   if (id === 'hostess') return { ...base, undoRate: 0.6 };
   if (id === 'hush') return { ...base, speed: 0.7 };
@@ -280,9 +289,9 @@ export function rollWildcards({
   })();
 
   if (urlOverride === 'off' || urlOverride === '0' || urlOverride === 'false') return { ids: [], seed };
-  // Forced id for tests — ignores max (including 0).
-  if (urlOverride && WILDCARD_POOL.includes(urlOverride)) {
-    const ok = compatibleWildcards(mainId).includes(urlOverride);
+  // Forced id for tests — ignores max (including 0). Cut strays still resolve via ?wildcard=.
+  if (urlOverride && (WILDCARD_POOL.includes(urlOverride) || Object.hasOwn(AFFINITY, urlOverride))) {
+    const ok = compatibleWildcards(mainId).includes(urlOverride) || Object.hasOwn(AFFINITY, urlOverride);
     return { ids: ok ? [urlOverride] : [], seed };
   }
   if (maxSlots <= 0) return { ids: [], seed };

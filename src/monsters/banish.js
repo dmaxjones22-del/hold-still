@@ -5,6 +5,7 @@ export const BANISH_NAMES = {
   hunger: 'The Hunger',
   faceless: 'The Faceless',
   tenant: 'The Tenant',
+  warden: 'The Warden',
   collector: 'The Collector',
   hostess: 'The Hostess',
   hush: 'The Hush',

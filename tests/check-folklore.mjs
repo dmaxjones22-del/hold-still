@@ -26,7 +26,7 @@ const { Banshee } = await import('../src/monsters/banshee.js');
 const { Krasue } = await import('../src/monsters/krasue.js');
 const { Jorogumo } = await import('../src/monsters/jorogumo.js');
 const { Kappa } = await import('../src/monsters/kappa.js');
-const { ROSTER } = await import('../src/monsters/index.js');
+const { ROSTER, ACTIVE_ROSTER } = await import('../src/monsters/index.js');
 const { WILDCARD_POOL } = await import('../src/monsters/wildcard.js');
 const { BANISH_NAMES } = await import('../src/monsters/banish.js');
 const { noteStrayPleased, createRunStats } = await import('../src/progression/runStats.js');
@@ -87,7 +87,8 @@ function setup(kind) {
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
 
 check('roster is 20 / 20', () => {
-  assert.equal(ROSTER.length, 20);
+  assert.equal(ACTIVE_ROSTER.length, 20);
+  assert.ok(ROSTER.length > 20);
   assert.equal(WILDCARD_POOL.length, 20);
   for (const id of WILDCARD_POOL) assert.ok(BANISH_NAMES[id], id);
 });

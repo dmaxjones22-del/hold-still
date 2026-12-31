@@ -170,6 +170,43 @@ const TELLS = {
     },
   },
 
+  lantern: {
+    blurb: 'A wick pops in the dark, then hush — it hunts where the lamps die.',
+    update(ctx) {
+      const { audio, threat, strength, state, player, game } = ctx;
+      if (player && game?.level && !game.level.canSee(player.x, player.z, threat.x, threat.z)) return;
+      if (!tickTimer(state, 'in', ctx.dt, 1.6 - strength * 0.6, 3.2 - strength)) return;
+      softBurst(audio, fuzzyAt(threat, 2.4), { duration: 0.08, freq: 1900, type: 'bandpass', q: 6, gain: 0.6 + strength, echo: 0.3 });
+    },
+  },
+  twins: {
+    blurb: 'Two sets of breath: one still, one circling.',
+    update(ctx) {
+      const { audio, threat, strength, state, player, game } = ctx;
+      if (player && game?.level && !game.level.canSee(player.x, player.z, threat.x, threat.z)) return;
+      if (!tickTimer(state, 'in', ctx.dt, 1.8 - strength, 3.8 - strength * 1.2)) return;
+      softBurst(audio, fuzzyAt(threat, 3), { duration: 0.1, freq: 280, gain: 1.1 * strength, echo: 0.4 });
+      if (threat.watch) softTone(audio, { x: threat.watch.x, z: threat.watch.z }, { type: 'sine', from: 140, to: 110, duration: 0.3, gain: 0.06 * strength, echo: 0.5 });
+    },
+  },
+  understudy: {
+    blurb: 'Footfalls copy yours a half-beat late, then peel toward a locker.',
+    update(ctx) {
+      const { audio, threat, strength, state, player, game } = ctx;
+      if (player && game?.level && !game.level.canSee(player.x, player.z, threat.x, threat.z)) return;
+      if (!tickTimer(state, 'in', ctx.dt, 2 - strength, 4 - strength)) return;
+      softBurst(audio, fuzzyAt(threat, 2.8), { duration: 0.09, freq: 360, gain: 1.3 * strength, echo: 0.28 });
+    },
+  },
+  warden: {
+    blurb: 'A bolt slides. Somewhere a room goes dark.',
+    update(ctx) {
+      const { audio, threat, strength, state, player, game } = ctx;
+      if (player && game?.level && !game.level.canSee(player.x, player.z, threat.x, threat.z)) return;
+      if (!tickTimer(state, 'in', ctx.dt, 2.2 - strength, 4.4 - strength)) return;
+      softBurst(audio, fuzzyAt(threat, 4), { duration: 0.12, freq: 220, sweepTo: 90, type: 'lowpass', gain: 1.2 * strength, echo: 0.6 });
+    },
+  },
   moth: {
     blurb: 'Nearby lights buzz and flicker; dust motes thicken in the beam.',
     update(ctx) {

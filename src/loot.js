@@ -44,7 +44,7 @@ export function rollLootKind({ qualityMul = 1, rng = Math.random } = {}) {
       ...row,
       w: row.w * (1 + (i / QUALITY_TABLE.length) * (qualityMul - 1) * 2.2),
     }))
-    .filter((row) => knownItem(row.kind) || row.kind === 'bottle' || row.kind === 'battery');
+    .filter((row) => row.kind !== 'handwarmer' && (knownItem(row.kind) || row.kind === 'bottle' || row.kind === 'battery'));
   const total = rows.reduce((s, r) => s + r.w, 0);
   let n = rng() * total;
   for (const row of rows) {
