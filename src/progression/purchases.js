@@ -1,4 +1,4 @@
-import { PERK_UNLOCKS, SHOP_ITEMS, FREE_PERKS, unlockAllEnabled } from './config.js';
+import { PERK_UNLOCKS, SHOP_ITEMS, FREE_PERKS, maxedProfileEnabled, unlockAllEnabled } from './config.js';
 import { PERKS as PERK_DEFS } from '../perks.js';
 import { SHOP_ITEM_IDS } from './profile.js';
 import { loadoutSlotsForLevel } from './unlocks.js';
@@ -74,7 +74,7 @@ export function consumeEquippedForRun(store, equipped, level) {
 }
 
 export function canUnlockCosmetic(profile, id) {
-  return cosmeticUnlockOk(profile, id, { unlockAll: unlockAllEnabled() });
+  return cosmeticUnlockOk(profile, id, { unlockAll: unlockAllEnabled() || maxedProfileEnabled() });
 }
 
 export function purchaseCosmetic(store, id) {
