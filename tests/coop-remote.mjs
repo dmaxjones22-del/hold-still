@@ -3,11 +3,12 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { envPort, freePort } from './withGameServer.mjs';
 
-const PORT = Number(process.env.REMOTE_TEST_PORT) || 18092;
+const PORT = envPort('REMOTE_TEST_PORT') ?? await freePort();
 const SITE = `http://game.test:${PORT}`; // the setting is ignored on localhost, so the browser is given a name for it
 const LOCAL = `http://127.0.0.1:${PORT}`;
-const COOP_PORT = PORT + 1;
+const COOP_PORT = envPort('REMOTE_COOP_PORT') ?? await freePort();
 const COOP = `http://127.0.0.1:${COOP_PORT}`;
 const STRANGER = `http://localhost:${PORT}`; // the same pages, but not an origin the co-op server knows
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';

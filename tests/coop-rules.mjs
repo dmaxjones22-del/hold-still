@@ -1,10 +1,9 @@
 // Plays the co-op rules in real browsers through the real menus: who owns what, revives, both ways to win, and the UI.
 // Rendering is switched off and the game is stepped by a timer, because headless WebGL is far slower than real time.
-import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const PORT = Number(process.env.COOP_TEST_PORT) || 18090;
-const BASE = `http://127.0.0.1:${PORT}`;
+const { port: PORT, base: BASE, stop: stopServer } = await startGameServer({ port: envPort('COOP_TEST_PORT') });
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const ONLY = process.argv[2];
 
@@ -365,11 +364,12 @@ const tests = {
 
     await place(host, guest, { x: start.x + 1, z: start.z });
     await hold(guest, true);
+    await until(host, () => window.holdStill.coop.revives.size > 0);
     await wait(2000);
     await place(host, guest, { x: start.x + 3.2, z: start.z });
-    await wait(300);
+    await until(host, () => window.holdStill.coop.revives.size === 0, null, 4000);
     await place(host, guest, { x: start.x + 1, z: start.z });
-    const restarted = await timeUntilUp(host, 6000);
+    const restarted = await timeUntilUp(host, 8000);
     check('revive: walking off starts it again', restarted !== null && restarted > 2.6 && restarted < 4.2, restarted);
     await hold(guest, false);
 
@@ -918,6 +918,51 @@ const tests = {
     await Promise.all([room.page, guest].map((page) => page.context().close()));
   },
 
+  async wraithPossess() {
+    const { page: host, code } = await hostRoom('&monster=wraith&wildcard=off');
+    const guest = await joinRoom(code);
+    await startRound(host, guest);
+    const start = await START(host);
+    await place(host, host, start);
+    await place(host, guest, { x: start.x + 6, z: start.z });
+    const guestId = await guest.evaluate(() => window.holdStill.coop.playerId);
+    await host.evaluate((id) => {
+      const { coop, game } = window.holdStill;
+      coop.downRemote(id, 'claim', game.monster);
+      if (!coop.possess) return;
+      coop.possess.phase = 'hunt';
+      coop.possess.t = 0;
+      const victim = coop.remotes.get(id);
+      if (victim) victim._possessedClip = 'Possessed Walk';
+      game.monster.possessHidden = true;
+    }, guestId);
+    const before = await host.evaluate((id) => {
+      const r = window.holdStill.coop.remotes.get(id);
+      r.update(0.016);
+      return { x: r.x, z: r.z, tx: r.at.x, tz: r.at.z, lie: r.body.rotation.x, y: r.root.position.y, clip: r._possessedClip, downed: r.downed };
+    }, guestId);
+    for (let i = 0; i < 90; i++) {
+      await host.evaluate(() => window.holdStill.game.update(0.05, new Set()));
+    }
+    const after = await host.evaluate((id) => {
+      const r = window.holdStill.coop.remotes.get(id);
+      r.update(0.016);
+      const hostP = window.holdStill.game.player;
+      return {
+        x: r.x, z: r.z, tx: r.at.x, tz: r.at.z, lie: r.body.rotation.x, y: r.root.position.y,
+        clip: r._possessedClip, downed: r.downed, visible: r.root.visible,
+        dist: Math.hypot(r.x - hostP.x, r.z - hostP.z),
+        targetDist: Math.hypot(r.at.x - hostP.x, r.at.z - hostP.z),
+      };
+    }, guestId);
+    check('wraith possess: the risen body walks toward the living survivor',
+      after.downed && /^Possessed (Walk|Attack)$/.test(after.clip)
+      && after.lie === 0 && after.visible
+      && after.dist < 5.2 && after.targetDist < 5.2
+      && Math.hypot(after.x - before.x, after.z - before.z) > 0.8, { before, after });
+    await Promise.all([host, guest].map((page) => page.context().close()));
+  },
+
   async wildcardSync() {
     const room = await hostRoom('&wildcard=hush');
     const guest = await joinRoom(room.code);
@@ -1022,11 +1067,12 @@ const tests = {
     const room = await hostRoom('&map=school');
     await room.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     const guest = await joinRoom(room.code); // starts on another map, and only clicks Join once
-    const joined = await until(guest, () => window.ends && window.holdStill.coop.players.length === 2
+    const joined = await until(guest, () => window.holdStill?.coop?.players?.length === 2
+      && window.holdStill.ui.screen === 'lobby', null, 30000);
+    const hostSees = await until(room.page, () => window.holdStill.coop.players.length === 2
       && window.holdStill.ui.screen === 'lobby', null, 30000);
     check('map switch: a joiner lands in the lobby by themselves', joined && guest.url().includes('map=school'), guest.url());
-    await wait(500);
-    check('map switch: and appears once in it', await room.page.evaluate(() => window.holdStill.coop.players.length) === 2);
+    check('map switch: and appears once in it', hostSees && await room.page.evaluate(() => window.holdStill.coop.players.length) === 2);
     const repaints = await room.page.evaluate(async () => {
       const { coop } = window.holdStill;
       const { onLobby } = coop;
@@ -1067,9 +1113,6 @@ const tests = {
   },
 };
 
-const server = spawn(process.execPath, ['server/index.mjs'], {
-  env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: ['ignore', 'ignore', 'inherit'],
-});
 try {
   for (let i = 0; i < 100 && !(await fetch(`${BASE}/health`).then((r) => r.ok, () => false)); i++) await wait(100);
   browser = await chromium.launch({
@@ -1097,7 +1140,7 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 } finally {
   await browser?.close();
-  server.kill();
+  stopServer();
 }
 console.log(failures.length ? `\n${failures.length} failed` : '\nAll co-op rules hold.');
 process.exit(failures.length ? 1 : 0);

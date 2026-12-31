@@ -461,7 +461,7 @@ if (typeof document !== 'undefined') {
     if (!root) return;
     appearanceSlot = button.getAttribute('data-hpr-category');
     syncColorPicker(root, appearanceSlot);
-    globalThis.holdStillUI?._prepStage?.setCamera?.(appearanceSlot);
+    globalThis.holdStillUI?._prepStage?.setCamera?.('look');
     root.querySelectorAll('[data-hpr-category]').forEach(b => {
       const on = b === button;
       b.classList.toggle('active', on);

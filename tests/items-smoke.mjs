@@ -1,11 +1,10 @@
 // Spawns, picks up and uses every carryable item in a real browser, on the real renderer.
 // Usage: node tests/items-smoke.mjs   (ITEMS_SHOTS=folder also saves screenshots; ITEMS_TEST_PORT changes the port)
-import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { envPort, startGameServer } from './withGameServer.mjs';
 
-const PORT = Number(process.env.ITEMS_TEST_PORT) || 18095;
-const BASE = `http://127.0.0.1:${PORT}`;
+const { port: PORT, base: BASE, stop: stopServer } = await startGameServer({ port: envPort('ITEMS_TEST_PORT') });
 const SHOTS = process.env.ITEMS_SHOTS;
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const KINDS = ['bottle', 'battery', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare', 'salts', 'mirror', 'worklamp'];
@@ -19,10 +18,8 @@ function check(name, ok, detail) {
   if (!ok) failures.push(name);
 }
 
-const server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, DATABASE_URL: '', PORT: String(PORT) }, stdio: 'ignore' });
 let browser;
 try {
-  for (let i = 0; i < 50 && !(await fetch(`${BASE}/health`).then((r) => r.ok, () => false)); i++) await new Promise((done) => setTimeout(done, 100));
   browser = await chromium.launch({
     headless: true,
     executablePath: CHROME,
@@ -59,16 +56,28 @@ try {
   for (const kind of KINDS) {
     const placed = await page.evaluate(async (what) => {
       const { FLOOR_SCALE } = await import('/src/itemModels.js');
+      const { itemMesh } = await import('/src/items.js');
       const { game } = window.holdStill;
       const { player, world, level } = game;
       player.inventory.reset();
-      const item = world.items.find((entry) => entry.kind === what);
-      if (!item) return null;
+      let item = world.items.find((entry) => entry.kind === what && !entry.pendingSearch)
+        ?? world.items.find((entry) => entry.kind === what);
+      if (!item) {
+        const spawn = level.find('S')[0];
+        const object = itemMesh(what);
+        item = { kind: what, x: spawn.x, y: spawn.y + 0.04, z: spawn.z, object, taken: false };
+        world.items.push(item);
+        world.place(object, item.x, item.y, item.z, 0, world.group);
+        game.interactables.push(item);
+      }
+      item.pendingSearch = false;
+      if (!game.interactables.includes(item)) game.interactables.push(item);
       world.items.forEach((other) => { if (other !== item && Math.hypot(other.x - item.x, other.z - item.z) < 2.5) world.setTaken(other, true); });
       world.setTaken(item, false);
       const spot = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => i * Math.PI / 4)
         .map((turn) => ({ x: item.x + Math.sin(turn) * 1.1, z: item.z + Math.cos(turn) * 1.1 }))
         .find(({ x, z }) => !level.blocksMovement(level.cellAt(x, z)) && level.canWalk(item.x, item.z, x, z, 0.3));
+      if (!spot) return { mode: game.mode, target: game.target?.kind, missingSpot: true };
       Object.assign(player, { ...spot, velocity: { x: 0, z: 0 }, yaw: Math.atan2(spot.x - item.x, spot.z - item.z), pitch: -0.95, flashlightOn: true, battery: 0.3 });
       run(0.6);
       const names = [];
@@ -95,7 +104,7 @@ try {
       const before = { battery: player.battery };
       game.act('use');
       const thrown = what === 'bottle' ? world.flying.length : activeItems.active.filter((item) => item.kind === what).length;
-      const [item] = activeItems.active;
+      const item = activeItems.active.find((entry) => entry.kind === what);
       run(1);
       return {
         thrown,
@@ -105,13 +114,13 @@ try {
           bottle: () => world.flying.length === 0 && world.shards.length > 0,
           battery: () => player.battery > before.battery + 0.3,
           adrenaline: () => player.adrenaline > 0,
-          soundgrenade: () => item.landed && !activeItems.active.includes(item),
-          musicbox: () => item.landed && item.rings > 0,
-          flare: () => item.landed && activeItems.lightOf(item).intensity > 10 && item.mesh.getObjectByName('flame').scale.x > 0.5,
-          snare: () => item.landed && !item.sprung && Math.abs(item.mesh.getObjectByName('jawFront').rotation.x) < 1e-6,
+          soundgrenade: () => item?.landed && !activeItems.active.includes(item),
+          musicbox: () => item?.landed && item.rings > 0,
+          flare: () => item?.landed && activeItems.lightOf(item).intensity > 10 && item.mesh.getObjectByName('flame').scale.x > 0.5,
+          snare: () => item?.landed && !item.sprung && Math.abs(item.mesh.getObjectByName('jawFront').rotation.x) < 1e-6,
           salts: () => player.saltsFor > 0,
           mirror: () => player.mirrorFor > 0,
-          worklamp: () => item.landed && activeItems.lightOf(item).intensity > 10,
+          worklamp: () => item?.landed && activeItems.lightOf(item).intensity > 10,
         }[what](),
       };
     }, kind);
@@ -121,7 +130,9 @@ try {
     if (LASTING.includes(kind)) {
       await page.evaluate(() => {
         const { player, activeItems } = window.holdStill.game;
-        const { position } = activeItems.active[0].mesh;
+        const item = activeItems.active[0];
+        if (!item?.mesh) return;
+        const { position } = item.mesh;
         const back = Math.hypot(player.x - position.x, player.z - position.z);
         Object.assign(player, { yaw: Math.atan2(player.x - position.x, player.z - position.z), pitch: -Math.atan2(1.6, back) });
         run(0.2);
@@ -131,7 +142,8 @@ try {
     if (kind === 'snare') {
       const jaws = await page.evaluate(() => {
         const { game } = window.holdStill;
-        const [item] = game.activeItems.active;
+        const item = game.activeItems.active[0];
+        if (!item?.mesh) return { sprung: false };
         Object.assign(game.monster, { x: item.mesh.position.x, z: item.mesh.position.z });
         run(0.5);
         return { sprung: item.sprung, front: item.mesh.getObjectByName('jawFront').rotation.x, back: item.mesh.getObjectByName('jawBack').rotation.x };
@@ -201,7 +213,7 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 } finally {
   await browser?.close();
-  server.kill();
+  stopServer();
 }
 console.log(failures.length ? `${failures.length} item check(s) failed` : 'Item smoke checks passed.');
 process.exit(failures.length ? 1 : 0);
