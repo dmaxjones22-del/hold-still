@@ -79,6 +79,8 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
     box.open = false;
     box.holdable = true;
     box.openness = 0;
+    const salvage = Number(mods.salvageMul);
+    if (Number.isFinite(salvage) && salvage > 0) box.hold.seconds = SEARCH_SECONDS * salvage;
     box.hold.reset();
     if (box.disabled) continue;
     if (box.lid) box.lid.rotation.y = 0;

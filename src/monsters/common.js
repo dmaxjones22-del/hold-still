@@ -104,7 +104,7 @@ export class Walker {
     if (this.distanceTo(target) < arrive) return true;
     const next = this.throughWalls ? target : this.nextWaypoint(target, dt);
     const distance = this.distanceTo(next) || 1;
-    const pace = easePace(this, next, speed * (1 + this.anger * 0.12), dt);
+    const pace = easePace(this, next, speed * (this.handicapSpeedMul ?? 1) * (1 + this.anger * 0.12), dt);
     const step = Math.min(pace * dt, distance);
     this.turnTowards(next, dt * 8);
     this.x += ((next.x - this.x) / distance) * step;

@@ -34,7 +34,7 @@ export function unlockAllEnabled() {
   return false;
 }
 
-export const PROFILE_VERSION = 4;
+export const PROFILE_VERSION = 5;
 export const PROFILE_STORAGE_KEY = 'holdStill.progression.profile.v1';
 export const MAX_LEVEL = 50;
 export const CHARM_SLOT_LEVEL = 15;
@@ -126,6 +126,7 @@ export const PAYOUTS = {
   strayRemoved: { xp: 24, marks: 14 },
   strayPleased: { xp: 24, marks: 14 },
   firstEscapeThreat: { xp: 36, marks: 22 },
+  firstClearChapter: { xp: 120, marks: 60 },
 };
 
 /** Harder mains pay more. Upcoming ids listed so later PRs inherit the table. */

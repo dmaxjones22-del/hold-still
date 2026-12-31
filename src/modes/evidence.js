@@ -83,8 +83,11 @@ function buildEye() {
 }
 
 export function setup(o) {
-  const anchors = resolveModeAnchors(o.game.level, 'evidence', { avoid: o.itemSpots() });
-  o.photosNeeded = EVIDENCE_NEEDED;
+  o.photosNeeded = o.game.handicap?.evidenceNeeded ?? EVIDENCE_NEEDED;
+  const anchors = resolveModeAnchors(o.game.level, 'evidence', {
+    avoid: o.itemSpots(),
+    extraCounts: { anomalies: o.photosNeeded },
+  });
   o.flashes = 0;
   o.flashSpot = { x: 0, z: 0 };
   o.flashedAt = -Infinity;

@@ -204,6 +204,7 @@ export function lootModifiers(perkMods = {}, charms = []) {
   let qualityMul = Number(perkMods.lootQualityMul) > 0 ? perkMods.lootQualityMul : 1;
   let countMul = Number(perkMods.lootCountMul) > 0 ? perkMods.lootCountMul : 1;
   const spawnMul = Number(perkMods.containerSpawnMul) > 0 ? perkMods.containerSpawnMul : 1;
+  const salvageMul = Number(perkMods.salvageMul) > 0 ? perkMods.salvageMul : 1;
   const charmMods = charms && typeof charms === 'object' && !Array.isArray(charms) ? charms : null;
   const ids = new Set([
     ...(Array.isArray(charms) ? charms : []),
@@ -211,7 +212,7 @@ export function lootModifiers(perkMods = {}, charms = []) {
   ]);
   if (charmMods?.lootQualityMul > 0) qualityMul *= charmMods.lootQualityMul;
   else if (ids.has('rabbitsFoot') || ids.has('rabbitFoot') || perkMods.rabbitsFoot) qualityMul *= 1.12;
-  return { qualityMul, countMul, containerSpawnMul: spawnMul };
+  return { qualityMul, countMul, containerSpawnMul: spawnMul, salvageMul };
 }
 
 export function seededRandom(seed) {

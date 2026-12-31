@@ -20,6 +20,7 @@ import {
   cleanAppearanceColors,
 } from '../cosmetics.js';
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
+import { CHAPTER_COUNT, cleanCompletedChapters } from '../campaign/progress.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -43,6 +44,7 @@ function defaultProfile() {
     appearanceColors: {},
     cleanEscapes: {},
     hungTrophies: {},
+    completedChapters: [],
     stats: {
       runs: 0,
       escapes: 0,
@@ -126,6 +128,7 @@ export function migrateProfile(raw) {
     if (n) p.cleanEscapes[k] = n;
   }
   p.hungTrophies = cleanHungTrophies(p.hungTrophies);
+  p.completedChapters = cleanCompletedChapters(p.completedChapters);
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -150,6 +153,7 @@ export function applyMaxedProfile(profile) {
   p.unlockedCosmetics = cleanUnlockedCosmetics([...COSMETIC_IDS]);
   p.completedChallenges = [...CHALLENGE_ID_SET];
   p.cleanEscapes = maxedCleanEscapes();
+  p.completedChapters = cleanCompletedChapters(Array.from({ length: CHAPTER_COUNT }, (_, i) => i + 1));
   p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: MAX_LEVEL }, p.equippedCosmetics);
   p.appearanceColors = cleanAppearanceColors(p.appearanceColors, p.equippedCosmetics);
   return p;
@@ -167,6 +171,7 @@ export function keepStoredProgress(incoming, stored) {
   next.completedChallenges = real.completedChallenges;
   next.firstEscapes = real.firstEscapes;
   next.cleanEscapes = real.cleanEscapes;
+  next.completedChapters = real.completedChapters;
   return next;
 }
 
@@ -205,6 +210,7 @@ export function mergeProfiles(local, remote) {
     appearanceColors: Object.keys(a.appearanceColors ?? {}).length ? a.appearanceColors : b.appearanceColors,
     cleanEscapes: mergeCleanEscapes(a.cleanEscapes, b.cleanEscapes),
     hungTrophies: mergeHungTrophies(a.hungTrophies, b.hungTrophies),
+    completedChapters: cleanCompletedChapters([...(a.completedChapters ?? []), ...(b.completedChapters ?? [])]),
     stats,
   });
 }
@@ -353,6 +359,13 @@ export class ProfileStore {
 
   isCharmUnlocked(id) {
     return this.get().unlockedCharms.includes(id);
+  }
+
+  completeCampaignChapter(id) {
+    const d = this.stored();
+    d.completedChapters = cleanCompletedChapters([...(d.completedChapters ?? []), id]);
+    this.save(d, { asStored: true });
+    return this.get();
   }
 
   unlockCharms(ids) {

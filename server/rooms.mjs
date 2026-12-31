@@ -387,6 +387,7 @@ export class RoomHub {
         mission: cleanSetting(msg.mission, 'fuses'),
         wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
+        campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
       },
       players: [this.#newPlayer(conn, token)],
       version: 1,
@@ -571,7 +572,7 @@ export class RoomHub {
       const out = [];
       if (room.hostId !== conn.playerId) return { room, out };
       if (msg.type === 'setSettings' && room.phase === 'lobby') {
-        const { map, mapSeed, monster, mission, wildcardMax, wildcardChance } = room.settings;
+        const { map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter } = room.settings;
         room.settings = {
           map: cleanSetting(msg.map, map),
           mapSeed: (() => {
@@ -582,6 +583,7 @@ export class RoomHub {
           mission: cleanSetting(msg.mission, mission),
           wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
+          campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {

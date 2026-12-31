@@ -3,7 +3,7 @@
 /** Dawn: seconds until sunrise. Keep it between the two limits. */
 export const DAWN_SECONDS_DEFAULT = 7 * 60;
 export const DAWN_SECONDS_MIN = 6 * 60;
-export const DAWN_SECONDS_MAX = 8 * 60;
+export const DAWN_SECONDS_MAX = 490;
 /** Dawn: seconds between the monster being drawn towards someone, early in the night and right before sunrise. */
 export const DAWN_RESTLESS_EARLY = 50;
 export const DAWN_RESTLESS_LATE = 14;

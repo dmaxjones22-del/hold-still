@@ -15,6 +15,7 @@ import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
 import { applyCharmsToPlayer, tryLastBreath } from '../charms.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
+import { chapterById } from '../campaign/chapters.js';
 import { taintCleanEscape, cleanHungTrophies } from '../trophies.js';
 import { setTrophyLod, trophyLodDistance } from '../cosmeticView.js';
 import { spectateCameraOffset } from './spectateCam.js';
@@ -223,6 +224,9 @@ export class CoopSession {
           hungTrophies: info?.hungTrophies, profile: { cleanEscapes: info?.cleanEscapes ?? {} },
         });
         applyRemoteLoadout(remote, loadouts[id] ?? rosterLoadout ?? []);
+        const extra = chapterById(this.game.campaignChapter)?.extraItem;
+        if (extra) applyRemoteLoadout(remote, [extra]);
+        remote.handicapSenseMul = this.game.handicap?.senseMul ?? 1;
       }
     });
   }
@@ -249,11 +253,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter });
   }
 
   joinGame({ code, name }) {
@@ -464,6 +468,8 @@ export class CoopSession {
       mapId: game.level.map?.id ?? 'original',
       mapSeed: game.level.map?.seed ?? this.settings?.mapSeed ?? null,
       teamTainted: !!game.runStats?.teamTainted,
+      handicap: game.handicap ?? null,
+      campaignChapter: game.campaignChapter || 0,
     };
     this.cries = [];
     this.hits = [];
@@ -475,6 +481,11 @@ export class CoopSession {
   applySnapshot(state) {
     const { game } = this;
     game.seconds = state.seconds;
+    if (state.campaignChapter) game.campaignChapter = state.campaignChapter;
+    if (state.handicap) {
+      game.handicap = state.handicap;
+      if (game.player) game.player.handicapSenseMul = state.handicap.senseMul;
+    }
     const nextWild = Array.isArray(state.wildcards)
       ? state.wildcards
       : (state.wildcard ? [state.wildcard] : []);
@@ -897,7 +908,8 @@ export class CoopSession {
   reviveSeconds(targetId = this.reviveTarget?.id) {
     const mul = this.game.perkMods?.reviveSpeedMul ?? 1;
     const downs = Math.max(0, (this.downCounts.get(targetId) ?? 1) - 1);
-    return reviveDuration(REVIVE_SECONDS, downs, mul);
+    const base = this.game.handicap?.reviveSeconds ?? REVIVE_SECONDS;
+    return reviveDuration(base, downs, mul);
   }
 
   onLocalCaught(reason, by = null) {

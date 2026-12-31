@@ -37,6 +37,9 @@ import { createRunStats, noteStrayRemoved } from './progression/runStats.js';
 import { taintCleanEscape } from './trophies.js';
 import { SLIDE_NOISE } from './slide.js';
 import { clearCameraFromRagdolls } from './models/ragdollCam.js';
+import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
+import { strayPolicyForChapter } from './campaign/strays.js';
+import { chapterById } from './campaign/chapters.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -100,6 +103,8 @@ export class Game {
     this.wildcardId = null;
     this.wildcardMax = 1;
     this.wildcardChance = 0.35;
+    this.campaignChapter = 0;
+    this.handicap = handicapForPlayers(1);
     this.wildcardRevealed = false;
     this.banished = [];
     // Monsters only know about x and z; this carries whichever one is out there up stairs and onto platforms.
@@ -233,6 +238,10 @@ export class Game {
     applyCharmsToPlayer(this.player, equippedCharms);
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
+    const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
+    this.campaignChapter = chapterById(chapterRaw)?.id ?? 0;
+    this.handicap = handicapForPlayers(startingPlayerCount(this));
+    applyHandicapToGame(this, this.handicap);
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
     this.bindInteractables();
@@ -280,11 +289,17 @@ export class Game {
     const urlMaxRaw = params?.get('wildcards') ?? params?.get('strays');
     const urlChanceRaw = params?.get('wildcardChance');
     const coopSettings = this.coop?.active ? this.coop.settings : null;
-    const max = coopSettings?.wildcardMax ?? this.wildcardMax ?? 1;
-    const chancePct = coopSettings?.wildcardChance ?? (this.wildcardChance <= 1 ? this.wildcardChance * 100 : this.wildcardChance);
+    const campaign = this.campaignChapter ? strayPolicyForChapter(this.campaignChapter) : null;
+    const max = campaign
+      ? campaign.max
+      : (coopSettings?.wildcardMax ?? this.wildcardMax ?? 1);
+    const chancePct = campaign
+      ? campaign.chance * 100
+      : (coopSettings?.wildcardChance ?? (this.wildcardChance <= 1 ? this.wildcardChance * 100 : this.wildcardChance));
     const rollSeed = (seed ?? ((Math.random() * 1e9) | 0)) ^ 0xA5A5;
     const mapId = this.level.map?.id ?? 'original';
     const missionId = this.objectives?.mission ?? 'fuses';
+    const strayMul = this.handicap?.strayChanceMul ?? 1;
     const { ids } = rollWildcards({
       mainId: this.monster.kind,
       mapId,
@@ -295,6 +310,8 @@ export class Game {
       urlMax: urlMaxRaw != null ? Number(urlMaxRaw) : null,
       urlChance: urlChanceRaw != null ? Number(urlChanceRaw) : null,
       seed: rollSeed,
+      allowedPool: campaign?.pool ?? null,
+      chanceMul: strayMul,
     });
     // Store ids for ensureRunModels; spawn after GLBs load (applyRunModelsLoaded).
     this.wildcardIds = ids;

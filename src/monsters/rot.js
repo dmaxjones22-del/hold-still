@@ -135,7 +135,8 @@ export class Rot extends PartyWalker {
     const { level } = this;
     this.noises = this.noises.filter((noise) => noise.until > this.alive);
     const room = Math.floor(level.floor.length * MOST_OF_FLOOR) - this.cells.size;
-    const count = Math.min(room, MOST_PER_WAVE, 1 + Math.floor(this.alive / 80) + Math.round(this.anger));
+    const spreadMul = this.handicapSpreadMul ?? 1;
+    const count = Math.min(room, MOST_PER_WAVE, Math.max(1, Math.round((1 + Math.floor(this.alive / 80) + Math.round(this.anger)) * spreadMul)));
     const [start] = level.find('S');
     const pull = [
       ...party.map((s) => ({ x: s.x, z: s.z, weight: 1 + (this.game?.worldEffects?.heatOf(s) ?? 0) * 2 })),

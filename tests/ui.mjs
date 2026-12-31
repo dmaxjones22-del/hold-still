@@ -119,7 +119,7 @@ const difference = (page, ...shots) => page.evaluate(async (sources) => {
 const tests = {
   async highlight() {
     const page = await openPage('/?debug', { reducedMotion: 'reduce' });
-    check('highlight: Play solo has it at first, for the keyboard', (await lit(page)).join() === '0', await lit(page));
+    check('highlight: Campaign has it at first, for the keyboard', (await lit(page)).join() === '0', await lit(page));
     const settingsIdx = String(await page.evaluate(() => {
       const { root } = window.holdStill.ui;
       const buttons = [...root.querySelectorAll('.modal .btn, .screen-view button')].filter((b) => b.offsetParent && !b.closest('[inert]'));

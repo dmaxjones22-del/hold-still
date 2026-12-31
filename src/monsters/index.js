@@ -9,6 +9,7 @@
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
 import { DISABLED_MAINS } from './disabledRoster.js';
+import { applyHandicapToGame } from '../campaign/handicaps.js';
 import { StillOne } from './stillOne.js';
 import { Hollow } from './hollow.js';
 import { LanternMan } from './lantern.js';
@@ -481,6 +482,7 @@ export function applyRunModelsLoaded(game) {
     if (w.kind === 'puppeteer') w.model?.attachPerch?.(game.scene, w.knot ?? w.perch);
     if (w.kind === 'jorogumo') w.animate?.(0);
   }
+  if (game.handicap) applyHandicapToGame(game, game.handicap);
 }
 
 export async function prepareRunModels(game, onProgress) {
