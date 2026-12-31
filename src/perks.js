@@ -294,6 +294,7 @@ function resizeInventory(player, slots) {
   const cur = player.inventory.slots.slice(0, slots);
   while (cur.length < slots) cur.push(null);
   player.inventory.slots = cur;
+  player.inventory.charges = cur.map((_, i) => player.inventory.charges?.[i] ?? null);
   if (player.inventory.selected >= slots) player.inventory.selected = 0;
 }
 

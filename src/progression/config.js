@@ -146,6 +146,7 @@ export const MONSTER_DIFFICULTY = {
   inquisitor: 1.22,
   sleeper: 1.16,
   rot: 1.14,
+  echo: 1.13,
 };
 
 /** Multipliers applied to XP and Marks together. */

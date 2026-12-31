@@ -30,10 +30,71 @@ function move(threat, idle = IDLE, walk = WALK, run = RUN) {
   return { name: idle };
 }
 
+/** Clip for each creature whose GLB has no Stunned clip. Its kill falls back to `attack` until it has kill clips. */
+const BASIC_SETS = {
+  wraith: { attack: 'Lunge', run: 'Fly', walk: 'Drift' },
+  mourner: { attack: ATTACK, run: RUN },
+  cold: { attack: ATTACK, run: RUN },
+  inquisitor: { attack: ATTACK, run: RUN },
+  caller: { attack: ATTACK, run: RUN },
+  reflection: { attack: ATTACK, run: RUN },
+  sleeper: { attack: ATTACK, run: 'Sprint' },
+  illusioner: { attack: ATTACK, run: 'Rush', walk: 'Glide' },
+};
+
+export const fallbackKillClip = (kind) => BASIC_SETS[kind]?.attack ?? 'kill';
+
+function resolveBasicClip(kind, threat) {
+  const { attack, run, walk = WALK, idle = IDLE } = BASIC_SETS[kind];
+  const st = threat.state;
+  const speed = threat.speed ?? 0;
+  if (threat._playKill) return { name: attack, once: true };
+  if ((threat.frenzyFor ?? 0) > 0) return { name: run, speed: 1.5 };
+  if (st === 'stunned' || (threat.snareHold ?? 0) > 0) return { name: IDLE, speed: 0.35 };
+  switch (kind) {
+    case 'wraith':
+      if (st === 'windup') return { name: 'Wind-up', once: true };
+      if (st === 'fly') return { name: 'Fly' };
+      if (st === 'lunge') return { name: 'Lunge', once: true };
+      if (threat.inWall) return { name: 'Through a wall' };
+      return speed > 0.2 ? { name: 'Drift' } : { name: IDLE };
+    case 'mourner':
+      if (st === 'sniff' || st === 'search') return { name: 'Sniff' };
+      break;
+    case 'cold':
+      if (speed > 2.2) return { name: RUN, speed: speed / 2.8 };
+      if (speed > 0.2) return { name: WALK, speed: Math.max(0.6, speed / 1.3) };
+      return { name: IDLE };
+    case 'inquisitor':
+      if (st === 'interrogate') return { name: 'Interrogate', once: true };
+      break;
+    case 'caller':
+      if (st === 'call') return { name: 'Call', once: true };
+      break;
+    case 'reflection':
+      if (st === 'step-out' || threat.grinning) return speed > WALK_AT ? move(threat) : { name: 'Grin', once: true };
+      break;
+    case 'sleeper':
+      if (st === 'asleep') return { name: 'Asleep' };
+      if (st === 'stirring') return { name: 'Stirring', once: true };
+      if (st === 'rise') return { name: 'Rise', once: true };
+      if (st === 'chase') return speed > 0.4 ? { name: 'Sprint', speed: Math.min(1.4, speed / 5) } : { name: IDLE };
+      break;
+    case 'illusioner':
+      if (st === 'windup') return { name: attack, once: true };
+      if (st === 'haze') return { name: 'Haze drops', once: true };
+      if (st === 'stalk') return speed > 0.3 ? { name: 'Rush' } : { name: IDLE };
+      if (st === 'wander') return speed > 0.2 ? { name: 'Glide' } : { name: IDLE };
+      break;
+  }
+  return move(threat, idle, walk, run);
+}
+
 export function resolveAnimatedMonsterClip(kind, threat) {
   if (threat._playKill && threat._killClipName) {
     return { name: threat._killClipName, once: true, speed: 1 };
   }
+  if (BASIC_SETS[kind]) return resolveBasicClip(kind, threat);
   const stun = stunned(threat) ?? snared(threat) ?? frenzy(threat);
   if (stun) return stun;
 
@@ -168,7 +229,14 @@ export function resolveAnimatedMonsterClip(kind, threat) {
 
 export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   void variantKey;
-  if (remote._pairedKillClip) return { name: remote._pairedKillClip, once: true, pairedCoop: true };
+  if (remote._possessedClip) {
+    const name = remote._possessedClip;
+    const loop = name === 'Possessed Idle' || name === 'Possessed Walk';
+    return { name, once: !loop, pairedPossessed: true };
+  }
+  if (remote._pairedKillClip) {
+    return { name: remote._pairedKillClip, once: !remote._pairedKillLoop, pairedCoop: true, loop: !!remote._pairedKillLoop };
+  }
   if (remote._playDeath) return { name: 'Death', once: true };
   if (remote.sliding) return { name: 'Hurt', speed: 0.35 };
   if (remote.downed) return { name: 'Hurt', speed: 0.2 };

@@ -18,7 +18,8 @@ SCREENS = Path(os.environ.get("SCREENS_DIR", Path(__file__).resolve().parent.par
 SCREENS.mkdir(parents=True, exist_ok=True)
 
 MAPS = ["original", "flooded", "school", "mine", "forest", "warehouse", "hospital", "farm", "subway", "lodge"]
-MONSTERS = ["watcher", "still", "hollow", "crawler", "mimic", "tally", "moth", "lullaby", "taxidermist", "grinner"]
+MONSTERS = ["watcher", "still", "hollow", "crawler", "mimic", "tally", "moth", "lullaby", "taxidermist", "grinner",
+            "wraith", "mourner", "cold", "inquisitor", "sleeper", "rot"]
 WILDCARDS = ["hunger", "faceless", "tenant", "collector", "hostess", "echo", "hush", "shadow", "puppeteer", "swarm"]
 MISSIONS = ["fuses", "keycard", "radio", "rescue", "dawn", "getaway", "evidence", "beacons", "supply", "lockdown"]
 

@@ -151,7 +151,7 @@ export function clearSaltsClouds(game) {
  * Wildcards get proportionally shorter stun/frenzy (~65%); immunity stays full length.
  */
 export function exposeToSalts(threat, game) {
-  if (!threat || threat.banished) return false;
+  if (!threat || threat.banished || threat.bodiless || threat.state === 'asleep') return false;
   const now = game?.seconds ?? threat.alive ?? 0;
   if ((threat.saltsImmuneUntil ?? 0) > now) return false;
   if ((threat.saltsStunFor ?? 0) > 0 || (threat.frenzyFor ?? 0) > 0) return false;

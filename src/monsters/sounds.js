@@ -158,6 +158,85 @@ export const Sounds = {
   swarmBurn(audio, monster, weight = 1) {
     audio.burst({ at: at(monster), duration: 0.4, freq: 600, sweepTo: 200, gain: 4 * weight, echo: 0.7 });
   },
+  wraithRise(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 1.3, freq: 300, sweepTo: 1500, type: 'bandpass', q: 2.5, gain: 2.4 * weight, attack: 0.7, echo: 0.9 });
+    audio.tone({ at: at(monster), type: 'sine', from: 140, to: 420, duration: 1.3, gain: 0.3 * weight, attack: 0.6, echo: 0.9 });
+  },
+  wraithFly(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 1.1, freq: 1600, sweepTo: 500, type: 'bandpass', q: 1.2, gain: 3.6 * weight, attack: 0.05, echo: 0.8 });
+    audio.tone({ at: at(monster), type: 'triangle', from: 760, to: 240, duration: 0.9, gain: 0.4 * weight, echo: 0.9 });
+  },
+  wraithLunge(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.45, freq: 2200, sweepTo: 260, gain: 4 * weight, echo: 0.8 });
+  },
+  wraithRecoil(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.5, freq: 4200, type: 'highpass', gain: 1.6 * weight, echo: 0.5 });
+    audio.tone({ at: at(monster), type: 'sine', from: 620, to: 180, duration: 0.6, gain: 0.35 * weight, echo: 0.8 });
+  },
+  mournerSniff(audio, monster, weight = 1) {
+    for (let i = 0; i < 4; i++) {
+      audio.burst({ at: at(monster), duration: 0.2, freq: 700, sweepTo: 1300, type: 'bandpass', q: 2.4, gain: 1.8 * weight, attack: 0.09, delay: i * 0.28, echo: 0.3 });
+    }
+  },
+  mournerSob(audio, monster, weight = 1) {
+    for (let i = 0; i < 3; i++) {
+      audio.tone({ at: at(monster), type: 'triangle', from: 420 - i * 40, to: 300 - i * 40, duration: 0.32, gain: 0.3 * weight, attack: 0.08, delay: i * 0.36, echo: 0.8 });
+    }
+  },
+  iceCreak(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 240, to: 130, duration: 0.7, gain: 0.14 * weight, echo: 0.7 });
+    for (let i = 0; i < 4; i++) audio.burst({ at: at(monster), duration: 0.04, freq: rand(2600, 4200), type: 'bandpass', q: 6, gain: 1.5 * weight, delay: rand(0, 0.7), echo: 0.5 });
+  },
+  chainSettle(audio, monster, weight = 1) {
+    for (let i = 0; i < 4; i++) audio.burst({ at: at(monster), duration: 0.05, freq: 2300 + i * 240, type: 'bandpass', q: 7, gain: 1.6 * weight, delay: i * 0.08, echo: 0.5 });
+  },
+  chainPull(audio, monster, weight = 1) {
+    for (let i = 0; i < 9; i++) audio.burst({ at: at(monster), duration: 0.05, freq: rand(1900, 3400), type: 'bandpass', q: 6, gain: 2.4 * weight, delay: i * 0.045, echo: 0.5 });
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 90, to: 150, duration: 0.5, gain: 0.4 * weight, echo: 0.6 });
+  },
+  interrogate(audio, monster, weight = 1) {
+    for (let i = 0; i < 6; i++) audio.tone({ at: at(monster), type: 'sawtooth', from: rand(95, 130), to: 80, duration: 0.3, gain: 0.35 * weight, attack: 0.05, delay: i * 0.55, echo: 0.6 });
+  },
+  sleeperWake(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 1.6, freq: 260, sweepTo: 900, type: 'bandpass', q: 1.4, gain: 4 * weight, attack: 0.9, echo: 0.9 });
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 55, to: 160, duration: 1.7, gain: 0.7 * weight, attack: 0.6, echo: 1 });
+  },
+  rotSizzle(audio, monster, weight = 1) {
+    audio.burst({ at: at(monster), duration: 0.8, freq: 3600, sweepTo: 1800, type: 'highpass', gain: 1.4 * weight, attack: 0.03, echo: 0.3 });
+  },
+  /** Two of the same muffled words, one after the other. */
+  callerVoice(audio, monster, weight = 1) {
+    for (const start of [0, 0.95]) {
+      [230, 270, 205].forEach((note, i) => {
+        audio.tone({ at: at(monster), type: 'triangle', from: note, to: note * 0.86, duration: 0.2, gain: 0.45 * weight, attack: 0.04, delay: start + i * 0.22, echo: 0.8 });
+        audio.burst({ at: at(monster), duration: 0.16, freq: 900 + i * 260, type: 'bandpass', q: 4, gain: 1.3 * weight, attack: 0.04, delay: start + i * 0.22, echo: 0.6 });
+      });
+    }
+  },
+  callerUnhinge(audio, monster, weight = 1) {
+    for (let i = 0; i < 5; i++) audio.burst({ at: at(monster), duration: 0.05, freq: 1100 - i * 120, type: 'bandpass', q: 3, gain: 2.8 * weight, delay: i * 0.06, echo: 0.4 });
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 240, to: 620, duration: 0.9, gain: 0.55 * weight, attack: 0.25, echo: 0.9 });
+  },
+  callerHangUp(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'square', from: 420, to: 60, duration: 0.35, gain: 0.35 * weight, echo: 0.5 });
+  },
+  glassStep(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 1500, to: 900, duration: 0.7, gain: 0.25 * weight, attack: 0.15, echo: 0.8 });
+    audio.burst({ at: at(monster), duration: 0.5, freq: 3000, sweepTo: 1200, type: 'bandpass', q: 3, gain: 1.8 * weight, attack: 0.2, echo: 0.6 });
+  },
+  glassCrack(audio, monster, weight = 1) {
+    for (let i = 0; i < 3; i++) audio.burst({ at: at(monster), duration: 0.05, freq: 4200 - i * 700, type: 'bandpass', q: 4, gain: 3 * weight, delay: i * 0.06, echo: 0.6 });
+  },
+  fakeVanish(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sine', from: 900, to: 1900, duration: 0.3, gain: 0.2 * weight, echo: 0.7 });
+  },
+  fakeScream(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 1300, to: 700, duration: 0.8, gain: 0.7 * weight, echo: 1 });
+    audio.burst({ at: at(monster), duration: 0.5, freq: 2400, sweepTo: 900, gain: 3.5 * weight, echo: 0.8 });
+  },
+  illusionReach(audio, monster, weight = 1) {
+    audio.tone({ at: at(monster), type: 'triangle', from: 300, to: 780, duration: 0.65, gain: 0.35 * weight, attack: 0.3, echo: 0.8 });
+  },
   /** Quiet win sting when a wildcard is banished. */
   banishSting(audio, monster, weight = 1) {
     audio.tone({ at: at(monster), type: 'sine', from: 520, to: 260, duration: 0.35, gain: 0.35 * weight, echo: 0.6 });
@@ -182,6 +261,9 @@ for (const kind of [
   'puppetCall', 'puppetSnap', 'puppetCut',
   'taxidermistBuzz', 'taxidermistScrape', 'grinnerGlint',
   'swarmBuzz', 'swarmBurn',
+  'wraithRise', 'wraithFly', 'wraithLunge', 'wraithRecoil', 'mournerSniff', 'mournerSob', 'iceCreak',
+  'chainSettle', 'chainPull', 'interrogate', 'sleeperWake', 'rotSizzle',
+  'callerVoice', 'callerUnhinge', 'callerHangUp', 'glassStep', 'glassCrack', 'fakeVanish', 'fakeScream', 'illusionReach',
 ]) {
   CRIES[kind] = (monster, strength) => Sounds[kind](monster.audio, monster, strength);
 }

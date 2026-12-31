@@ -35,7 +35,7 @@ const { Moth } = await import('../src/monsters/moth.js');
 const { Lullaby } = await import('../src/monsters/lullaby.js');
 const { Hunger, feedValue, HUNGER_BANISH_FEED } = await import('../src/monsters/hunger.js');
 const { Hostess, HOSTESS_CATCHES } = await import('../src/monsters/hostess.js');
-const { Echo, ECHO_BANISH_SECONDS } = await import('../src/monsters/echo.js');
+const { Echo } = await import('../src/monsters/echo.js');
 const { Collector, COLLECTOR_SMASH_SECONDS } = await import('../src/monsters/collector.js');
 const { Tenant } = await import('../src/monsters/tenant.js');
 const { Faceless } = await import('../src/monsters/faceless.js');
@@ -44,6 +44,15 @@ const { SecondShadow, SHADOW_BANISH_SECONDS } = await import('../src/monsters/sh
 const { Puppeteer } = await import('../src/monsters/puppeteer.js');
 const { Taxidermist } = await import('../src/monsters/taxidermist.js');
 const { Grinner } = await import('../src/monsters/grinner.js');
+const { Wraith } = await import('../src/monsters/wraith.js');
+const { Mourner } = await import('../src/monsters/mourner.js');
+const { ColdOne } = await import('../src/monsters/cold.js');
+const { Inquisitor } = await import('../src/monsters/inquisitor.js');
+const { Sleeper } = await import('../src/monsters/sleeper.js');
+const { Rot } = await import('../src/monsters/rot.js');
+const { Caller } = await import('../src/monsters/caller.js');
+const { Reflection } = await import('../src/monsters/reflection.js');
+const { Illusioner } = await import('../src/monsters/illusioner.js');
 const { Swarm, SWARM_FLARE_HITS } = await import('../src/monsters/swarm.js');
 const { ActiveItems, extraItemSpawns, stockSpecials } = await import('../src/items.js');
 const { ITEMS, isMissionItem, SALTS_CLOUD_STUN, SALTS_FRENZY_MIN, SALTS_FRENZY_MAX, SALTS_IMMUNE } = await import('../src/inventory.js');
@@ -71,10 +80,15 @@ const KINDS = {
   watcher: Watcher, hollow: Hollow, still: StillOne, crawler: Crawler,
   mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby,
   taxidermist: Taxidermist, grinner: Grinner,
+  wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot,
+  echo: Echo,
 };
+/** Mains with no body to hit, stun or trap. */
+const BODILESS = new Set(['rot']);
 const WILDCARDS = {
-  hunger: Hunger, hostess: Hostess, echo: Echo, collector: Collector, tenant: Tenant, faceless: Faceless,
+  hunger: Hunger, hostess: Hostess, collector: Collector, tenant: Tenant, faceless: Faceless,
   hush: Hush, shadow: SecondShadow, puppeteer: Puppeteer, swarm: Swarm,
+  caller: Caller, reflection: Reflection, illusioner: Illusioner,
 };
 const DT = 1 / 30;
 const audio = new Proxy({}, { get: () => () => {} });
@@ -173,11 +187,12 @@ for (const map of [null, ...Object.values(MAPS)]) {
       assert(Number.isFinite(monster.x + monster.z + monster.heading), `${name}: position is not a number`);
       const jump = between(monster, was);
       // Taxidermist swaps between posed decoys; Grinner blink-jumps. Both teleport.
-      if (!['taxidermist', 'grinner'].includes(kind)) {
+      // The Rot has no body: its place is whichever patch is nearest.
+      if (!['taxidermist', 'grinner', 'rot', 'echo'].includes(kind)) {
         assert(jump < 1.2, `${name}: jumped ${jump.toFixed(2)} m in one frame while in ${monster.state}`);
       }
       was = { x: monster.x, z: monster.z };
-      if (!['vent', 'seep', 'dormant', 'reach', 'posed', 'lunge', 'lurk'].includes(monster.state)) {
+      if (kind !== 'wraith' && !['vent', 'seep', 'dormant', 'reach', 'posed', 'lunge', 'lurk'].includes(monster.state)) {
         assert(!level.isInsideSolid(monster.x, monster.z),
           `${name}: inside something solid (${level.cellAt(monster.x, monster.z)?.char}) while in ${monster.state} at ${monster.x.toFixed(2)},${monster.z.toFixed(2)}`);
       }
@@ -195,7 +210,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
         was = { x: monster.x, z: monster.z };
       }
     });
-    assert(longestStuck < 5, `${name}: walked on the spot for ${longestStuck.toFixed(1)} s`);
+    if (kind !== 'echo') assert(longestStuck < 5, `${name}: walked on the spot for ${longestStuck.toFixed(1)} s`);
     const spawns = extraItemSpawns(level).filter((spawn) => spawn.kind === 'special');
     assert.equal(spawns.length, 4, `${name}: expected 4 special item spots`);
   }
@@ -215,16 +230,18 @@ for (const kind of Object.keys(WILDCARDS)) {
 
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
 
-check('roster is ten selectable mains', () => {
+check('roster is seventeen selectable mains', () => {
   assert.deepEqual(ROSTER.map((e) => e.id), [
     'watcher', 'still', 'hollow', 'crawler', 'mimic', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
+    'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'echo',
   ]);
 });
 
-check('inventory is exactly ten carryables including salts', () => {
+check('inventory is exactly twenty carryables', () => {
   const carry = Object.keys(ITEMS).filter((kind) => !isMissionItem(kind)).sort();
   assert.deepEqual(carry, [
     'adrenaline', 'battery', 'bottle', 'flare', 'mirror', 'musicbox', 'salts', 'snare', 'soundgrenade', 'worklamp',
+    'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'walkietalkie', 'sheet', 'ducttape', 'smokebomb', 'bandage',
   ].sort());
   assert.ok(!Object.hasOwn(ITEMS, 'noisemaker'));
   assert.ok(!Object.hasOwn(ITEMS, 'smoke'));
@@ -232,10 +249,11 @@ check('inventory is exactly ten carryables including salts', () => {
 
 check('legacy and wildcard monster ids fall back', () => {
   assert.equal(resolveMonsterId('listener'), 'hollow');
-  assert.equal(resolveMonsterId('rot'), 'watcher');
+  assert.equal(resolveMonsterId('rot'), 'rot');
+  assert.equal(resolveMonsterId('caller'), 'watcher');
   assert.equal(resolveMonsterId('hunger'), 'watcher');
   assert.equal(resolveMonsterId('faceless'), 'watcher');
-  assert.equal(resolveMonsterId('echo'), 'watcher');
+  assert.equal(resolveMonsterId('echo'), 'echo');
   assert.equal(resolveMonsterId('watcher'), 'watcher');
 });
 
@@ -251,7 +269,8 @@ check('a new run starts calm', () => {
 });
 
 check('specials match the monster', () => {
-  const kinds = ['musicbox', 'soundgrenade', 'flare', 'snare', 'salts', 'mirror', 'worklamp', 'adrenaline', 'battery', 'bottle'];
+  const kinds = ['musicbox', 'soundgrenade', 'flare', 'snare', 'salts', 'mirror', 'worklamp', 'adrenaline', 'battery', 'bottle',
+    'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'smokebomb', 'bandage'];
   const items = [0, 1, 2, 3].flatMap((specialSpot) => kinds.map((kind) => ({ kind, specialSpot, taken: false })));
   const world = { items: [...items, { kind: 'bottle', taken: false }], setTaken(item, taken) { item.taken = taken; } };
   // First special spot is the primary counter for that main.
@@ -259,6 +278,8 @@ check('specials match the monster', () => {
     watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
     mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
     taxidermist: ['worklamp'], grinner: ['salts'],
+    wraith: ['salt'], mourner: ['airfreshener'], cold: ['handwarmer'], inquisitor: ['soundgrenade'],
+    sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
   };
   for (const [monster, list] of Object.entries(wanted)) {
     stockSpecials(world, monster);
@@ -321,7 +342,7 @@ check('hollow: flashlight squeal still alerts instead of stunning', () => {
 
 check('item stun: a thrown bottle stuns every main monster', () => {
   const at = (m) => ({ x: m.x, z: m.z, y: 0 });
-  for (const kind of Object.keys(KINDS)) {
+  for (const kind of Object.keys(KINDS).filter((id) => !BODILESS.has(id))) {
     const { monster, game } = setup(kind);
     if (kind === 'crawler') monster.surface = 'floor';
     monster.enter?.(kind === 'still' ? 'stalking' : 'patrol');
@@ -332,7 +353,7 @@ check('item stun: a thrown bottle stuns every main monster', () => {
 
 check('item stun: a sound grenade stuns every main monster in range', () => {
   const at = (m) => ({ x: m.x, z: m.z, y: 0 });
-  for (const kind of Object.keys(KINDS)) {
+  for (const kind of Object.keys(KINDS).filter((id) => !BODILESS.has(id))) {
     const { monster, items } = setup(kind);
     if (kind === 'crawler') monster.surface = 'floor';
     monster.enter?.(kind === 'still' ? 'stalking' : 'patrol');
@@ -558,10 +579,11 @@ check('wildcard roll is deterministic and respects max / compatibility', () => {
   assert.ok(many.ids.length <= 3);
   assert.equal(new Set(many.ids).size, many.ids.length);
   assert.ok(!compatibleWildcards('mimic').includes('faceless'));
-  assert.ok(!compatibleWildcards('mimic', ['echo']).includes('faceless'));
+  assert.ok(!compatibleWildcards('echo').includes('faceless'));
+  assert.ok(!compatibleWildcards('echo').includes('mimic'));
+  assert.ok(!WILDCARD_POOL.includes('echo'));
   assert.ok(INCOMPATIBLE.mimic.has('echo'));
   assert.equal(homeChance('faceless', 'original', 'rescue'), 0.5);
-  assert.ok(AFFINITY.echo.homes.length === 0);
 });
 
 check('faceless home chance is about 50% under seed and never above max', () => {
@@ -595,15 +617,14 @@ check('faceless home chance is about 50% under seed and never above max', () => 
   }
 });
 
-check('banish: echo ignore timer', () => {
-  const { monster, game } = setup('echo', null, WILDCARDS);
-  monster.wildcard = true;
+check('echo: a stun only freezes it, and looking away does not send it off', () => {
+  const { monster, game } = setup('echo');
   game.banishWildcard = (kind) => { game._banished = kind; monster.banished = true; };
-  monster.age = 10;
-  // No survivors looking — ignore meter fills.
-  monster.trackIgnore(ECHO_BANISH_SECONDS + 0.5, []);
-  assert.equal(game._banished, 'echo');
-  assert.ok(monster.banishProgress >= 1);
+  monster.stun(1.4);
+  assert.ok(monster.frozen > 1);
+  assert.equal(monster.state, 'stunned');
+  assert.equal(game._banished, undefined);
+  assert.equal(monster.banished, false);
 });
 
 check('banish: hunger feed total', () => {
@@ -683,7 +704,7 @@ check('banish: hostess three flashlight catches', () => {
 });
 
 check('advice to hold still only comes from the blind ones', () => {
-  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['hollow']);
+  assert.deepEqual(Object.keys(KINDS).filter((kind) => setup(kind).monster.blind), ['hollow', 'inquisitor']);
   assert.equal(setup('watcher').monster.weakSight, true);
 });
 
@@ -741,9 +762,9 @@ check('watcher sight: nothing behind the creature', () => {
   assert.ok(!watcherSeesPlayer(monster, player, level));
 });
 
-check('ten wildcards in the pool; ten selectable mains', () => {
-  assert.equal(WILDCARD_POOL.length, 10);
-  assert.equal(ROSTER.length, 10);
+check('twelve wildcards in the pool; seventeen selectable mains', () => {
+  assert.equal(WILDCARD_POOL.length, 12);
+  assert.equal(ROSTER.length, 17);
   assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
   assert.equal(homeChance('hush', 'lodge', 'fuses'), 0.4);
   assert.equal(homeChance('shadow', 'mine', 'fuses'), 0.4);

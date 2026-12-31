@@ -64,6 +64,9 @@ export class Level {
     this.exitOpen = false;
     /** Cells closed to the monster (a safe room). Only set while the monster moves, see Objectives.beforeMonster. */
     this.sealed = null;
+    /** Doorways taped or wedged shut, and smoke nothing sees through. Also only set while the monster moves, see worldEffects.js. */
+    this.barred = null;
+    this.smoke = null;
 
     this.cells = layout.flatMap((line, row) => {
       if (line.length !== this.cols) throw new Error(`Map row ${row} is ${line.length} wide, expected ${this.cols}`);
@@ -142,12 +145,12 @@ export class Level {
   /** The walkable cell closest to a point, for points inside furniture or walls. */
   nearestFloor(x, z) {
     const distance = (cell) => Math.hypot(cell.x - x, cell.z - z);
-    const floor = this.sealed ? this.floor.filter((cell) => !this.sealed.has(cell)) : this.floor;
+    const floor = this.sealed || this.barred ? this.floor.filter((cell) => !this.blocksMovement(cell)) : this.floor;
     return floor.reduce((best, cell) => (distance(cell) < distance(best) ? cell : best));
   }
 
   blocksMovement(cell) {
-    if (!cell || this.sealed?.has(cell)) return true;
+    if (!cell || this.sealed?.has(cell) || this.barred?.has(cell)) return true;
     return cell.char === 'X' ? !this.exitOpen : SOLID.includes(cell.char);
   }
 
@@ -188,7 +191,18 @@ export class Level {
 
   /** True if a thin ray gets from a to b. */
   canSee(ax, az, bx, bz) {
-    return this.#isClear(ax, az, bx, bz, 0, (cell) => this.blocksSight(cell));
+    return !this.#isSmoky(ax, az, bx, bz) && this.#isClear(ax, az, bx, bz, 0, (cell) => this.blocksSight(cell));
+  }
+
+  /** Smoke hides whatever is in it or behind it, except at arm's length. */
+  #isSmoky(ax, az, bx, bz) {
+    if (!this.smoke?.length || Math.hypot(bx - ax, bz - az) < 1.3) return false;
+    const dx = bx - ax;
+    const dz = bz - az;
+    return this.smoke.some(({ x, z, r }) => {
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(ax + dx * t - x, az + dz * t - z) < r;
+    });
   }
 
   /** True if a body of the given radius can go straight from a to b. */
@@ -215,6 +229,18 @@ export class Level {
    * Beds are narrower than their cell, so someone can stand in a cell that counts as solid; the path then ends next to it.
    */
   findPath(fromX, fromZ, toX, toZ) {
+    const path = this.#search(fromX, fromZ, toX, toZ);
+    if (path || !this.barred) return path ?? [];
+    // Shut in: heads for the barrier in the way, to lean on it.
+    const { barred } = this;
+    this.barred = null;
+    const through = this.#search(fromX, fromZ, toX, toZ) ?? [];
+    this.barred = barred;
+    const stop = through.findIndex((cell) => barred.has(cell));
+    return stop < 0 ? through : through.slice(0, stop);
+  }
+
+  #search(fromX, fromZ, toX, toZ) {
     const start = this.cellAt(fromX, fromZ);
     const target = this.cellAt(toX, toZ);
     const goal = this.blocksMovement(target) ? this.nearestFloor(toX, toZ) : target;
@@ -229,7 +255,7 @@ export class Level {
         queue.push(next);
       }
     }
-    if (!cameFrom.has(goal)) return [];
+    if (!cameFrom.has(goal)) return null;
     const path = [];
     for (let cell = goal; cell !== start; cell = cameFrom.get(cell)) path.unshift(cell);
     return path;

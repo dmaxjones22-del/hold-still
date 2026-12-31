@@ -23,7 +23,7 @@ export function stunForKind(kind, { onWall = false, stunMul = 1 } = {}) {
  * Returns true if the hit landed (cooldown permitting).
  */
 export function tryHitMonster(threat, kind, at, { game } = {}) {
-  if (!threat || threat.banished) return false;
+  if (!threat || threat.banished || threat.bodiless) return false;
   if (!at || !Number.isFinite(at.x + at.z)) return false;
   const dx = threat.x - at.x;
   const dy = (threat.height ?? 0) - (at.y ?? 0);

@@ -4,19 +4,17 @@
 // Kill if ANY echo touches its owner (distance < 0.85). Sound and most items do nothing; a stun only freezes it.
 //
 // Integrator: snapshot this.shadows and model.glitch if guests should see the extra trails.
-import { Walker, between, isWatched } from './common.js';
+import { Walker, between } from './common.js';
 import { Sounds, cry } from './sounds.js';
 
 const SAMPLE_EVERY = 0.1;
 const TRAIL_MAX = 60;
-const DELAY_START = 4.5;
-const DELAY_END = 2.0;
-const DELAY_SHRINK = 90;
+const DELAY_START = 5.5;
+const DELAY_END = 2.2;
+const DELAY_SHRINK = 100;
 const TOUCH = 0.85;
 const STUN_SECONDS = 1.4;
-const OPENING_SECONDS = 6;
-/** Ignore it (keep it out of every view cone) this long to banish. */
-export const ECHO_BANISH_SECONDS = 20;
+const OPENING_SECONDS = 8;
 
 export class Echo extends Walker {
   blind = false;
@@ -38,8 +36,6 @@ export class Echo extends Walker {
     this.frozen = 0;
     this.stunFor = STUN_SECONDS;
     this.delayBonus = 0;
-    this.ignoreFor = 0;
-    this.banishProgress = 0;
     this.banished = false;
     this.enter('follow');
   }
@@ -119,19 +115,7 @@ export class Echo extends Walker {
 
     if (this.state === 'stunned' && this.frozen <= 0) this.enter('follow');
     if (Math.random() < dt * 0.35) cry(this, 'echoGlitch', 0.5);
-    this.trackIgnore(dt, survivors);
     this.animate(dt);
-  }
-
-  /** Looking at the echo body resets the ignore timer; keeping it off-screen banishes it. */
-  trackIgnore(dt, survivors) {
-    if (this.age < OPENING_SECONDS) return;
-    const seen = survivors.some((s) => s.camera && isWatched(s.camera, this.level, this, { slack: 0.05, range: 22 }));
-    if (seen) this.ignoreFor = 0;
-    else this.ignoreFor += dt;
-    this.banishProgress = Math.min(1, this.ignoreFor / ECHO_BANISH_SECONDS);
-    if (this.game?.look) this.game.look.echoIgnore = this.banishProgress;
-    if (this.ignoreFor >= ECHO_BANISH_SECONDS) this.game?.banishWildcard?.('echo');
   }
 
   record(survivor) {

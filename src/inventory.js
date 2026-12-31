@@ -1,5 +1,5 @@
 // The player's pockets and the inventory bar. Fuses and the flashlight never take a slot.
-// Exactly ten carryable items — each counters at least one main monster.
+// Twenty carryable items. An item with `uses` stays in its pocket until they run out; the rest are spent in one go.
 export const INVENTORY_SIZE = 3;
 
 export const BATTERY_CHARGE = 0.5;
@@ -25,6 +25,17 @@ export const SALTS_CLOUD_STUN = 2;
 export const SALTS_FRENZY_MIN = 14;
 export const SALTS_FRENZY_MAX = 16;
 export const SALTS_IMMUNE = 25;
+export const SALT_LINE_SECONDS = 40;
+export const SALT_LINE_RANGE = 1.5;
+export const CANDLE_SECONDS = 50;
+export const HAND_WARMER_SECONDS = 25;
+export const FRESHENER_RANGE = 3.5;
+export const FRESHENER_SECONDS = 8;
+export const SMOKE_RANGE = 4;
+export const SMOKE_SECONDS = 12;
+export const TAPE_SECONDS = 45;
+export const WEDGE_SECONDS = 35;
+export const SHEET_SECONDS = 15;
 
 const svg = (paths) => '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + paths + '</svg>';
 
@@ -95,6 +106,76 @@ export const ITEMS = {
     hint: 'Place the work lamp. Within 8 m the lights stay steady for 30 seconds, so the Taxidermist cannot move. It also draws the Moth.',
     icon: svg('<path d="M10 28h12M12 28V16l4-8 4 8v12M16 8V4M11 16h10"/><circle cx="16" cy="16" r="3"/>'),
   },
+  salt: {
+    label: 'Salt',
+    uses: 3,
+    description: 'Pour a line spirits can’t cross; keeps the Rot back',
+    hint: 'Pour salt on the floor. The Wraith can’t cross it and the Rot can’t grow over it for a while. Poured beside an illusion it breaks it, and beside the Illusioner it drives it out.',
+    icon: svg('<path d="M10 11h12v17H10zM10 11l2-6h8l2 6M13 16h6M14 7h.1M16 8h.1M18 7h.1"/><path d="M5 28h2M25 28h2"/>'),
+  },
+  crowbar: {
+    label: 'Crowbar',
+    uses: 4,
+    description: 'Swing just before it grabs you; pries locks, wedges doors, breaks glass',
+    hint: 'The swing takes a moment to land and only reaches an arm’s length, so time it as something lunges. A hit knocks it back; a miss is loud. With nothing near, it pries a jammed locker, breaks a mirror or wedges a doorway.',
+    icon: svg('<path d="M8 27L22 9c2-3 5-2 5 1M8 27l-2-2M22 9l-3-3M20 6l5 1"/>'),
+  },
+  soulcandle: {
+    label: 'Soul Candle',
+    uses: 2,
+    description: 'Warm light that keeps the cold off and draws the Wraith to it',
+    hint: 'Stand the candle on the floor. Its warmth holds the Cold One back, and the Wraith takes its flame for a soul and goes to snuff it instead of you.',
+    icon: svg('<path d="M12 14h8v14h-8zM9 28h14M16 14v-3M16 3c3 3 3 5 0 8-3-3-3-5 0-8z"/>'),
+  },
+  handwarmer: {
+    label: 'Hand Warmer',
+    uses: 3,
+    description: 'Keeps you warm on the move — but the Rot likes warmth too',
+    hint: 'Snap the hand warmer for 25 seconds of heat that goes where you go. The Cold One won’t close in on you while it lasts. The Rot grows towards it.',
+    icon: svg('<rect x="7" y="9" width="18" height="17" rx="4"/><path d="M12 22c-2-3 2-4 0-7M16 22c-2-3 2-4 0-7M20 22c-2-3 2-4 0-7M13 5h6"/>'),
+  },
+  airfreshener: {
+    label: 'Air Freshener',
+    uses: 3,
+    description: 'Wipes your scent trail and confuses anything that walks in',
+    hint: 'Spray it where you have walked to wipe your scent. Whatever walks into the cloud loses track of you for a few seconds.',
+    icon: svg('<path d="M11 13h10v15H11zM12 13V9h8v4M14 9V6h4v3M22 7h2M24 4l2-1M24 10l2 1M11 19h10"/>'),
+  },
+  walkietalkie: {
+    label: 'Walkie-Talkie',
+    uses: 4,
+    description: 'Check on your team, or listen for how close it is; exposes the Caller',
+    hint: 'Key the walkie-talkie to hear where your team is. Alone, the static thickens the closer it is. If a voice has just called you, key it to check: the Caller hates being caught out.',
+    icon: svg('<rect x="10" y="10" width="12" height="18" rx="2"/><path d="M13 10V3M13 14h6v4h-6zM14 22h.1M18 22h.1M16 25h.1"/>'),
+  },
+  sheet: {
+    label: 'Old Sheet',
+    uses: 3,
+    description: 'Cover a mirror, or hide under it while you hold still',
+    hint: 'Throw the sheet over a mirror, window or puddle to shut the Reflection out of it. Away from one, it goes over you: hold still and nothing can see you.',
+    icon: svg('<path d="M6 7c6-3 14-3 20 0v19l-4-3-3 4-3-4-3 4-3-4-4 3zM12 12c0 4-1 6-2 8M19 12c0 4 1 6 2 8"/>'),
+  },
+  ducttape: {
+    label: 'Duct Tape',
+    uses: 4,
+    description: 'Tapes a doorway shut, seals a vent, patches worn gear',
+    hint: 'Face a doorway to tape it shut: it slows a monster down, and you can still duck through. Up against a wall it seals the vents there. Look at the floor to patch a used-up item instead.',
+    icon: svg('<circle cx="14" cy="15" r="10"/><circle cx="14" cy="15" r="5"/><path d="M14 25h13v-4"/>'),
+  },
+  smokebomb: {
+    label: 'Smoke Bomb',
+    uses: 2,
+    description: 'Thrown smoke hides you, wipes scent and confuses',
+    hint: 'Throw a smoke bomb. Nothing sees through the smoke, scent doesn’t survive it, and anything caught inside loses you.',
+    icon: svg('<circle cx="14" cy="19" r="8"/><path d="M19 13l3-3M22 10c1-3 4-3 5-1M10 19a4 4 0 0 1 4-4"/>'),
+  },
+  bandage: {
+    label: 'Bandage',
+    uses: 2,
+    description: 'Gets a downed teammate straight up; steadies you and clears the Rot',
+    hint: 'Use a bandage beside a downed teammate to get them up at once. On yourself it brings back your breath and cleans out the Rot.',
+    icon: svg('<path d="M5 20L20 5l7 7-15 15zM13 13l6 6M14 18h.1M16 16h.1M18 14h.1"/>'),
+  },
   // Mission-only pickups (modes place them; no map legend letter, no auto-spawn).
   medicine: {
     label: 'Medicine',
@@ -126,6 +207,17 @@ export const ITEMS = {
 export const isMissionItem = (kind) => ['medicine', 'camera', 'fuel', 'carkeys'].includes(kind);
 export const isInventoryItem = (kind) => Object.hasOwn(ITEMS, kind ?? '');
 
+/** How many times a pocketed item can still be used. `charges` runs alongside `slots`; a gap means it is unused. */
+export const usesLeft = (slots, charges, i) => (slots[i] === null ? 0 : charges?.[i] ?? ITEMS[slots[i]]?.uses ?? 1);
+
+/** Takes one use, emptying the pocket on the last. Returns the uses left. */
+export function spendUse(slots, charges, i) {
+  const left = usesLeft(slots, charges, i) - 1;
+  charges[i] = left > 0 ? left : null;
+  if (left <= 0) slots[i] = null;
+  return Math.max(0, left);
+}
+
 export class Inventory {
   constructor() {
     this.reset();
@@ -133,6 +225,7 @@ export class Inventory {
 
   reset() {
     this.slots = Array(INVENTORY_SIZE).fill(null);
+    this.charges = Array(INVENTORY_SIZE).fill(null);
     this.selected = 0;
   }
 
@@ -145,6 +238,7 @@ export class Inventory {
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
     this.slots[free] = kind;
+    this.charges[free] = null;
     if (this.current === null) this.selected = free;
     return true;
   }
@@ -154,6 +248,7 @@ export class Inventory {
     const i = this.slots.indexOf(kind);
     if (i < 0) return false;
     this.slots[i] = null;
+    this.charges[i] = null;
     return true;
   }
 
@@ -251,7 +346,7 @@ export class InventoryHud {
     const effect = player.adrenaline > 0 ? Math.ceil(player.adrenaline * 10) / 10 : 0;
     const mirror = player.mirrorFor > 0 ? Math.ceil(player.mirrorFor * 10) / 10 : 0;
     const salts = player.saltsFor > 0 ? Math.ceil(player.saltsFor * 10) / 10 : 0;
-    const key = JSON.stringify([inventory.slots, inventory.selected, effect, mirror, salts]);
+    const key = JSON.stringify([inventory.slots, inventory.charges, inventory.selected, effect, mirror, salts]);
     if (key === this.last) return;
     this.last = key;
     const current = inventory.current;
@@ -260,7 +355,7 @@ export class InventoryHud {
       return '<div class="inventory-slot' + (i === inventory.selected ? ' selected' : '') + (item ? '' : ' inventory-empty') + '" data-slot="' + i + '" data-item="' + (item ? kind : '') + '">'
         + '<span class="inventory-key">' + (i + 1) + '</span>'
         + (item ? item.icon : '')
-        + '<span class="inventory-label">' + (item ? item.label : 'Empty') + '</span></div>';
+        + '<span class="inventory-label">' + (item ? item.label + (item.uses ? ' ×' + usesLeft(inventory.slots, inventory.charges, i) : '') : 'Empty') + '</span></div>';
     }).join('');
     const help = isInventoryItem(current)
       ? ITEMS[current].description + ' &nbsp;·&nbsp; Right click / Q to use'

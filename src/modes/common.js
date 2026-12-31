@@ -55,7 +55,10 @@ export function inventoryFor(game, actor) {
     slots,
     add(kind) {
       const free = slots.indexOf(null);
-      if (free >= 0) slots[free] = kind;
+      if (free >= 0) {
+        slots[free] = kind;
+        remote.charges[free] = null;
+      }
       return free >= 0;
     },
     count: (kind) => slots.filter((slot) => slot === kind).length,

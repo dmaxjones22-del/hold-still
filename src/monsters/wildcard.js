@@ -8,13 +8,14 @@
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 
 export const WILDCARD_POOL = [
-  'hunger', 'faceless', 'tenant', 'collector', 'hostess', 'echo',
+  'hunger', 'faceless', 'tenant', 'collector', 'hostess',
   'hush', 'shadow', 'puppeteer', 'swarm',
+  'caller', 'reflection', 'illusioner',
 ];
 
 /** Pairs that are confusing or unfair together. Main id → wildcards to skip. */
 export const INCOMPATIBLE = {
-  mimic: new Set(['faceless', 'echo']),
+  mimic: new Set(['faceless', 'echo', 'caller', 'illusioner']),
   echo: new Set(['mimic', 'faceless']),
   faceless: new Set(['mimic', 'echo']),
   hostess: new Set(['hostess']),
@@ -26,6 +27,8 @@ export const INCOMPATIBLE = {
   puppeteer: new Set(['puppeteer', 'faceless']),
   swarm: new Set(['swarm']),
   moth: new Set(['swarm']),
+  rot: new Set(['hunger']),
+  sleeper: new Set(['swarm']),
 };
 
 /**
@@ -68,10 +71,6 @@ export const AFFINITY = {
       { missions: ['fuses', 'radio'], chance: 0.3 },
     ],
   },
-  echo: {
-    weight: 1,
-    homes: [],
-  },
   hush: {
     weight: 1,
     homes: [
@@ -94,6 +93,24 @@ export const AFFINITY = {
     weight: 1,
     homes: [
       { maps: ['farm', 'forest'], chance: 0.38 },
+    ],
+  },
+  caller: {
+    weight: 1,
+    homes: [
+      { missions: ['radio'], chance: 0.4 },
+    ],
+  },
+  reflection: {
+    weight: 1,
+    homes: [
+      { maps: ['lodge', 'hospital'], chance: 0.35 },
+    ],
+  },
+  illusioner: {
+    weight: 1,
+    homes: [
+      { maps: ['subway', 'school'], chance: 0.35 },
     ],
   },
 };

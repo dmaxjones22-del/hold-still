@@ -19,6 +19,14 @@ const MONSTER_STATES = new Set([
   'wander', 'windDown', // Lullaby
   'herd', 'ambush', // Tenant (ambush shared)
   'idle', 'calm', 'revealed', 'charge', // Faceless
+  'windup', 'fly', 'lunge', 'rest', // Wraith, Illusioner
+  'sniff', 'track', // Mourner
+  'wait', // Cold One
+  'walk', 'pause', 'sprint', 'interrogate', // Inquisitor
+  'asleep', 'stirring', 'rise', // Sleeper
+  'spread', // Rot
+  'lurk', 'call', 'rush', 'return', // Caller
+  'step-out', // Reflection
 ]);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -29,6 +37,23 @@ const number = (value, min, max, fallback = 0) => (Number.isFinite(value) ? Math
 const whole = (value, min, max, fallback = 0) => (Number.isInteger(value) ? number(value, min, max) : fallback);
 const text = (value, limit) => (typeof value === 'string' ? value.slice(0, limit) : '');
 const place = (value) => ({ x: number(value.x, -FAR, FAR), z: number(value.z, -FAR, FAR) });
+
+/** What `threat.netState()` sent for the kinds that have something to show beyond a pose. */
+function readNet(raw) {
+  const net = {};
+  for (const key of ['frost', 'wake', 'meter']) if (key in raw) net[key] = number(raw[key], 0, 1);
+  if ('variant' in raw) net.variant = whole(raw.variant, 0, 3);
+  if ('at' in raw) net.at = whole(raw.at, 0, 40);
+  if ('flag' in raw) net.flag = raw.flag === true;
+  if ('cells' in raw) net.cells = list(raw.cells, 1000).filter((i) => Number.isInteger(i) && i >= 0);
+  for (const key of ['off', 'smashed']) if (key in raw) net[key] = list(raw[key], 40).filter(Number.isInteger);
+  if ('props' in raw) {
+    net.props = list(raw.props, 16).filter((prop) => isObject(prop) && Number.isInteger(prop.id)).map((prop) => ({
+      id: prop.id, kind: text(prop.kind, 12), item: text(prop.item, 18) || undefined, ...place(prop), yaw: number(prop.yaw, -10, 10),
+    }));
+  }
+  return net;
+}
 
 function readMonster(raw) {
   const goal = isObject(raw.goal) ? place(raw.goal) : null;
@@ -56,8 +81,11 @@ function readMonster(raw) {
   if ('bait' in raw && isObject(raw.bait)) {
     monster.bait = { ...place(raw.bait), kind: text(raw.bait.kind, 24) };
   }
-  if ('killI' in raw) monster.killI = whole(raw.killI, 0, 32);
+  if ('killI' in raw) monster.killI = whole(raw.killI, 0, 64);
   if ('killVictim' in raw) monster.killVictim = whole(raw.killVictim, 0, 2 ** 31);
+  if ('visible' in raw) monster.visible = raw.visible !== false;
+  if ('frenzyFor' in raw) monster.frenzyFor = number(raw.frenzyFor, 0, 40);
+  if (isObject(raw.net)) monster.net = readNet(raw.net);
   return monster;
 }
 
@@ -72,7 +100,7 @@ function readWildcardBody(raw) {
   if ('saltsImmuneFor' in raw) body.saltsImmuneFor = number(raw.saltsImmuneFor, 0, 40);
   if ('burnGlow' in raw) body.burnGlow = number(raw.burnGlow, 0, 10);
   if ('infectedN' in raw) body.infectedN = whole(raw.infectedN, 0, 500);
-  if ('killI' in raw) body.killI = whole(raw.killI, 0, 32);
+  if ('killI' in raw) body.killI = whole(raw.killI, 0, 64);
   if ('killVictim' in raw) body.killVictim = whole(raw.killVictim, 0, 2 ** 31);
   return body;
 }
@@ -103,11 +131,12 @@ export function writeThreatBody(threat, level) {
   if (threat.banishProgress != null) body.banishProgress = round3(threat.banishProgress);
   if ('visible' in threat) body.visible = threat.visible !== false;
   if ((threat.frozen ?? 0) > 0) body.frozen = round3(threat.frozen);
-  if ((threat.frenzyFor ?? 0) > 0) body.frenzyFor = round3(threat.frenzyFor);
+  if (threat.frenzyFor != null) body.frenzyFor = round3(threat.frenzyFor);
   if ((threat.saltsStunFor ?? 0) > 0) body.saltsStunFor = round3(threat.saltsStunFor);
   if ((threat.saltsImmuneFor ?? 0) > 0) body.saltsImmuneFor = round3(threat.saltsImmuneFor);
   if ((threat.burnGlow ?? 0) > 0) body.burnGlow = round3(threat.burnGlow);
   if (threat.infected?.size) body.infectedN = threat.infected.size;
+  if (threat.netState) body.net = threat.netState();
   if (threat._playKill && Number.isInteger(threat._killClipIndex)) {
     body.killI = threat._killClipIndex;
     if (threat._killVictimId != null) body.killVictim = whole(threat._killVictimId, 0, 2 ** 31);
@@ -135,6 +164,7 @@ function readPlayer(raw) {
       const kind = list(raw.inventory, INVENTORY_SIZE)[i];
       return typeof kind === 'string' && isInventoryItem(kind) ? kind : null;
     }),
+    charges: Array.from({ length: INVENTORY_SIZE }, (_, i) => whole(list(raw.charges, INVENTORY_SIZE)[i], 1, 9, null)),
     selected: whole(raw.selected, 0, INVENTORY_SIZE - 1),
     ack: whole(raw.ack, 0, Number.MAX_SAFE_INTEGER),
     reviving,
@@ -196,6 +226,8 @@ function readActiveItem(raw) {
     landed: raw.landed === true,
     sprung: raw.sprung === true,
     snareVictimWildcard: raw.snareVictimWildcard === true,
+    yaw: Number.isFinite(raw.yaw) ? number(raw.yaw, -10, 10) : undefined,
+    vent: raw.vent === true || undefined,
   };
 }
 
@@ -250,6 +282,14 @@ export function readSnapshot(raw) {
     wildcardBodies: list(state.wildcardBodies, 3)
       .map((raw) => readWildcardBody(object(raw)))
       .filter((body) => body.kind),
+    possess: isObject(state.possess) ? {
+      id: whole(state.possess.id, 0, 2 ** 31),
+      phase: text(state.possess.phase, 12),
+      t: number(state.possess.t, 0, 120),
+      x: number(state.possess.x, -FAR, FAR),
+      z: number(state.possess.z, -FAR, FAR),
+      yaw: number(state.possess.yaw, -10, 10),
+    } : null,
   };
 }
 

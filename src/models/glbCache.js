@@ -2,12 +2,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { clone as skeletonClone } from '../../vendor/utils/SkeletonUtils.js';
-import { animatedPathForKey } from './animatedKeys.js';
+import { animatedPathForKey, ROT_KEYS } from './animatedKeys.js';
 import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.js';
+import { isCoopPossessedLoaded, loadCoopPossessed } from './coopPossessed.js';
 import { skinTexture } from '../textures.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
 
 export const COOP_PAIRED_KEY = 'survivor-paired-kills';
+export const COOP_POSSESSED_KEY = 'survivor-possessed';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
@@ -55,6 +57,12 @@ export const TARGET_HEIGHT = {
 export const SURVIVOR_VARIANTS = ['survivor', 'survivor-grey', 'survivor-olive', 'survivor-rust'];
 export const MIMIC_VARIANTS = ['mimic', 'mimic-grey', 'mimic-olive', 'mimic-rust'];
 export const FACELESS_VARIANTS = ['faceless', 'faceless-grey', 'faceless-olive', 'faceless-rust'];
+
+export const REFLECTION_VARIANTS = ['reflection', 'reflection-grey', 'reflection-olive', 'reflection-rust'];
+
+/** Models whose own see-through, cut-out and glowing materials are kept. The rest are flattened to opaque. */
+const KEEPS_MATERIALS = new Set(['wraith', 'mourner', 'cold', 'inquisitor', 'caller', 'sleeper', 'illusioner', 'illusioner-exposed', 'rot', ...REFLECTION_VARIANTS]);
+const STAND_IN_TINT = {};
 
 export const PROP_KEYS = [
   'collector-nest',
@@ -118,6 +126,7 @@ async function loadFile(file) {
 
 export function isKeyLoaded(key) {
   if (key === COOP_PAIRED_KEY) return isCoopPairedKillsLoaded();
+  if (key === COOP_POSSESSED_KEY) return isCoopPossessedLoaded();
   if (key === 'taxidermist-poses') return poseLibraries.has('taxidermist-poses');
   return templates.has(key);
 }
@@ -145,7 +154,7 @@ function stabilizeSkinnedMeshes(root) {
   });
 }
 
-function prepareObject3D(object, { skinMap = isBrowser } = {}) {
+function prepareObject3D(object, { skinMap = isBrowser, keepMaterials = false, tint = null } = {}) {
   const map = skinMap ? skinTexture() : null;
   object.traverse((node) => {
     if (!node.isMesh) return;
@@ -155,8 +164,9 @@ function prepareObject3D(object, { skinMap = isBrowser } = {}) {
     const mats = Array.isArray(src) ? src : [src];
     node.material = mats.map((m) => {
       const colour = m.color?.clone?.() ?? new THREE.Color(0x888888);
+      if (tint != null) colour.multiply(new THREE.Color(tint));
       const named = Boolean(m.name);
-      return new THREE.MeshStandardMaterial({
+      const plain = new THREE.MeshStandardMaterial({
         name: m.name || '',
         color: colour,
         map: m.map ?? (named ? null : map),
@@ -170,6 +180,19 @@ function prepareObject3D(object, { skinMap = isBrowser } = {}) {
         vertexColors: Boolean(m.vertexColors),
         flatShading: !named,
       });
+      if (keepMaterials) {
+        plain.name = m.name;
+        plain.side = m.side;
+        plain.transparent = m.transparent;
+        plain.opacity = m.opacity;
+        plain.alphaTest = m.alphaTest;
+        plain.emissive.copy(m.emissive);
+        plain.emissiveMap = m.emissiveMap;
+        plain.emissiveIntensity = m.emissiveIntensity;
+        // Flat overlays never hide what is behind them, but a see-through body has to hide its own back.
+        plain.depthWrite = !['Frost', 'Mist'].includes(m.name);
+      }
+      return plain;
     });
     if (!Array.isArray(src)) node.material = node.material[0];
   });
@@ -206,7 +229,9 @@ function bindKillMeshRefs(root) {
 
 function registerTemplate(key, gltf, rigged, { animated = false } = {}) {
   // Plain clone leaves SkinnedMesh skeletons pointing at the original bones.
-  const scene = prepareObject3D(rigged ? skeletonClone(gltf.scene) : gltf.scene.clone(true));
+  const scene = prepareObject3D(rigged ? skeletonClone(gltf.scene) : gltf.scene.clone(true), {
+    keepMaterials: KEEPS_MATERIALS.has(key), tint: STAND_IN_TINT[key] ?? null,
+  });
   if (rigged) {
     stabilizeSkinnedMeshes(scene);
     bindKillMeshRefs(scene);
@@ -364,11 +389,17 @@ export function templateFaceY(key) {
 
 export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
   const keys = new Set([monsterId]);
+  if (monsterId === 'rot') {
+    keys.add('rot');
+    for (const k of ROT_KEYS) keys.add(k);
+  }
+  if (monsterId === 'illusioner') keys.add('illusioner-exposed');
   if (monsterId === 'mimic') {
     for (const k of MIMIC_VARIANTS) keys.add(k);
     for (const k of SURVIVOR_VARIANTS) keys.add(k);
   }
   if (monsterId === 'taxidermist') keys.add('taxidermist-poses');
+  if (monsterId === 'echo') keys.add('echo-trail');
   for (const id of wildcardIds) {
     if (id === 'collector') {
       keys.add('collector');
@@ -399,10 +430,17 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
       keys.add('swarm-bug');
     }
     if (id === 'tenant') keys.add('tenant-keys');
+    if (id === 'caller') keys.add(id);
+    if (id === 'illusioner') {
+      keys.add('illusioner');
+      keys.add('illusioner-exposed');
+    }
+    if (id === 'reflection') for (const k of REFLECTION_VARIANTS) keys.add(k);
   }
   if (coop || missionId === 'rescue') {
     for (const k of SURVIVOR_VARIANTS) keys.add(k);
     keys.add(COOP_PAIRED_KEY);
+    keys.add(COOP_POSSESSED_KEY);
   }
   return [...keys];
 }
@@ -423,6 +461,7 @@ export async function loadKeys(keys, onProgress) {
   await Promise.all(list.map(async (key) => {
     try {
       if (key === COOP_PAIRED_KEY) await loadCoopPairedKills();
+      else if (key === COOP_POSSESSED_KEY) await loadCoopPossessed();
       else if (key === 'taxidermist-poses') await loadPoseGlb();
       else await loadGlbForKey(key);
       if (!isKeyLoaded(key)) failed.push(key);
@@ -456,6 +495,8 @@ export function getModelDebugSnapshot() {
     const tpl = templates.get(key);
     if (key === COOP_PAIRED_KEY) {
       if (isCoopPairedKillsLoaded()) entries[key] = 'coop-paired-glb';
+    } else if (key === COOP_POSSESSED_KEY) {
+      if (isCoopPossessedLoaded()) entries[key] = 'coop-possessed-glb';
     } else if (tpl) {
       entries[key] = tpl.animated ? 'animated-glb' : tpl.rigged ? 'rigged-glb' : 'static-glb';
     } else if (poseLibraries.has(key)) entries[key] = 'static-glb';

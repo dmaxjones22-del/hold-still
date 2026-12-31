@@ -5,6 +5,8 @@ import { FIDGET_LIMIT, Monster } from './monster.js';
 import { createPlaceholderBody } from './models/placeholderBody.js';
 import { Player } from './player.js';
 import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
+import { tickSwings } from './itemUse.js';
+import { WorldEffects } from './worldEffects.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
 import { HeldView } from './heldView.js';
 import { FUSES_NEEDED, World } from './world.js';
@@ -13,6 +15,7 @@ import { setWildcards, clearWildcards, applyRunModelsLoaded } from './monsters/i
 import {
   ensureRunModels, isKeyLoaded, keysForRun, loadKeys, ModelLoadError,
 } from './models/glbCache.js';
+import { fallbackKillClip } from './models/animatedClips.js';
 import { ensureKillClipCatalog, monsterHasKillClips, pickKillClip } from './models/killClips.js';
 import { GoreKillEffects } from './models/goreProps.js';
 import { ensureGoreAssetsLoaded, goreSettingOn, preloadGoreAssets } from './models/goreAssets.js';
@@ -24,7 +27,7 @@ import { clearSaltsClouds, tickSalts, tickSaltsClouds, tickSaltsThreat, trySelfR
 import { tickSnarePin } from './snareTrap.js';
 import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
-import { revealContainer, stockContainers } from './loot/stock.js';
+import { revealContainer, stockContainers, stockStrayCounters } from './loot/stock.js';
 import { getCharmSpawnSpots } from './loot/hidden.js';
 import { applyCharmsToPlayer, pickupCharm, tryLastBreath, charmLabel } from './charms.js';
 import { disposeCharmPickups, spawnCharmPickups, tickCharmGlint } from './charmWorld.js';
@@ -110,6 +113,7 @@ export class Game {
       { kind: 'exit', x: this.world.exit.x, z: this.world.exit.z - 0.1 },
     ];
     this.activeItems = new ActiveItems(this);
+    this.worldEffects = new WorldEffects(this);
     this.heldView = new HeldView(this);
     this.look = { fear: 0, fade: 0, tint: new THREE.Color(1, 1, 1), tintAmount: 0 };
     this.shownHints = new Set();
@@ -149,7 +153,7 @@ export class Game {
     this.audio.hush();
     clearWildcards(this);
     this.banished = [];
-    Object.assign(this.look, { fade: 0, tintAmount: 0, blink: 0 });
+    Object.assign(this.look, { fade: 0, tintAmount: 0, blink: 0, frost: 0 });
   }
 
   /** Main monster plus any wildcards still in play. */
@@ -199,12 +203,15 @@ export class Game {
     this._cameraFovBefore = null;
     this._fpKill = false;
     this._disposeGoreKillFx?.();
-    this.monster._playKill = false;
-    this.monster.model?.setKillView?.(false, false);
+    for (const monster of new Set([this.monster, this.killer ?? this.monster])) {
+      monster._playKill = false;
+      monster.model?.setKillView?.(false, false);
+    }
   }
 
   async start() {
     this._resetKillCameraState();
+    this.killer = null;
     const seed = this.coop?.seed ?? null;
     this.runStats = createRunStats();
     this.world.reset(seed);
@@ -246,13 +253,14 @@ export class Game {
     this.banished = [];
     Object.assign(this.look, {
       fear: 0, fade: 1, tintAmount: 0, echoIgnore: 0,
-      hush: 0, desaturate: 0, shadowMerge: 0, cutStrings: 0, blink: 0,
+      hush: 0, desaturate: 0, shadowMerge: 0, cutStrings: 0, blink: 0, frost: 0,
     });
     // Hold the round until figures load so snapshots and co-op hooks stay aligned.
     if (this.mode === 'playing') this.setMode('loading');
     this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
     this.rollWildcard(seed); // after mission so home affinities can match
+    if (!this.coop?.active || this.coop.isHost) stockStrayCounters(this.world, this.wildcardIds ?? []);
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
@@ -359,13 +367,6 @@ export class Game {
     if (this.mode === 'title') this.updateTitle(dt);
     else if (this.mode === 'playing') {
       this.updatePlaying(dt, keys);
-      if (this.coop?.active && this.monster?._playKill && this.monster.model?._current) {
-        const { model } = this.monster;
-        model.update(dt, { threat: this.monster, jaw: 1, reach: 1 });
-        const killTime = model._current.time ?? 0;
-        this._goreKillFx?.update(killTime);
-        this.coop.tickRemoteGoreFx(killTime);
-      }
     } else if (this.mode === 'caught') this.updateCaught(dt);
     else if (this.monster?._playKill && this.monster.model?._current) {
       this.coop?.tickRemoteGoreFx?.(this.monster.model._current.time ?? 0);
@@ -436,7 +437,9 @@ export class Game {
     const isAuthority = !coop?.active || coop.isHost;
     if (isAuthority) {
       const survivors = coop?.livingSurvivors?.() ?? [player];
+      tickSwings(this, dt);
       this.objectives.beforeMonster();
+      this.worldEffects.beginThreatStep(survivors);
       for (const threat of this.threats()) {
         if (threat.model) threat.model._animThreat = threat;
         for (const s of survivors) {
@@ -446,6 +449,10 @@ export class Game {
         }
         threat.game = this;
         threat.world = this.world;
+        if (coop?.teamWipeKill) { // nobody is left to hunt, and the killer is moved on by the co-op session
+          if (threat !== coop.lastKiller) threat.animate?.(dt);
+          continue;
+        }
         if (tickSnarePin(threat, dt)) {
           threat.animate?.(dt);
           continue;
@@ -472,8 +479,10 @@ export class Game {
           if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
         }
       }
+      this.worldEffects.endThreatStep();
       this.objectives.afterMonster();
     } else {
+      tickSwings(this, dt);
       for (const threat of this.threats()) {
         if (threat.model) threat.model._animThreat = threat;
         tickSaltsThreat(threat, dt, [player], this);
@@ -482,7 +491,8 @@ export class Game {
           if (threat.kind === 'shadow') look.shadowMerge = threat.banishProgress;
           if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
         }
-        threat.animate?.(dt);
+        if (threat._playKill && threat._killClipName) coop.stepKill(threat, dt);
+        else threat.animate?.(dt);
       }
     }
     // Taxidermist drives flicker blackouts after its update.
@@ -491,6 +501,7 @@ export class Game {
 
     // Before the downed check, so a flare or snare keeps working while the host waits for a revive.
     this.activeItems.update(dt);
+    this.worldEffects.update(dt);
     tickSaltsClouds(this, dt);
     coop?.update(dt, keys);
     if (this.mode !== 'playing') return; // the team's round ended during that step
@@ -528,7 +539,8 @@ export class Game {
     this.loudness = Math.max(0, this.loudness - dt * 1.4);
 
     const seesYou = monster.weakSight && typeof monster.seesPlayer === 'function' && monster.seesPlayer(player);
-    if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
+    if (chased && monster.chaseHint) this.hint(monster.kind, monster.chaseHint);
+    else if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
     else if (chased && monster.weakSight) {
       this.hint('watcher', seesYou
         ? 'It spotted you. Go dark, break line of sight, or lure it away.'
@@ -619,6 +631,7 @@ export class Game {
       if (threat.nest && !threat.nest.smashed) {
         extras.push({ kind: 'collectorNest', x: threat.nest.x, z: threat.nest.z, threat, reach: 1.8 });
       }
+      if (threat.interactables) extras.push(...threat.interactables());
       if (threat.kind === 'puppeteer' && threat.knot && !threat.banished) {
         extras.push({ kind: 'puppetPerch', x: threat.knot.x, z: threat.knot.z, threat, reach: 2.4 });
       }
@@ -674,6 +687,7 @@ export class Game {
         if (target.hold?.active) return `Searching… ${Math.ceil(target.hold.left)}s`;
         return `Hold [E] Search ${target.label ?? 'container'}`;
       case 'charm': return `[E] Take ${charmLabel(target.charmId)}`;
+      case 'illusion': return ['fuse', 'keycard'].includes(target.looksLike) ? `[E] Take ${target.looksLike}` : player.inventory.prompt(target.looksLike);
       case 'fuse': return '[E] Take fuse';
       case 'locker':
         if (target.locker?.locked) return '[E] Force the lock';
@@ -763,8 +777,15 @@ export class Game {
       if (useSelectedItem(this)) {
         this.heldView.use();
         coop?.reportUse(selected, current);
+        this.noteItemUse(player);
       }
     }
+  }
+
+  /** Host or solo: anyone using anything, for whatever is woken by it. */
+  noteItemUse(at) {
+    if (this.coop?.active && !this.coop.isHost) return;
+    for (const threat of this.threats()) threat.onItemUse?.(at);
   }
 
   toggleFlashlight() {
@@ -834,6 +855,7 @@ export class Game {
         audio.pickUp();
         this.hintItem(target.kind);
         break;
+      case 'illusion': target.threat.grabFake(target.index, player); break;
       case 'charm':
         pickupCharm(this, target);
         break;
@@ -1027,14 +1049,15 @@ export class Game {
 
   // ---------------------------------------------------------------- endings
 
-  caught(reason) {
+  /** `by` is whoever did it, which is a Stray now and then. */
+  caught(reason, by = this.monster) {
     if (this.objectives.protects(this.player)) return;
     if (trySecondWind(this)) return;
     if (tryLastBreath(this.player, this)) return;
     // Smelling salts in a slot: one-shot self-revive.
     if (trySelfRevive(this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.
-    if (this.coop?.active && this.coop.onLocalCaught(reason)) return;
+    if (this.coop?.active && this.coop.onLocalCaught(reason, by === this.monster ? null : by)) return;
     const spot = this.objectives.recover();
     if (spot) {
       this.audio.caught();
@@ -1042,9 +1065,11 @@ export class Game {
       return;
     }
     this.reason = reason;
-    this.lungeFrom = clamp(this.monster.distanceTo(this.player) - 0.6, 1.1, 2.4);
+    this.killer = by;
+    this.lungeFrom = clamp(by.distanceTo(this.player) - 0.6, 1.1, 2.4);
+    this._caughtEye = this.camera.position.y;
     if (this.player.locker) this.player.locker.open = true;
-    const { monster, camera } = this;
+    const { killer: monster, camera } = this;
     const kind = monster.kind ?? monster.wildcard?.kind ?? 'watcher';
     const model = monster.model;
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
@@ -1081,7 +1106,9 @@ export class Game {
     }
     if (!this._fpKill) {
       monster._playKill = true;
-      model?.playClip?.('kill', { once: true, fade: 0.08 });
+      // Without a clip of its own yet, it plays its attack, which the body picks for itself while `_playKill` is set.
+      if (fallbackKillClip(kind) === 'kill') model?.playClip?.('kill', { once: true, fade: 0.08 });
+      else model._lastClipName = null;
     }
     this.audio.caught();
     this.setMode('caught');
@@ -1103,7 +1130,11 @@ export class Game {
 
   /** Clip-driven first-person kill, or legacy procedural lunge. */
   updateCaught(dt) {
-    const { camera, player, monster, look } = this;
+    const { camera, player, killer: monster, look } = this;
+    if (monster.bodiless && !this._fpKill) {
+      this.updateSinking();
+      return;
+    }
     if (this._fpKill && monster.model?.usesAnimated) {
       const { model } = monster;
       const face = Math.atan2(player.x - monster.x, player.z - monster.z);
@@ -1176,6 +1207,7 @@ export class Game {
     const { model } = monster;
     model.root.rotation.y = Math.atan2(-away.x, -away.z);
     model.update(dt, { jaw: 1, reach: 1, threat: monster });
+    if (model.playClip && fallbackKillClip(monster.kind) !== 'kill') this.bringFaceToFace(model, away, smoothstep(t, 0, 0.2));
     if (!model.playClip) {
       const gap = lerp(this.lungeFrom, 0.42, smoothstep(t, 0.05, 0.28)) + jitter();
       model.putFaceAt(camera.position.clone().addScaledVector(away, gap).setY(camera.position.y - 0.02));
@@ -1188,6 +1220,38 @@ export class Game {
     look.tintAmount = 0.22 * (1 - smoothstep(t, 0, 0.5));
     look.fade = smoothstep(t, 1.05, 1.4);
     if (t > 1.8) this.finish({ escaped: false });
+  }
+
+  /** Stands the body so its face, wherever the attack has swung it, ends up in front of the camera. */
+  bringFaceToFace(model, away, arrived) {
+    const { camera, player, level } = this;
+    const gap = lerp(this.lungeFrom, 0.8, arrived);
+    const { position } = model.root;
+    const lifted = model.root.parent === this.monsterLift ? this.monsterLift.position.y : 0;
+    position.set(camera.position.x + away.x * gap, level.heightAt(player.x, player.z) - lifted, camera.position.z + away.z * gap);
+    // The head bone, since the face anchor stays put while a lunge carries the body on.
+    const head = model.mesh?.getObjectByName('Head');
+    model.root.updateMatrixWorld(true);
+    const face = head ? head.getWorldPosition(new THREE.Vector3()) : model.facePosition();
+    const height = clamp(face.y - camera.position.y, -0.4, 0.3);
+    position.x += (camera.position.x + away.x * gap - face.x) * arrived;
+    position.y += (camera.position.y + height - face.y) * arrived;
+    position.z += (camera.position.z + away.z * gap - face.z) * arrived;
+    camera.rotation.x += Math.atan2(height, gap) * arrived;
+  }
+
+  /** Taken by something with no body: down through the floor. */
+  updateSinking() {
+    const { camera, look, modeTime: t } = this;
+    const depth = smoothstep(t, 0, 1.5);
+    camera.position.y = this._caughtEye - depth * 1.5;
+    camera.rotation.x = lerp(this.player.pitch, 0.9, depth);
+    camera.rotation.z = Math.sin(t * 3) * 0.05 * this.player.cameraMotion;
+    look.fear = 1;
+    look.tint.setRGB(0.05, 0.1, 0.03);
+    look.tintAmount = 0.3 + depth * 0.5;
+    look.fade = smoothstep(t, 1.2, 1.7);
+    if (t > 2) this.finish({ escaped: false });
   }
 
   escape() {

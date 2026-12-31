@@ -32,6 +32,8 @@ const BURST_COOLDOWN = 1.2;
 
 export const MAX_BOTTLES = INVENTORY_SIZE;
 
+/** The view leans into a Crowbar swing and back. */
+const swingTilt = (swing) => (swing && swing.t < 0.7 ? Math.sin((swing.t / 0.7) * Math.PI * 2) * 0.09 : 0);
 const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
 
@@ -103,6 +105,11 @@ export class Player {
     this.mirrorFor = 0; // Hand Mirror raised
     this.mirrorWatch = null; // Still One held in the mirror while walking away
     this.saltsFor = 0; // Smelling Salts buff
+    this.handWarmFor = 0; // Hand Warmer
+    this.sheetFor = 0; // under the Old Sheet
+    this.swing = null; // a Crowbar swing in progress, see itemUse.js
+    this.infection = 0; // 0..1, how far the Rot has got into them
+    this.slowMul = 1; // set each frame by whatever is underfoot
     this._shadowDrainImmune = false;
     this.slideFor = 0;
     this.slideCooldown = 0;
@@ -161,6 +168,9 @@ export class Player {
     this.fidget = Math.max(0, this.fidget - dt * 45);
     this.heldFor = Math.max(0, this.heldFor - dt);
     this.mirrorFor = Math.max(0, this.mirrorFor - dt);
+    this.handWarmFor = Math.max(0, this.handWarmFor - dt);
+    // Walking about shakes the sheet off sooner.
+    this.sheetFor = Math.max(0, this.sheetFor - dt * (this.isStill ? 1 : 3));
     // saltsFor is ticked in game via tickSalts (also clears slows).
     if (this.flashlightOn) {
       this.battery = Math.max(0, this.battery - dt / BATTERY_SECONDS);
@@ -202,7 +212,7 @@ export class Player {
     this.velocity.x = damp(this.velocity.x, ((-sin * forward + cos * right) / length) * targetSpeed, accel, dt);
     this.velocity.z = damp(this.velocity.z, ((-cos * forward - sin * right) / length) * targetSpeed, accel, dt);
 
-    const slow = this.rotSlow ?? 1;
+    const slow = (this.rotSlow ?? 1) * this.slowMul;
     const from = { x: this.x, z: this.z };
     this.x += this.velocity.x * dt * slow;
     this.z += this.velocity.z * dt * slow;
@@ -329,7 +339,7 @@ export class Player {
     );
     this.camera.position.lerp(this.hidingSpot, smoothstep(this.tuck, 0, 1));
     const slideTilt = this.slideFor > 0 ? SLIDE_TILT * (this.slideFor / 0.8) : 0;
-    this.camera.rotation.set(this.pitch + slideTilt, this.yaw, swing * -0.006 - slideTilt * 0.35);
+    this.camera.rotation.set(this.pitch + slideTilt, this.yaw, swing * -0.006 - slideTilt * 0.35 + swingTilt(this.swing) * this.cameraMotion);
   }
 
   updateLight(dt) {

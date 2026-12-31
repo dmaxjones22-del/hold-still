@@ -21,6 +21,7 @@ const fragmentShader = /* glsl */ `
   uniform float uTellEdge;
   uniform vec2 uTellEdgeDir;
   uniform float uTellEdgeMode;
+  uniform float uFrost;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -70,6 +71,13 @@ const fragmentShader = /* glsl */ `
       }
     }
 
+    // Frost creeping in from the edges, in feathery blocks.
+    if (uFrost > 0.001) {
+      float feather = hash(floor(pixel / 3.0)) * 0.5 + hash(floor(pixel / 7.0) + 3.1) * 0.5;
+      float ice = smoothstep(0.8 - uFrost * 0.25, 1.15, length(fromCentre) * 1.35 + (feather - 0.5) * 0.25);
+      colour = mix(colour, vec3(0.62, 0.74, 0.8) * (0.35 + feather * 0.4 + luma), ice * uFrost * 0.6);
+    }
+
     colour += (hash(pixel + fract(uTime) * 91.7) - 0.5) * (0.045 + uFear * 0.05) * uGrain;
     colour = floor(colour * 32.0 + bayer4(pixel)) / 32.0;
 
@@ -104,6 +112,7 @@ export class PostProcess {
       uTellEdge: { value: 0 },
       uTellEdgeDir: { value: new THREE.Vector2(1, 0) },
       uTellEdgeMode: { value: 0 },
+      uFrost: { value: 0 },
     };
     this.quad = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -175,6 +184,7 @@ export class PostProcess {
       this.uniforms.uTellEdgeDir.value.set(look.tellEdgeDir.x || 0, look.tellEdgeDir.y || 0);
     }
     this.uniforms.uTellEdgeMode.value = look.tellEdgeMode === 'cold' ? 1 : 0;
+    this.uniforms.uFrost.value = Math.min(1, Math.max(0, look.frost ?? 0));
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(scene, camera);
     if (held) {

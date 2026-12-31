@@ -16,8 +16,21 @@ MOVEMENT
 
 EXTRA FILES
 - Echo trail: the lighter Echo copy without kills.
-- Rust, olive and grey: jacket colours for the Survivor, Mimic and Faceless.
+- Rust, olive and grey: jacket colours for the Survivor, Mimic, Faceless and Reflection.
 - Hunger patches: the small spreading pieces.
+
+KILLS FOR THE NEWER THREATS
+Wraith, Mourner, Cold One, Inquisitor, Caller, Reflection, Sleeper, Illusioner and Rot each have Kill 1 and Gore Kill 1, with PlayerCamera, Eyelids and Gore.
+The Rot's play model is still the floor tiles; rot.glb is the tendril body for the kill.
+Co-op: Wraith possession uses coop/survivor-possessed.glb. Inquisitor interrogation uses Coop Inquisitor - Interrogate on the victim.
+
+SPECIAL PARTS
+- Cold One: 'Frost' (floor patch) and 'Mist' are separate objects. Hide, scale or fade them on their own.
+- Wraith: semi-transparent. The 'Glow' material lights up the face.
+- Caller: morph 'Unhinge' (0 shut, 1 fully open). Its animations already use it.
+- Reflection: morph 'Grin' (0 blank, 1 grinning). Play 'Grin' for the late smile. One file per jacket colour.
+- Inquisitor: alternate 'Walk' and 'Idle' for the bursts and listening pauses. In 'Interrogate' the body's head goes about 0.8 m in front of him.
+- Wraith attack order: Wind-up, Fly (loop while it closes in), Lunge.
 
 ANIMATIONS (seconds)
 
@@ -282,3 +295,81 @@ The Survivor
   Hurt  0.9
   Hide in locker  4.0
   Death  2.4
+
+The Mourner
+  Idle  4.0
+  Walk  2.6
+  Sniff  4.0
+  Run  0.7
+  Attack  1.3
+  Kill 1 Under the veil  7.0
+  Gore Kill 1 Torn from the veil  7.0
+
+The Cold One
+  Idle  4.0
+  Walk  2.2
+  Run  1.0
+  Attack  1.1
+  Kill 1 Frozen solid  7.0
+  Gore Kill 1 Icicle Pierce  7.0
+
+The Wraith
+  Idle  5.0
+  Drift  3.0
+  Through a wall  2.0
+  Wind-up  1.4
+  Fly  0.8
+  Lunge  1.2
+  Kill 1 Soul ripped out  7.0
+  Gore Kill 1 Chest Torn Open  7.0
+
+The Inquisitor
+  Idle  5.0
+  Walk  1.5
+  Run  0.6
+  Attack  1.2
+  Interrogate  5.0
+  Kill 1 Confession  7.0
+  Gore Kill 1 Neck Sever  7.0
+
+The Caller
+  Idle  5.0
+  Call  3.4
+  Walk  1.4
+  Run  0.5
+  Attack  1.1
+  Kill 1 Called to the lair  7.0
+  Gore Kill 1 Unhinged Bite  7.0
+
+The Reflection
+  Idle  4.0
+  Grin  3.0
+  Walk  1.3
+  Run  0.7
+  Attack  1.5
+  Kill 1 Out of the mirror  7.0
+  Gore Kill 1 Grinning Tear  7.0
+
+The Sleeper
+  Asleep  5.0
+  Stirring  3.6
+  Rise  2.4
+  Idle  4.0
+  Walk  1.7
+  Sprint  0.5
+  Attack  1.3
+  Morphs: Eyes open, Mouth split, Lid twitch, Breath in (clips drive them; Lid twitch alone during Asleep as early warning)
+
+
+The Illusioner
+  Idle  4.0
+  Glide  2.4
+  Rush  0.7
+  Attack  1.2
+  Haze drops  1.1
+  Mask face swaps mask pictures (blank/doorway/wall/teammate) with a slow fade; Copy 1-3 are see-through doubles; shimmer-ripple.png scrolls as heat haze.
+  (exposed file: Idle, Walk, Run, Attack)
+
+
+The Rot
+  2 m tiles in rot/: film, growth, thick mass on floor/wall/ceiling, creeping edge, seed, spores, tendril. Burned-back matches.

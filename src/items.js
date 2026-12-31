@@ -14,6 +14,8 @@ import {
   SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, animateSnareClamp, trySnareThreats,
 } from './snareTrap.js';
 import { applySalts, shatterSalts } from './salts.js';
+import { isNewItem, useNewItem } from './itemUse.js';
+import { dressPlaced, runPlaced } from './worldEffects.js';
 
 /**
  * Special-spot fill order per main monster. Counters for that monster come first (guaranteed on every map),
@@ -30,10 +32,16 @@ const SPECIALS = {
   lullaby: ['musicbox', 'soundgrenade', 'bottle', 'adrenaline'],
   taxidermist: ['worklamp', 'bottle', 'flare', 'mirror'],
   grinner: ['salts', 'mirror', 'battery', 'flare'],
+  wraith: ['salt', 'soulcandle', 'bottle', 'salts'],
+  mourner: ['airfreshener', 'smokebomb', 'bottle', 'adrenaline'],
+  cold: ['handwarmer', 'soulcandle', 'flare', 'adrenaline'],
+  inquisitor: ['soundgrenade', 'snare', 'bottle', 'bandage'],
+  sleeper: ['musicbox', 'snare', 'smokebomb', 'crowbar'],
+  rot: ['salt', 'flare', 'bandage', 'flare'],
+  echo: ['mirror', 'salts', 'smokebomb', 'adrenaline'],
   // Wildcards / tests
   hunger: ['bottle', 'salts'],
   hostess: ['soundgrenade', 'bottle'],
-  echo: ['mirror', 'salts'],
   collector: ['soundgrenade', 'bottle'],
   tenant: ['soundgrenade', 'bottle'],
   faceless: ['bottle', 'flare'],
@@ -43,6 +51,8 @@ const SPECIALS = {
   swarm: ['flare', 'worklamp'],
 };
 const SPECIAL_SPOTS = 4;
+/** What gets rid of a Stray that needs a particular item is always somewhere in the building. */
+export const STRAY_COUNTERS = { caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt' };
 /** A missed or misused grenade is as loud as breaking glass. */
 const GRENADE_NOISE = 45;
 
@@ -109,11 +119,14 @@ export function itemMesh(kind) {
 }
 
 /** Items that stay in play after they are used. The rest take effect at once. */
-export const DEPLOYABLE = ['soundgrenade', 'musicbox', 'flare', 'snare', 'worklamp'];
+export const DEPLOYABLE = [
+  'soundgrenade', 'musicbox', 'flare', 'snare', 'worklamp',
+  'salt', 'crowbar', 'soulcandle', 'airfreshener', 'sheet', 'ducttape',
+];
 /** Everything that flies through the air and can score a direct hit. */
 export const THROWABLE = [
   'bottle', 'soundgrenade', 'musicbox', 'flare', 'worklamp',
-  'battery', 'adrenaline', 'salts', 'mirror',
+  'battery', 'adrenaline', 'salts', 'mirror', 'smokebomb',
 ];
 
 /** Called at the end of World.buildItems. Marked loot sits on a table or bench — never on bare floor. */
@@ -245,9 +258,9 @@ export class ActiveItems {
 
   /** Host: what guests need to draw the items in play. */
   snapshot() {
-    return this.active.map(({ id, kind, mesh, landed, sprung, snareVictimWildcard }) => ({
+    return this.active.map(({ id, kind, mesh, landed, sprung, snareVictimWildcard, yaw, vent }) => ({
       id, kind, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, landed,
-      sprung: Boolean(sprung), snareVictimWildcard: Boolean(snareVictimWildcard),
+      sprung: Boolean(sprung), snareVictimWildcard: Boolean(snareVictimWildcard), yaw, vent,
     }));
   }
 
@@ -258,6 +271,8 @@ export class ActiveItems {
       const item = this.active.find((other) => other.id === entry.id)
         ?? Object.assign(this.add(entry), { landed: entry.kind === 'snare' });
       item.mesh.position.set(entry.x, entry.y, entry.z);
+      item.yaw = entry.yaw;
+      item.vent = entry.vent;
       if (entry.landed && !item.landed) {
         item.landed = true;
         this.land(item);
@@ -294,6 +309,10 @@ export class ActiveItems {
     } else if (item.kind === 'flare') {
       this.lightUp(item, 0xff4a2a);
       game.audio.burst({ at, duration: 0.5, freq: 3200, type: 'highpass', gain: 1.4, attack: 0.02 });
+    } else if (item.kind === 'soulcandle') this.lightUp(item, 0xffc27a);
+    else if (item.kind === 'smokebomb') {
+      game.audio.burst({ at, duration: 1.6, freq: 2400, sweepTo: 900, type: 'bandpass', q: 0.6, gain: 2, attack: 0.05 });
+      if (!this.isGuest) game.makeNoise(at.x, at.z, 12);
     } else if (item.kind === 'worklamp') {
       this.lightUp(item, 0xffe0a0);
       game.audio.burst({ at, duration: 0.2, freq: 800, type: 'bandpass', gain: 0.8, attack: 0.02 });
@@ -334,6 +353,7 @@ export class ActiveItems {
       }
       item.elapsed = 99;
     }
+    dressPlaced(item);
   }
 
   /** The Hunger eats thrown gear that lands on its growth. */
@@ -363,7 +383,7 @@ export class ActiveItems {
     // Sound grenade counters the Hollow; also overloads the Hush up close.
     let hit = false;
     for (const threat of game.threats?.() ?? [monster]) {
-      if (!threat || threat.distanceTo(at) > SOUND_GRENADE_RANGE) continue;
+      if (!threat || threat.bodiless || threat.distanceTo(at) > SOUND_GRENADE_RANGE) continue;
       if (threat.hitStun) {
         threat.hitStun(SOUND_GRENADE_SECONDS);
         hit = true;
@@ -476,7 +496,7 @@ export class ActiveItems {
       case 'mirror':
         return item.elapsed > 0.2;
       default:
-        return false;
+        return runPlaced(item, game, light) ?? false;
     }
   }
 
@@ -545,6 +565,7 @@ export function useSelectedItem(game) {
 
   if (!kind) return deny();
   if (player.locker && kind !== 'battery') return deny('Get out of the locker to use that.');
+  if (isNewItem(kind)) return useNewItem(game, deny);
 
   switch (kind) {
     case 'bottle':
@@ -578,5 +599,6 @@ export function useSelectedItem(game) {
   }
   const index = inventory.selected;
   inventory.slots[index] = null;
+  inventory.charges[index] = null;
   return true;
 }

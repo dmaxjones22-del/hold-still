@@ -1,9 +1,10 @@
 // The monster roster and the picker.
 //
 // Selectable (?monster=): watcher | still | hollow | crawler | mimic | tally | moth | lullaby | taxidermist | grinner
+//   | wraith | mourner | cold | inquisitor | sleeper | rot | echo
 // Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
-// Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess, echo,
-//   hush, shadow, puppeteer, swarm
+// Wildcards (not in the picker): hunger, faceless, tenant, collector, hostess,
+//   hush, shadow, puppeteer, swarm, caller, reflection, illusioner
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
 import { StillOne } from './stillOne.js';
@@ -17,6 +18,8 @@ import {
   createCollectorModel, createPuppeteerModel, createHungerModel,
   createFacelessModel, createTenantModel, createHostessModel, createEchoModel,
   createHushModel, createShadowModel, createSwarmModel,
+  createWraithModel, createMournerModel, createColdModel, createInquisitorModel, createSleeperModel, createRotModel,
+  createCallerModel, createReflectionModel, createIllusionerModel,
 } from '../models/modelFactories.js';
 import { ensureRunModels } from '../models/glbCache.js';
 import { Mimic } from './mimic.js';
@@ -35,6 +38,15 @@ import { Puppeteer } from './puppeteer.js';
 import { Swarm } from './swarm.js';
 import { Taxidermist } from './taxidermist.js';
 import { Grinner } from './grinner.js';
+import { Wraith } from './wraith.js';
+import { Mourner } from './mourner.js';
+import { ColdOne } from './cold.js';
+import { Inquisitor } from './inquisitor.js';
+import { Sleeper } from './sleeper.js';
+import { Rot } from './rot.js';
+import { Caller } from './caller.js';
+import { Reflection } from './reflection.js';
+import { Illusioner } from './illusioner.js';
 import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
 import { Monster as LegacyMonster } from '../monster.js';
 
@@ -42,7 +54,7 @@ const DEFAULT_ID = 'watcher';
 
 /** Old or wildcard ids that must not be chosen as the main monster. */
 const ALIASES = { listener: 'hollow' };
-const FALLBACK_TO_DEFAULT = new Set(['rot', ...WILDCARD_POOL]);
+const FALLBACK_TO_DEFAULT = new Set(WILDCARD_POOL);
 
 export const ROSTER = [
   {
@@ -105,6 +117,48 @@ export const ROSTER = [
     blurb: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.',
     make: (options) => new Grinner({ ...options, model: createGrinnerModel() }),
   },
+  {
+    id: 'wraith',
+    name: 'The Wraith',
+    blurb: 'Deaf and blind, and walls are nothing to it. It feels souls nearby and flies at them. Salt stops it; a soul candle fools it.',
+    make: (options) => new Wraith({ ...options, model: createWraithModel() }),
+  },
+  {
+    id: 'mourner',
+    name: 'The Mourner',
+    blurb: 'It follows the scent you leave along the way you walked. Double back, cross water, or wipe the air clean.',
+    make: (options) => new Mourner({ ...options, model: createMournerModel() }),
+  },
+  {
+    id: 'cold',
+    name: 'The Cold One',
+    blurb: 'It never stops walking towards you, and it is faster in rooms it has frozen. Keep warm: heat holds it off.',
+    make: (options) => new ColdOne({ ...options, model: createColdModel() }),
+  },
+  {
+    id: 'inquisitor',
+    name: 'The Inquisitor',
+    blurb: 'Blind, but it feels iron move and runs to where you will be. Hold still, and carry less metal.',
+    make: (options) => new Inquisitor({ ...options, model: createInquisitorModel() }),
+  },
+  {
+    id: 'sleeper',
+    name: 'The Sleeper',
+    blurb: 'Asleep, for now. Noise, light and every item used nearby wakes it. Once it is up, nothing outruns it.',
+    make: (options) => new Sleeper({ ...options, model: createSleeperModel() }),
+  },
+  {
+    id: 'rot',
+    name: 'The Rot',
+    blurb: 'It doesn’t chase. It spreads, towards warmth and noise, and drags under whoever stands in it. Salt holds it; flares burn it back.',
+    make: (options) => new Rot({ ...options, model: createRotModel() }),
+  },
+  {
+    id: 'echo',
+    name: 'The Echo',
+    blurb: 'A copy of you, a few seconds behind. Do not double back. A stun only freezes it; it cannot be driven off.',
+    make: (options) => new Echo({ ...options, model: createEchoModel() }),
+  },
 ];
 
 /** Full definitions for wildcards (and tests). Not shown in the picker. */
@@ -140,12 +194,6 @@ export const WILDCARD_ROSTER = [
     make: (options) => new Hostess({ ...options, model: createHostessModel() }),
   },
   {
-    id: 'echo',
-    name: 'The Echo',
-    blurb: 'A copy of you, a few seconds behind. Never double back.',
-    make: (options) => new Echo({ ...options, model: createEchoModel() }),
-  },
-  {
     id: 'hush',
     name: 'The Hush',
     blurb: 'It steals sound nearby. Overload it with a music box or sound grenade — twice, up close.',
@@ -168,6 +216,24 @@ export const WILDCARD_ROSTER = [
     name: 'The Swarm',
     blurb: 'A dark cloud that makes noise and draws the main threat. Burn it with a flare — twice.',
     make: (options) => new Swarm({ ...options, model: createSwarmModel() }),
+  },
+  {
+    id: 'caller',
+    name: 'The Caller',
+    blurb: 'It calls one of you away in a voice you know. Check it on a walkie-talkie, or bring a friend.',
+    make: (options) => new Caller({ ...options, model: createCallerModel() }),
+  },
+  {
+    id: 'reflection',
+    name: 'The Reflection',
+    blurb: 'It steps out of mirrors you aren’t watching. Cover them, smash them, or show it its own face.',
+    make: (options) => new Reflection({ ...options, model: createReflectionModel() }),
+  },
+  {
+    id: 'illusioner',
+    name: 'The Illusioner',
+    blurb: 'It fills the dark with things that aren’t there. A hand mirror shows what is real; mirror or salt finds it out.',
+    make: (options) => new Illusioner({ ...options, model: createIllusionerModel() }),
   },
 ];
 
@@ -225,7 +291,13 @@ export function setMonster(game, id, { force = false } = {}) {
 function spawnWildcardMonster(game, id) {
   const entry = anyEntry(id);
   if (!entry || !WILDCARD_POOL.includes(entry.id)) return null;
-  const monster = entry.make({ level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason) });
+  // Those with `ownKill` are shown doing it themselves. The rest leave the kill view to the main monster.
+  const monster = entry.make({
+    level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason, monster.ownKill ? monster : undefined),
+  });
+  monster.onCatchRemote = (id, reason) => {
+    if (game.coop?.active && game.coop.isHost) game.coop.downRemote(id, reason, monster.ownKill ? monster : null);
+  };
   monster.kind = entry.id;
   monster.wildcard = true;
   monster.anger = 0;

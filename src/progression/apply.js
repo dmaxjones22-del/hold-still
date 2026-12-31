@@ -60,6 +60,7 @@ export function applyStartingLoadout(game, itemKinds) {
     const i = inventory.slots.findIndex((s) => s === null);
     if (i < 0) break;
     inventory.slots[i] = kind;
+    if (inventory.charges) inventory.charges[i] = null;
   }
   if (inventory.slots[inventory.selected] === null) {
     const first = inventory.slots.findIndex((s) => s !== null);

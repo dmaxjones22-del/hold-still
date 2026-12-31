@@ -6,6 +6,8 @@ The marketing site is at `/`. The game is at `/play/`. Invite links may be `/pla
 
 Secondary threats are called **Strays** in the UI (settings, lobby, landing copy). Internal ids and URL params still use `wildcard` / `wildcards` / `wildcardChance` for compatibility; `?stray=` / `?strays=` are accepted as aliases.
 
+The newer threats and items, their models and the kill clips still to be animated are in [docs/new-content-spec.md](docs/new-content-spec.md).
+
 The client is static HTML + ES modules. Online co-op uses a small Node server that also serves the game locally.
 
 ## Solo (local)
@@ -62,7 +64,8 @@ Open http://localhost:8081/play/.
 ## Tests
 
 ```bash
-npm test                 # map integrity and monster behaviour
+npm test                 # map integrity, monster behaviour, and the rules of the newer threats and items
+node tests/new-threats-smoke.mjs   # each newer threat and item in a real browser
 npm run test:server      # WebSocket server: bad input, limits, public files, reconnecting
 npm run test:coop        # 3 headless clients sync check
 npm run test:coop-rules  # co-op rules and lobby in real browsers

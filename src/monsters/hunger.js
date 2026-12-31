@@ -6,10 +6,13 @@ import { cry } from './sounds.js';
 const TICK = 0.45;
 export const FEEDABLE = new Set([
   'bottle', 'battery', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare', 'salts', 'mirror', 'worklamp',
+  'salt', 'soulcandle', 'airfreshener', 'smokebomb',
 ]);
 export const feedValue = (kind) => ({
   bottle: 8, battery: 10, adrenaline: 11,
   soundgrenade: 16, musicbox: 16, flare: 12, snare: 14, salts: 10, mirror: 11, worklamp: 14,
+  // These have several uses, and each one feeds it.
+  salt: 4, soulcandle: 6, airfreshener: 4, smokebomb: 6,
 }[kind] ?? 0);
 
 /** Total feed value needed to wither it away (~4–6 items). */

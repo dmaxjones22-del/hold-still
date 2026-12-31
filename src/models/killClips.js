@@ -22,6 +22,15 @@ export const CLEAN_KILL_CLIPS = {
   hush: ['Kill 1 Not a sound', 'Kill 2 Swallowed by quiet'],
   shadow: ['Kill 1 Out of light', 'Kill 2 Pulled into the floor', 'Kill 3 Two places at once'],
   swarm: ['Kill 1 They got in', 'Kill 2 All of them at once'],
+  wraith: ['Kill 1 Soul ripped out'],
+  mourner: ['Kill 1 Under the veil'],
+  cold: ['Kill 1 Frozen solid'],
+  inquisitor: ['Kill 1 Confession'],
+  caller: ['Kill 1 Called to the lair'],
+  reflection: ['Kill 1 Out of the mirror'],
+  sleeper: ['Kill 1 Woken hunger'],
+  illusioner: ['Kill 1 Haze falls'],
+  rot: ['Kill 1 Pulled under'],
 };
 
 export function monsterHasKillClips(kind) {

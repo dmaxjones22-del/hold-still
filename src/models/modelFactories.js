@@ -5,14 +5,12 @@ import { RiggedBody } from './riggedBody.js';
 import { resolveRescueSurvivorClip, resolveSurvivorClip } from './animClips.js';
 import {
   attachProp, cloneInstance, cloneTaxidermyPose, cloneTemplate, hasTemplate,
-  isRiggedTemplate, isAnimatedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, SURVIVOR_VARIANTS,
+  isRiggedTemplate, isAnimatedTemplate, FACELESS_VARIANTS, MIMIC_VARIANTS, REFLECTION_VARIANTS, SURVIVOR_VARIANTS,
 } from './glbCache.js';
 import { SwarmRiggedModel } from './swarmRigged.js';
-import {
-  pairedKillClipFinished,
-  playPairedKillOnAvatar,
-} from './coopPairedKills.js';
+import { playPairedKillOnAvatar } from './coopPairedKills.js';
 import { playGoreKillOnAvatar } from './coopGoreKills.js';
+import { playPossessedOnAvatar } from './coopPossessed.js';
 
 const CROSSFADE = 0.2;
 
@@ -31,12 +29,16 @@ function createBody(key, options = {}) {
 
 function playSurvivorClip(avatar, clip) {
   if (!avatar?.mixer || !clip?.name) return;
+  if (clip.pairedPossessed) {
+    if (avatar._clipName !== clip.name) playPossessedOnAvatar(avatar, clip.name, { loop: !clip.once });
+    return;
+  }
   if (clip.pairedCoop) {
     if (avatar._clipName !== clip.name) {
       const tryGore = clip.name?.startsWith('Surv Gore');
       const played = tryGore
         ? playGoreKillOnAvatar(avatar, clip.name)
-        : playPairedKillOnAvatar(avatar, clip.name);
+        : playPairedKillOnAvatar(avatar, clip.name, { loop: clip.loop });
       if (!played) playSurvivorClip(avatar, { name: 'Death', once: true });
     }
     return;
@@ -254,10 +256,17 @@ export class GlbRemoteBody {
     this.mixer?.update(dt);
     const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
     playSurvivorClip(this, resolveSurvivorClip(remote, key));
-    if (remote._pairedKillClip && pairedKillClipFinished(this)) {
-      remote._pairedKillClip = null;
-    }
   }
+}
+
+/** A survivor who isn't there, beckoning. Null unless the survivor models are loaded, which they are in co-op. */
+export function createSurvivorDecoy(name) {
+  if (!SURVIVOR_VARIANTS.every((key) => hasTemplate(key))) return null;
+  const body = new GlbRemoteBody([...String(name)].reduce((sum, char) => sum + char.charCodeAt(0), 0));
+  body.root.add(makeNameSprite(name));
+  const beckon = body.actions.Use ?? Object.values(body.actions)[0];
+  beckon?.reset().play();
+  return { root: body.root, update: (dt) => body.mixer?.update(dt) };
 }
 
 export class CollectorRiggedBody extends RiggedBody {
@@ -498,4 +507,318 @@ export function createTenantKeysPickup() {
   group.add(light);
   group.userData.spin = true;
   return group;
+}
+
+export function createWraithModel() { return createBody('wraith'); }
+export function createMournerModel() { return createBody('mourner'); }
+export function createInquisitorModel() { return createBody('inquisitor'); }
+
+/** The Caller. Its jaw stays unhinged for as long as it is running someone down, over whatever clip is playing. */
+export class CallerRiggedBody extends RiggedBody {
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    if ((pose.threat ?? this._animThreat)?.state !== 'rush') return;
+    this.mesh.traverse((node) => {
+      const index = node.morphTargetDictionary?.Unhinge;
+      if (index != null) node.morphTargetInfluences[index] = 1;
+    });
+  }
+}
+
+export function createCallerModel() {
+  requireTemplate('caller');
+  return new CallerRiggedBody('caller', { kind: 'caller' });
+}
+
+const ILLUSIONER_MASKS = {
+  blank: 'animated/illusioner/mask-blank.png',
+  doorway: 'animated/illusioner/mask-doorway.png',
+  wall: 'animated/illusioner/mask-wall.png',
+  teammate: 'animated/illusioner/mask-teammate.png',
+};
+const MASK_FADE_SECONDS = 1.4;
+
+function assetUrl(file) {
+  return typeof location !== 'undefined' && location.protocol.startsWith('http')
+    ? `/assets/models/${file}`
+    : new URL(`../../assets/models/${file}`, import.meta.url);
+}
+
+/** TextureLoader needs a real DOM; Node unit tests only stub `document`. */
+const canLoadTextures = typeof document !== 'undefined' && typeof document.createElementNS === 'function';
+
+function maskKeyForProp(prop) {
+  if (!prop) return 'blank';
+  if (prop.kind === 'mate') return 'teammate';
+  if (prop.kind === 'wall') return 'wall';
+  if (prop.kind === 'door' || prop.kind === 'vent' || prop.kind === 'exit') return 'doorway';
+  return 'blank';
+}
+
+/** The Illusioner's see-through copies, mask picture, heat haze, and the real face it drops to when found out. */
+export class IllusionerRiggedBody extends RiggedBody {
+  constructor() {
+    super('illusioner', { kind: 'illusioner' });
+    this.exposed = false;
+    this._maskMats = [];
+    this._maskMaps = new Map();
+    this._maskKey = 'blank';
+    this._maskNext = 'blank';
+    this._maskFade = 1;
+    this._ripple = null;
+    this._bindIllusionerLook(this.mesh);
+  }
+
+  _bindIllusionerLook(root) {
+    this._maskMats = [];
+    root?.traverse((node) => {
+      if (!node.isMesh || !node.material) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const material of mats) {
+        const name = material.name ?? '';
+        if (name === 'Mask face' || / mask$/.test(name)) {
+          material.userData.uMaskFade = { value: 1 };
+          material.userData.uMaskB = { value: null };
+          material.onBeforeCompile = (shader) => {
+            shader.uniforms.uMaskFade = material.userData.uMaskFade;
+            shader.uniforms.uMaskB = material.userData.uMaskB;
+            shader.fragmentShader = shader.fragmentShader
+              .replace('uniform float opacity;', 'uniform float opacity;\nuniform float uMaskFade;\nuniform sampler2D uMaskB;')
+              .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_MAP
+  vec4 maskB = texture2D(uMaskB, vMapUv);
+  diffuseColor = mix(diffuseColor, maskB, clamp(uMaskFade, 0.0, 1.0));
+#endif`);
+          };
+          material.needsUpdate = true;
+          this._maskMats.push(material);
+        } else if (canLoadTextures && (name === 'Illusioner' || /^Copy \d$/.test(name))) {
+          if (!this._ripple) {
+            const loader = new THREE.TextureLoader();
+            this._ripple = loader.load(assetUrl('animated/illusioner/shimmer-ripple.png'));
+            this._ripple.wrapS = this._ripple.wrapT = THREE.RepeatWrapping;
+            this._ripple.repeat.set(2.5, 2.5);
+          }
+          material.normalMap = this._ripple;
+          material.normalScale = new THREE.Vector2(0.22, 0.22);
+          material.needsUpdate = true;
+        }
+      }
+    });
+    if (canLoadTextures) void this._ensureMask('blank');
+  }
+
+  async _ensureMask(key) {
+    if (!canLoadTextures) return null;
+    if (this._maskMaps.has(key)) return this._maskMaps.get(key);
+    const file = ILLUSIONER_MASKS[key] ?? ILLUSIONER_MASKS.blank;
+    const map = await new THREE.TextureLoader().loadAsync(assetUrl(file));
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.flipY = false;
+    this._maskMaps.set(key, map);
+    return map;
+  }
+
+  /** Slowly fades the mask picture toward what this fake is pretending to be. */
+  async setMaskPicture(key) {
+    if (!canLoadTextures) return;
+    const next = ILLUSIONER_MASKS[key] ? key : 'blank';
+    if (next === this._maskNext) return;
+    const from = await this._ensureMask(this._maskKey);
+    const to = await this._ensureMask(next);
+    this._maskNext = next;
+    this._maskFade = 0;
+    for (const material of this._maskMats) {
+      material.map = from;
+      material.userData.uMaskB.value = to;
+      material.userData.uMaskFade.value = 0;
+      material.needsUpdate = true;
+    }
+  }
+
+  setExposed() {
+    if (this.exposed || !hasTemplate('illusioner-exposed')) return;
+    this.exposed = true;
+    this.rig.clear();
+    this.assetKey = 'illusioner-exposed';
+    const inst = cloneInstance('illusioner-exposed');
+    this.mesh = inst.root;
+    this.rig.add(this.mesh);
+    this.mixer = inst.mixer;
+    this.actions = inst.actions ?? {};
+    this._playerCamera = inst.root.userData._playerCamera ?? null;
+    this._eyelids = inst.root.userData._eyelids ?? null;
+    this._gore = inst.root.userData._gore ?? null;
+    this._current = null;
+    this._lastClipName = null;
+    this._maskMats = [];
+    this._ripple = null;
+  }
+
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    const threat = pose.threat ?? this._animThreat;
+    if (this._ripple) this._ripple.offset.x = (this._ripple.offset.x + dt * 0.08) % 1;
+    if (this._maskFade < 1 && this._maskMats.length) {
+      this._maskFade = Math.min(1, this._maskFade + dt / MASK_FADE_SECONDS);
+      for (const material of this._maskMats) material.userData.uMaskFade.value = this._maskFade;
+      if (this._maskFade >= 1) {
+        this._maskKey = this._maskNext;
+        const map = this._maskMaps.get(this._maskKey);
+        for (const material of this._maskMats) {
+          if (map) material.map = map;
+          material.userData.uMaskB.value = map;
+        }
+      }
+    }
+    if (!this.exposed && threat?.props?.length) {
+      const near = threat.props.reduce((best, prop) => {
+        const d = Math.hypot(prop.x - threat.x, prop.z - threat.z);
+        return !best || d < best.d ? { prop, d } : best;
+      }, null);
+      void this.setMaskPicture(maskKeyForProp(near?.prop));
+    }
+    if (threat?.state === 'haze' && threat.stateTime > 1.05) this.setExposed();
+    this.mesh.traverse((node) => {
+      const index = node.morphTargetDictionary?.['Haze gone'];
+      if (index == null) return;
+      if (!threat?._playKill) node.morphTargetInfluences[index] = 0;
+    });
+  }
+}
+
+export function createIllusionerModel() {
+  requireTemplate('illusioner');
+  return new IllusionerRiggedBody();
+}
+
+/** The Cold One. Its 'Frost' floor patch and 'Mist' are skinned to the body, so they are spread in the shader. */
+export class ColdRiggedBody extends RiggedBody {
+  constructor() {
+    super('cold', { kind: 'cold' });
+    this.frost = 0;
+    this._spread = { value: 0.3 };
+    this._veils = [];
+    this.mesh.traverse((node) => {
+      if (!node.isMesh || !['Frost', 'Mist'].includes(node.material?.name)) return;
+      node.castShadow = false;
+      node.material = node.material.clone();
+      node.material.onBeforeCompile = (shader) => {
+        shader.uniforms.uSpread = this._spread;
+        shader.vertexShader = `uniform float uSpread;\n${shader.vertexShader}`
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz *= uSpread;');
+      };
+      this._veils.push(node.material);
+    });
+  }
+
+  update(dt, pose = {}) {
+    this.frost += ((pose.frost ?? 0) - this.frost) * (1 - Math.exp(-1.5 * dt));
+    this._spread.value = 0.3 + this.frost * 1.3;
+    for (const material of this._veils) material.opacity = material.name === 'Frost' ? 0.35 + this.frost * 0.65 : 0.2 + this.frost * 0.6;
+    super.update(dt, pose);
+  }
+}
+
+export function createColdModel() {
+  requireTemplate('cold');
+  return new ColdRiggedBody();
+}
+
+/** The Reflection, in whichever of the four jackets it rolled for the match. */
+export class ReflectionRiggedBody extends RiggedBody {
+  constructor() {
+    super(REFLECTION_VARIANTS[0], { kind: 'reflection' });
+    this.variant = 0;
+  }
+
+  setVariant(index = 0) {
+    const next = ((index % REFLECTION_VARIANTS.length) + REFLECTION_VARIANTS.length) % REFLECTION_VARIANTS.length;
+    if (next === this.variant) return;
+    this.variant = next;
+    const key = REFLECTION_VARIANTS[next];
+    requireTemplate(key);
+    this.rig.clear();
+    this.assetKey = key;
+    const inst = cloneInstance(key);
+    this.mesh = inst.root;
+    this.rig.add(this.mesh);
+    this.mixer = inst.mixer;
+    this.actions = inst.actions ?? {};
+    this._playerCamera = inst.root.userData._playerCamera ?? null;
+    this._eyelids = inst.root.userData._eyelids ?? null;
+    this._gore = inst.root.userData._gore ?? null;
+    this._current = null;
+    this._lastClipName = null;
+    this._saltsMats = null;
+  }
+
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    const smile = (pose.threat ?? this._animThreat)?.grinning;
+    if (!smile) return;
+    // Walking and running clips hold the face blank, so the late smile is kept on over them.
+    this.mesh.traverse((node) => {
+      const index = node.morphTargetDictionary?.Grin;
+      if (index != null) node.morphTargetInfluences[index] = 1;
+    });
+  }
+}
+
+export function createReflectionModel() {
+  requireTemplate('reflection');
+  return new ReflectionRiggedBody();
+}
+
+/** The Sleeper. Its clips already drive the morphs; Lid twitch is turned up on its own while it is still down. */
+export class SleeperRiggedBody extends RiggedBody {
+  constructor() {
+    super('sleeper', { kind: 'sleeper' });
+  }
+
+  update(dt, pose = {}) {
+    super.update(dt, pose);
+    const threat = pose.threat ?? this._animThreat;
+    if (threat?.state !== 'asleep') return;
+    const twitch = Math.min(1, (threat.wake ?? 0) * 1.4);
+    this.mesh.traverse((node) => {
+      const index = node.morphTargetDictionary?.['Lid twitch'];
+      if (index != null) node.morphTargetInfluences[index] = twitch;
+    });
+  }
+}
+
+export function createSleeperModel() {
+  requireTemplate('sleeper');
+  return new SleeperRiggedBody();
+}
+
+/** Floor tiles are the Rot in play; rot.glb is the tendril body for its kill camera. */
+export class RotKillBody extends RiggedBody {
+  constructor() {
+    super('rot', { kind: 'rot' });
+    this.root.visible = false;
+  }
+
+  setKillView(show, goreOn = false) {
+    this.root.visible = !!show;
+    super.setKillView(show, goreOn);
+  }
+
+  update(dt, pose = {}) {
+    const threat = pose.threat ?? this._animThreat;
+    this.root.visible = !!threat?._playKill;
+    super.update(dt, pose);
+  }
+}
+
+export function createRotModel() {
+  if (hasTemplate('rot') && (isRiggedTemplate('rot') || isAnimatedTemplate('rot'))) {
+    return new RotKillBody();
+  }
+  const root = new THREE.Group();
+  return {
+    root, bodiless: true, frozen: 0, update() {}, alignFace() {}, putFaceAt() {}, setKillView() {}, setDisguise() {},
+    facePosition: () => root.getWorldPosition(new THREE.Vector3()),
+  };
 }

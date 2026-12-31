@@ -1,5 +1,5 @@
 import { HoldAction } from '../modes/common.js';
-import { itemMesh } from '../items.js';
+import { STRAY_COUNTERS, itemMesh } from '../items.js';
 import {
   SEARCH_NOISE, SEARCH_SECONDS, containerSpec, lootModifiers, rollContainerLoot, seededRandom,
 } from './table.js';
@@ -105,6 +105,33 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
       item.pendingSearch = true;
       world.setTaken(item, true);
     });
+  }
+}
+
+/**
+ * Makes sure the item that gets rid of each Stray about can be found by searching. Runs after stockContainers and
+ * stockSpecials. In co-op the host decides, and guests get it with the container snapshot.
+ */
+export function stockStrayCounters(world, strays = [], random = Math.random) {
+  const boxes = (world.containers ?? []).filter((box) => !box.disabled);
+  const wanted = [...new Set(strays.map((kind) => STRAY_COUNTERS[kind]).filter(Boolean))];
+  const kept = new Set();
+  for (const kind of wanted) {
+    const there = boxes.flatMap((box) => box.slots).find((item) => item.kind === kind && item.pendingSearch);
+    if (there) {
+      kept.add(there);
+      continue;
+    }
+    const free = boxes.filter((box) => box.specialSpot === undefined && !kept.has(box.slots[0]));
+    if (!free.length) return;
+    const item = free[Math.floor(random() * free.length)].slots[0];
+    item.object.removeFromParent();
+    item.kind = kind;
+    item.object = itemMesh(kind);
+    world.place(item.object, item.x, item.y, item.z, 0, world.group);
+    item.pendingSearch = true;
+    world.setTaken(item, true);
+    kept.add(item);
   }
 }
 

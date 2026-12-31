@@ -2,7 +2,6 @@
 import { Sounds, cry } from './sounds.js';
 
 export const BANISH_NAMES = {
-  echo: 'The Echo',
   hunger: 'The Hunger',
   faceless: 'The Faceless',
   tenant: 'The Tenant',
@@ -12,6 +11,9 @@ export const BANISH_NAMES = {
   shadow: 'The Second Shadow',
   puppeteer: 'The Puppeteer',
   swarm: 'The Swarm',
+  caller: 'The Caller',
+  reflection: 'The Reflection',
+  illusioner: 'The Illusioner',
 };
 
 /** Short sting + HUD line. Co-op host also queues a snapshot event. */

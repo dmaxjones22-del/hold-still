@@ -164,7 +164,7 @@ async function holdUntil({ host }, page, thing, done, ms) {
   return ok;
 }
 const endOn = async (page) => {
-  await until(page, () => window.ends.length > 0);
+  await until(page, () => window.ends.length > 0, null, 12000); // a team kill plays for up to 8 s first
   return page.evaluate(() => { const [end] = window.ends; return end && { escaped: end.escaped, title: end.title }; });
 };
 const bothSee = async ({ host, guest }, title) => {
@@ -959,6 +959,65 @@ const tests = {
     await Promise.all([room.page, guest].map((page) => page.context().close()));
   },
 
+  /** The last survivor's death is played out for everyone, by whichever creature did it, with the victim's half in time. */
+  async teamKills() {
+    const strays = ['caller', 'reflection', 'illusioner'];
+    const cases = ['watcher', 'inquisitor', 'wraith', 'mourner', 'cold', 'sleeper', 'rot', ...strays].map((kind) => ({ kind, last: 'guest' }));
+    cases.push({ kind: 'inquisitor', last: 'host' }, { kind: 'caller', last: 'host' }, { kind: 'wraith', last: 'guest', gore: false });
+    for (const { kind, last, gore = true } of cases) {
+      const { page: host, code } = await hostRoom(strays.includes(kind) ? `&monster=watcher&wildcard=${kind}` : `&monster=${kind}&wildcard=off`);
+      const guest = await joinRoom(code);
+      await startRound(host, guest);
+      for (const page of [host, guest]) await page.evaluate((on) => { window.holdStill.ui.settings.values.gore = on; }, gore);
+      await host.evaluate(([what, whoLast]) => {
+        const { game, coop } = window.holdStill;
+        delete game.monster.updateParty;
+        const threat = game.monster.kind === what ? game.monster : game.wildcards.find((m) => m.kind === what);
+        const [guestId] = [...coop.remotes.keys()];
+        const { x, z } = game.level.find('S')[0];
+        Object.assign(threat, { x: x + 0.6, z });
+        if (what === 'reflection') { // out of its glass
+          threat.visible = threat.model.root.visible = true;
+          threat.enter('chase');
+        }
+        const takes = [() => threat.onCatch('chase'), () => threat.onCatchRemote(guestId, 'chase')];
+        if (whoLast === 'host') takes.reverse();
+        for (const take of takes) take();
+      }, [kind, last]);
+      const watching = last === 'guest' ? host : guest; // the one who can see the victim's body
+      const look = (page) => page.evaluate((what) => {
+        const { game, coop } = window.holdStill;
+        const threat = [game.monster, ...game.wildcards].find((m) => m.kind === what);
+        const [mate] = coop.remotes.values();
+        const { model } = threat;
+        return {
+          clip: model._current?.getClip().name, time: model._current?.time, shown: model.root.visible, at: performance.now(),
+          victim: mate.avatar?._clipName, victimTime: mate.avatar?._current?.time, upright: mate.body.rotation.x === 0,
+          reach: mate.avatar.mesh.getObjectByName('Hips').getWorldPosition(mate.root.position.clone()).distanceTo(model.root.position), props: coop._remoteGoreFx?._spawned.length ?? 0,
+        };
+      }, kind);
+      await until(watching, (what) => {
+        const { game } = window.holdStill;
+        return [game.monster, ...game.wildcards].find((m) => m.kind === what).model._current?.time > 0.5;
+      }, kind);
+      const before = [await look(host), await look(guest)];
+      await wait(2500);
+      const after = [await look(host), await look(guest)];
+      const label = `team kill, ${kind} takes the ${last} last${gore ? '' : ', gore off'}`;
+      const right = gore ? /^Gore Kill/ : /^Kill/;
+      check(`${label}: it plays its own kill on both screens`, after.every((seen) => right.test(seen.clip ?? '') && seen.shown), after);
+      const rates = after.map((seen, i) => (seen.time - before[i].time) / ((seen.at - before[i].at) / 1000));
+      check(`${label}: at normal speed`, rates.every((rate) => rate > 0.8 && rate < 1.15), rates);
+      const seen = after[watching === host ? 0 : 1];
+      check(`${label}: the victim's half plays with it`, (gore ? /^Surv Gore/ : /^Coop /).test(seen.victim ?? '')
+        && seen.upright && seen.reach > 0.6 && seen.reach < 2 && Math.abs(seen.victimTime - seen.time) < 0.3, seen);
+      if (gore) check(`${label}: with its gore props`, await until(watching, () => window.holdStill.coop._remoteGoreFx?._spawned.length > 0));
+      check(`${label}: and then the round ends`, await until(host, () => window.holdStill.game.mode === 'over', null, 12000)
+        && await until(guest, () => window.holdStill.game.mode === 'over'));
+      await Promise.all([host, guest].map((page) => page.context().close()));
+    }
+  },
+
   async lobby() {
     const room = await hostRoom('&map=school');
     await room.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -968,6 +1027,17 @@ const tests = {
     check('map switch: a joiner lands in the lobby by themselves', joined && guest.url().includes('map=school'), guest.url());
     await wait(500);
     check('map switch: and appears once in it', await room.page.evaluate(() => window.holdStill.coop.players.length) === 2);
+    const repaints = await room.page.evaluate(async () => {
+      const { coop } = window.holdStill;
+      const { onLobby } = coop;
+      let count = 0;
+      coop.onLobby = (msg) => { count++; onLobby(msg); };
+      coop.net.send('setSettings', { settings: coop.settings });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      coop.onLobby = onLobby;
+      return count;
+    });
+    check('lobby: settles after a change, and does not keep re-sending itself', repaints >= 1 && repaints <= 3, repaints);
 
     for (const name of ['WWWWWWWWWWWWWWWWWW', 'MMMMMMMMMMMMMMMMMM']) {
       await room.page.evaluate(([code, who]) => new Promise((resolve) => {
