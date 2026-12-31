@@ -373,7 +373,7 @@ check('specials match the monster', () => {
     watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
     mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
     taxidermist: ['worklamp'], grinner: ['salts'],
-    wraith: ['salt'], mourner: ['airfreshener'], cold: ['handwarmer'], inquisitor: ['soundgrenade'],
+    wraith: ['salt'], mourner: ['airfreshener'], cold: ['soulcandle'], inquisitor: ['soundgrenade'],
     sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
     wendigo: ['flare'], shuck: ['salts'], gashadokuro: ['bottle'],
   };

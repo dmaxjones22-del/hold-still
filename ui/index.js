@@ -7,6 +7,7 @@ import {
   canBuyItem, canUnlockPerk, loadoutSlotCount, perkUnlockSpec, purchaseItem, purchasePerk,
 } from '../src/progression/purchases.js';
 import { SHOP_ITEMS, UNLOCK_ALL, unlockAllEnabled, PERK_SLOT_UNLOCK_LEVELS } from '../src/progression/config.js';
+import { itemInPlay } from '../src/inventory.js';
 import { isPerkSelectable, selectablePerkIds, charmEquipSlots, perkEquipSlots } from '../src/progression/unlocks.js';
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { charmLabel } from '../src/charms.js';
@@ -605,7 +606,7 @@ export class HoldStillUI {
     const stash = snap.stash ?? {};
     const rows = equipped.slice(0, slots).map((pick, i) => {
       const opts = ['<option value=""' + (!pick ? ' selected' : '') + '>— None —</option>']
-        .concat(Object.keys(stash).sort().map((id) => {
+        .concat(Object.keys(stash).sort().filter((id) => itemInPlay(id)).map((id) => {
           const label = this.catalog.items[id]?.label ?? id;
           const sel = id === pick ? ' selected' : '';
           return '<option value="' + esc(id) + '"' + sel + '>' + esc(label) + ' (' + stash[id] + ')</option>';
@@ -900,7 +901,7 @@ export class HoldStillUI {
           (ok ? '<span class="badge">Done</span>' : '') + '</div>';
       }).join('') + '</div>';
     } else if (tab === 'stash') {
-      body = '<div class="item-guide shop-grid">' + Object.entries(SHOP_ITEMS).map(([id, spec]) => {
+      body = '<div class="item-guide shop-grid">' + Object.entries(SHOP_ITEMS).filter(([id]) => itemInPlay(id)).map(([id, spec]) => {
         const label = this.catalog.items[id]?.label ?? id;
         const count = snap.stash?.[id] ?? 0;
         const can = this.profile ? canBuyItem({ ...snap, level: snap.level }, id) : { ok: false };

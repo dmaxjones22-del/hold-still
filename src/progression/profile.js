@@ -13,6 +13,7 @@ import {
 import { CHARMS, cleanCharmId } from '../charms.js';
 import { CHALLENGES } from './challenges.js';
 import { PERKS } from '../perks.js';
+import { itemInPlay } from '../inventory.js';
 import {
   COSMETIC_IDS,
   cleanEquippedCosmetics, cleanUnlockedCosmetics, clampEquippedCosmetics, mergeCosmetics,
@@ -103,7 +104,7 @@ export function migrateProfile(raw) {
   }
   p.stash = cleanStash(p.stash);
   const loadoutIds = (Array.isArray(p.equippedLoadout) ? p.equippedLoadout : [])
-    .filter((id) => SHOP_ITEM_IDS.has(id));
+    .filter((id) => SHOP_ITEM_IDS.has(id) && itemInPlay(id));
   const seenLoadout = new Set();
   p.equippedLoadout = [];
   for (const id of loadoutIds) {
@@ -439,7 +440,7 @@ export class ProfileStore {
     const seen = new Set();
     d.equippedLoadout = [];
     for (const id of ids ?? []) {
-      if (!SHOP_ITEM_IDS.has(id) || seen.has(id)) continue;
+      if (!SHOP_ITEM_IDS.has(id) || !itemInPlay(id) || seen.has(id)) continue;
       seen.add(id);
       d.equippedLoadout.push(id);
       if (d.equippedLoadout.length >= 2) break;

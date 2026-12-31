@@ -1,7 +1,7 @@
 // Tunable container loot: type → weighted item ids (strings). Unknown ids are skipped at roll time.
 // Lucky perk / Rabbit's Foot charm feed qualityMul and countMul (see lootModifiers).
 
-import { ITEMS, isMissionItem } from '../inventory.js';
+import { ITEMS, isMissionItem, itemInPlay } from '../inventory.js';
 
 /** Every carryable id the design names, including ones PR #29 may register later. */
 export const LOOT_ITEM_IDS = [
@@ -23,7 +23,7 @@ function rarity(kind) {
 
 /** Is this id a registered carryable (not a mission pickup). */
 export function isLootKind(kind) {
-  return typeof kind === 'string' && Object.hasOwn(ITEMS, kind) && !isMissionItem(kind);
+  return typeof kind === 'string' && Object.hasOwn(ITEMS, kind) && !isMissionItem(kind) && itemInPlay(kind);
 }
 
 export const CONTAINER_TYPES = {
@@ -177,7 +177,7 @@ export function containerSpec(type) {
  */
 export function rollContainerLoot(type, rand = Math.random, { qualityMul = 1, countMul = 1, registered } = {}) {
   const spec = containerSpec(type);
-  const known = (kind) => (registered ? registered.has(kind) : isLootKind(kind));
+  const known = (kind) => itemInPlay(kind) && (registered ? registered.has(kind) : isLootKind(kind));
   const entries = Object.entries(spec.weights)
     .filter(([kind]) => known(kind))
     .map(([kind, weight]) => [kind, weight * (qualityMul ** (rarity(kind) - 1))]);

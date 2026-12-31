@@ -37,7 +37,7 @@ const SPECIALS = {
   grinner: ['salts', 'mirror', 'battery', 'flare'],
   wraith: ['salt', 'soulcandle', 'bottle', 'salts'],
   mourner: ['airfreshener', 'smokebomb', 'bottle', 'adrenaline'],
-  cold: ['handwarmer', 'soulcandle', 'flare', 'adrenaline'],
+  cold: ['soulcandle', 'flare', 'adrenaline', 'battery'],
   inquisitor: ['soundgrenade', 'snare', 'bottle', 'bandage'],
   sleeper: ['musicbox', 'snare', 'smokebomb', 'crowbar'],
   rot: ['salt', 'flare', 'bandage', 'flare'],

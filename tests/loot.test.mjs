@@ -13,7 +13,7 @@ const { Level } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
 const {
   CONTAINER_TYPES, CONTEXT_RULES, DISPLAY_SURFACES, LOOT_ITEM_IDS,
-  lootModifiers, rollContainerLoot, seededRandom,
+  isLootKind, lootModifiers, rollContainerLoot, seededRandom,
 } = await import('../src/loot/table.js');
 const { planContainers } = await import('../src/loot/place.js');
 const { getCharmSpawnSpots, spawnCharm } = await import('../src/loot/hidden.js');
@@ -38,6 +38,17 @@ describe('loot table', () => {
         for (const kind of Object.keys(spec.weights)) pool.add(kind);
       }
       for (const kind of rule.kinds) assert.ok(pool.has(kind), `${kind} missing from ${rule.types}`);
+    }
+  });
+
+  it('does not put the shelved hand warmer in containers', () => {
+    assert.equal(isLootKind('handwarmer'), false);
+    for (const type of Object.keys(CONTAINER_TYPES)) {
+      const rand = seededRandom(type.length * 97 + 3);
+      for (let i = 0; i < 80; i++) {
+        const loot = rollContainerLoot(type, rand, { registered });
+        assert.ok(!loot.includes('handwarmer'), type);
+      }
     }
   });
 

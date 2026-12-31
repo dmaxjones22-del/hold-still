@@ -206,6 +206,9 @@ export const ITEMS = {
 /** Carried for a mission: delivered or aimed, never used up. */
 export const isMissionItem = (kind) => ['medicine', 'camera', 'fuel', 'carkeys'].includes(kind);
 export const isInventoryItem = (kind) => Object.hasOwn(ITEMS, kind ?? '');
+/** Kept in code and assets, but not given out until Max brings them back. */
+export const SHELVED_ITEM_IDS = new Set(['handwarmer']);
+export const itemInPlay = (kind) => isInventoryItem(kind) && !SHELVED_ITEM_IDS.has(kind);
 
 /** How many times a pocketed item can still be used. `charges` runs alongside `slots`; a gap means it is unused. */
 export const usesLeft = (slots, charges, i) => (slots[i] === null ? 0 : charges?.[i] ?? ITEMS[slots[i]]?.uses ?? 1);
