@@ -105,13 +105,7 @@ export class Game {
     this.monsterLift.add(this.monster.model.root);
     this.scene.add(this.monsterLift);
 
-    this.interactables = [
-      ...this.world.items,
-      ...(this.world.containers ?? []),
-      ...this.level.lockers.map((locker) => ({ kind: 'locker', locker, x: locker.x + locker.dirX * 0.1, z: locker.z + locker.dirZ * 0.1 })),
-      { kind: 'generator', x: this.world.generator.x, z: this.world.generator.z, reach: 2.5 },
-      { kind: 'exit', x: this.world.exit.x, z: this.world.exit.z - 0.1 },
-    ];
+    this.bindInteractables();
     this.activeItems = new ActiveItems(this);
     this.worldEffects = new WorldEffects(this);
     this.heldView = new HeldView(this);
@@ -237,6 +231,7 @@ export class Game {
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
+    this.bindInteractables();
     setCharmSpotProvider((level) => getCharmSpawnSpots(level, this.world.containers ?? []));
     disposeCharmPickups(this);
     spawnCharmPickups(this, { seed });
@@ -587,6 +582,16 @@ export class Game {
 
   // ---------------------------------------------------------------- interaction
 
+  bindInteractables() {
+    this.interactables = [
+      ...this.world.items,
+      ...(this.world.containers ?? []),
+      ...this.level.lockers.map((locker) => ({ kind: 'locker', locker, x: locker.x + locker.dirX * 0.1, z: locker.z + locker.dirZ * 0.1 })),
+      { kind: 'generator', x: this.world.generator.x, z: this.world.generator.z, reach: 2.5 },
+      { kind: 'exit', x: this.world.exit.x, z: this.world.exit.z - 0.1 },
+    ];
+  }
+
   /** The thing closest to where the player is facing, within reach. */
   findTarget() {
     const { player, level } = this;
@@ -606,8 +611,10 @@ export class Game {
       const facing = distance < 0.5 ? 1 : (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / distance;
       const score = facing - distance * 0.12;
       if (thing.kind !== 'generator' && !level.canSee(player.x, player.z, thing.x, thing.z)) continue;
-      const betterPickup = pickup(thing) && !pickup(best) && score > 0.12;
-      if (!betterPickup && score < bestScore) continue;
+      if (pickup(best) && !pickup(thing)) continue;
+      if (pickup(thing) && !pickup(best)) {
+        if (score <= 0.12) continue;
+      } else if (score < bestScore) continue;
       best = thing;
       bestScore = score;
     }
