@@ -547,8 +547,9 @@ export class CoopSession {
         this._stagedKill = null;
         for (const remote of this.remotes.values()) {
           remote._pairedKillClip = null;
-          remote._playDeath = false;
           remote.killer = null;
+          if (remote.dead) remote._playDeath = true;
+          else remote._playDeath = false;
         }
       }
     }
@@ -1636,6 +1637,7 @@ export class CoopSession {
     for (const remote of this.remotes.values()) {
       const before = { x: remote.x, z: remote.z };
       remote.update(dt);
+      remote.tickDeathRagdoll(dt, this.game);
       const dist = Math.hypot(remote.x - this.game.player.x, remote.z - this.game.player.z);
       setTrophyLod(remote.root, dist > trophyLodDistance());
       this._remoteSounds(remote, Math.hypot(remote.x - before.x, remote.z - before.z), dt);
@@ -1768,7 +1770,7 @@ export class CoopSession {
     this._specHide = target || null;
     if (target) {
       target._spectateCam = true;
-      const placed = spectateCameraOffset(target, level);
+      const placed = spectateCameraOffset(target, level, this.game.ragdolls);
       camera.near = Math.min(camera.near ?? 0.1, 0.12);
       camera.position.set(placed.x, placed.y, placed.z);
       camera.rotation.set(placed.pitch, placed.yaw, 0);

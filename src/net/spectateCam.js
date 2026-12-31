@@ -1,5 +1,7 @@
+import { clearCameraFromRagdolls } from '../models/ragdollCam.js';
+
 /** Camera behind a living teammate: pull back, shrink if a wall is in the way. */
-export function spectateCameraOffset(target, level) {
+export function spectateCameraOffset(target, level, ragdolls = []) {
   const yaw = target.yaw ?? 0;
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
@@ -13,10 +15,14 @@ export function spectateCameraOffset(target, level) {
     back -= 0.2;
   }
   const dist = Math.hypot(fx * back, fz * back);
+  const cleared = clearCameraFromRagdolls(
+    { x: target.x - fx * back, y: eyeY, z: target.z - fz * back },
+    ragdolls,
+  );
   return {
-    x: target.x - fx * back,
-    y: eyeY,
-    z: target.z - fz * back,
+    x: cleared.x,
+    y: cleared.y,
+    z: cleared.z,
     yaw,
     pitch: target.pitch ?? 0,
     hideMesh: dist < 0.9,

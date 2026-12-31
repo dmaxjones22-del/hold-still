@@ -8,6 +8,9 @@ import { GlbRemoteBody } from '../models/modelFactories.js';
 import { jacketVariantIndex } from '../cosmetics.js';
 import { applySurvivorLook } from '../cosmeticView.js';
 import { POSE_HZ } from './protocol.js';
+import {
+  createRagdoll, sampleBoneWorld, shouldStartRagdoll, stepRagdoll,
+} from '../models/ragdoll.js';
 
 const EYE_STANDING = 1.65;
 const EYE_LOWEST = 1;
@@ -98,6 +101,9 @@ export class RemotePlayer {
     this.killer = null;
     this._pairedKillClip = null;
     this._playDeath = false;
+    this.ragdoll = null;
+    this._ragdollPose = null;
+    if (this.avatar) this.avatar._ragdollLock = false;
     this.locker = null;
     this.lockerIndex = -1;
     this.fuses = 0;
@@ -124,6 +130,39 @@ export class RemotePlayer {
   }
 
   get living() { return !this.downed && !this.dead && !this.escaped; }
+
+  async startDeathRagdoll(game, dt = 1 / 20) {
+    if (this.ragdoll || !this.dead) return null;
+    const root = this.avatar?.mesh ?? this.root;
+    if (!root) return null;
+    if (this.avatar) this.avatar._ragdollLock = true;
+    this.ragdoll = await createRagdoll({
+      root,
+      mixer: this.avatar?.mixer,
+      prevSample: this._ragdollPose,
+      dt,
+      level: this.level,
+      x: this.root.position.x,
+      z: this.root.position.z,
+    });
+    game?.ragdolls?.push(this.ragdoll);
+    return this.ragdoll;
+  }
+
+  tickDeathRagdoll(dt, game) {
+    if (this.ragdoll) {
+      stepRagdoll(this.ragdoll, dt);
+      return;
+    }
+    const monster = game?.monster;
+    const coop = game?.coop;
+    if (!shouldStartRagdoll(this, {
+      possess: coop?.possess,
+      killPlaying: !!monster?._playKill,
+      killVictimId: monster?._killVictimId,
+    })) return;
+    void this.startDeathRagdoll(game, dt);
+  }
   get hidden() { return this.lockerIndex >= 0; }
 
   /** Jumps to a place, rather than gliding there. */
@@ -257,23 +296,29 @@ export class RemotePlayer {
     // Both halves of a kill are drawn from the killer's own spot, so the victim's clip has to start there too.
     const killer = this._pairedKillClip ? this.killer : null;
     const possessed = !!this._possessedClip;
-    const lying = this.downed && !killer && !possessed;
-    if (killer) this.root.position.set(killer.x, this.level.heightAt(killer.x, killer.z), killer.z);
+    const lying = this.downed && !killer && !possessed && !this.ragdoll;
+    if (this.ragdoll) {
+      // Physics owns the bones. Keep the group where the kill ended.
+    } else if (killer) this.root.position.set(killer.x, this.level.heightAt(killer.x, killer.z), killer.z);
     else this.root.position.set(this.x, this.ground + (lying ? -0.55 : -slideDrop), this.z);
-    this.root.rotation.y = killer?.heading ?? this.yaw;
-    this.body.rotation.x = lying ? Math.PI / 2 : this.sliding ? 0.55 : 0;
+    if (!this.ragdoll) {
+      this.root.rotation.y = killer?.heading ?? this.yaw;
+      this.body.rotation.x = lying ? Math.PI / 2 : this.sliding ? 0.55 : 0;
+    }
 
     const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
-    if (typeof this.avatar?.animate === 'function') {
+    const holdKillPose = this.dead && !this._possessedClip && !this._pairedKillClip;
+    if (!this.ragdoll && !holdKillPose && typeof this.avatar?.animate === 'function') {
       this.avatar.animate(dt, this);
-    } else {
+    } else if (!this.ragdoll && !holdKillPose) {
       this.stride += speed * dt;
       const swing = Math.sin(this.stride * 8) * Math.min(1, speed / 3) * (this.sliding ? 0.15 : 0.35);
       this.legL.rotation.x = this.sliding ? -0.9 : swing;
       this.legR.rotation.x = this.sliding ? 0.9 : -swing;
     }
 
-    this.hand.update(this.living && !this.hidden && !this._pairedKillClip ? this.inventory[this.selected] : null);
+    this.hand.update(this.living && !this.hidden && !this._pairedKillClip && !this.ragdoll ? this.inventory[this.selected] : null);
+    this._ragdollPose = sampleBoneWorld(this.avatar?.mesh ?? this.root);
 
     // Both belong to `root`, which already stands where they do and faces their way (-Z).
     const hand = this.eye - 0.15;

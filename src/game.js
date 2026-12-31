@@ -36,6 +36,7 @@ import { getSenseMul } from './senses.js';
 import { createRunStats, noteStrayRemoved } from './progression/runStats.js';
 import { taintCleanEscape } from './trophies.js';
 import { SLIDE_NOISE } from './slide.js';
+import { clearCameraFromRagdolls } from './models/ragdollCam.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -121,6 +122,7 @@ export class Game {
     this.teamPerks = [];
     this.perkMods = null;
     this.charmPickups = [];
+    this.ragdolls = [];
     this.showTitle();
   }
 
@@ -206,6 +208,7 @@ export class Game {
 
   async start() {
     this._resetKillCameraState();
+    this.ragdolls = [];
     this.killer = null;
     const seed = this.coop?.seed ?? null;
     this.runStats = createRunStats();
@@ -1178,6 +1181,8 @@ export class Game {
       model.root.rotation.y = face;
       model.update(dt, { threat: monster, jaw: 1, reach: 1 });
       model.applyKillCamera?.(camera);
+      const cleared = clearCameraFromRagdolls(camera.position, this.ragdolls);
+      camera.position.set(cleared.x, cleared.y, cleared.z);
       const kind = monster.kind ?? 'watcher';
       if (kind === 'watcher') {
         camera.translateZ(-0.12);
