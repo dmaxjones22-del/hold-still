@@ -243,7 +243,7 @@ export class RemotePlayer {
     while (turn < -Math.PI) turn += Math.PI * 2;
     this.yaw += turn * blend;
 
-    this.root.visible = !this.hidden && !this.escaped;
+    this.root.visible = !this.hidden && !this.escaped && !this._spectateCam;
     const slideDrop = this.sliding ? 0.42 : 0;
     // Both halves of a kill are drawn from the killer's own spot, so the victim's clip has to start there too.
     const killer = this._pairedKillClip ? this.killer : null;

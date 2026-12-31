@@ -1738,10 +1738,28 @@ export class CoopSession {
     this._specTap = step !== 0;
 
     const target = living[this.spectateIndex % count];
-    const { camera, player } = this.game;
+    const { camera, player, level } = this.game;
+    if (this._specHide && this._specHide !== target) this._specHide._spectateCam = false;
+    this._specHide = target || null;
     if (target) {
-      camera.position.set(target.x, target.ground + (target.eye || 1.65), target.z);
-      camera.rotation.set(0, target.yaw, 0);
+      target._spectateCam = true;
+      const yaw = target.yaw ?? 0;
+      const fx = -Math.sin(yaw);
+      const fz = -Math.cos(yaw);
+      const eyeY = (target.ground ?? 0) + (target.eye || 1.65) + 0.08;
+      let back = 1.55;
+      while (back > 0.45) {
+        const cx = target.x - fx * back;
+        const cz = target.z - fz * back;
+        const cell = level?.cellAt?.(cx, cz);
+        if (!level?.blocksMovement?.(cell)) break;
+        back -= 0.2;
+      }
+      camera.near = Math.min(camera.near ?? 0.1, 0.12);
+      camera.position.set(target.x - fx * back, eyeY, target.z - fz * back);
+      camera.rotation.set(target.pitch ?? 0, yaw, 0);
+      const dist = Math.hypot(camera.position.x - target.x, camera.position.z - target.z);
+      if (target.root) target.root.visible = dist >= 0.9 && !target.hidden && !target.escaped;
     } else {
       camera.position.set(player.x, player.ground + 0.6, player.z);
     }
