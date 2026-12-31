@@ -40,6 +40,7 @@ import { clearCameraFromRagdolls } from './models/ragdollCam.js';
 import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
 import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById } from './campaign/chapters.js';
+import { applyDifficultyToHandicap, loadDifficulty } from './playFlow.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -108,6 +109,8 @@ export class Game {
     this.gauntletLevel = null;
     this.gauntletRun = null;
     this.weekly = false;
+    this.playMode = '';
+    this.freePlay = false;
     this.handicap = handicapForPlayers(1);
     this.wildcardRevealed = false;
     this.banished = [];
@@ -244,6 +247,10 @@ export class Game {
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
     this.campaignChapter = chapterById(chapterRaw)?.id ?? 0;
+    const coopMode = this.coop?.settings?.playMode;
+    if (coopMode) this.playMode = coopMode;
+    this.freePlay = this.playMode === 'freeplay' || this.coop?.settings?.freePlay === true;
+    if (this.coop?.settings?.weekly) this.weekly = true;
     this.handicap = handicapForPlayers(startingPlayerCount(this));
     if (this.gauntletLevel?.difficulty) {
       const d = this.gauntletLevel.difficulty;
@@ -254,13 +261,18 @@ export class Game {
         lootMul: this.handicap.lootMul * d.lootMul,
       };
     }
+    const uiDifficulty = typeof window !== 'undefined' ? window.holdStillUI?.selection?.difficulty : null;
+    const difficulty = this.coop?.settings?.difficulty
+      ?? uiDifficulty
+      ?? (typeof localStorage !== 'undefined' ? loadDifficulty(localStorage) : 'normal');
+    this.handicap = applyDifficultyToHandicap(this.handicap, difficulty);
     applyHandicapToGame(this, this.handicap);
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
     this.bindInteractables();
     setCharmSpotProvider((level) => getCharmSpawnSpots(level, this.world.containers ?? []));
     disposeCharmPickups(this);
-    spawnCharmPickups(this, { seed });
+    if (!this.freePlay) spawnCharmPickups(this, { seed });
     this.world.nightAmbientBoost = this.perkMods?.nightAmbientBoost ?? 0;
     for (const locker of this.level.lockers) {
       locker.open = false;

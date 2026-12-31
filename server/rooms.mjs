@@ -390,6 +390,10 @@ export class RoomHub {
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
         campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
         gauntletParty: cleanGauntletParty(msg.gauntletParty),
+        playMode: ['campaign', 'gauntlet', 'challenges', 'freeplay'].includes(msg.playMode) ? msg.playMode : (cleanInt(msg.campaignChapter, 0, 0, 20) ? 'campaign' : 'freeplay'),
+        weekly: msg.weekly === true,
+        freePlay: msg.freePlay === true || msg.playMode === 'freeplay',
+        difficulty: ['easy', 'normal', 'hard'].includes(msg.difficulty) ? msg.difficulty : 'normal',
       },
       players: [this.#newPlayer(conn, token)],
       version: 1,
@@ -599,6 +603,10 @@ export class RoomHub {
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
           campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
           gauntletParty: room.settings.gauntletParty ?? [],
+          playMode: ['campaign', 'gauntlet', 'challenges', 'freeplay'].includes(msg.playMode) ? msg.playMode : (room.settings.playMode || 'freeplay'),
+          weekly: msg.weekly === true || room.settings.weekly === true,
+          freePlay: msg.freePlay === true || msg.playMode === 'freeplay' || room.settings.freePlay === true,
+          difficulty: ['easy', 'normal', 'hard'].includes(msg.difficulty) ? msg.difficulty : (room.settings.difficulty || 'normal'),
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {

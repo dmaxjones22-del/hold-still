@@ -76,6 +76,39 @@ export class PgScoreStore {
     );
     return rows;
   }
+
+  async submitCampaignScore({ accountId, username, board, players, chapters, bestSeconds }) {
+    if (!accountId) return { ok: false, reason: 'account' };
+    const b = board || boardForPlayers(players);
+    const c = Math.max(0, Math.min(20, Math.floor(Number(chapters) || 0)));
+    const t = Number.isFinite(Number(bestSeconds)) ? Math.max(0, Number(bestSeconds)) : null;
+    const { rows } = await this.pool.query(
+      'select chapters, best_seconds as "bestSeconds" from hold_still_campaign_scores where account_id = $1 and board = $2',
+      [accountId, b],
+    );
+    const prev = rows[0];
+    if (prev && (prev.chapters > c || (prev.chapters === c && (prev.bestSeconds ?? 1e9) <= (t ?? 1e9)))) {
+      return { ok: true, kept: { accountId, username, board: b, ...prev }, improved: false };
+    }
+    await this.pool.query(
+      `insert into hold_still_campaign_scores (account_id, board, username, chapters, best_seconds, updated_at)
+       values ($1,$2,$3,$4,$5, now())
+       on conflict (account_id, board) do update set
+         username = excluded.username, chapters = excluded.chapters, best_seconds = excluded.best_seconds, updated_at = now()`,
+      [accountId, b, username, c, t],
+    );
+    return { ok: true, kept: { accountId, username, board: b, chapters: c, bestSeconds: t }, improved: true };
+  }
+
+  async listCampaign(board) {
+    const { rows } = await this.pool.query(
+      `select account_id as "accountId", username, board, chapters, best_seconds as "bestSeconds"
+       from hold_still_campaign_scores where board = $1
+       order by chapters desc, best_seconds asc nulls last, username asc`,
+      [board],
+    );
+    return rows.map((row, i) => ({ ...row, rank: i + 1 }));
+  }
 }
 
 export function scoreStoreFromAccounts(accountStore) {

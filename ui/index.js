@@ -516,16 +516,21 @@ export class HoldStillUI {
       const save = snap.gauntletRun;
       const weekly = kind === 'challenges';
       const resume = canResumeGauntlet(save) && !!save.weekly === weekly;
-      const level = resume ? currentGauntletLevel(save) : null;
+      const level = resume ? currentGauntletLevel(save) : currentGauntletLevel(this.previewGauntletRun);
       if (level) {
         return {
           map: level.mapId,
           monster: this.catalog.monsters.find((m) => m.id === level.monster)?.name ?? level.monster,
           mission: this.catalog.missions.find((m) => m.id === level.mission)?.name ?? level.mission,
-          note: 'Night ' + ((save.index || 0) + 1) + ' · saved run',
+          note: 'Night ' + ((level.level || (save?.index || 0) + 1)) + (resume ? ' · saved run' : ''),
         };
       }
-      return { map: this.selection.map, monster: 'Drawn at the start', mission: 'Full mission each night', note: weekly ? 'Week ' + weekNumber() : GAUNTLET_LEVELS + ' nights' };
+      return {
+        map: this.selection.map,
+        monster: this.monster().name,
+        mission: this.mission().name,
+        note: weekly ? 'Week ' + weekNumber() : GAUNTLET_LEVELS + ' nights',
+      };
     }
     return {
       map: this.selection.map,
@@ -608,8 +613,9 @@ export class HoldStillUI {
   freePlaySetup() {
     const s = this.selection;
     const snap = this.profileSnapshot();
-    const strayMax = Number(this.settings.values.wildcardMax ?? 1);
-    const strayChance = Number(this.settings.values.wildcardChance ?? 35);
+    const stray = this.freePlay ?? {};
+    const strayMax = Number(stray.straysOn === false ? 0 : (stray.strayMax ?? this.settings.values.wildcardMax ?? 1));
+    const strayChance = Number(stray.strayChance ?? this.settings.values.wildcardChance ?? 35);
     const option = (field, entry) => {
       const on = s[field] === entry.id;
       const locked = field === 'monster' ? !isMonsterUnlocked(snap, entry.id) : field === 'mission' ? !isMissionUnlocked(snap, entry.id) : false;
@@ -1061,7 +1067,8 @@ export class HoldStillUI {
     const l = this.lobby, s = l.settings ?? this.selection;
     const isHost = l.hostId != null ? l.hostId === l.playerId : !!l.isHost;
     const partySave = this.profileSnapshot()?.gauntletRun;
-    const partyCheck = (!this.selection.freshGauntlet && canResumeGauntlet(partySave))
+    const lobbyGauntlet = ['gauntlet', 'challenges'].includes(l.settings?.playMode || this.selection.playMode || this.modeKind);
+    const partyCheck = (lobbyGauntlet && !this.selection.freshGauntlet && canResumeGauntlet(partySave))
       ? gauntletPartyCheck(partySave, l.players ?? [])
       : { ok: true, solo: true, missing: [], extra: [] };
     const partyOk = partyCheck.ok;
@@ -1603,11 +1610,15 @@ export class HoldStillUI {
     }
     if (el.dataset.difficulty) {
       this.selection.difficulty = el.dataset.difficulty;
+      this.emit('set-difficulty', { difficulty: el.dataset.difficulty });
       this.render();
       return;
     }
     if (el.dataset.strays) {
-      this.settings.set('wildcardMax', el.dataset.strays === 'on' ? Math.max(1, Number(this.settings.values.wildcardMax) || 1) : 0);
+      const on = el.dataset.strays === 'on';
+      this.freePlay = { ...(this.freePlay ?? {}), straysOn: on, strayMax: on ? Math.max(1, Number(this.freePlay?.strayMax) || 1) : 0 };
+      this.settings.set('wildcardMax', this.freePlay.strayMax);
+      this.emit('save-freeplay', this.freePlay);
       this.render();
       return;
     }
@@ -1617,6 +1628,10 @@ export class HoldStillUI {
       const nameInput = this.view.querySelector('#hs-host-name');
       if (nameInput) this.settings.set('playerName', nameInput.value);
       this.selection[field] = value;
+      if (this.modeKind === 'freeplay' || this.selection.playMode === 'freeplay') {
+        this.freePlay = { ...(this.freePlay ?? {}), [field]: value };
+        this.emit('save-freeplay', this.freePlay);
+      }
       this.emit('selection', {...this.selection, changed:field});
       this.render();
       const next = [...this.view.querySelectorAll('[data-pick]')].find((x)=>x.dataset.pick===field && x.dataset.value===value);
@@ -1628,10 +1643,10 @@ export class HoldStillUI {
     switch (action) {
       case 'play': this.show('play'); break;
       case 'campaign': case 'mode-campaign': this.show('campaign'); break;
-      case 'gauntlet': case 'mode-gauntlet': this.modeKind = 'gauntlet'; this.show('mode'); break;
+      case 'gauntlet': case 'mode-gauntlet': this.modeKind = 'gauntlet'; this.emit('open-modepage', { mode: 'gauntlet' }); break;
       case 'weekly': case 'challenges': case 'mode-challenges': this.show('challenges'); break;
-      case 'freeplay': case 'solo': case 'mode-freeplay': this.modeKind = 'freeplay'; this.selection.campaignChapter = 0; this.show('mode'); break;
-      case 'challenge-level': this.modeKind = 'challenges'; this.show('mode'); break;
+      case 'freeplay': case 'solo': case 'mode-freeplay': this.modeKind = 'freeplay'; this.selection.campaignChapter = 0; this.emit('open-modepage', { mode: 'freeplay' }); break;
+      case 'challenge-level': this.modeKind = 'challenges'; this.emit('open-modepage', { mode: 'challenges' }); break;
       case 'boards': this.show('boards'); break;
       case 'board-solo': this.boardKind = 'solo'; this.boardRows = null; this.loadBoards(); this.render(); break;
       case 'board-duo': this.boardKind = 'duo'; this.boardRows = null; this.loadBoards(); this.render(); break;
@@ -1713,7 +1728,7 @@ export class HoldStillUI {
         const ch = chapterById(this.briefingChapter);
         if (ch) Object.assign(this.selection, { campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
         this.modeKind = 'campaign';
-        this.show('mode');
+        this.emit('open-modepage', { mode: 'campaign' });
         break;
       }
       case 'host': this.show('setup',{mode:'host'}); break;
@@ -1728,7 +1743,7 @@ export class HoldStillUI {
       case 'howto': this.show('howto'); break;
       case 'credits': this.show('credits'); break;
       case 'back': this.back(); break;
-      case 'start-solo': this.emit('solo',{...this.selection, campaignChapter: 0}); break;
+      case 'start-solo': this.emit('solo',{...this.selection, campaignChapter: 0, gauntlet: false, weekly: false, freePlay: true, playMode: 'freeplay'}); break;
       case 'start-campaign': {
         const ch = chapterById(this.briefingChapter);
         if (!ch) break;
@@ -1930,8 +1945,17 @@ export class HoldStillUI {
       this.joinCode=el.value;
     }
     if(el.matches('input[data-setting]')) this.inputSetting(el);
-    if (el.id === 'hs-stray-max') this.settings.set('wildcardMax', Number(el.value));
-    if (el.id === 'hs-stray-chance') this.settings.set('wildcardChance', Number(el.value));
+    if (el.id === 'hs-stray-max' || el.id === 'hs-stray-chance') {
+      const patch = el.id === 'hs-stray-max'
+        ? { strayMax: Number(el.value), straysOn: Number(el.value) > 0 }
+        : { strayChance: Number(el.value) };
+      this.freePlay = { ...(this.freePlay ?? {}), ...patch };
+      if (el.id === 'hs-stray-max') this.settings.set('wildcardMax', Number(el.value));
+      if (el.id === 'hs-stray-chance') this.settings.set('wildcardChance', Number(el.value));
+      this.emit('save-freeplay', this.freePlay);
+      const output = el.parentElement?.querySelector('output');
+      if (output) output.textContent = el.id === 'hs-stray-chance' ? el.value + '%' : el.value;
+    }
   }
 
   onChange(e) {

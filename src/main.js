@@ -21,6 +21,15 @@ import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './m
 import { chapterById } from './campaign/chapters.js';
 import { canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck, startGauntletRun } from './gauntlet/run.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
+import {
+  gauntletLaunchPlan, gauntletLockReason, loadDifficulty, loadFreePlaySettings, lobbyNeedsGauntletParty, mapForLaunch,
+  playModeOf, saveDifficulty, saveFreePlaySettings, selectionForMode, shouldBindGauntlet, straySpawnFromFreePlay,
+} from './playFlow.js';
+import {
+  fetchCampaignBoard, fetchGauntletBoard, fetchWeeklyBoard,
+  submitCampaignScore, submitGauntletDepth, submitWeeklyScore,
+} from './weekly/client.js';
+import { scorePayload } from './weekly/leaderboard.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -89,7 +98,10 @@ const menuModelsReady = ensureMenuMonster().catch((error) => {
 
 const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
 Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
-ui.setSelection({ map: HERE, monster: playMonsterId(), mission: chosenMission() });
+ui.freePlay = loadFreePlaySettings(localStorage, profile.get());
+ui.setSelection({
+  map: HERE, monster: playMonsterId(), mission: chosenMission(),
+});
 
 installCaptions(ui, game, { monsterSounds: Sounds, survivorSounds: SurvivorSounds });
 
@@ -105,9 +117,30 @@ installInput(ui, input, {
 
 const applySettings = () => {
   applyGameSettings(ui.settings.values, { game, renderer, post, audio });
+  applyStraySettings();
+};
+
+function currentPlayMode() {
+  return playModeOf({
+    campaignChapter: ui.selection?.campaignChapter,
+    gauntlet: ui.selection?.gauntlet,
+    weekly: ui.selection?.weekly,
+    freePlay: ui.selection?.freePlay,
+    playMode: ui.selection?.playMode,
+  });
+}
+
+function applyStraySettings() {
+  const mode = currentPlayMode();
+  if (mode === 'freeplay' || ui.selection?.freePlay) {
+    const spawn = straySpawnFromFreePlay(ui.freePlay ?? loadFreePlaySettings(localStorage, profile.get()));
+    game.wildcardMax = spawn.wildcardMax;
+    game.wildcardChance = spawn.wildcardChance / 100;
+    return;
+  }
   game.wildcardMax = ui.settings.values.wildcardMax ?? 1;
   game.wildcardChance = (ui.settings.values.wildcardChance ?? 35) / 100;
-};
+}
 applySettings();
 ui.on('settings', applySettings);
 ui.on('reset-mimic-memory', async () => {
@@ -160,6 +193,8 @@ function grantRunLoadout() {
 async function play() {
   audio.init();
   audio.setOcclusion(game.level);
+  game.playMode = currentPlayMode() || game.playMode || (game.campaignChapter ? 'campaign' : 'freeplay');
+  game.freePlay = game.playMode === 'freeplay';
   applySettings();
   ui.hud.reset();
   const loading = ui.screen !== 'loading';
@@ -195,13 +230,61 @@ function resume() {
   capturePointer();
 }
 
+async function submitRunBoards(progression, runSnapshot = null) {
+  const g = progression?.summary?.gauntlet;
+  try {
+    if (g?.weekly) {
+      await submitWeeklyScore(scorePayload({
+        week: weekNumber(),
+        board: g.board,
+        players: game.coop?.roster?.length || 1,
+        depth: g.depth,
+        cleanEscapes: runSnapshot?.cleanEscapes ?? 0,
+        activeMs: runSnapshot?.activeMs || Math.round((progression.summary?.seconds || 0) * 1000),
+        seed: runSnapshot?.seed ?? null,
+      }));
+    } else if (g) {
+      await submitGauntletDepth({ board: g.board, players: game.coop?.roster?.length || 1, depth: g.depth });
+    } else if (game.playMode === 'campaign' && progression?.summary?.escaped) {
+      const store = ui.profile ?? window.holdStillProfile;
+      const chapters = (store?.get()?.completedChapters ?? []).length;
+      await submitCampaignScore({
+        board: (game.coop?.roster?.length || 1) <= 1 ? 'solo' : (game.coop.roster.length === 2 ? 'duo' : 'squad'),
+        players: game.coop?.roster?.length || 1,
+        chapters,
+        bestSeconds: progression.summary?.seconds ?? null,
+      });
+    }
+  } catch { /* guest or offline: local progress still saved */ }
+}
+
+async function loadBoards() {
+  const board = ui.boardKind ?? 'solo';
+  try {
+    const source = ui.boardSource ?? 'weekly';
+    const data = source === 'campaign' ? await fetchCampaignBoard(board)
+      : source === 'gauntlet' ? await fetchGauntletBoard(board)
+        : await fetchWeeklyBoard(board);
+    ui.boardRows = data.rows ?? data.top10 ?? [];
+  } catch {
+    ui.boardRows = [];
+  }
+  if (ui.screen === 'boards' || ui.screen === 'mode' || ui.screen === 'modepage') ui.render();
+}
+
 function showEnd(result) {
   hud.update(0, { prompt: '', holdStill: false, fidget: 0 }); // the last thing that happened belongs on the end screen
   const store = ui.profile ?? window.holdStillProfile;
   let progression = null;
+  const runSnapshot = game.gauntletRun ? {
+    seed: game.gauntletRun.seed,
+    cleanEscapes: game.gauntletRun.cleanEscapes || 0,
+    activeMs: (game.gauntletRun.activeMs || 0) + Math.round((result.seconds || 0) * 1000),
+  } : null;
   if (store) {
     progression = applyRunRewards(store, game, result, { coopPlayerId: coop.playerId });
   }
+  void submitRunBoards(progression, runSnapshot);
   const g = progression?.summary?.gauntlet;
   if (g && result.escaped && !g.ended) {
     ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: 60, weekly: g.weekly };
@@ -260,6 +343,8 @@ function loadPickedMap(selection, action) {
     sessionStorage.setItem(PENDING_KEY, JSON.stringify({
       action, name: selection.name, campaignChapter: selection.campaignChapter || 0,
       gauntlet: !!selection.gauntlet, weekly: !!selection.weekly,
+      freePlay: !!selection.freePlay, playMode: selection.playMode || '',
+      previewGauntletRun: ui.previewGauntletRun || null,
     }));
   } catch { /* the menu opens instead */ }
   const url = settingsUrl(selection);
@@ -411,29 +496,47 @@ function toMainMenu() {
   game.coop = null;
   ui.clearChat();
   ui.hud.reset();
+  ui.lobby = { code: '----', invite: '', hostId: null, playerId: null, players: [], settings: { ...ui.selection } };
+  ui.modeHosting = false;
   const url = new URL(location.href);
   url.searchParams.delete('room');
   url.searchParams.delete('host');
   history.replaceState(null, '', url);
   game.showTitle();
+  ui.selection = {
+    ...ui.selection,
+    gauntlet: false,
+    weekly: false,
+    freePlay: false,
+    playMode: '',
+    campaignChapter: 0,
+    freshGauntlet: false,
+  };
+  ui.previewGauntletRun = null;
+  ui.modeHosting = false;
   ui.show('menu');
 }
 
 function bindGauntletFromSelection() {
   const store = ui.profile ?? window.holdStillProfile;
-  const weekly = !!ui.selection.weekly;
-  const gauntlet = !!ui.selection.gauntlet || weekly;
+  const weekly = !!ui.selection.weekly || ui.selection.playMode === 'challenges';
+  const gauntlet = shouldBindGauntlet(ui.selection);
+  const mode = currentPlayMode();
   game.weekly = weekly;
+  game.playMode = mode || (gauntlet ? (weekly ? 'challenges' : 'gauntlet') : (ui.selection.campaignChapter ? 'campaign' : 'freeplay'));
+  game.freePlay = game.playMode === 'freeplay';
   if (!gauntlet) {
     game.gauntletRun = null;
     game.gauntletLevel = null;
+    applyStraySettings();
     return;
   }
-  const saved = store?.get()?.gauntletRun;
-  const resume = !ui.selection.freshGauntlet && canResumeGauntlet(saved) && !!saved.weekly === weekly;
+  const plan = gauntletLaunchPlan(store?.get?.() ?? {}, { weekly, fresh: !!ui.selection.freshGauntlet });
   let run;
-  if (resume) {
-    run = saved;
+  if (plan.resume) {
+    run = plan.run;
+  } else if (ui.previewGauntletRun && !!ui.previewGauntletRun.weekly === weekly && !ui.selection.freshGauntlet) {
+    run = ui.previewGauntletRun;
   } else {
     store?.saveGauntletRun?.(null);
     const week = weekNumber();
@@ -445,19 +548,27 @@ function bindGauntletFromSelection() {
       modifiers: weekly ? modifiersForWeek(week).map((m) => m.id) : [],
     });
   }
+  ui.previewGauntletRun = run;
   const level = currentGauntletLevel(run);
   game.gauntletRun = run;
   game.gauntletLevel = level;
   if (level) {
     ui.setSelection({
-      map: level.mapId,
+      map: mapForLaunch({ gauntletLevel: level }),
       monster: level.monster,
       mission: level.mission,
       gauntlet: true,
       weekly,
       campaignChapter: 0,
+      freePlay: false,
+      playMode: weekly ? 'challenges' : 'gauntlet',
     });
   }
+}
+
+function prepareGauntletSelection() {
+  bindGauntletFromSelection();
+  return { ...ui.selection };
 }
 
 function playSolo() {
@@ -474,22 +585,77 @@ function playSolo() {
 function hostRoom({ name, map, monster, mission, campaignChapter }) {
   bindGauntletFromSelection();
   ui.clearChat();
-  const wildcardMax = ui.settings.values.wildcardMax ?? 1;
-  const wildcardChance = ui.settings.values.wildcardChance ?? 35;
+  applyStraySettings();
+  const spawn = game.playMode === 'freeplay'
+    ? straySpawnFromFreePlay(ui.freePlay ?? loadFreePlaySettings(localStorage, profile.get()))
+    : { wildcardMax: ui.settings.values.wildcardMax ?? 1, wildcardChance: ui.settings.values.wildcardChance ?? 35 };
   const saved = (ui.profile ?? window.holdStillProfile)?.get()?.gauntletRun;
-  const resumeParty = !ui.selection.freshGauntlet && canResumeGauntlet(saved) && (saved.party?.length || 0) > 1
+  const hostingGauntlet = !!(ui.selection.gauntlet || ui.selection.weekly);
+  const resumeParty = hostingGauntlet && !ui.selection.freshGauntlet && canResumeGauntlet(saved)
+    && !!saved.weekly === !!ui.selection.weekly && (saved.party?.length || 0) > 1
     ? saved.party
     : null;
   connect(() => coop.hostGame({
-    name, map, monster, mission, wildcardMax, wildcardChance, mapSeed: layoutSeedFor(map),
+    name, map: ui.selection.map || map, monster: ui.selection.monster || monster, mission: ui.selection.mission || mission,
+    wildcardMax: spawn.wildcardMax, wildcardChance: spawn.wildcardChance, mapSeed: layoutSeedFor(ui.selection.map || map),
     campaignChapter: campaignChapter || 0,
     gauntletParty: resumeParty,
+    playMode: game.playMode || currentPlayMode() || 'freeplay',
+    weekly: !!ui.selection.weekly,
+    freePlay: game.playMode === 'freeplay',
+    difficulty: ui.difficulty || loadDifficulty(),
   }));
 }
 
+function ensureModePreview() {
+  const mode = currentPlayMode();
+  if (mode === 'campaign') {
+    const ch = chapterById(ui.selection.campaignChapter);
+    if (ch) ui.setSelection({ map: mapForLaunch({ chapter: ch }), monster: ch.monster, mission: ch.mission, campaignChapter: ch.id, playMode: 'campaign', freePlay: false, gauntlet: false, weekly: false });
+  } else if (mode === 'gauntlet' || mode === 'challenges') {
+    prepareGauntletSelection();
+  } else if (mode === 'freeplay') {
+    const saved = ui.freePlay ?? loadFreePlaySettings(localStorage, profile.get());
+    ui.freePlay = saved;
+    const params = new URLSearchParams(location.search);
+    ui.setSelection({
+      ...saved,
+      map: params.get('map') || saved.map,
+      monster: params.get('monster') || saved.monster,
+      mission: params.get('mode') || saved.mission,
+      freePlay: true, playMode: 'freeplay', campaignChapter: 0, gauntlet: false, weekly: false,
+    });
+  }
+  ui.difficulty = ui.difficulty || loadDifficulty();
+}
+
+ui.openModePage = (mode) => {
+  ui.modeKind = mode;
+  if (mode === 'gauntlet' && gauntletLockReason(profile.get())) {
+    ui.show('mode');
+    return;
+  }
+  ui.setSelection(selectionForMode(mode, mode === 'campaign' ? { campaignChapter: ui.selection.campaignChapter || ui.briefingChapter } : {}));
+  ensureModePreview();
+  if (loadPickedMap(ui.selection, 'mode')) return;
+  ui.show('mode');
+  if (mode === 'campaign' || mode === 'challenges' || mode === 'gauntlet') {
+    ui.boardSource = mode === 'campaign' ? 'campaign' : mode === 'challenges' ? 'weekly' : 'gauntlet';
+    void loadBoards();
+  }
+};
+
 ui.setHandlers({
-  solo: (selection) => { if (!loadPickedMap(selection, 'solo')) playSolo(); },
-  host: (selection) => { if (!loadPickedMap(selection, 'host')) hostRoom(selection); },
+  solo: (selection) => {
+    ui.setSelection(selection);
+    if (shouldBindGauntlet(ui.selection)) prepareGauntletSelection();
+    if (!loadPickedMap({ ...ui.selection, map: mapForLaunch({ selection: ui.selection, gauntletLevel: game.gauntletLevel }) }, 'solo')) playSolo();
+  },
+  host: (selection) => {
+    ui.setSelection(selection);
+    if (shouldBindGauntlet(ui.selection)) prepareGauntletSelection();
+    if (!loadPickedMap({ ...ui.selection, map: mapForLaunch({ selection: ui.selection, gauntletLevel: game.gauntletLevel }) }, 'host')) hostRoom(ui.selection);
+  },
   join({ name, code }) {
     ui.clearChat();
     connect(() => coop.joinGame({ name, code }));
@@ -530,7 +696,8 @@ ui.setHandlers({
   },
   'start-coop': () => {
     const saved = (ui.profile ?? window.holdStillProfile)?.get()?.gauntletRun;
-    if (!ui.selection.freshGauntlet && canResumeGauntlet(saved)) {
+    const lobbyGauntlet = lobbyNeedsGauntletParty(ui.selection, coop.settings);
+    if (lobbyGauntlet && !ui.selection.freshGauntlet && canResumeGauntlet(saved)) {
       const check = gauntletPartyCheck(saved, ui.lobby?.players ?? coop?.roster ?? []);
       if (!check.ok) {
         const names = check.missing.map((p) => p.name).join(', ') || 'the original party';
@@ -560,7 +727,10 @@ ui.setHandlers({
     ui.selection.gauntlet = true;
     ui.selection.freshGauntlet = false;
     ui.selection.weekly = !!game.weekly || !!ui.selection.weekly;
-    if (!loadPickedMap({ ...ui.selection, map: currentGauntletLevel(game.gauntletRun)?.mapId ?? ui.selection.map }, 'solo')) {
+    ui.selection.playMode = ui.selection.weekly ? 'challenges' : 'gauntlet';
+    prepareGauntletSelection();
+    const nextMap = mapForLaunch({ gauntletLevel: currentGauntletLevel(game.gauntletRun) ?? game.gauntletLevel, selection: ui.selection });
+    if (!loadPickedMap({ ...ui.selection, map: nextMap }, 'solo')) {
       playSolo();
     }
   },
@@ -569,8 +739,26 @@ ui.setHandlers({
   },
   'change-run'() {
     toMainMenu();
-    ui.show('setup', { mode: 'solo' });
+    ui.openModePage('freeplay');
   },
+  boards() {
+    ui.boardSource = ui.selection?.playMode === 'campaign' ? 'campaign' : ui.selection?.weekly ? 'weekly' : 'gauntlet';
+    ui.show('boards');
+    void loadBoards();
+  },
+  'open-modepage': ({ mode } = {}) => ui.openModePage(mode || currentPlayMode() || 'freeplay'),
+  'set-difficulty': ({ difficulty }) => {
+    ui.difficulty = saveDifficulty(difficulty);
+    if (coop.active && coop.isHost) coop.setSettings({ ...coop.settings, difficulty: ui.difficulty });
+    ui.render();
+  },
+  'save-freeplay': (settings) => {
+    ui.freePlay = saveFreePlaySettings({ ...(ui.freePlay ?? {}), ...settings }, localStorage);
+    ui.setSelection({ ...ui.freePlay, freePlay: true, playMode: 'freeplay' });
+  },
+  'board-solo': () => { ui.boardKind = 'solo'; void loadBoards(); },
+  'board-duo': () => { ui.boardKind = 'duo'; void loadBoards(); },
+  'board-squad': () => { ui.boardKind = 'squad'; void loadBoards(); },
   'return-lobby'() {
     if (coop.isHost) coop.net.returnLobby();
     ui.show('lobby');
@@ -660,14 +848,31 @@ if (saved) {
     if (ch) ui.setSelection({ campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
   }
   if (pending.gauntlet || pending.weekly) {
-    ui.setSelection({ gauntlet: !!pending.gauntlet, weekly: !!pending.weekly, campaignChapter: 0 });
+    ui.setSelection({
+      gauntlet: !!pending.gauntlet, weekly: !!pending.weekly, campaignChapter: 0,
+      freePlay: false, playMode: pending.weekly ? 'challenges' : 'gauntlet',
+    });
   }
-  ui.show('setup', { mode: pending.action });
+  if (pending.freePlay || pending.playMode === 'freeplay') {
+    ui.setSelection({ freePlay: true, playMode: 'freeplay', campaignChapter: 0, gauntlet: false, weekly: false });
+  }
+  if (pending.previewGauntletRun) ui.previewGauntletRun = pending.previewGauntletRun;
+  if (pending.playMode) ui.selection.playMode = pending.playMode;
   if (pending.action === 'host') {
+    ui.modeHosting = true;
+    ui.show('mode');
     ui.setPending(true);
     hostRoom({ ...ui.selection, name: pending.name });
-  } else ui.toast(`${ui.map().name} is ready. Go in.`); // sound and the mouse need a click on this page
-} else if (new URLSearchParams(location.search).has('host')) ui.show('host');
+  } else {
+    ensureModePreview();
+    ui.show('mode');
+    if (pending.action === 'mode' || pending.action === 'modepage' || pending.gauntlet || pending.weekly || pending.campaignChapter || pending.freePlay) {
+      ui.toast(`${ui.map().name} is ready.`);
+    }
+  }
+} else if (new URLSearchParams(location.search).has('host')) {
+  ui.openModePage('freeplay');
+}
 else ui.show('menu');
 
 let last = performance.now();

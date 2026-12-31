@@ -322,6 +322,8 @@ export function readSnapshot(raw) {
       .filter((id) => typeof id === 'string' && id.length <= 24)
       .slice(0, 8),
     campaignChapter: whole(state.campaignChapter, 0, 20, 0),
+    playMode: ['campaign', 'gauntlet', 'challenges', 'freeplay'].includes(state.playMode) ? state.playMode : '',
+    freePlay: state.freePlay === true,
     handicap: isObject(state.handicap) ? {
       players: whole(state.handicap.players, 1, 4, 1),
       speedMul: number(state.handicap.speedMul, 0.5, 2, 1),

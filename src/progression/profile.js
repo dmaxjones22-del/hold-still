@@ -365,7 +365,7 @@ export class ProfileStore {
       if (typeof sec === 'number' && (d.stats.bestEscapeSeconds === null || sec < d.stats.bestEscapeSeconds)) {
         d.stats.bestEscapeSeconds = sec;
       }
-      if (runMeta.monsterKind) d.firstEscapes[runMeta.monsterKind] = true;
+      if (!runMeta.skipFirstEscape && runMeta.monsterKind) d.firstEscapes[runMeta.monsterKind] = true;
     } else d.stats.deaths += 1;
     d.stats.monstersStunned += Math.max(0, runMeta.monstersStunned || 0);
     d.stats.teammatesRevived += Math.max(0, runMeta.teammatesRevived || 0);
