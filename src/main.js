@@ -7,7 +7,7 @@ import { PostProcess } from './post.js';
 import { ROSTER, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
 import { Sounds } from './monsters/sounds.js';
 import { MISSIONS, chosenMission } from './objectives.js';
-import { DEFAULT_MAP, DEFAULT_SEEDS, MAP_CHOICES, homeMonsterForMap, selectedMap } from './maps.js';
+import { DEFAULT_MAP, MAP_CHOICES, homeMonsterForMap, resolveLayoutSeed, selectedMap } from './maps.js';
 import { CoopSession } from './net/coop.js';
 import { clearSession, parseRoomFromUrl, roomLink, saveSession, takeSession } from './net/protocol.js';
 import { serverOverride, wakeServer, wsUrl } from './net/server.js';
@@ -254,17 +254,14 @@ function takePending() {
   }
 }
 
-function layoutSeedFor(mapId) {
-  const raw = new URLSearchParams(location.search).get('seed');
-  const n = Number.parseInt(raw ?? '', 10);
-  if (Number.isFinite(n) && n > 0) return n;
-  return DEFAULT_SEEDS[mapId] ?? 3;
+function layoutSeedFor(mapId, raw = new URLSearchParams(location.search).get('seed')) {
+  return resolveLayoutSeed(mapId, raw);
 }
 
 function settingsUrl({ map, monster, mission, room, mapSeed }) {
   const url = new URL('/play/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
-  const seed = mapSeed ?? layoutSeedFor(map || HERE);
+  const seed = layoutSeedFor(map || HERE, mapSeed);
   if (seed) url.searchParams.set('seed', String(seed));
   if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
@@ -281,7 +278,7 @@ let switchingMap = false;
 /** Reloads onto the host's map if this page has a different one, keeping the player's place in the room. */
 function ensureMap(settings, room) {
   if (!MAP_CHOICES.some((choice) => choice.id === settings.map)) return false;
-  const seed = settings.mapSeed ?? layoutSeedFor(settings.map);
+  const seed = layoutSeedFor(settings.map, settings.mapSeed);
   const hereSeed = layoutSeedFor(HERE);
   if (settings.map === HERE && seed === hereSeed) return false;
   if (switchingMap) return true;

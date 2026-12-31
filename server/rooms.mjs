@@ -379,7 +379,10 @@ export class RoomHub {
       phase: 'lobby',
       settings: {
         map: cleanSetting(msg.map, 'original'),
-        mapSeed: cleanInt(msg.mapSeed, 0, 0, 1e9),
+        mapSeed: (() => {
+          const n = cleanInt(msg.mapSeed, 0, 0, 1e9);
+          return n >= 1 ? n : null;
+        })(),
         monster: cleanSetting(msg.monster, 'watcher'),
         mission: cleanSetting(msg.mission, 'fuses'),
         wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
@@ -571,7 +574,10 @@ export class RoomHub {
         const { map, mapSeed, monster, mission, wildcardMax, wildcardChance } = room.settings;
         room.settings = {
           map: cleanSetting(msg.map, map),
-          mapSeed: cleanInt(msg.mapSeed, mapSeed ?? 0, 0, 1e9),
+          mapSeed: (() => {
+            const n = cleanInt(msg.mapSeed, mapSeed ?? 0, 0, 1e9);
+            return n >= 1 ? n : null;
+          })(),
           monster: cleanSetting(msg.monster, monster),
           mission: cleanSetting(msg.mission, mission),
           wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),

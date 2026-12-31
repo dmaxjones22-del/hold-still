@@ -31,6 +31,13 @@ export function mapIdForMonster(kind) {
 export const DEFAULT_SEEDS = { original: 3, school: 4, mine: 5, flooded: 3, forest: 6, warehouse: 4, hospital: 7, farm: 5, subway: 2, lodge: 4,
   garden: 3, apartments: 3, lighthouse: 3, orphanage: 3, museum: 3, carnival: 3, asylum: 3, cemetery: 3, moor: 3, village: 3 };
 
+/** Missing, 0, or junk seed → the map's baked default. Real seeds are ≥ 1. */
+export function resolveLayoutSeed(mapId, raw) {
+  const n = Number.parseInt(raw ?? '', 10);
+  if (Number.isInteger(n) && n >= 1) return n;
+  return DEFAULT_SEEDS[mapId] ?? 3;
+}
+
 const INFO = {
   original: ['Hospital Basement', 'Under the old hospital: rooms that open into rooms, a roaring boiler hall and a steam tunnel all the way round. Watch the pressure gauges.'],
   flooded: ['Blackwater Pump Station', 'A drowned pumping station built in three rings round a deep sump. Lockers are scarce, but the water shows you where something is walking.'],
