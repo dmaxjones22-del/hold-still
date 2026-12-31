@@ -1,4 +1,4 @@
-import { CHAPTERS, CHAPTER_PLACEHOLDER_MAPS } from '../campaign/chapters.js';
+import { CHAPTERS } from '../campaign/chapters.js';
 
 export const GAUNTLET_LEVELS = 100;
 export const SAFE_ROOM_SECONDS = 60;
@@ -6,7 +6,7 @@ export const EARLY_MAIN_COUNT = 8;
 
 export const MAIN_IDS = CHAPTERS.map((ch) => ch.monster);
 export const MISSION_IDS = [...new Set(CHAPTERS.map((ch) => ch.mission))];
-export const MAP_IDS = [...new Set(Object.values(CHAPTER_PLACEHOLDER_MAPS))];
+export const MAP_IDS = [...new Set(CHAPTERS.map((ch) => ch.mapId))];
 
 export const GAUNTLET_CONQUEROR = {
   badgeId: 'gauntlet_conqueror',
