@@ -1,6 +1,6 @@
 // Checks what the host's browser sends before the game uses it. The host is another player, so nothing in it is trusted:
 // every value that comes out of here is a number, a flag, a known word, or plain text of limited length.
-import { INVENTORY_SIZE, isInventoryItem } from '../inventory.js';
+import { INVENTORY_SIZE, MAX_GENERAL_SLOTS, isInventoryItem } from '../inventory.js';
 import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { isCry } from '../monsters/sounds.js';
 import { MAX_PLAYERS } from './protocol.js';
@@ -192,12 +192,20 @@ function readPlayer(raw) {
     escaped: raw.escaped === true,
     locker: whole(raw.locker, -1, FAR, -1),
     fuses: whole(raw.fuses, 0, 20),
-    inventory: Array.from({ length: INVENTORY_SIZE }, (_, i) => {
-      const kind = list(raw.inventory, INVENTORY_SIZE)[i];
-      return typeof kind === 'string' && isInventoryItem(kind) ? kind : null;
-    }),
-    charges: Array.from({ length: INVENTORY_SIZE }, (_, i) => whole(list(raw.charges, INVENTORY_SIZE)[i], 1, 9, null)),
-    selected: whole(raw.selected, 0, INVENTORY_SIZE - 1),
+    inventory: (() => {
+      const incoming = list(raw.inventory, MAX_GENERAL_SLOTS);
+      const size = Math.min(MAX_GENERAL_SLOTS, Math.max(INVENTORY_SIZE, incoming.length || INVENTORY_SIZE));
+      return Array.from({ length: size }, (_, i) => {
+        const kind = incoming[i];
+        return typeof kind === 'string' && isInventoryItem(kind) ? kind : null;
+      });
+    })(),
+    charges: (() => {
+      const incoming = list(raw.inventory, MAX_GENERAL_SLOTS);
+      const size = Math.min(MAX_GENERAL_SLOTS, Math.max(INVENTORY_SIZE, incoming.length || INVENTORY_SIZE));
+      return Array.from({ length: size }, (_, i) => whole(list(raw.charges, MAX_GENERAL_SLOTS)[i], 1, 9, null));
+    })(),
+    selected: whole(raw.selected, 0, MAX_GENERAL_SLOTS),
     ack: whole(raw.ack, 0, Number.MAX_SAFE_INTEGER),
     reviving,
     checkpointWake: raw.checkpointWake === true,

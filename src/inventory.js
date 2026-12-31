@@ -1,6 +1,10 @@
-// The player's pockets and the inventory bar. Fuses and the flashlight never take a slot.
+// The player's pockets and the inventory bar. Fuses never take a slot.
+// The flashlight has its own dedicated pocket after the general item slots.
 // Twenty carryable items. An item with `uses` stays in its pocket until they run out; the rest are spent in one go.
 export const INVENTORY_SIZE = 3;
+/** Perk-adjusted general slots stay in this range; the flashlight is extra. */
+export const MAX_GENERAL_SLOTS = 5;
+export const FLASHLIGHT = 'flashlight';
 
 export const BATTERY_CHARGE = 0.5;
 export const ADRENALINE_SECONDS = 4;
@@ -205,7 +209,23 @@ export const ITEMS = {
 
 /** Carried for a mission: delivered or aimed, never used up. */
 export const isMissionItem = (kind) => ['medicine', 'camera', 'fuel', 'carkeys'].includes(kind);
+export const isFlashlight = (kind) => kind === FLASHLIGHT;
 export const isInventoryItem = (kind) => Object.hasOwn(ITEMS, kind ?? '');
+/** Index of the dedicated flashlight pocket: always just after the general slots. */
+export const flashlightSlotIndex = (slots) => (slots?.length ?? INVENTORY_SIZE);
+export const isFlashlightSlot = (inventory, index = inventory?.selected) =>
+  Number.isInteger(index) && index === flashlightSlotIndex(inventory?.slots);
+
+/** Drop a flashlight that was stored in a general pocket (old saves / checkpoints). */
+export function stripFlashlightFromSlots(slots) {
+  if (!Array.isArray(slots)) return [];
+  return slots.map((kind) => (kind === FLASHLIGHT ? null : kind));
+}
+
+export function stripFlashlightFromList(kinds) {
+  if (!Array.isArray(kinds)) return [];
+  return kinds.filter((kind) => kind && kind !== FLASHLIGHT);
+}
 /** Kept in code and assets, but not given out until Max brings them back. */
 export const SHELVED_ITEM_IDS = new Set(['handwarmer']);
 export const itemInPlay = (kind) => isInventoryItem(kind) && !SHELVED_ITEM_IDS.has(kind);
@@ -232,17 +252,19 @@ export class Inventory {
     this.selected = 0;
   }
 
-  get current() { return this.slots[this.selected]; }
+  get flashlightIndex() { return flashlightSlotIndex(this.slots); }
+  get holdingFlashlight() { return this.selected === this.flashlightIndex; }
+  get current() { return this.holdingFlashlight ? FLASHLIGHT : this.slots[this.selected]; }
   get full() { return !this.slots.includes(null); }
   count(kind) { return this.slots.filter((slot) => slot === kind).length; }
 
   add(kind) {
-    if (!isInventoryItem(kind)) return false;
+    if (isFlashlight(kind) || !isInventoryItem(kind)) return false;
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
     this.slots[free] = kind;
     this.charges[free] = null;
-    if (this.current === null) this.selected = free;
+    if (!this.holdingFlashlight && this.slots[this.selected] === null) this.selected = free;
     return true;
   }
 
@@ -256,16 +278,20 @@ export class Inventory {
   }
 
   select(index) {
-    const n = this.slots?.length ?? INVENTORY_SIZE;
-    if (Number.isInteger(index) && index >= 0 && index < n) this.selected = index;
+    const n = this.flashlightIndex;
+    if (Number.isInteger(index) && index >= 0 && index <= n) this.selected = index;
   }
 
   cycle(step) {
-    const n = this.slots?.length ?? INVENTORY_SIZE;
+    const n = this.flashlightIndex + 1;
     this.selected = (this.selected + step + n) % n;
   }
 
   handleAction(action) {
+    if (action === 'slot-flashlight') {
+      this.select(this.flashlightIndex);
+      return true;
+    }
     if (action.startsWith('slot:')) {
       this.select(Number(action.slice(5)));
       return true;
@@ -291,7 +317,7 @@ const STYLE = `#inventory-hud {
 }
 #inventory-hud .inventory-slots { display: flex; gap: 6px; }
 #inventory-hud .inventory-slot {
-  position: relative; width: 94px; height: 68px; padding: 9px 4px 4px;
+  position: relative; width: 86px; height: 68px; padding: 9px 4px 4px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   border: 1px solid rgba(217,210,192,.30); border-radius: 2px;
   background: rgba(5,5,5,.62); color: var(--bone);
@@ -305,6 +331,7 @@ const STYLE = `#inventory-hud {
 #inventory-hud svg { width: 31px; height: 31px; margin-bottom: 2px; }
 #inventory-hud .selected svg { color: var(--amber); }
 #inventory-hud .inventory-empty { color: var(--dim); }
+#inventory-hud .inventory-flashlight { border-style: dashed; }
 #inventory-hud .inventory-label { font-size: 12px; line-height: 1.2; white-space: nowrap; }
 #inventory-hud .inventory-help { white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 2px #000; }
 #inventory-hud .inventory-effect { color: var(--amber); font-weight: 600; text-shadow: 0 0 6px #000, 0 0 2px #000; }
@@ -339,7 +366,8 @@ export class InventoryHud {
         if (entry.textContent.includes('Throw a bottle')) entry.innerHTML = '<kbd>Right click</kbd><kbd>Q</kbd> Use selected item';
       }
       const select = document.createElement('li');
-      select.innerHTML = Array.from({ length: INVENTORY_SIZE }, (_, i) => '<kbd>' + (i + 1) + '</kbd>').join('') + '<kbd>Wheel</kbd> Choose an item';
+      select.innerHTML = Array.from({ length: INVENTORY_SIZE }, (_, i) => '<kbd>' + (i + 1) + '</kbd>').join('')
+        + '<kbd>' + (INVENTORY_SIZE + 1) + '</kbd> Flashlight <kbd>Wheel</kbd> Choose an item';
       list.append(select);
     }
   }
@@ -349,7 +377,7 @@ export class InventoryHud {
     const effect = player.adrenaline > 0 ? Math.ceil(player.adrenaline * 10) / 10 : 0;
     const mirror = player.mirrorFor > 0 ? Math.ceil(player.mirrorFor * 10) / 10 : 0;
     const salts = player.saltsFor > 0 ? Math.ceil(player.saltsFor * 10) / 10 : 0;
-    const key = JSON.stringify([inventory.slots, inventory.charges, inventory.selected, effect, mirror, salts]);
+    const key = JSON.stringify([inventory.slots, inventory.charges, inventory.selected, effect, mirror, salts, player.flashlightOn, player.battery]);
     if (key === this.last) return;
     this.last = key;
     const current = inventory.current;
@@ -359,10 +387,16 @@ export class InventoryHud {
         + '<span class="inventory-key">' + (i + 1) + '</span>'
         + (item ? item.icon : '')
         + '<span class="inventory-label">' + (item ? item.label + (item.uses ? ' ×' + usesLeft(inventory.slots, inventory.charges, i) : '') : 'Empty') + '</span></div>';
-    }).join('');
-    const help = isInventoryItem(current)
-      ? ITEMS[current].description + ' &nbsp;·&nbsp; Right click / Q to use'
-      : '1–' + INVENTORY_SIZE + ' / Wheel to select &nbsp;·&nbsp; Right click / Q to use';
+    }).join('')
+      + '<div class="inventory-slot inventory-flashlight' + (inventory.holdingFlashlight ? ' selected' : '') + '" data-slot="' + inventory.flashlightIndex + '" data-item="flashlight">'
+      + '<span class="inventory-key">' + (inventory.flashlightIndex + 1) + '</span>'
+      + ITEMS.battery.icon
+      + '<span class="inventory-label">Flashlight</span></div>';
+    const help = current === FLASHLIGHT
+      ? 'Flashlight &nbsp;·&nbsp; Right click / Q or F to toggle'
+      : isInventoryItem(current)
+        ? ITEMS[current].description + ' &nbsp;·&nbsp; Right click / Q to use'
+        : '1–' + (inventory.flashlightIndex + 1) + ' / Wheel to select &nbsp;·&nbsp; Right click / Q to use';
     const banners = [];
     if (effect > 0) banners.push('<div class="inventory-effect">Adrenaline ' + effect.toFixed(1) + 's</div>');
     if (salts > 0) banners.push('<div class="inventory-effect">Salts ' + salts.toFixed(1) + 's</div>');

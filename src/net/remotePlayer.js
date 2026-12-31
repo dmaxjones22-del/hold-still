@@ -110,6 +110,8 @@ export class RemotePlayer {
     this.inventory = Array(INVENTORY_SIZE).fill(null);
     this.charges = Array(INVENTORY_SIZE).fill(null);
     this.mirrorFor = 0;
+    this.saltsFor = 0;
+    this.adrenaline = 0;
     this.handWarmFor = 0;
     this.sheetFor = 0;
     this.swing = null;
@@ -233,7 +235,7 @@ export class RemotePlayer {
     this.flashlightOn = pose.flashlightOn === true && !this.hidden;
     this.revivingId = Number.isInteger(pose.revivingId) ? pose.revivingId : null;
     this.sliding = pose.sliding === true;
-    this.selected = Number.isInteger(pose.selected) ? number(pose.selected, 0, INVENTORY_SIZE - 1, 0) : this.selected;
+    this.selected = Number.isInteger(pose.selected) ? number(pose.selected, 0, this.inventory.length, 0) : this.selected;
     const { what, index } = pose.holding ?? {};
     this.holding = typeof what === 'string' && Number.isInteger(index) ? { what, index } : null;
     if (this._holdPose) {
@@ -320,7 +322,8 @@ export class RemotePlayer {
       this.legR.rotation.x = this.sliding ? 0.9 : -swing;
     }
 
-    this.hand.update(this.living && !this.hidden && !this._pairedKillClip && !this.ragdoll ? this.inventory[this.selected] : null);
+    const held = this.selected === this.inventory.length ? null : this.inventory[this.selected];
+    this.hand.update(this.living && !this.hidden && !this._pairedKillClip && !this.ragdoll ? held : null);
     this._ragdollPose = sampleBoneWorld(this.avatar?.mesh ?? this.root);
 
     // Both belong to `root`, which already stands where they do and faces their way (-Z).

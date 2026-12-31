@@ -7,6 +7,8 @@ for (let i = 0; i < Math.min(INVENTORY_SIZE, 9); i++) {
   KEY_ACTIONS['Digit' + (i + 1)] = 'slot:' + i;
   KEY_ACTIONS['Numpad' + (i + 1)] = 'slot:' + i;
 }
+KEY_ACTIONS.Digit4 = 'slot-flashlight';
+KEY_ACTIONS.Numpad4 = 'slot-flashlight';
 const MOUSE_ACTIONS = { 0: 'burst', 2: 'throw' };
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'Space', ...Object.keys(KEY_ACTIONS)]);
 
