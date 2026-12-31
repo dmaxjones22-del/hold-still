@@ -316,6 +316,7 @@ export function readSnapshot(raw) {
       .filter((body) => body.kind),
     mapId: text(state.mapId, 24) || null,
     mapSeed: Number.isInteger(state.mapSeed) ? whole(state.mapSeed, 1, 1e9) : 0,
+    teamTainted: state.teamTainted === true,
     possess: isObject(state.possess) ? {
       id: whole(state.possess.id, 0, 2 ** 31),
       phase: text(state.possess.phase, 12),
@@ -336,5 +337,6 @@ export function readResult(raw) {
     seconds: number(result.seconds, 0, 1e6),
     title: text(result.title, 80) || 'The round is over',
     note: text(result.note, 300),
+    teamTainted: result.teamTainted === true,
   };
 }

@@ -10,7 +10,7 @@
     "start:coop": "node server/coop.mjs",
     "dev": "node server/index.mjs",
     "build": "node scripts/build.mjs && node scripts/migrate.mjs",
-    "test": "node --test tests/modes.test.mjs tests/perks-slide.test.mjs tests/progression.test.mjs tests/accountSession.test.mjs tests/loot.test.mjs tests/charms-perks.test.mjs tests/cosmetics.test.mjs tests/cosmetics-v2.test.mjs tests/cosmetic-view.test.mjs tests/kill-save.test.mjs tests/maps-pairing.test.mjs && node tests/check-maps.mjs && node tests/gore-kills-unit.mjs && node tests/check-models.mjs && node tests/check-monsters.mjs && node tests/check-new-threats.mjs && node tests/check-folklore.mjs",
+    "test": "node --test tests/modes.test.mjs tests/perks-slide.test.mjs tests/progression.test.mjs tests/accountSession.test.mjs tests/loot.test.mjs tests/charms-perks.test.mjs tests/cosmetics.test.mjs tests/cosmetics-v2.test.mjs tests/cosmetic-view.test.mjs tests/kill-save.test.mjs tests/maps-pairing.test.mjs tests/coop-tainted-escape.test.mjs && node tests/check-maps.mjs && node tests/gore-kills-unit.mjs && node tests/check-models.mjs && node tests/check-monsters.mjs && node tests/check-new-threats.mjs && node tests/check-folklore.mjs",
     "test:maps-gen": "node scripts/check-generated-maps.mjs 50",
     "test:loot-smoke": "node tests/loot-smoke.mjs",
     "test:charms-smoke": "node tests/charms-smoke.mjs",
