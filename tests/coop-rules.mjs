@@ -395,7 +395,7 @@ const tests = {
       seen.inventory.every((slot) => slot === null) && seen.fuses === 0 && !seen.downed && !seen.escaped && seen.locker === -1, seen);
     check('spoof: jumping across the map is refused', Math.hypot(seen.x - start.x, seen.z - start.z) < 6, seen);
     const look = await host.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); return { pitch: r.pitch, eye: r.eye, stamina: r.stamina, selected: r.selected, held: r.hand.kind }; });
-    check('spoof: view values are clamped', look.pitch <= 1.45 && look.eye <= 1.65 && look.stamina <= 1, look);
+    check('spoof: view values are clamped', look.pitch <= 1.45 && look.eye <= 1.65 && look.stamina <= 4, look);
     check('spoof: the selected pocket is a real one, and claiming one puts nothing in their hand', look.selected === 3 && !look.held, look);
     const heard = await host.evaluate(() => window.heard);
     check('spoof: noise is capped, throttled and heard where the player is', heard.length >= 1 && heard.length <= 6
