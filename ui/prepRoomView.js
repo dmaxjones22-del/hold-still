@@ -4,7 +4,7 @@
  * Systems remain in src/cosmetics.js, src/prepRoom.js, src/cosmeticView.js and HoldStillUI.
  */
 import { PERKS, CHARMS, ico, esc, clock } from './catalog.js';
-import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, cosmeticsForSlot, colorToHex } from '../src/cosmetics.js';
+import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, cosmeticsForSlot, colorToHex, defaultColorForSlot } from '../src/cosmetics.js';
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { SHOP_ITEMS, LEVEL_UNLOCKS, MAX_LEVEL, PERK_SLOT_UNLOCK_LEVELS } from '../src/progression/config.js';
 import { perkUnlockSpec, loadoutSlotCount } from '../src/progression/purchases.js';
@@ -123,16 +123,15 @@ function lookPanel(vm) {
   const shown = slot => preview[slot] ?? equipped[slot];
   const cat = slot => '<button type="button" class="hpr-cat ' + (slot === appearanceSlot ? 'active' : '') + '" data-hpr-category="' + slot + '" aria-pressed="' + (slot === appearanceSlot) + '"><span>' +
     esc(SLOT_NAMES[slot] ?? slot) + '</span><small>' + esc(COSMETICS[shown(slot)]?.name ?? '') + '</small></button>';
-  const picker = COLOR_SLOTS.includes(appearanceSlot)
-    ? '<label class="hpr-color"><span>Color</span><input type="color" data-color-slot="' + appearanceSlot + '" value="' +
-      esc(colorToHex(dyes[appearanceSlot] ?? 0x888888)) + '" aria-label="Color for ' + esc(SLOT_NAMES[appearanceSlot] ?? appearanceSlot) + '"></label>'
-    : '';
+  // Always rendered (hidden for glasses) so switching category can retarget it without a re-render.
+  const pickerSlot = COLOR_SLOTS.includes(appearanceSlot) ? appearanceSlot : 'jacket';
+  const picker = '<label class="hpr-color"' + (pickerSlot === appearanceSlot ? '' : ' hidden') + '><span>Color</span><input type="color" data-color-slot="' + pickerSlot + '" value="' +
+    esc(colorToHex(dyes[pickerSlot] ?? 0x888888)) + '" aria-label="Color for ' + esc(SLOT_NAMES[pickerSlot] ?? pickerSlot) + '"></label>';
   return '<div class="hpr-cats" aria-label="Appearance categories" role="group">' +
     ['head', 'hair', 'jacket', 'pants', 'shoes'].filter(s => slots.includes(s)).map(cat).join('') +
     '<div class="hpr-cat-label">Accessories</div>' +
     ['hat', 'glasses', 'backpack'].filter(s => slots.includes(s)).map(cat).join('') + '</div>' +
-    picker +
-    '<div class="hpr-looks">' + slots.map(slot => {
+    '<div class="hpr-looks">' + picker + slots.map(slot => {
       const options = cosmeticsForSlot(slot).map(c => {
         const equippedHere = equipped[slot] === c.id;
         const on = shown(slot) === c.id;
@@ -152,30 +151,42 @@ function lookPanel(vm) {
     }).join('') + '</div>';
 }
 
-function perkPanel(vm) {
-  const unlocked = asSet(vm.unlockedPerks);
+function perkSlots(vm) {
   const active = vm.soloPerks ?? [];
   const unlocks = vm.perkSlotUnlocks ?? PERK_SLOT_UNLOCK_LEVELS;
   const limit = vm.perkLimit ?? 1;
-  const full = active.length >= limit;
   return '<div class="hpr-slots">' + unlocks.map((need, i) => {
     const open = i < limit;
     const p = open ? PERKS.find(x => x.id === active[i]) : null;
     if (!open) {
       return '<div class="hpr-slot locked">' + glyph('lock') + '<div><span class="hpr-meta">Perk slot ' + (i + 1) + '</span><b>Unlocks at level ' + need + '</b></div></div>';
     }
-    return '<div class="hpr-slot ' + (p ? 'filled' : '') + '"><span class="hpr-meta">Solo perk ' + (i + 1) + '</span><b>' + esc(p?.name ?? 'Empty') + '</b></div>';
-  }).join('') + '</div>' +
-  '<p class="hpr-note">' + (full ? 'Remove an equipped perk to choose another. ' : '') + 'Every perk has a downside. In co-op, choose one unique perk for the team in the lobby.</p>' +
+    const target = vm.slotTarget?.kind === 'perks' && vm.slotTarget.index === i;
+    return '<div class="hpr-slot-wrap"><button type="button" class="hpr-slot hpr-slot-btn ' + (p ? 'filled' : '') + (target ? ' target' : '') + '" data-prep-slot="perks:' + i + '" aria-label="' +
+      esc((p ? 'Swap ' + p.name + ' in' : 'Choose a perk for') + ' solo perk slot ' + (i + 1)) + '"><span class="hpr-meta">Solo perk ' + (i + 1) + '</span><b>' + esc(p?.name ?? 'Empty') + '</b></button>' +
+      (p ? '<button type="button" class="hpr-remove" data-perk-remove="' + esc(p.id) + '" aria-label="Remove ' + esc(p.name) + '">Remove</button>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+
+function perkPanel(vm) {
+  const unlocked = asSet(vm.unlockedPerks);
+  const active = vm.soloPerks ?? [];
+  const unlocks = vm.perkSlotUnlocks ?? PERK_SLOT_UNLOCK_LEVELS;
+  const limit = vm.perkLimit ?? 1;
+  const full = active.length >= limit;
+  return perkSlots(vm) +
+  '<p class="hpr-note">' + slotHint(vm, 'perks', 'perk') + 'Every perk has a downside. In co-op, choose one unique perk for the team in the lobby.</p>' +
   '<div class="hpr-grid hpr-perk-grid">' + PERKS.map(p => {
     const owned = unlocked.has(p.id);
     const on = active.includes(p.id);
     const spec = perkUnlockSpec(p.id);
-    // Keep full-slot options focusable so the state remains readable; the existing handler enforces the limit.
-    return '<article class="hpr-card ' + (on ? 'equipped' : '') + (owned ? '' : ' locked') + (owned && !on && full ? ' blocked' : '') + '">' +
+    // With a slot chosen, a full loadout no longer blocks: the pick replaces that slot.
+    const targeted = vm.slotTarget?.kind === 'perks';
+    const blocked = owned && !on && full && !targeted;
+    return '<article class="hpr-card ' + (on ? 'equipped' : '') + (owned ? '' : ' locked') + (blocked ? ' blocked' : '') + '">' +
       '<button type="button" class="hpr-card-main" data-perk="' + esc(p.id) + '" ' + (owned ? '' : 'disabled') + ' aria-pressed="' + on + '" ' +
-      (owned && !on && full ? 'aria-disabled="true" title="Remove an equipped perk before choosing another"' : '') + '>' +
-      '<span class="hpr-card-title">' + glyph('perks') + '<b>' + esc(p.name) + '</b><span class="hpr-state">' + (on ? '✓ Equipped' : owned ? 'Equip' : 'Locked') + '</span></span>' +
+      (blocked ? 'aria-disabled="true" title="Remove an equipped perk before choosing another"' : '') + '>' +
+      '<span class="hpr-card-title">' + glyph('perks') + '<b>' + esc(p.name) + '</b><span class="hpr-state">' + (on ? '✓ Equipped' : owned ? (targeted && full ? 'Swap in' : 'Equip') : 'Locked') + '</span></span>' +
       '<span class="hpr-up"><span aria-label="Upside">+</span> ' + esc(p.upside) + '</span>' +
       '<span class="hpr-down"><span aria-label="Downside">−</span> ' + esc(p.downside) + '</span></button>' +
       (owned ? '' : '<button type="button" class="hpr-buy" data-buy-perk="' + esc(p.id) + '" ' +
@@ -185,14 +196,22 @@ function perkPanel(vm) {
   }).join('') + '</div>';
 }
 
+function slotHint(vm, kind, noun) {
+  const t = vm.slotTarget;
+  if (t?.kind === kind) return 'Pick ' + (/^[aeiou]/.test(noun) ? 'an ' : 'a ') + noun + ' for slot ' + (t.index + 1) + '. It replaces whatever is in that slot. ';
+  return 'Click a slot to choose or swap its ' + noun + '. ';
+}
+
 function charmSlots(vm, interactive = false) {
   const equipped = vm.equippedCharms ?? [];
   const count = vm.charmSlots ?? 1;
   return [0, 1].map(i => {
     const c = CHARMS.find(x => x.id === equipped[i]);
     if (i >= count) return '<div class="hpr-slot locked">' + glyph('lock') + '<div><span class="hpr-meta">Charm slot 2</span><b>Unlocks at level 15</b></div></div>';
-    return '<div class="hpr-slot ' + (c ? 'filled' : '') + '">' + (c ? glyph(c.id) : '') +
-      '<div><span class="hpr-meta">Charm slot ' + (i + 1) + '</span><b>' + esc(c?.name ?? 'Empty') + '</b></div>' +
+    const target = vm.slotTarget?.kind === 'charms' && vm.slotTarget.index === i;
+    return '<div class="hpr-slot-wrap"><button type="button" class="hpr-slot hpr-slot-btn ' + (c ? 'filled' : '') + (target ? ' target' : '') + '" data-prep-slot="charms:' + i + '" aria-label="' +
+      esc((c ? 'Swap ' + c.name + ' in' : 'Choose a charm for') + ' charm slot ' + (i + 1)) + '">' + (c ? glyph(c.id) : '') +
+      '<div><span class="hpr-meta">Charm slot ' + (i + 1) + '</span><b>' + esc(c?.name ?? 'Empty') + '</b></div></button>' +
       (interactive && c ? '<button type="button" class="hpr-remove" data-charm="' + esc(c.id) + '" aria-label="Unequip ' + esc(c.name) + '">Remove</button>' : '') + '</div>';
   }).join('');
 }
@@ -203,23 +222,41 @@ function charmPanel(vm) {
   const { found, missing } = orderedCharms(owned);
   const full = equipped.length >= (vm.charmSlots ?? 1);
   return '<div class="hpr-slots">' + charmSlots(vm, true) + '</div>' +
-    '<p class="hpr-note">Passive, with no downside. Find charms hidden in matches and escape to keep them.' +
-    (full ? ' Remove an equipped charm to switch.' : '') + '</p>' +
+    '<p class="hpr-note">Passive, with no downside. Find charms hidden in matches and escape to keep them. ' + slotHint(vm, 'charms', 'charm') + '</p>' +
     '<div class="hpr-grid hpr-charm-grid">' + found.map(c => {
       const on = equipped.includes(c.id);
-      return '<button type="button" class="hpr-card hpr-charm ' + (on ? 'equipped' : '') + (full && !on ? ' blocked' : '') + '" data-charm="' + esc(c.id) + '" aria-pressed="' + on + '"' +
-        (full && !on ? ' aria-disabled="true" title="Remove an equipped charm before choosing another"' : '') + '>' +
-        glyph(c.id) + '<b>' + esc(c.name) + '</b><small>' + esc(c.blurb) + '</small><span class="hpr-state">' + (on ? '✓ Equipped' : full ? 'Slots full' : 'Equip') + '</span></button>';
+      const targeted = vm.slotTarget?.kind === 'charms';
+      const blocked = full && !on && !targeted;
+      return '<button type="button" class="hpr-card hpr-charm ' + (on ? 'equipped' : '') + (blocked ? ' blocked' : '') + '" data-charm="' + esc(c.id) + '" aria-pressed="' + on + '"' +
+        (blocked ? ' aria-disabled="true" title="Remove an equipped charm before choosing another"' : '') + '>' +
+        glyph(c.id) + '<b>' + esc(c.name) + '</b><small>' + esc(c.blurb) + '</small><span class="hpr-state">' + (on ? '✓ Equipped' : blocked ? 'Slots full' : targeted && full ? 'Swap in' : 'Equip') + '</span></button>';
     }).join('') +
     Array.from({ length: missing }, () => '<div class="hpr-card hpr-charm hpr-unknown" aria-label="Unknown charm">' + glyph('unknown') + '<b>Unknown charm</b><small>Hidden in matches</small></div>').join('') +
     '</div>';
 }
 
+function loadoutSlots(vm) {
+  const s = vm.snap;
+  const loadout = vm.equippedLoadout ?? s.equippedLoadout ?? [];
+  const count = loadoutSlotCount(s.level);
+  const label = id => vm.itemLabel ? vm.itemLabel(id) : id;
+  return '<div class="hpr-slots">' + [0, 1].map(i => {
+    if (i >= count) return '<div class="hpr-slot locked">' + glyph('lock') + '<div><span class="hpr-meta">Starting slot 2</span><b>Unlocks at level 10</b></div></div>';
+    const id = loadout[i];
+    const target = vm.slotTarget?.kind === 'stash' && vm.slotTarget.index === i;
+    return '<div class="hpr-slot-wrap"><button type="button" class="hpr-slot hpr-slot-btn ' + (id ? 'filled' : '') + (target ? ' target' : '') + '" data-prep-slot="stash:' + i + '" aria-label="' +
+      esc((id ? 'Swap ' + label(id) + ' in' : 'Choose an item for') + ' starting slot ' + (i + 1)) + '">' + (id ? '<span class="hpr-item-icon">' + (ico(id) || glyph('item')) + '</span>' : '') +
+      '<div><span class="hpr-meta">Starting slot ' + (i + 1) + '</span><b>' + esc(id ? label(id) : 'Empty') + '</b></div></button>' +
+      (id ? '<button type="button" class="hpr-remove" data-loadout-remove="' + i + '" aria-label="Remove ' + esc(label(id)) + ' from starting slot ' + (i + 1) + '">Remove</button>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+
 function stashPanel(vm) {
   const s = vm.snap;
   const stash = s.stash ?? {};
-  const equipped = s.equippedLoadout ?? [];
-  return (vm.loadoutHtml ?? '') +
+  const equipped = vm.equippedLoadout ?? s.equippedLoadout ?? [];
+  return '<div class="hpr-subhead"><h4>Starting loadout</h4></div>' + loadoutSlots(vm) +
+    '<p class="hpr-note">Starting items spawn in your inventory when a run starts and are taken from your stash. ' + slotHint(vm, 'stash', 'item') + '</p>' +
     '<div class="hpr-subhead"><h4>Item stash</h4><span class="hpr-meta">' + esc(s.marks ?? 0) + ' Marks</span></div>' +
     '<div class="hpr-grid hpr-stash-grid">' + Object.entries(SHOP_ITEMS).map(([id, spec]) => {
       const count = stash[id] ?? 0;
@@ -228,6 +265,8 @@ function stashPanel(vm) {
       return '<div class="shop-row hpr-item ' + (equipped.includes(id) ? 'equipped ' : '') + (low ? 'locked' : '') + '">' +
         '<span class="hpr-item-icon">' + (ico(id) || glyph('item')) + '</span>' +
         '<div class="hpr-item-text"><b>' + esc(label) + '</b><small>' + esc(count) + ' in stash' + (equipped.includes(id) ? ' · ✓ Equipped' : '') + '</small></div>' +
+        '<button type="button" class="hpr-buy hpr-equip" data-loadout-item="' + esc(id) + '" aria-label="' + esc((equipped.includes(id) ? 'Remove ' + label + ' from' : 'Equip ' + label + ' in') + ' starting loadout') + '"' +
+        (count > 0 || equipped.includes(id) ? '' : ' disabled') + '>' + (equipped.includes(id) ? 'Remove' : 'Equip') + '</button>' +
         '<button type="button" class="hpr-buy" data-buy-item="' + esc(id) + '" aria-label="' + esc((low ? 'Locked: ' : 'Buy ') + label + (low ? ', level ' + spec.level : ', ' + spec.marks + ' Marks')) + '"' +
         (low || s.marks < spec.marks ? ' disabled' : '') + '>' + (low ? 'Lv ' + spec.level : esc(spec.marks) + ' Marks') + '</button></div>';
     }).join('') + '</div>';
@@ -258,10 +297,10 @@ function challengePanel(vm) {
     challengeRows(s);
 }
 
-function summaryPanel(id, index, title, meta, body) {
+function summaryPanel(id, index, title, meta, body, open = true) {
   return '<section class="hpr-panel hpr-summary hpr-' + id + '" aria-label="' + esc(title) + '">' +
     head(index, title, meta) + '<div class="hpr-summary-body">' + body + '</div>' +
-    '<button type="button" class="hpr-open" data-prep-panel="' + id + '">Open ' + esc(title) + '<span aria-hidden="true">→</span></button></section>';
+    (open ? '<button type="button" class="hpr-open" data-prep-panel="' + id + '">Open ' + esc(title) + '<span aria-hidden="true">→</span></button>' : '') + '</section>';
 }
 function line(icon, title, detail = '', cls = '') {
   return '<div class="hpr-line ' + cls + '">' + glyph(icon) + '<div><b>' + esc(title) + '</b>' + (detail ? '<small>' + detail + '</small>' : '') + '</div></div>';
@@ -271,19 +310,14 @@ function overview(vm) {
   const s = vm.snap;
   const perks = (vm.soloPerks ?? []).map(id => PERKS.find(p => p.id === id)).filter(Boolean);
   const stash = Object.entries(s.stash ?? {}).filter(([, n]) => n > 0);
-  const loadout = s.equippedLoadout ?? [];
-  const count = loadoutSlotCount(s.level);
-  const label = id => vm.itemLabel ? vm.itemLabel(id) : id;
   const owned = asSet(vm.ownedCharms);
   const done = (s.completedChallenges ?? []).length;
   return '<div class="hpr-overview">' +
     summaryPanel('perks', '01', 'Perks', perks.length + ' / ' + (vm.perkLimit ?? 1),
-      perks.length ? perks.map(p => line('perks', p.name, '<span class="hpr-up">+ ' + esc(p.upside) + '</span><br><span class="hpr-down">− ' + esc(p.downside) + '</span>')).join('') :
-        '<p class="hpr-note">No perks equipped. Each perk gives an advantage at a cost.</p>') +
-    summaryPanel('charms', '02', 'Charms', owned.size + ' / ' + CHARMS.length + ' found', '<div class="hpr-stack">' + charmSlots(vm) + '</div>') +
+      '<div class="hpr-slots hpr-slots-stack">' + perkSlots(vm) + '</div>', false) +
+    summaryPanel('charms', '02', 'Charms', owned.size + ' / ' + CHARMS.length + ' found', '<div class="hpr-stack">' + charmSlots(vm, true) + '</div>', false) +
     summaryPanel('stash', '03', 'Item Loadout', stash.reduce((n, [, v]) => n + Number(v), 0) + ' in stash',
-      '<div class="hpr-stack">' + Array.from({ length: count }, (_, i) => line('item', loadout[i] ? label(loadout[i]) : 'Empty starting slot', loadout[i] ? esc((s.stash ?? {})[loadout[i]] ?? 0) + ' in stash' : 'Starting slot ' + (i + 1))).join('') +
-      (count < 2 ? line('lock', 'Second starting slot', 'Unlocks at level 10', 'locked') : '') + '</div>') +
+      loadoutSlots(vm), false) +
     summaryPanel('challenges', '04', 'Progress', done + ' / ' + CHALLENGE_LIST.length + ' challenges',
       '<div class="hpr-level-row"><b>Level ' + esc(s.level) + '</b><span>' + esc(s.marks ?? 0) + ' Marks</span></div>' + xpBar(s) + challengeRows(s, 2)) +
     '</div>';
@@ -393,6 +427,24 @@ export function renderProfilePage(vm) {
     '<section class="credits-content hpr-credits"><h3>Credits</h3>' + (vm.creditsHtml ?? '') + '</section></div>';
 }
 
+// Category buttons do not re-render, so point the colour picker at the new slot.
+const COLOR_SLOTS_SET = new Set(COLOR_SLOTS);
+function syncColorPicker(root, slot) {
+  const label = root.querySelector('.hpr-color');
+  if (!label) return;
+  const input = label.querySelector('input[data-color-slot]');
+  if (!COLOR_SLOTS_SET.has(slot)) { label.hidden = true; return; }
+  label.hidden = false;
+  if (!input || input.dataset.colorSlot === slot) return;
+  input.dataset.colorSlot = slot;
+  const ui = globalThis.holdStillUI;
+  const dyes = ui?.appearanceColors ?? {};
+  const look = ui?.currentPrepLook?.().cosmetics;
+  const value = dyes[slot] ?? (look ? defaultColorForSlot(look, slot) : 0x888888);
+  input.value = colorToHex(value);
+  input.setAttribute('aria-label', 'Color for ' + (SLOT_NAMES[slot] ?? slot));
+}
+
 // Presentation-only category navigation. Existing data-* hooks still handle all game actions.
 function closestInPath(e, selector) {
   const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
@@ -408,6 +460,7 @@ if (typeof document !== 'undefined') {
     const root = button.closest('[data-prep-root]');
     if (!root) return;
     appearanceSlot = button.getAttribute('data-hpr-category');
+    syncColorPicker(root, appearanceSlot);
     globalThis.holdStillUI?._prepStage?.setCamera?.(appearanceSlot);
     root.querySelectorAll('[data-hpr-category]').forEach(b => {
       const on = b === button;

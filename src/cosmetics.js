@@ -1,3 +1,5 @@
+import { maxedProfileEnabled } from './progression/config.js';
+
 /** Data-driven survivor cosmetics. Max can add GLB `part` paths later; placeholders use `mesh` ids. */
 
 export const COSMETIC_SLOTS = ['head', 'hair', 'jacket', 'pants', 'shoes', 'hat', 'glasses', 'backpack'];
@@ -130,7 +132,8 @@ export function clampEquippedCosmetics(profile, equipped) {
   const snap = { ...profile, level };
   for (const slot of COSMETIC_SLOTS) {
     const id = next[slot];
-    const check = cosmeticUnlockOk(snap, id);
+    // TEST_MAXED_PROFILE unlocks every cosmetic at read time, so keep what the player equipped.
+    const check = cosmeticUnlockOk(snap, id, { unlockAll: maxedProfileEnabled() });
     if (!check.ok && !isFreeCosmetic(id)) next[slot] = DEFAULT_COSMETICS[slot];
   }
   return next;

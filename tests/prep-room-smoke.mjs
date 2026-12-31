@@ -77,6 +77,86 @@ try {
   await wait(600);
   await page.screenshot({ path: `${SHOTS}/prep-room-customized.png` });
 
+  // Colour picker recolours the chosen slot and follows the selected category.
+  const setColor = async (hex) => {
+    await page.evaluate((hex) => {
+      const input = window.holdStillUI.root.querySelector('input[data-color-slot]');
+      input.value = hex;
+      input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+    }, hex);
+    await wait(300);
+  };
+  await page.click('[data-hpr-category="jacket"]');
+  await setColor('#ff2020');
+  await page.click('[data-hpr-category="pants"]');
+  await wait(300);
+  const pickerSlot = await page.evaluate(() => window.holdStillUI.root.querySelector('input[data-color-slot]')?.dataset.colorSlot);
+  check('color picker follows category', pickerSlot === 'pants', pickerSlot);
+  await setColor('#20c020');
+  const colors = await page.evaluate(() => window.holdStillUI.appearanceColors);
+  check('jacket color saved', colors.jacket === 0xff2020, colors);
+  check('pants color saved', colors.pants === 0x20c020, colors);
+  await page.screenshot({ path: `${SHOTS}/prep-room-colors.png` });
+
+  // Slots open their picker directly; no "Open ..." buttons for perks, charms or loadout.
+  await page.click('[data-prep-panel="overview"]');
+  await wait(300);
+  const openButtons = await page.evaluate(() => [...window.holdStillUI.root.querySelectorAll('.hpr-open')].map((b) => b.textContent.trim()));
+  check('no open buttons for perks, charms, loadout', !openButtons.some((t) => /Perks|Charms|Loadout/.test(t)), openButtons);
+  await page.screenshot({ path: `${SHOTS}/prep-room-overview-slots.png` });
+
+  await page.click('[data-prep-slot="perks:1"]');
+  await wait(200);
+  await page.click('[data-perk="keenEars"]');
+  let perks = await page.evaluate(() => window.holdStillUI.selection.soloPerks);
+  check('perk slot 2 filled from slot click', perks[1] === 'keenEars', perks);
+  await page.click('[data-prep-slot="perks:1"]');
+  await wait(200);
+  await page.click('[data-perk="nightEyes"]');
+  perks = await page.evaluate(() => window.holdStillUI.selection.soloPerks);
+  check('filled perk slot swaps', perks[1] === 'nightEyes', perks);
+  await page.click('[data-perk-remove="nightEyes"]');
+  perks = await page.evaluate(() => window.holdStillUI.selection.soloPerks);
+  check('perk removed', !(perks ?? []).includes('nightEyes'), perks);
+
+  await page.click('[data-prep-panel="overview"]');
+  await page.click('[data-prep-slot="charms:1"]');
+  await wait(200);
+  await page.click('.hpr-charm[data-charm="owlFeather"]');
+  let charms = await page.evaluate(() => window.holdStillUI.equippedCharms);
+  check('charm slot 2 filled from slot click', charms[1] === 'owlFeather', charms);
+
+  await page.evaluate(() => {
+    const p = window.holdStillProfile;
+    const d = p.get();
+    d.stash = { ...(d.stash ?? {}), battery: 2, flare: 2 };
+    p.save(d);
+    window.holdStillUI.equippedLoadout = [];
+    window.holdStillUI.render();
+  });
+  await page.click('[data-prep-panel="overview"]');
+  await page.click('[data-prep-slot="stash:1"]');
+  await wait(200);
+  await page.click('[data-loadout-item="flare"]');
+  let loadout = await page.evaluate(() => window.holdStillUI.equippedLoadout);
+  check('starting slot 2 filled from slot click', loadout[1] === 'flare', loadout);
+  await page.click('[data-prep-slot="stash:1"]');
+  await wait(200);
+  await page.click('[data-loadout-item="battery"]');
+  loadout = await page.evaluate(() => window.holdStillUI.equippedLoadout);
+  check('filled starting slot swaps', loadout[1] === 'battery', loadout);
+  await page.screenshot({ path: `${SHOTS}/prep-room-loadout-slots.png` });
+  await page.click('[data-loadout-remove="1"]');
+  loadout = await page.evaluate(() => window.holdStillUI.equippedLoadout);
+  check('starting item removed', !(loadout ?? []).includes('battery'), loadout);
+
+  // Saved cosmetics survive a reload while TEST_MAXED_PROFILE is on.
+  await page.reload();
+  check('reboot', await until(page, () => window.isReady));
+  const saved = await page.evaluate(() => ({ eq: window.holdStillUI.equippedCosmetics, colors: window.holdStillUI.appearanceColors }));
+  check('cosmetics persist reload', saved.eq?.hat === 'hat_cap' && saved.eq?.jacket === 'jacket_olive', saved);
+  check('colors persist reload', saved.colors?.jacket === 0xff2020 && saved.colors?.pants === 0x20c020, saved);
+
   await page.keyboard.press('Escape');
   await page.click('[data-action="credits"]');
   check('profile screen', await until(page, () => window.holdStill?.ui.screen === 'credits'));

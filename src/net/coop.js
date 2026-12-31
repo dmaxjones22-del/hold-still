@@ -198,7 +198,7 @@ export class CoopSession {
         remote.perkMods = this.game.perkMods;
         applyCharmsToPlayer(remote, charmIds ?? []);
         const info = this.roster.find((p) => p.id === id);
-        remote.applyLook?.({ cosmetics: info?.cosmetics, charmIds: charmIds ?? [] });
+        remote.applyLook?.({ cosmetics: info?.cosmetics, charmIds: charmIds ?? [], colors: info?.colors });
         applyRemoteLoadout(remote, loadouts[id] ?? rosterLoadout ?? []);
       }
     });

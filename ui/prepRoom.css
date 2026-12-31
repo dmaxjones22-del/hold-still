@@ -334,3 +334,14 @@
  .hpr.hpr-full-stage .hpr-customize { bottom: 8px; }
  .hpr.hpr-full-stage .hpr-drag { bottom: 8px; }
 }
+
+/* Slot buttons open the picker for that slot. */
+.hpr-slot-wrap { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.hpr-slot-wrap > .hpr-slot { flex: 1; min-width: 0; }
+.hpr .hpr-slot-btn { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; transition: border-color .15s, background .15s; }
+.hpr .hpr-slot-btn:hover { border-color: var(--amber); background: #2a251b; }
+.hpr .hpr-slot-btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.hpr .hpr-slot-btn.target { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.hpr-slot-wrap > .hpr-remove { flex: none; align-self: center; }
+.hpr-slots-stack { grid-template-columns: 1fr; }
+.hpr .hpr-equip { margin-right: 6px; }

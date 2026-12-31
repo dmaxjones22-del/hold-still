@@ -26,19 +26,32 @@ export function buildCharmPickupMesh(id) {
   return g;
 }
 
+/**
+ * Dusk Cloak: a cape draped over the back, hung from the shoulder line.
+ * Survivor rig (metres): shoulders (ArmL/ArmR) at y 1.405, neck at 1.48,
+ * back surface near z -0.12. The cape top sits just below the shoulders.
+ */
+export const DUSK_CLOAK_SHOULDER_Y = 1.37;
 export function attachDuskCloak(root) {
   if (!root || root.userData.duskCloak) return;
+  const height = 0.84;
+  // Half cylinder over the back only (theta PI is -Z), slightly flattened front-to-back.
+  const geometry = new THREE.CylinderGeometry(
+    0.2, 0.32, height, 16, 1, true,
+    Math.PI * 0.5, Math.PI,
+  );
+  geometry.scale(1, 1, 0.8);
   const cloak = new THREE.Mesh(
-    new THREE.ConeGeometry(0.28, 0.85, 6, 1, true),
+    geometry,
     new THREE.MeshStandardMaterial({
-      color: 0x1a1520,
+      color: 0x2c2438,
       side: THREE.DoubleSide,
       roughness: 0.9,
       metalness: 0.05,
     }),
   );
-  cloak.position.set(0, 1.05, -0.12);
-  cloak.rotation.x = 0.18;
+  cloak.name = 'duskCloak';
+  cloak.position.set(0, DUSK_CLOAK_SHOULDER_Y - height / 2, -0.02);
   root.add(cloak);
   root.userData.duskCloak = cloak;
 }
