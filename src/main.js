@@ -19,7 +19,12 @@ import {
 } from './progression/accountSession.js';
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
 import { chapterById } from './campaign/chapters.js';
-import { canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck, startGauntletRun } from './gauntlet/run.js';
+import {
+  beginGauntletNight, canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck,
+  gauntletRoomSettings, persistableGauntletSave, runFromGauntletSettings, startGauntletRun,
+} from './gauntlet/run.js';
+import { restockBattery, restockTake, saferoomState } from './gauntlet/saferoom.js';
+import { SAFE_ROOM_SECONDS } from './gauntlet/config.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
 
 const canvas = document.querySelector('#view');
@@ -140,14 +145,21 @@ async function capturePointer() {
 function grantRunLoadout() {
   const store = ui.profile ?? window.holdStillProfile;
   if (!store) return [];
+  if (game.gauntletRun?.index > 0) {
+    const carried = game.gauntletRun.inventory?.length
+      ? game.gauntletRun.inventory
+      : (game.weekly ? weeklyFixedLoadout().items : []);
+    if (carried.length) applyStartingLoadout(game, carried);
+    if (Number.isFinite(game.gauntletRun.battery) && game.player) {
+      game.player.battery = Math.max(0, Math.min(1, game.gauntletRun.battery));
+      if (game.player.battery <= 0) game.player.flashlightOn = false;
+    }
+    return carried;
+  }
   if (game.weekly) {
     const kinds = weeklyFixedLoadout().items;
     applyStartingLoadout(game, kinds);
     return kinds;
-  }
-  if (game.gauntletRun?.index > 0 && game.gauntletRun.inventory?.length) {
-    applyStartingLoadout(game, game.gauntletRun.inventory);
-    return game.gauntletRun.inventory;
   }
   const mine = ui.equippedLoadout ?? store.get().equippedLoadout;
   const kinds = prepareRunLoadout(store, mine);
@@ -169,6 +181,7 @@ async function play() {
   try {
     await game.start();
     grantRunLoadout();
+    invalidateGauntletNightSave();
     post.warmUp(game.heldView);
   } catch (error) {
     if (error instanceof ModelLoadError || error?.name === 'ModelLoadError') {
@@ -204,7 +217,14 @@ function showEnd(result) {
   }
   const g = progression?.summary?.gauntlet;
   if (g && result.escaped && !g.ended) {
-    ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: 60, weekly: g.weekly };
+    ui.saferoom = saferoomState({
+      depth: g.depth,
+      weekly: g.weekly,
+      modifiers: g.modifiers ?? game.gauntletRun?.modifiers ?? [],
+      inventory: game.gauntletRun?.inventory ?? [],
+      battery: game.gauntletRun?.battery ?? 1,
+      secondsLeft: SAFE_ROOM_SECONDS,
+    });
     ui.show('saferoom');
     return;
   }
@@ -405,6 +425,54 @@ function wipeGauntletSave() {
   if (game.gauntletRun) game.gauntletRun = { ...game.gauntletRun, ended: true, savedBetweenLevels: false };
 }
 
+/** A night in progress is permadeath: drop the between-night checkpoint as soon as play starts. */
+function invalidateGauntletNightSave() {
+  if (!game.gauntletRun || game.gauntletRun.ended) return;
+  const store = ui.profile ?? window.holdStillProfile;
+  game.gauntletRun = beginGauntletNight(game.gauntletRun);
+  store?.saveGauntletRun?.(null);
+}
+
+function persistSaferoomRun() {
+  const store = ui.profile ?? window.holdStillProfile;
+  if (!game.gauntletRun) return;
+  store?.saveGauntletRun?.(persistableGauntletSave(game.gauntletRun));
+  ui.saferoom = saferoomState({
+    ...(ui.saferoom ?? {}),
+    depth: game.gauntletRun.depth,
+    weekly: game.gauntletRun.weekly,
+    modifiers: game.gauntletRun.modifiers,
+    inventory: game.gauntletRun.inventory,
+    battery: game.gauntletRun.battery,
+    secondsLeft: ui.saferoom?.secondsLeft,
+  });
+  ui.render();
+}
+
+function bindGauntletFromCoopSettings(settings) {
+  const packed = settings?.gauntlet;
+  if (!packed) {
+    if (!ui.selection.gauntlet && !ui.selection.weekly) {
+      game.gauntletRun = null;
+      game.gauntletLevel = null;
+      game.weekly = false;
+    }
+    return;
+  }
+  const store = ui.profile ?? window.holdStillProfile;
+  const saved = store?.get()?.gauntletRun;
+  const run = runFromGauntletSettings(packed, canResumeGauntlet(saved) ? saved : null);
+  if (!run) return;
+  const level = currentGauntletLevel(run);
+  game.gauntletRun = run;
+  game.gauntletLevel = level;
+  game.weekly = !!run.weekly;
+  game.extraMainIds = [...(level?.extraMains ?? [])];
+  game.wildcardIds = [...(level?.strays ?? [])];
+  ui.selection.gauntlet = true;
+  ui.selection.weekly = !!run.weekly;
+}
+
 function toMainMenu() {
   if (coop.active) coop.leave();
   clearSession();
@@ -484,6 +552,7 @@ function hostRoom({ name, map, monster, mission, campaignChapter }) {
     name, map, monster, mission, wildcardMax, wildcardChance, mapSeed: layoutSeedFor(map),
     campaignChapter: campaignChapter || 0,
     gauntletParty: resumeParty,
+    gauntlet: gauntletRoomSettings(game.gauntletRun),
   }));
 }
 
@@ -567,6 +636,16 @@ ui.setHandlers({
   'gauntlet-save-quit'() {
     toMainMenu();
   },
+  'gauntlet-restock-battery'() {
+    if (!ui.saferoom?.restock || !game.gauntletRun) return;
+    game.gauntletRun = restockBattery(game.gauntletRun);
+    persistSaferoomRun();
+  },
+  'gauntlet-restock-item'({ kind } = {}) {
+    if (!ui.saferoom?.restock || !game.gauntletRun) return;
+    game.gauntletRun = restockTake(game.gauntletRun, kind);
+    persistSaferoomRun();
+  },
   'change-run'() {
     toMainMenu();
     ui.show('setup', { mode: 'solo' });
@@ -620,6 +699,7 @@ coop.onStarted = async (msg) => {
   history.replaceState(null, '', url);
   game.coop = coop;
   coop.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
+  bindGauntletFromCoopSettings(msg.settings);
   persistCoopSession();
   await play();
 };
@@ -628,7 +708,12 @@ coop.net.on('session', () => { persistCoopSession(); });
 coop.net.on('open', () => { if (ui.screen === 'loading' && parseRoomFromUrl()) connected(); });
 
 // Reloading should use the server's grace period; explicit Leave still sends leave.
-window.addEventListener('pagehide', () => { persistCoopSession(); });
+window.addEventListener('pagehide', () => {
+  persistCoopSession();
+  if (game.gauntletRun && !game.gauntletRun.savedBetweenLevels && ['playing', 'loading', 'caught'].includes(game.mode)) {
+    wipeGauntletSave();
+  }
+});
 
 wireMonsterCatch();
 

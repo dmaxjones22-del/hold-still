@@ -19,6 +19,7 @@ import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfi
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
 import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
+import { saferoomState, tickSaferoom } from '../src/gauntlet/saferoom.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
@@ -231,7 +232,9 @@ export class HoldStillUI {
     this.previous = this.screen;
     this.screen = name;
     this.errorText = '';
+    if (this.previous === 'saferoom' && name !== 'saferoom') this.stopSaferoomClock();
     this.render();
+    if (name === 'saferoom') this.startSaferoomClock();
     this.emit('screen', { screen:name, previous:this.previous });
     if (name !== 'hud' && name !== 'none' && name !== 'loading') {
       const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.content') ?? this.view.querySelector('.page');
@@ -736,12 +739,47 @@ export class HoldStillUI {
       '</div></div>' + this.footer('Top 10: week badge + trophy. No charm rewards.');
   }
 
+  startSaferoomClock() {
+    this.stopSaferoomClock();
+    this.saferoom = saferoomState(this.saferoom ?? { secondsLeft: SAFE_ROOM_SECONDS });
+    if (this.options.freezeTimers) return;
+    this._saferoomClock = setInterval(() => {
+      if (this.screen !== 'saferoom') { this.stopSaferoomClock(); return; }
+      this.saferoom = tickSaferoom(this.saferoom, 1);
+      const clockEl = this.view.querySelector('[data-saferoom-clock]');
+      if (clockEl) clockEl.textContent = String(this.saferoom.secondsLeft);
+      if (this.saferoom.secondsLeft <= 0) {
+        this.stopSaferoomClock();
+        this.render();
+      }
+    }, 1000);
+  }
+
+  stopSaferoomClock() {
+    if (this._saferoomClock) clearInterval(this._saferoomClock);
+    this._saferoomClock = null;
+  }
+
   renderSaferoom() {
-    const s = this.saferoom ?? { depth: 0, next: 1, seconds: SAFE_ROOM_SECONDS };
+    const s = saferoomState(this.saferoom ?? { depth: 0, next: 1, secondsLeft: SAFE_ROOM_SECONDS });
+    this.saferoom = s;
+    const clockLabel = s.secondsLeft > 0 ? s.secondsLeft + 's' : 'closed';
+    const restockBlock = s.restockOpen
+      ? ('<section class="panel coop-card"><div class="eyebrow">Restock · <span data-saferoom-clock>' + s.secondsLeft + '</span>s left</div>' +
+        (s.restock
+          ? ('<p>Flashlight ' + Math.round(s.battery * 100) + '%. Kit: ' + (s.inventory.length ? esc(s.inventory.join(', ')) : 'empty') + '.</p>' +
+            '<div class="setup-bottom">' +
+            btn('gauntlet-restock-battery', 'Refill flashlight', 'ghost') +
+            s.offers.map((kind) => btn('gauntlet-restock-item', 'Take ' + kind, 'ghost', 'data-kind="' + kind + '"')).join('') +
+            '</div>')
+          : '<p class="muted">The restock window has closed. Inventory still carries into the next night.</p>') +
+        '</section>')
+      : '<section class="panel coop-card"><div class="eyebrow">Cold Stop</div><p>No restock this stop. Inventory still carries.</p></section>';
     return this.header('Safe room') +
-      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared</div>' +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared · restock ' + clockLabel + '</div>' +
       '<h2>Restock</h2></div></div>' +
       '<p class="lede">Inventory carries into night ' + s.next + '. Save and quit only here — quitting mid-night counts as a death.</p>' +
+      restockBlock +
       '<div class="setup-bottom panel">' +
       btn('gauntlet-continue', 'Next night ' + ico('arrow'), 'primary large', 'data-autofocus') +
       btn('gauntlet-save-quit', 'Save and quit', 'ghost large') +
@@ -1444,6 +1482,8 @@ export class HoldStillUI {
         break;
       }
       case 'gauntlet-continue': this.emit('gauntlet-continue', {}); break;
+      case 'gauntlet-restock-battery': this.emit('gauntlet-restock-battery', {}); break;
+      case 'gauntlet-restock-item': this.emit('gauntlet-restock-item', { kind: el.dataset.kind }); break;
       case 'briefing': {
         this.briefingChapter = Number(el.dataset.chapter) || 1;
         this.show('briefing', { chapter: this.briefingChapter });

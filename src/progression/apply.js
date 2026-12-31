@@ -29,9 +29,17 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   if (game?.gauntletRun) {
     const players = game.coop?.roster?.length || game.gauntletRun.players || 1;
     const board = game.gauntletRun.board || boardForPlayers(players);
+    const deadIds = [];
+    if (game.coop?.active) {
+      if (game.coop.dead && game.coop.playerId != null) deadIds.push(game.coop.playerId);
+      for (const remote of game.coop.remotes?.values?.() ?? []) {
+        if (remote?.dead) deadIds.push(remote.id);
+      }
+    }
     const next = clearGauntletLevel(game.gauntletRun, {
       escaped: !!result.escaped,
       clean: isCleanEscape(game, result.escaped),
+      deadIds,
       activeMs: Math.round((result.seconds || 0) * 1000),
     });
     next.board = board;

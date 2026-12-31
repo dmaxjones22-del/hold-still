@@ -253,11 +253,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet });
   }
 
   joinGame({ code, name }) {
@@ -464,6 +464,12 @@ export class CoopSession {
       wildcard: game.wildcardId || null,
       wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 24),
       extraMains: [...(game.extraMainIds ?? [])].slice(0, 8),
+      gauntlet: game.gauntletRun ? {
+        seed: game.gauntletRun.seed,
+        index: game.gauntletRun.index,
+        depth: game.gauntletRun.depth,
+        weekly: !!game.gauntletRun.weekly,
+      } : null,
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
       mapId: game.level.map?.id ?? 'original',
@@ -491,8 +497,10 @@ export class CoopSession {
       ? state.wildcards
       : (state.wildcard ? [state.wildcard] : []);
     const cur = game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []);
+    const prevExtras = [...(game.extraMainIds ?? [])];
     if (Array.isArray(state.extraMains)) game.extraMainIds = state.extraMains;
-    if (nextWild.join() !== cur.join()) void game.applyWildcardIds(nextWild);
+    const extrasChanged = (game.extraMainIds ?? []).join() !== prevExtras.join();
+    if (nextWild.join() !== cur.join() || extrasChanged) void game.applyWildcardIds(nextWild);
     if (Array.isArray(state.banished)) game.applyBanished(state.banished);
     this._applyThreatBody(game.monster, state.monster, { main: true });
     for (const body of state.wildcardBodies ?? []) {

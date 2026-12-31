@@ -21,7 +21,7 @@ import {
 } from '../cosmetics.js';
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
 import { CHAPTER_COUNT, cleanCompletedChapters } from '../campaign/progress.js';
-import { cleanGauntletStats, emptyGauntletStats, recordGauntletDepth } from '../gauntlet/run.js';
+import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -135,7 +135,7 @@ export function migrateProfile(raw) {
   p.hungTrophies = cleanHungTrophies(p.hungTrophies);
   p.completedChapters = cleanCompletedChapters(p.completedChapters);
   p.gauntlet = cleanGauntletStats(p.gauntlet);
-  p.gauntletRun = p.gauntletRun && typeof p.gauntletRun === 'object' ? p.gauntletRun : null;
+  p.gauntletRun = persistableGauntletSave(p.gauntletRun);
   p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
   p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
@@ -183,6 +183,7 @@ export function keepStoredProgress(incoming, stored) {
   next.cleanEscapes = real.cleanEscapes;
   next.completedChapters = real.completedChapters;
   next.gauntlet = real.gauntlet;
+  next.gauntletRun = real.gauntletRun;
   next.weeklyBadges = real.weeklyBadges;
   next.weeklyTrophies = real.weeklyTrophies;
   return next;
@@ -239,6 +240,7 @@ export function mergeProfiles(local, remote) {
     }),
     weeklyBadges: [...new Set([...(a.weeklyBadges ?? []), ...(b.weeklyBadges ?? [])])],
     weeklyTrophies: [...new Set([...(a.weeklyTrophies ?? []), ...(b.weeklyTrophies ?? [])])],
+    gauntletRun: persistableGauntletSave(a.gauntletRun) ?? persistableGauntletSave(b.gauntletRun),
     stats,
   });
 }

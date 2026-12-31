@@ -4,7 +4,7 @@ import { cleanEquippedCosmetics, cleanAppearanceColors } from '../src/cosmetics.
 import { cleanHungTrophies } from '../src/trophies.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
-import { cleanGauntletParty, gauntletPartyCheck } from '../src/gauntlet/run.js';
+import { cleanGauntletParty, gauntletPartyCheck, gauntletRoomSettings } from '../src/gauntlet/run.js';
 
 const MAX_PLAYERS = 4;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -390,6 +390,7 @@ export class RoomHub {
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
         campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
         gauntletParty: cleanGauntletParty(msg.gauntletParty),
+        gauntlet: gauntletRoomSettings(msg.gauntlet),
       },
       players: [this.#newPlayer(conn, token)],
       version: 1,
@@ -599,6 +600,7 @@ export class RoomHub {
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
           campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
           gauntletParty: room.settings.gauntletParty ?? [],
+          gauntlet: room.settings.gauntlet ?? null,
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {

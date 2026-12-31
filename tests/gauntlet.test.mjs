@@ -9,7 +9,11 @@ import {
   isGauntletUnlocked, startGauntletRun, clearGauntletLevel,
   canResumeGauntlet, persistableGauntletSave, remainingGauntletPool,
   markGauntletCheckpoint, wipeGauntletOnDeath, gauntletPartyCheck,
+  beginGauntletNight, gauntletRoomSettings, runFromGauntletSettings,
 } from '../src/gauntlet/run.js';
+import { restockAllowed, restockBattery, restockTake, saferoomState, tickSaferoom } from '../src/gauntlet/saferoom.js';
+import { applyWeeklyHandicap, applyWeeklyPlayerMods } from '../src/weekly/apply.js';
+import { startingPlayerCount } from '../src/campaign/handicaps.js';
 import { weeklyFixedLoadout, weekNumber, weeklyRunPlan, weeklySeed, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 import { awardTop10, compareWeeklyScores, weeklyBadgeId, weeklyTrophyId } from '../src/weekly/leaderboard.js';
 import { MemoryScoreStore } from '../src/weekly/boardStore.js';
@@ -262,5 +266,95 @@ describe('gauntlet save and quit', () => {
       { id: 202, name: 'Bo' },
     ]);
     assert.equal(newIdsSameNames.ok, true);
+  });
+
+  it('starting a night drops the checkpoint so a reload cannot resume', () => {
+    const store = new ProfileStore({ storage: { getItem() { return null; }, setItem() {} } });
+    store.useMemory();
+    let run = startGauntletRun({ seed: 11, players: 1 });
+    run = markGauntletCheckpoint(clearGauntletLevel(run, { escaped: true }));
+    store.saveGauntletRun(persistableGauntletSave(run));
+    assert.equal(canResumeGauntlet(store.stored().gauntletRun), true);
+    const started = beginGauntletNight(store.stored().gauntletRun);
+    store.saveGauntletRun(null);
+    assert.equal(started.savedBetweenLevels, false);
+    assert.equal(persistableGauntletSave(started), null);
+    assert.equal(canResumeGauntlet(store.stored().gauntletRun), false);
+    store.saveGauntletRun(started);
+    assert.equal(store.stored().gauntletRun, null);
+  });
+});
+
+describe('gauntlet safe room restock', () => {
+  it('counts down 60s and offers restock controls', () => {
+    let room = saferoomState({ depth: 1, inventory: ['salt'], battery: 0.4 });
+    assert.equal(room.seconds, 60);
+    assert.equal(room.secondsLeft, 60);
+    assert.equal(room.restock, true);
+    assert.deepEqual(room.offers, ['battery', 'bottle']);
+    room = tickSaferoom(room, 15);
+    assert.equal(room.secondsLeft, 45);
+    room = tickSaferoom(room, 45);
+    assert.equal(room.secondsLeft, 0);
+    assert.equal(room.restock, false);
+    assert.equal(room.restockOpen, true);
+  });
+
+  it('refills battery and lets the player take a restock item', () => {
+    let run = { inventory: ['salt'], battery: 0.2 };
+    run = restockBattery(run);
+    assert.equal(run.battery, 1);
+    run = restockTake(run, 'bottle');
+    assert.deepEqual(run.inventory, ['salt', 'bottle']);
+    run = restockTake(run, 'flare');
+    assert.deepEqual(run.inventory, ['salt', 'bottle']);
+  });
+
+  it('Cold Stop skips restock on even nights', () => {
+    assert.equal(restockAllowed({ depth: 1, modifiers: ['coldStop'] }), true);
+    assert.equal(restockAllowed({ depth: 2, modifiers: ['coldStop'] }), false);
+    const room = saferoomState({ depth: 2, modifiers: ['coldStop'] });
+    assert.equal(room.restockOpen, false);
+    assert.deepEqual(room.offers, []);
+  });
+});
+
+describe('weekly modifiers and co-op gauntlet settings', () => {
+  it('Crowded Night forces at least two strays when the cap allows', () => {
+    const plan = generateGauntletRun(21, { weekly: true, modifiers: ['crowded'] });
+    for (const lv of plan.levels) {
+      if (lv.strayCap >= 2) assert.ok(lv.strays.length >= 2, 'level ' + lv.level);
+    }
+  });
+
+  it('applies Thin Shelves, Restless, Fading Light and Blackout', () => {
+    const game = {
+      gauntletRun: { modifiers: ['thinShelves', 'restless', 'fadingLight', 'blackout', 'sharpEars'] },
+      handicap: { players: 1, speedMul: 1, senseMul: 1, lootMul: 1, reviveSeconds: 3.2 },
+      perkMods: {},
+      player: { batteryDrainMul: 1, flashlightOn: true, flashlightLocked: false },
+    };
+    applyWeeklyHandicap(game);
+    applyWeeklyPlayerMods(game);
+    assert.equal(game.handicap.lootMul, 0.8);
+    assert.ok(game.handicap.speedMul > 1);
+    assert.equal(game.player.batteryDrainMul, 1.3);
+    assert.equal(game.player.flashlightLocked, true);
+    assert.equal(game.player.flashlightOn, false);
+    assert.equal(game.perkMods.hearingMul, 1.15);
+  });
+
+  it('rebuilds a guest run from room settings and keeps party-size handicap', () => {
+    let run = startGauntletRun({
+      seed: 4, players: 2, party: [{ id: 1, name: 'Ada' }, { id: 2, name: 'Bo' }],
+    });
+    run = markGauntletCheckpoint(clearGauntletLevel(run, { escaped: true, deadIds: [2] }));
+    const packed = gauntletRoomSettings(run);
+    const guest = runFromGauntletSettings(packed);
+    assert.equal(guest.seed, run.seed);
+    assert.equal(guest.index, 1);
+    assert.equal(guest.levels[1].monster, run.levels[1].monster);
+    assert.equal(startingPlayerCount({ gauntletRun: guest, coop: { active: true, roster: [{ id: 1 }] } }), 2);
+    assert.deepEqual(run.alive, [1]);
   });
 });

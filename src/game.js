@@ -40,6 +40,7 @@ import { clearCameraFromRagdolls } from './models/ragdollCam.js';
 import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
 import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById } from './campaign/chapters.js';
+import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -254,7 +255,9 @@ export class Game {
         lootMul: this.handicap.lootMul * d.lootMul,
       };
     }
+    applyWeeklyHandicap(this);
     applyHandicapToGame(this, this.handicap);
+    applyWeeklyPlayerMods(this);
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
     this.bindInteractables();
@@ -286,7 +289,10 @@ export class Game {
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
     await ensureKillClipCatalog();
-    if (goreSettingOn()) await ensureGoreAssetsLoaded(this.monster?.kind ?? 'watcher');
+    if (goreSettingOn()) {
+      await ensureGoreAssetsLoaded(this.monster?.kind ?? 'watcher');
+      for (const id of this.extraMainIds ?? []) await ensureGoreAssetsLoaded(id);
+    }
     this.objectives.setupMissionProps();
     applyRunModelsLoaded(this);
     this.coop?.onRunStart();
@@ -295,14 +301,6 @@ export class Game {
 
   /** Host/solo: maybe spawn quiet second threats (Strays). Guests apply from the host snapshot. */
   rollWildcard(seed) {
-    if (this.coop?.active && !this.coop.isHost) return;
-    const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-    // ?stray= / ?strays= are aliases for ?wildcard= / ?wildcards= (internal ids unchanged).
-    const urlOverride = params?.get('wildcard') ?? params?.get('stray') ?? null;
-    const urlMaxRaw = params?.get('wildcards') ?? params?.get('strays');
-    const urlChanceRaw = params?.get('wildcardChance');
-    const coopSettings = this.coop?.active ? this.coop.settings : null;
-    const campaign = this.campaignChapter ? strayPolicyForChapter(this.campaignChapter) : null;
     const gLevel = this.gauntletLevel;
     if (gLevel && Array.isArray(gLevel.strays)) {
       this.wildcardIds = [...gLevel.strays];
@@ -313,6 +311,14 @@ export class Game {
       this.wildcardInfos = [];
       return;
     }
+    if (this.coop?.active && !this.coop.isHost) return;
+    const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    // ?stray= / ?strays= are aliases for ?wildcard= / ?wildcards= (internal ids unchanged).
+    const urlOverride = params?.get('wildcard') ?? params?.get('stray') ?? null;
+    const urlMaxRaw = params?.get('wildcards') ?? params?.get('strays');
+    const urlChanceRaw = params?.get('wildcardChance');
+    const coopSettings = this.coop?.active ? this.coop.settings : null;
+    const campaign = this.campaignChapter ? strayPolicyForChapter(this.campaignChapter) : null;
     const max = campaign
       ? campaign.max
       : (coopSettings?.wildcardMax ?? this.wildcardMax ?? 1);
@@ -348,13 +354,16 @@ export class Game {
 
   async applyWildcardIds(ids) {
     const list = Array.isArray(ids) ? ids.filter(Boolean) : (ids ? [ids] : []);
+    const extras = [...(this.extraMainIds ?? [])];
+    const spawnedExtras = (this.extraMains ?? []).map((m) => m.kind).join();
     const cur = this.wildcardIds ?? [];
-    if (list.join() === cur.join()) return;
+    if (list.join() === cur.join() && extras.join() === spawnedExtras) return;
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     const wasPlaying = this.mode === 'playing';
     const keys = keysForRun({
       monsterId: this.monster?.kind ?? 'watcher',
       wildcardIds: list,
+      extraMainIds: extras,
       coop: Boolean(this.coop?.active),
       missionId: this.objectives?.mission ?? null,
     });

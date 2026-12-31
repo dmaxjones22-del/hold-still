@@ -84,6 +84,8 @@ export class Player {
     this.light.position.set(0.26, -0.24, 0.05);
     this.light.target.position.set(0, 0, -9);
     this.flashlightOn = true;
+    this.flashlightLocked = false;
+    this.batteryDrainMul = 1;
     this.battery = 1;
     this.beam = 0;
     this.burst = 0;
@@ -173,8 +175,9 @@ export class Player {
     // Walking about shakes the sheet off sooner.
     this.sheetFor = Math.max(0, this.sheetFor - dt * (this.isStill ? 1 : 3));
     // saltsFor is ticked in game via tickSalts (also clears slows).
+    if (this.flashlightLocked) this.flashlightOn = false;
     if (this.flashlightOn) {
-      this.battery = Math.max(0, this.battery - dt / BATTERY_SECONDS);
+      this.battery = Math.max(0, this.battery - (dt / BATTERY_SECONDS) * (this.batteryDrainMul ?? 1));
       if (this.battery === 0) this.flashlightOn = false;
     }
     this.stillFor += dt;
@@ -291,7 +294,7 @@ export class Player {
   // ---------------------------------------------------------------- flashlight
 
   toggleFlashlight() {
-    if (this.locker || (!this.flashlightOn && this.battery === 0)) return false;
+    if (this.flashlightLocked || this.locker || (!this.flashlightOn && this.battery === 0)) return false;
     this.flashlightOn = !this.flashlightOn;
     return true;
   }

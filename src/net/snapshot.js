@@ -321,6 +321,12 @@ export function readSnapshot(raw) {
     extraMains: list(state.extraMains, 8)
       .filter((id) => typeof id === 'string' && id.length <= 24)
       .slice(0, 8),
+    gauntlet: isObject(state.gauntlet) ? {
+      seed: whole(state.gauntlet.seed, 0, 2 ** 32 - 1, 0),
+      index: whole(state.gauntlet.index, 0, 20, 0),
+      depth: whole(state.gauntlet.depth, 0, 20, 0),
+      weekly: state.gauntlet.weekly === true,
+    } : null,
     campaignChapter: whole(state.campaignChapter, 0, 20, 0),
     handicap: isObject(state.handicap) ? {
       players: whole(state.handicap.players, 1, 4, 1),

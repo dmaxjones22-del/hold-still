@@ -59,8 +59,8 @@ export function startGauntletRun({ seed, players = 1, weekly = false, modifiers 
     depth: 0,
     cleanEscapes: 0,
     activeMs: 0,
-    alive: Array.from({ length: n }, (_, i) => i),
     party: cleaned.length ? cleaned : (n <= 1 ? [{ id: 0, name: 'solo' }] : []),
+    alive: cleaned.length ? cleaned.map((p) => p.id) : Array.from({ length: n }, (_, i) => i),
     inventory: [],
     battery: 1,
     ended: false,
@@ -114,6 +114,7 @@ export function markGauntletCheckpoint(run) {
 export function persistableGauntletSave(run) {
   if (!run || run.ended || !run.savedBetweenLevels) return null;
   if ((run.index || 0) <= 0 || (run.depth || 0) <= 0) return null;
+  if (!Array.isArray(run.levels) || !run.levels.length) return null;
   return {
     seed: run.seed,
     weekly: !!run.weekly,
@@ -206,8 +207,53 @@ export function gauntletPartyCheck(run, lobbyPlayers = []) {
   };
 }
 
+/** Night is underway: the between-night checkpoint is no longer valid. */
+export function beginGauntletNight(run) {
+  if (!run || run.ended) return run;
+  return { ...run, savedBetweenLevels: false, nightStarted: true };
+}
+
 /** Mid-level quit or a wipe: the save is gone so a reload cannot undo the death. */
 export function wipeGauntletOnDeath(run) {
   if (!run) return { ended: true, won: false, midLevelQuit: true, savedBetweenLevels: false };
   return { ...run, ended: true, won: false, midLevelQuit: true, savedBetweenLevels: false };
+}
+
+/** Compact co-op room settings so guests start the same night as the host. */
+export function gauntletRoomSettings(run) {
+  if (!run || typeof run !== 'object' || run.ended) return null;
+  if (run.seed == null || !Number.isFinite(Number(run.seed))) return null;
+  return {
+    seed: run.seed >>> 0,
+    index: Math.max(0, Math.floor(Number(run.index) || 0)),
+    depth: Math.max(0, Math.floor(Number(run.depth) || 0)),
+    weekly: !!run.weekly,
+    modifiers: [...(run.modifiers ?? [])],
+    players: Math.min(4, Math.max(1, Math.floor(Number(run.players) || 1))),
+    inventory: [...(run.inventory ?? [])],
+    battery: Number.isFinite(run.battery) ? run.battery : 1,
+    alive: [...(run.alive ?? [])],
+    party: cleanGauntletParty(run.party),
+  };
+}
+
+export function runFromGauntletSettings(settings, saved = null) {
+  if (!settings || settings.seed == null) return null;
+  const run = startGauntletRun({
+    seed: settings.seed,
+    players: settings.players || 1,
+    weekly: !!settings.weekly,
+    modifiers: settings.modifiers ?? [],
+    party: settings.party ?? saved?.party ?? null,
+  });
+  run.index = Math.max(0, Math.floor(Number(settings.index) || 0));
+  run.depth = Math.max(0, Math.floor(Number(settings.depth) || 0));
+  if (Array.isArray(settings.inventory)) run.inventory = [...settings.inventory];
+  if (Number.isFinite(settings.battery)) run.battery = settings.battery;
+  if (Array.isArray(settings.alive) && settings.alive.length) run.alive = [...settings.alive];
+  if (saved && saved.seed === run.seed && (saved.index || 0) === run.index) {
+    if (saved.inventory?.length) run.inventory = [...saved.inventory];
+    if (Number.isFinite(saved.battery)) run.battery = saved.battery;
+  }
+  return run;
 }
