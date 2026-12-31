@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { attachDuskCloak } from './charmWorld.js';
-import { COSMETICS, DEFAULT_COSMETICS, cleanEquippedCosmetics } from './cosmetics.js';
+import { COSMETICS, DEFAULT_COSMETICS, cleanEquippedCosmetics, cleanAppearanceColors } from './cosmetics.js';
 
 const LAYER = 'cosmeticLayer';
 const CHARM_LAYER = 'charmWearLayer';
@@ -123,17 +123,17 @@ function tintHead(root, color) {
   });
 }
 
-function addMesh(root, spec) {
+function addMesh(root, spec, colorOverride) {
   if (!spec?.mesh || spec.mesh === 'none') return;
   const build = BUILDERS[spec.mesh];
   if (!build) return;
-  const node = build(spec.color ?? 0x333333);
+  const node = build(colorOverride ?? spec.color ?? 0x333333);
   node.userData.placeholder = spec.mesh;
   if (spec.part) node.userData.glbPart = spec.part;
   root.userData[LAYER].add(node);
 }
 
-export function applyAccessories(root, equipped) {
+export function applyAccessories(root, equipped, colors) {
   if (!root) return;
   clearLayer(root, LAYER);
   const layer = new THREE.Group();
@@ -141,17 +141,20 @@ export function applyAccessories(root, equipped) {
   root.add(layer);
   root.userData[LAYER] = layer;
   const look = cleanEquippedCosmetics(equipped);
+  const dye = cleanAppearanceColors(colors, look);
   for (const slot of ['hair', 'hat', 'glasses', 'backpack']) {
-    addMesh(root, COSMETICS[look[slot]]);
+    addMesh(root, COSMETICS[look[slot]], dye[slot]);
   }
 }
 
-export function applyBodyTints(root, equipped) {
+export function applyBodyTints(root, equipped, colors) {
   if (!root) return;
   const look = cleanEquippedCosmetics(equipped);
-  tintHead(root, COSMETICS[look.head]?.tint);
-  tintByHeight(root, { yMin: 0.35, yMax: 0.95, color: COSMETICS[look.pants]?.tint });
-  tintByHeight(root, { yMin: -0.05, yMax: 0.28, color: COSMETICS[look.shoes]?.tint });
+  const dye = cleanAppearanceColors(colors, look);
+  tintHead(root, dye.head ?? COSMETICS[look.head]?.tint);
+  tintByHeight(root, { yMin: 0.95, yMax: 1.45, color: dye.jacket });
+  tintByHeight(root, { yMin: 0.35, yMax: 0.95, color: dye.pants ?? COSMETICS[look.pants]?.tint });
+  tintByHeight(root, { yMin: -0.05, yMax: 0.28, color: dye.shoes ?? COSMETICS[look.shoes]?.tint });
 }
 
 function charmToken(id, i) {
@@ -188,10 +191,11 @@ export function applyWornCharms(root, charmIds) {
   }
 }
 
-export function applySurvivorLook(root, { cosmetics, charmIds } = {}) {
+export function applySurvivorLook(root, { cosmetics, charmIds, colors } = {}) {
   const look = cleanEquippedCosmetics(cosmetics ?? DEFAULT_COSMETICS);
-  applyBodyTints(root, look);
-  applyAccessories(root, look);
+  const dye = cleanAppearanceColors(colors, look);
+  applyBodyTints(root, look, dye);
+  applyAccessories(root, look, dye);
   applyWornCharms(root, charmIds);
   return look;
 }

@@ -109,6 +109,9 @@ try {
   check('guest: invite links carry ?server= along', new URL(invite).searchParams.get('server') === COOP, invite);
   check('host: invite links stay short with the setting', !(await host.evaluate(() => window.holdStill.ui.lobby.invite)).includes('server='));
 
+  await host.evaluate(() => window.holdStill.coop.setReady(true));
+  await guest.evaluate(() => window.holdStill.coop.setReady(true));
+  await until(host, () => window.holdStill.ui.lobby.players.every((p) => p.ready), null, 15000);
   await host.click('[data-action="start-coop"]');
   const started = await Promise.all([host, guest].map((page) => onScreen(page, 'hud')));
   await host.evaluate(() => { window.holdStill.game.monster.updateParty = () => {}; });

@@ -254,6 +254,10 @@ export class CoopSession {
     if (this.isHost) this.net.start();
   }
 
+  setReady(ready) {
+    this.net.send('setReady', { ready: !!ready });
+  }
+
   pickPerk(perkId) {
     this.net.send('pickPerk', { perkId });
   }
@@ -262,8 +266,11 @@ export class CoopSession {
     this.net.send('pickCharms', { charmIds: Array.isArray(charmIds) ? charmIds.slice(0, 2) : [] });
   }
 
-  pickCosmetics(cosmetics) {
-    this.net.send('pickCosmetics', { cosmetics: cosmetics && typeof cosmetics === 'object' ? cosmetics : {} });
+  pickCosmetics(cosmetics, colors) {
+    this.net.send('pickCosmetics', {
+      cosmetics: cosmetics && typeof cosmetics === 'object' ? cosmetics : {},
+      colors: colors && typeof colors === 'object' ? colors : {},
+    });
   }
 
   setLoadout(loadout) {

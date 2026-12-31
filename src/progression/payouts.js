@@ -1,5 +1,6 @@
 import {
   LEVEL_UNLOCKS,
+  MAX_LEVEL,
   MONSTER_DIFFICULTY,
   MULTIPLIERS,
   PAYOUTS,
@@ -109,12 +110,12 @@ export function unlocksBetweenLevels(fromLevel, toLevel) {
 export function xpProgress(totalXp) {
   const level = levelFromTotalXp(totalXp);
   const floor = totalXpForLevel(level);
-  const ceil = totalXpForLevel(Math.min(level + 1, 30));
+  const ceil = totalXpForLevel(Math.min(level + 1, MAX_LEVEL));
   const span = ceil - floor;
   return {
     level,
     current: totalXp - floor,
-    needed: level >= 30 ? 0 : span,
+    needed: level >= MAX_LEVEL ? 0 : span,
     totalXp,
   };
 }

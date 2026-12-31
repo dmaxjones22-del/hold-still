@@ -1,5 +1,5 @@
 import {
-  CHARM_SLOT_LEVEL, FREE_PERKS, LOADOUT_SLOTS_AT_LEVEL, PERK_UNLOCKS, SHOP_ITEMS, unlockAllEnabled,
+  CHARM_SLOT_LEVEL, FREE_PERKS, LOADOUT_SLOTS_AT_LEVEL, PERK_SLOT_UNLOCK_LEVELS, PERK_UNLOCKS, SHOP_ITEMS, unlockAllEnabled,
 } from './config.js';
 import { PERKS } from '../perks.js';
 import { SHOP_ITEM_IDS } from './profile.js';
@@ -31,4 +31,15 @@ export function charmEquipSlots(level) {
   return charmSlotsForLevel(level, unlockAllEnabled());
 }
 
-export { CHARM_SLOT_LEVEL, unlockAllEnabled };
+export function perkEquipSlots(level) {
+  const unlocks = PERK_SLOT_UNLOCK_LEVELS;
+  if (unlockAllEnabled()) return unlocks.length;
+  const n = Number(level) || 1;
+  let slots = 0;
+  for (const need of unlocks) {
+    if (n >= need) slots += 1;
+  }
+  return Math.max(1, slots);
+}
+
+export { CHARM_SLOT_LEVEL, PERK_SLOT_UNLOCK_LEVELS, unlockAllEnabled };
