@@ -153,6 +153,8 @@ async function startGame(pages) {
     });
   }))));
   // Host clicks start after listeners are armed.
+  await Promise.all(pages.map(({ page }) => page.evaluate(() => window.holdStill.coop.setReady(true))));
+  await pages[0].page.waitForFunction(() => window.holdStill.ui.lobby.players.every((p) => p.ready), null, { timeout: 8000 });
   await pages[0].page.evaluate(() => {
     window.__hostId = window.holdStill.coop.playerId;
     window.holdStill.coop.start();
@@ -252,6 +254,8 @@ await withServer(async () => {
         });
       });
     })));
+    await Promise.all([host, g1, g2].map(({ page }) => page.evaluate(() => window.holdStill.coop.setReady(true))));
+    await host.page.waitForFunction(() => window.holdStill.ui.lobby.players.every((p) => p.ready), null, { timeout: 8000 });
     await host.page.evaluate(() => window.holdStill.coop.start());
     const started = await Promise.all(startWaiters);
     check('all-started', started.length === 3, JSON.stringify(started));
@@ -371,6 +375,8 @@ await withServer(async () => {
         }).catch(reject);
       });
     })));
+    await Promise.all([h2, a2].map(({ page }) => page.evaluate(() => window.holdStill.coop.setReady(true))));
+    await h2.page.waitForFunction(() => window.holdStill.ui.lobby.players.every((p) => p.ready), null, { timeout: 8000 });
     await h2.page.evaluate(() => window.holdStill.coop.start());
     await Promise.all(lossWaiters);
     for (const c of [h2, a2]) await driveLoop(c.page, true);

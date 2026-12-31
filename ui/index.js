@@ -6,12 +6,12 @@ import { xpProgress } from '../src/progression/payouts.js';
 import {
   canBuyItem, canUnlockPerk, loadoutSlotCount, perkUnlockSpec, purchaseItem, purchasePerk,
 } from '../src/progression/purchases.js';
-import { SHOP_ITEMS, UNLOCK_ALL, unlockAllEnabled } from '../src/progression/config.js';
-import { isPerkSelectable, selectablePerkIds, charmEquipSlots } from '../src/progression/unlocks.js';
+import { SHOP_ITEMS, UNLOCK_ALL, unlockAllEnabled, PERK_SLOT_UNLOCK_LEVELS } from '../src/progression/config.js';
+import { isPerkSelectable, selectablePerkIds, charmEquipSlots, perkEquipSlots } from '../src/progression/unlocks.js';
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { charmLabel } from '../src/charms.js';
 import { canUnlockCosmetic, purchaseCosmetic } from '../src/progression/purchases.js';
-import { cleanEquippedCosmetics, COSMETICS } from '../src/cosmetics.js';
+import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS } from '../src/cosmetics.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 
@@ -50,7 +50,9 @@ export class HoldStillUI {
     this.equippedLoadout = this.profile?.get()?.equippedLoadout ?? [];
     this.equippedCharms = this.profile?.get()?.equippedCharms ?? [];
     this.equippedCosmetics = this.profile?.get()?.equippedCosmetics ?? {};
-    this.prepPanel = 'look';
+    this.appearanceColors = this.profile?.get()?.appearanceColors ?? {};
+    this.previewCosmetics = {};
+    this.prepPanel = 'overview';
     this._prepStage = null;
     this._lobbyLineup = null;
     this._prepCanvas = null;
@@ -451,7 +453,8 @@ export class HoldStillUI {
 
   filteredSoloPerks() {
     const ok = this.unlockedPerkSet();
-    return (this.selection.soloPerks ?? []).filter((id) => ok.has(id));
+    const slots = perkEquipSlots(this.profileSnapshot().level);
+    return (this.selection.soloPerks ?? []).filter((id) => ok.has(id)).slice(0, slots);
   }
 
   buyPerk(perkId) {
@@ -466,7 +469,15 @@ export class HoldStillUI {
     const next = cleanEquippedCosmetics(equipped);
     this.equippedCosmetics = next;
     this.profile?.setEquippedCosmetics?.(next);
-    if (this.screen === 'lobby') this.emit('pick-cosmetics', { cosmetics: next });
+    if (this.screen === 'lobby') this.emit('pick-cosmetics', { cosmetics: next, colors: this.appearanceColors });
+    this.render();
+  }
+
+  setAppearanceColor(slot, value) {
+    const next = cleanAppearanceColors({ ...this.appearanceColors, [slot]: value }, this.equippedCosmetics);
+    this.appearanceColors = next;
+    this.profile?.setAppearanceColors?.(next);
+    if (this.screen === 'lobby') this.emit('pick-cosmetics', { cosmetics: this.equippedCosmetics, colors: next });
     this.render();
   }
 
@@ -475,8 +486,11 @@ export class HoldStillUI {
     if (!spec) return;
     const snap = this.profileSnapshot();
     const check = canUnlockCosmetic({ ...snap, level: snap.level }, id);
-    if (!check.ok) {
-      this.toast(check.reason === 'marks' ? 'Not enough Marks' : check.reason === 'level' ? 'Level too low' : 'Locked', 'danger');
+    const locked = !check.ok && !check.owned;
+    if (locked) {
+      this.previewCosmetics = { ...this.previewCosmetics, [spec.slot]: id };
+      this.toast('Preview only — unlock to equip', 'info');
+      this.render();
       return;
     }
     if (!check.owned && spec.unlock?.type === 'marks' && check.cost > 0) {
@@ -488,6 +502,9 @@ export class HoldStillUI {
     } else if (!check.owned && spec.unlock?.type !== 'free' && spec.unlock?.type !== 'marks') {
       this.profile?.unlockCosmetic?.(id);
     }
+    const preview = { ...this.previewCosmetics };
+    delete preview[spec.slot];
+    this.previewCosmetics = preview;
     const next = { ...cleanEquippedCosmetics(this.equippedCosmetics), [spec.slot]: id };
     this.setEquippedCosmetics(next);
   }
@@ -515,6 +532,8 @@ export class HoldStillUI {
     this.equippedLoadout = [];
     this.equippedCharms = [];
     this.equippedCosmetics = {};
+    this.appearanceColors = {};
+    this.previewCosmetics = {};
     this.selection.soloPerks = [];
     this.toast('Profile reset', 'info');
     this.render();
@@ -548,7 +567,7 @@ export class HoldStillUI {
     const unlocked = this.unlockedPerkSet();
     const picks = new Set(active);
     return '<section class="setup-perks panel"><h3 class="section-title"><span>' + section + '</span> Survivor perks</h3><p class="map-description">' +
-      (max === 2 ? 'Choose <b>two</b> unlocked perks for this run. Downsides apply together.' : 'Pick <b>one</b> unlocked perk for the team. No duplicate picks — every choice applies to all survivors.') +
+      (max === 1 ? 'Pick <b>one</b> unlocked perk for the team. No duplicate picks — every choice applies to all survivors.' : 'Choose up to <b>' + max + '</b> unlocked perk' + (max === 1 ? '' : 's') + ' for this run. Extra slots unlock at levels 25 and 50.') +
       '</p><div class="choice-list perk-grid">' + PERKS.map((p) => {
         const on = picks.has(p.id);
         const locked = !unlockAllEnabled() && !unlocked.has(p.id);
@@ -604,7 +623,7 @@ export class HoldStillUI {
       this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div><p class="map-description">' + esc(this.monster().description ?? this.monster().blurb ?? '') + '</p></section>' +
       '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section>' +
-      (hosting ? '' : this.perkCards({ max:2, active:s.soloPerks ?? [] })) +
+      (hosting ? '' : this.perkCards({ max: perkEquipSlots(this.profileSnapshot().level), active: this.filteredSoloPerks() })) +
       (hosting ? '' : this.charmPicker('05')) +
       (hosting ? '' : this.loadoutPicker('06')) + '</div></div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
@@ -640,6 +659,8 @@ export class HoldStillUI {
   renderLobby() {
     const l = this.lobby, s = l.settings ?? this.selection;
     const isHost = l.hostId != null ? l.hostId === l.playerId : !!l.isHost;
+    const allReady = (l.players ?? []).length > 0 && (l.players ?? []).every((p) => p.ready);
+    const mineReady = !!(l.players ?? []).find((p) => p.id === l.playerId)?.ready;
     const reviveMul = (s.teamPerks ?? l.players.map((p) => p.perkId).filter(Boolean)).includes('fieldMedic') ? 2 : 1;
     const reviveSec = (Math.round((3.2 / reviveMul) * 10) / 10).toFixed(1).replace(/\.0$/, '');
     const select = (field, list, disabled) => '<select id="hs-lobby-' + field + '" data-lobby="' + field + '" ' + (disabled ? 'disabled' : '') + '>' +
@@ -651,6 +672,7 @@ export class HoldStillUI {
       const lvlBadge = p.id === l.playerId ? '<span class="badge mono">Lv ' + this.profileSnapshot().level + '</span>' : '';
       return '<li class="player-slot ' + (host ? 'is-host' : '') + '"><span class="player-avatar">' + esc((p.name || '?').slice(0,1).toUpperCase()) + '</span>' +
         '<div class="player-name"><b>' + esc(p.name) + '</b><small>' + (p.id === l.playerId ? 'You' : 'Connected') + '</small></div>' + lvlBadge +
+        '<span class="badge ' + (p.ready ? 'amber' : '') + '">' + (p.ready ? 'Ready' : 'Not ready') + '</span>' +
         '<span class="badge ' + (host ? 'amber' : '') + '">' + (host ? 'Host' : 'Joined') + '</span></li>';
     }).join('');
     return this.header('Online co-op / Lobby') + '<div class="content lobby-shell">' +
@@ -663,7 +685,15 @@ export class HoldStillUI {
       '<div class="invite-copy"><label class="eyebrow" for="hs-invite">Invite link</label><div class="copy-row"><input id="hs-invite" readonly value="' + esc(l.invite) + '">' +
       btn('copy-invite',ico('copy')+' Copy','primary small') + '</div><small class="muted">Share the code or link. Friends can also enter the code under Play co-op.</small></div></section>' +
       '<section class="panel lobby-players"><div class="panel-title"><h3>Survivors</h3><span class="mono">' + l.players.length + ' / 4</span></div>' +
-      renderLobbyPreviewSlot() +
+      renderLobbyPreviewSlot((l.players ?? []).map((p) => ({
+        name: p.name,
+        ready: !!p.ready,
+        isHost: p.id === l.hostId || !!p.isHost,
+        isLocal: p.id === l.playerId,
+        connecting: !!p.connecting,
+        perkName: PERKS.find((x) => x.id === p.perkId)?.name,
+        charmIds: p.charmIds,
+      }))) +
       '<ul class="player-slots">' + slots + '</ul></section>' +
       '<section class="panel lobby-chat"><div class="panel-title"><h3>Team messages</h3>' + ico('chat') + '</div><div class="lobby-chat-log" aria-live="polite">' + this.chatHtml() + '</div>' +
       '<form data-form="lobby-chat" class="chat-form"><label class="sr-only" for="hs-lobby-chat">Message your team</label><input id="hs-lobby-chat" maxlength="80" autocomplete="off" placeholder="Ping the team…"><button class="btn small" type="submit" aria-label="Send message">' + ico('send') + '</button></form></section>' +
@@ -690,8 +720,9 @@ export class HoldStillUI {
       '<li>Hold ' + this.settings.kbd('interact') + ' near a downed teammate for ' + reviveSec + ' seconds to revive them.</li>' +
       '<li>The run ends when nobody is left standing inside. One survivor out is a win for the team.</li></ul></section>' +
       '</div></div></div>' +
-      '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission.' : 'The host chooses the run.') + '</span></p>' +
-      (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large','data-autofocus') : '<div class="waiting"><span class="pulse"></span>Waiting for the host to start</div>') +
+      '<div class="lobby-actions panel"><p>' + ico('lock') + '<span>The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission. The host cannot start until everyone is ready.' : 'The host chooses the run. Everyone must ready up before the host can start.') + '</span></p>' +
+      btn('lobby-ready', mineReady ? 'Unready' : 'Ready', mineReady ? 'ghost large' : 'primary large') +
+      (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large', allReady ? 'data-autofocus' : 'disabled') : '<div class="waiting"><span class="pulse"></span>' + (allReady ? 'Waiting for the host to start' : 'Waiting for everyone to ready up') + '</div>') +
       '</div></div>';
   }
 
@@ -876,6 +907,10 @@ export class HoldStillUI {
       unlocks,
       unlockedPerks: this.unlockedPerkSet(),
       soloPerks: this.filteredSoloPerks(),
+      perkLimit: perkEquipSlots(snap.level),
+      perkSlotUnlocks: PERK_SLOT_UNLOCK_LEVELS,
+      preview: this.previewCosmetics ?? {},
+      colors: cleanAppearanceColors(this.appearanceColors ?? snap.appearanceColors, equipped),
       equippedCharms: this.equippedCharms ?? [],
       charmSlots: charmEquipSlots(snap.level),
       ownedCharms: new Set(unlockAllEnabled() ? CHARMS.map((c) => c.id) : (snap.unlockedCharms ?? [])),
@@ -1057,7 +1092,7 @@ export class HoldStillUI {
       }
       let picks = [...(this.selection.soloPerks ?? [])];
       if (picks.includes(id)) picks = picks.filter((p) => p !== id);
-      else if (picks.length < 2) picks.push(id);
+      else if (picks.length < perkEquipSlots(this.profileSnapshot().level)) picks.push(id);
       this.selection.soloPerks = picks;
       this.render();
       return;
@@ -1114,6 +1149,7 @@ export class HoldStillUI {
       }
       case 'copy-invite': this.copyInvite(); break;
       case 'start-coop': this.emit('start-coop',{...this.lobby.settings}); break;
+      case 'lobby-ready': this.emit('lobby-ready', { ready: !this.lobby.players.find((p) => p.id === this.lobby.playerId)?.ready }); break;
       case 'leave-lobby': this.confirmLeave(); break;
       case 'resume': this.emit('resume',{}); break;
       case 'restart':
@@ -1185,9 +1221,11 @@ export class HoldStillUI {
   }
 
   currentPrepLook() {
+    const cosmetics = cleanEquippedCosmetics({ ...this.equippedCosmetics, ...this.previewCosmetics });
     return {
-      cosmetics: cleanEquippedCosmetics(this.equippedCosmetics),
+      cosmetics,
       charmIds: this.equippedCharms ?? [],
+      colors: cleanAppearanceColors(this.appearanceColors, cosmetics),
     };
   }
 
@@ -1196,6 +1234,7 @@ export class HoldStillUI {
       name: p.name,
       cosmetics: p.id === this.lobby.playerId ? this.equippedCosmetics : p.cosmetics,
       charmIds: p.id === this.lobby.playerId ? this.equippedCharms : (p.charmIds ?? []),
+      colors: p.id === this.lobby.playerId ? this.appearanceColors : p.colors,
     }));
   }
 
@@ -1211,6 +1250,8 @@ export class HoldStillUI {
       const run = this._prepStage.running()
         ? this._prepStage.setLook(look)
         : this._prepStage.mount(canvas, look);
+      host.closest('[data-prep-root]')?.classList.add('hpr-full-stage');
+      this._prepStage.setCamera?.(this.prepPanel || 'overview');
       Promise.resolve(run).catch(() => {});
       return;
     }
@@ -1293,6 +1334,7 @@ export class HoldStillUI {
       this.setLobby({settings});
     }
     if (el.dataset.cosmetic) { this.chooseCosmetic(el.dataset.cosmetic); return; }
+    if (el.dataset.colorSlot) { this.setAppearanceColor(el.dataset.colorSlot, el.value); return; }
     if (el.id === 'hs-profile-name') {
       this.settings.set('playerName', el.value.trim().slice(0, 18));
       return;

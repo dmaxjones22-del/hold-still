@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   COSMETICS, DEFAULT_COSMETICS, cleanEquippedCosmetics, clampEquippedCosmetics,
-  mergeCosmetics, cosmeticUnlockOk, jacketVariantKey,
+  mergeCosmetics, cosmeticUnlockOk, jacketVariantKey, cleanAppearanceColors,
 } from '../src/cosmetics.js';
 import { ProfileStore, mergeProfiles } from '../src/progression/profile.js';
 import { purchaseCosmetic, canUnlockCosmetic } from '../src/progression/purchases.js';
@@ -34,6 +34,13 @@ describe('cosmetics', () => {
     assert.equal(store.get().marks, before - COSMETICS[id].unlock.marks);
     store.setEquippedCosmetics({ ...DEFAULT_COSMETICS, hat: id });
     assert.equal(store.get().equippedCosmetics.hat, id);
+  });
+
+  it('dyes clothing without changing equipped item ids', () => {
+    const equipped = cleanEquippedCosmetics({ jacket: 'jacket_navy' });
+    const colors = cleanAppearanceColors({ jacket: '#ff0000' }, equipped);
+    assert.equal(equipped.jacket, 'jacket_navy');
+    assert.equal(colors.jacket, 0xff0000);
   });
 
   it('clamps unequippable cosmetics', () => {

@@ -622,6 +622,10 @@ const tests = {
     check('co-op: a lobby change does not close open settings', await screen(guest) === 'settings');
     await press(guest, 'back');
 
+    check('co-op: start stays disabled until ready', await host.locator('[data-action="start-coop"]').isDisabled());
+    await press(host, 'lobby-ready');
+    await press(guest, 'lobby-ready');
+    check('co-op: ready syncs', await until(host, () => window.holdStill.ui.lobby.players.every((p) => p.ready)));
     await press(host, 'start-coop');
     for (const page of [host, guest]) await onScreen(page, 'hud');
     await park(host);
@@ -688,6 +692,9 @@ const tests = {
     const third = await openPage(`/?debug&room=${code}`);
     await third.click('.coop-card form button[type="submit"]');
     await onScreen(third, 'lobby');
+    await press(host, 'lobby-ready');
+    await press(third, 'lobby-ready');
+    await until(host, () => window.holdStill.ui.lobby.players.every((p) => p.ready));
     await press(host, 'start-coop');
     await onScreen(third, 'hud');
     await host.context().close();

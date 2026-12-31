@@ -68,10 +68,16 @@ class Client {
   }
 }
 
+async function readyAll(...clients) {
+  for (const c of clients) c.send({ type: 'setReady', ready: true });
+  await Promise.all(clients.map((c) => c.next('lobby', (m) => (m.players ?? []).every((p) => p.ready))));
+}
+
 async function startedPair(server, other = server) {
   const host = await Client.open(server);
   const guest = await Client.open(other);
   await guest.join(await host.host());
+  await readyAll(host, guest);
   host.send({ type: 'start' });
   await Promise.all([host.next('started'), guest.next('started')]);
   return { host, guest };
@@ -292,6 +298,25 @@ test('server instances share the limit on wrong codes', { skip: !process.env.TES
   const later = await Client.open(servers[0], guesser);
   later.send({ type: 'join', code: 'ZZZZ' });
   assert.equal((await later.next('error')).message, 'Room not found');
+});
+
+test('host cannot start until every player is ready', async (t) => {
+  const server = await startServer(t);
+  const host = await Client.open(server);
+  const guest = await Client.open(server);
+  await guest.join(await host.host());
+  host.send({ type: 'start' });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(host.inbox.some((m) => m.type === 'started'), false);
+  host.send({ type: 'setReady', ready: true });
+  await host.next('lobby', (m) => m.players.find((p) => p.id === host.id)?.ready);
+  host.send({ type: 'start' });
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(host.inbox.some((m) => m.type === 'started'), false);
+  guest.send({ type: 'setReady', ready: true });
+  await host.next('lobby', (m) => m.players.every((p) => p.ready));
+  host.send({ type: 'start' });
+  assert.equal((await host.next('started')).type, 'started');
 });
 
 test('lobby perk picks are unique and appear in teamPerks', async (t) => {

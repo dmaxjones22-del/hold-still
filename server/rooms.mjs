@@ -1,6 +1,6 @@
 // Rooms: who is in them, who hosts, and passing messages along. The host player's browser decides the gameplay.
 import { randomBytes, randomInt } from 'node:crypto';
-import { cleanEquippedCosmetics } from '../src/cosmetics.js';
+import { cleanEquippedCosmetics, cleanAppearanceColors } from '../src/cosmetics.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
 
@@ -90,9 +90,10 @@ function lobbyPayload(room) {
     phase: room.phase,
     settings: { ...room.settings, teamPerks: perks },
     players: room.players.map((p) => ({
-      id: p.id, name: p.name, ready: true, isHost: p.id === room.hostId, perkId: cleanPerk(p.perkId) || null,
+      id: p.id, name: p.name, ready: !!p.ready, isHost: p.id === room.hostId, perkId: cleanPerk(p.perkId) || null,
       loadout: cleanLoadout(p.loadout), charmIds: cleanCharmList(p.charmIds),
       cosmetics: cleanEquippedCosmetics(p.cosmetics),
+      colors: cleanAppearanceColors(p.colors, p.cosmetics),
     })),
   };
 }
@@ -104,6 +105,7 @@ const startedPayload = (room) => ({
   players: room.players.map((p) => ({
     id: p.id, name: p.name, perkId: cleanPerk(p.perkId) || null, loadout: cleanLoadout(p.loadout),
     charmIds: cleanCharmList(p.charmIds), cosmetics: cleanEquippedCosmetics(p.cosmetics),
+    colors: cleanAppearanceColors(p.colors, p.cosmetics),
   })),
 });
 
@@ -354,7 +356,7 @@ export class RoomHub {
   }
 
   #newPlayer(conn, token) {
-    return { id: conn.playerId, name: conn.name, key: conn.key, token, goneAt: null };
+    return { id: conn.playerId, name: conn.name, key: conn.key, token, goneAt: null, ready: false };
   }
 
   async #create(conn, msg) {
@@ -466,6 +468,16 @@ export class RoomHub {
     const isHost = conn.playerId === room.hostId;
     const playing = room.phase === 'playing';
 
+    if (msg.type === 'setReady' && room.phase === 'lobby') {
+      await this.#change(conn.code, (room) => {
+        const player = room.players.find((p) => p.id === conn.playerId);
+        if (!player) return { room, out: [] };
+        player.ready = !!msg.ready;
+        return { room, out: [{ msg: lobby(room) }] };
+      });
+      return undefined;
+    }
+
     if (msg.type === 'pickPerk' && room.phase === 'lobby') {
       await this.#change(conn.code, (room) => {
         const player = room.players.find((p) => p.id === conn.playerId);
@@ -508,6 +520,7 @@ export class RoomHub {
         const player = room.players.find((p) => p.id === conn.playerId);
         if (!player) return { room, out: [] };
         player.cosmetics = cleanEquippedCosmetics(msg.cosmetics);
+        player.colors = cleanAppearanceColors(msg.colors, player.cosmetics);
         return { room, out: [{ msg: lobby(room) }] };
       });
       return undefined;
@@ -556,6 +569,7 @@ export class RoomHub {
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {
+        if (!room.players.length || room.players.some((p) => !p.ready)) return { room, out };
         room.phase = 'playing';
         room.seed = randomInt(1, 1e9);
         out.push({ msg: { type: 'started', ...startedPayload(room) } });
@@ -564,6 +578,7 @@ export class RoomHub {
         out.push({ msg: { type: 'gameOver', result: isPlainObject(msg.result) ? msg.result : {} } });
       } else if (msg.type === 'returnLobby') {
         room.phase = 'lobby';
+        for (const p of room.players) p.ready = false;
         out.push({ msg: lobby(room) });
       }
       return { room, out };

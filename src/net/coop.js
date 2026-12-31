@@ -258,6 +258,10 @@ export class CoopSession {
     if (this.isHost) this.net.start();
   }
 
+  setReady(ready) {
+    this.net.send('setReady', { ready: !!ready });
+  }
+
   pickPerk(perkId) {
     this.net.send('pickPerk', { perkId });
   }
@@ -266,8 +270,11 @@ export class CoopSession {
     this._sendPick('pickCharms', { charmIds: Array.isArray(charmIds) ? charmIds.slice(0, 2) : [] });
   }
 
-  pickCosmetics(cosmetics) {
-    this._sendPick('pickCosmetics', { cosmetics: cosmetics && typeof cosmetics === 'object' ? cosmetics : {} });
+  pickCosmetics(cosmetics, colors) {
+    this._sendPick('pickCosmetics', {
+      cosmetics: cosmetics && typeof cosmetics === 'object' ? cosmetics : {},
+      colors: colors && typeof colors === 'object' ? colors : {},
+    });
   }
 
   /** The server answers a pick with a new lobby message, and each lobby message re-sends the picks, so only changes go out. */

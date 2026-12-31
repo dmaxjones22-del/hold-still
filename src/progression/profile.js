@@ -4,12 +4,14 @@ import {
   PROFILE_VERSION,
   SHOP_ITEMS,
   levelFromTotalXp,
+  levelUpMarks,
 } from './config.js';
 import { CHARMS, cleanCharmId } from '../charms.js';
 import { CHALLENGES } from './challenges.js';
 import { PERKS } from '../perks.js';
 import {
   cleanEquippedCosmetics, cleanUnlockedCosmetics, clampEquippedCosmetics, mergeCosmetics,
+  cleanAppearanceColors,
 } from '../cosmetics.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
@@ -31,6 +33,7 @@ function defaultProfile() {
     equippedLoadout: [],
     unlockedCosmetics: [],
     equippedCosmetics: {},
+    appearanceColors: {},
     stats: {
       runs: 0,
       escapes: 0,
@@ -106,6 +109,7 @@ export function migrateProfile(raw) {
     { ...p, level: levelFromTotalXp(p.xp) },
     cleanEquippedCosmetics(p.equippedCosmetics),
   );
+  p.appearanceColors = cleanAppearanceColors(p.appearanceColors, p.equippedCosmetics);
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -152,6 +156,7 @@ export function mergeProfiles(local, remote) {
     stash,
     equippedLoadout: a.equippedLoadout?.length ? a.equippedLoadout : b.equippedLoadout,
     ...mergeCosmetics(a, b),
+    appearanceColors: Object.keys(a.appearanceColors ?? {}).length ? a.appearanceColors : b.appearanceColors,
     stats,
   });
 }
@@ -262,6 +267,8 @@ export class ProfileStore {
     const d = this.get();
     d.xp += Math.max(0, Math.floor(xp));
     d.marks += Math.max(0, Math.floor(marks));
+    const afterXpLevel = levelFromTotalXp(d.xp);
+    for (let l = before + 1; l <= afterXpLevel; l++) d.marks += levelUpMarks(l);
     d.stats.runs += 1;
     if (runMeta.escaped) {
       d.stats.escapes += 1;
@@ -358,6 +365,12 @@ export class ProfileStore {
   setEquippedCosmetics(equipped) {
     const d = this.get();
     d.equippedCosmetics = clampEquippedCosmetics({ ...d, level: this.level }, equipped);
+    this.save(d);
+  }
+
+  setAppearanceColors(colors) {
+    const d = this.get();
+    d.appearanceColors = cleanAppearanceColors(colors, d.equippedCosmetics);
     this.save(d);
   }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  levelFromTotalXp, totalXpForLevel, MAX_LEVEL,
+  levelFromTotalXp, totalXpForLevel, MAX_LEVEL, levelUpMarks, PERK_SLOT_UNLOCK_LEVELS,
 } from '../src/progression/config.js';
 import { computePayout, xpProgress } from '../src/progression/payouts.js';
 import { ProfileStore } from '../src/progression/profile.js';
@@ -9,13 +9,34 @@ import { UNLOCK_ALL, unlockAllEnabled } from '../src/progression/config.js';
 import {
   canBuyItem, canUnlockPerk, consumeEquippedForRun, loadoutSlotCount, purchaseItem, purchasePerk,
 } from '../src/progression/purchases.js';
+import { perkEquipSlots } from '../src/progression/unlocks.js';
 
 describe('progression math', () => {
-  it('maps XP to levels 1–30', () => {
+  it('maps XP to levels 1–50 and keeps old totals valid', () => {
+    assert.equal(MAX_LEVEL, 50);
     assert.equal(levelFromTotalXp(0), 1);
     assert.equal(levelFromTotalXp(totalXpForLevel(2) - 1), 1);
     assert.equal(levelFromTotalXp(totalXpForLevel(2)), 2);
+    assert.equal(levelFromTotalXp(totalXpForLevel(30)), 30);
+    assert.equal(levelFromTotalXp(totalXpForLevel(31)), 31);
     assert.equal(levelFromTotalXp(totalXpForLevel(MAX_LEVEL)), MAX_LEVEL);
+  });
+
+  it('grants extra Marks only for levels 31–50', () => {
+    assert.equal(levelUpMarks(30), 0);
+    assert.equal(levelUpMarks(31), 8);
+    assert.equal(levelUpMarks(50), 8 + 19);
+  });
+
+  it('unlocks perk slots at 1, 25, and 50', () => {
+    assert.deepEqual(PERK_SLOT_UNLOCK_LEVELS, [1, 25, 50]);
+    if (!(UNLOCK_ALL || unlockAllEnabled())) {
+      assert.equal(perkEquipSlots(1), 1);
+      assert.equal(perkEquipSlots(24), 1);
+      assert.equal(perkEquipSlots(25), 2);
+      assert.equal(perkEquipSlots(49), 2);
+      assert.equal(perkEquipSlots(50), 3);
+    }
   });
 
   it('computes escape payouts with objective and multiplier', () => {
@@ -106,5 +127,16 @@ describe('profile xp progress', () => {
     const p = xpProgress(totalXpForLevel(5) + 25);
     assert.equal(p.level, 5);
     assert.ok(p.current >= 0);
+  });
+
+  it('lets a former max-30 save keep earning and pays Marks at 31', () => {
+    const store = new ProfileStore();
+    store.useMemory();
+    store.save({ ...store.get(), xp: totalXpForLevel(30), marks: 0 });
+    assert.equal(store.level, 30);
+    const need = totalXpForLevel(31) - totalXpForLevel(30);
+    store.addRewards({ xp: need, marks: 0 });
+    assert.equal(store.level, 31);
+    assert.equal(store.get().marks, levelUpMarks(31));
   });
 });
