@@ -8,6 +8,7 @@ import {
 } from './inventory.js';
 import { applyThrownHit } from './monsters/hits.js';
 import { noteRevive } from './progression/runStats.js';
+import { fillStamina, maxStaminaOf } from './stamina.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -247,9 +248,10 @@ const USES = {
       say(`${patient.name} is back on their feet.`, 3);
       return 'spend';
     }
-    const hurt = who.infection > 0.05 || (who.stamina ?? 1) < 0.9 || (who.lungs ?? 1) < 0.9 || who.exhausted;
+    const hurt = who.infection > 0.05 || (who.stamina ?? maxStaminaOf(who)) < maxStaminaOf(who) * 0.9 || (who.lungs ?? 1) < 0.9 || who.exhausted;
     if (!trusted && !hurt) return 'You don’t need it yet.';
-    Object.assign(who, { infection: 0, stamina: 1, exhausted: false, lungs: 1, rotSlow: 1 });
+    Object.assign(who, { infection: 0, exhausted: false, lungs: 1, rotSlow: 1 });
+    fillStamina(who);
     say('Better.', 2);
     game.audio.burst({ at: who, duration: 0.3, freq: 1200, sweepTo: 700, type: 'bandpass', gain: 0.7 });
     return 'spend';

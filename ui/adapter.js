@@ -1,5 +1,6 @@
 // Bridge between the game and the UI: live state to the HUD, remapped keys to the game, and settings to the engine.
 import { clamp, clock } from './catalog.js';
+import { staminaRatio } from '../src/stamina.js';
 import { canonicalKey, keyLabel } from './settings.js';
 
 const DEATHS = {
@@ -57,7 +58,7 @@ export function readGameState(game, run) {
 
   const state = {
     ...run,
-    battery:p.battery, stamina:p.stamina, noise:game.loudness,
+    battery:p.battery, stamina:staminaRatio(p), noise:game.loudness,
     exhausted:p.exhausted, flashlightOn:p.flashlightOn,
     burstCooldown:p.burstCooldown, adrenaline:p.adrenaline,
     stance, seconds:game.seconds,
