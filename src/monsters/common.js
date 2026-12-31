@@ -65,6 +65,19 @@ export class Walker {
   }
 
   /**
+   * Close enough that the HUD asks you to hold still (mouse included). Sight-first kinds
+   * do not hunt that way — they return false unless a subclass overrides.
+   */
+  isInEarshot() {
+    return false;
+  }
+
+  /** True while it is charging at this survivor. Subclasses that chase override. */
+  isComingFor() {
+    return false;
+  }
+
+  /**
    * Hearing for kinds that don't hunt by sound. `radius` is how far this kind hears the noise (see hearing.js),
    * and `loudness` is how loud it was. Sound-hunters override this with a chase.
    */

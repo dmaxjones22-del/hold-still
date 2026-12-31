@@ -73,6 +73,9 @@ export class Twins extends Walker {
     }
   }
 
+  /** The Watcher sees you; holding still does not muffle the Hunter. */
+  isInEarshot() { return false; }
+
   isComingFor(player) { return this.lock && this.distanceTo(player) < 12; }
   get chasing() { return !!this.lock; }
 
