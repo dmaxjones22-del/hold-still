@@ -55,7 +55,13 @@ async function openPage(path, options = {}) {
 }
 
 const press = (page, action) => page.click(`[data-action="${action}"]`);
-const pick = (page, field, value) => page.click(`[data-pick="${field}"][data-value="${value}"]`);
+const pick = async (page, field, value) => {
+  const option = page.locator(`.mode-picker-list [data-pick="${field}"][data-value="${value}"], [data-pick="${field}"][data-value="${value}"]`).last();
+  if (!(await option.isVisible().catch(() => false))) {
+    await page.click(`[data-picker-toggle="${field}"]`);
+  }
+  await option.click();
+};
 const screen = (page) => page.evaluate(() => window.holdStill.ui.screen);
 const onScreen = (page, name, ms) => until(page, (n) => window.holdStill?.ui.screen === n, name, ms);
 const hud = (page, part) => page.evaluate((name) => window.holdStill.ui.root.querySelector(`[data-h="${name}"]`).textContent, part);
@@ -517,15 +523,20 @@ const tests = {
     const page = await openPage('/?debug');
     await goIn(page, { monster: 'hollow', mission: 'fuses' });
     check('solo: starts what was picked', await run(page) === 'original,hollow,fuses,playing', await run(page));
-    check('hud: names the mission and starts with empty pockets', (await hud(page, 'objective')).includes('Fuse Run') && await slots(page) === '*,,', await slots(page));
+    check('hud: names the mission and starts with empty pockets', (await hud(page, 'objective')).includes('Fuse Run') && await slots(page) === '*,,,flashlight', await slots(page));
 
     await page.evaluate(() => { for (const kind of ['flare', 'snare', 'musicbox']) window.holdStill.game.player.inventory.add(kind); });
     await page.keyboard.press('Digit2');
     await wait(100);
-    check('hud: shows what is carried and what is selected', await slots(page) === 'flare,*snare,musicbox', await slots(page));
+    check('hud: shows what is carried and what is selected', await slots(page) === 'flare,*snare,musicbox,flashlight', await slots(page));
     await page.mouse.wheel(0, 100);
     await wait(100);
-    check('hud: the wheel moves the selection', await slots(page) === 'flare,snare,*musicbox', await slots(page));
+    check('hud: the wheel moves the selection', await slots(page) === 'flare,snare,*musicbox,flashlight', await slots(page));
+    await page.keyboard.press('Digit4');
+    await wait(100);
+    check('hud: 4 selects the flashlight slot', await slots(page) === 'flare,snare,musicbox,*flashlight', await slots(page));
+    await page.keyboard.press('Digit3');
+    await wait(100);
     await page.keyboard.press('KeyQ');
     await wait(100);
     check('hud: a used item leaves its slot', !(await slots(page)).includes('musicbox'), await slots(page));
@@ -559,7 +570,7 @@ const tests = {
     await press(page, 'restart');
     await press(page, 'confirm-modal');
     await wait(200);
-    check('pause: restarting starts again', await screen(page) === 'hud' && await seconds() < 2 && await slots(page) === '*,,');
+    check('pause: restarting starts again', await screen(page) === 'hud' && await seconds() < 2 && await slots(page) === '*,,,flashlight');
 
     await park(page);
     await page.evaluate(() => window.holdStill.game.caught('chase'));

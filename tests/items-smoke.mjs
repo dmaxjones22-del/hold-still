@@ -126,7 +126,8 @@ try {
       };
     }, kind);
     check(`${kind}: the hand is empty once it is used`, used.held === null, used);
-    check(`${kind}: used`, used.thrown === 1 && used.empty && used.effect, used);
+    const thrownOk = ['battery', 'adrenaline', 'salts', 'mirror'].includes(kind) ? used.thrown === 0 : used.thrown === 1;
+    check(`${kind}: used`, thrownOk && used.empty && used.effect, used);
 
     if (LASTING.includes(kind)) {
       await page.evaluate(() => {

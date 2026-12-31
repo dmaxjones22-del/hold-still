@@ -269,7 +269,7 @@ const tests = {
       inventory.select(Math.max(0, inventory.slots.indexOf(what)));
       game.act('use');
     }, kind);
-    for (const kind of ['soundgrenade', 'musicbox', 'flare', 'snare', 'salts']) {
+    for (const kind of ['soundgrenade', 'musicbox', 'flare', 'snare']) {
       await host.evaluate((what) => {
         const [remote] = window.holdStill.coop.remotes.values();
         remote.inventory[0] = what;
@@ -286,6 +286,50 @@ const tests = {
       check(`items: a guest's ${kind} goes into play once, for both`, shown && await host.evaluate(() => window.inPlay) === 1
         && after.every((p) => !p.inventory.includes(kind)), { shown, after, playing: await playing(host) });
     }
+    await host.evaluate(() => {
+      const [remote] = window.holdStill.coop.remotes.values();
+      remote.inventory[0] = 'battery';
+      remote.battery = 0.2;
+    });
+    await until(guest, () => window.holdStill.game.player.inventory.slots.includes('battery'));
+    await guest.evaluate(() => { window.holdStill.game.player.battery = 0.2; });
+    await use('battery');
+    await wait(400);
+    const charged = await guest.evaluate(() => ({
+      battery: window.holdStill.game.player.battery,
+      held: window.holdStill.game.player.inventory.slots.includes('battery'),
+      thrown: window.holdStill.game.activeItems.active.some((item) => item.kind === 'battery'),
+    }));
+    check('items: a guest using a battery charges the light instead of throwing it', charged.battery > 0.5 && !charged.held && !charged.thrown, charged);
+
+    await host.evaluate(() => {
+      const [remote] = window.holdStill.coop.remotes.values();
+      remote.inventory[0] = 'adrenaline';
+    });
+    await until(guest, () => window.holdStill.game.player.inventory.slots.includes('adrenaline'));
+    await use('adrenaline');
+    await wait(300);
+    const stim = await guest.evaluate(() => ({
+      adrenaline: window.holdStill.game.player.adrenaline,
+      held: window.holdStill.game.player.inventory.slots.includes('adrenaline'),
+      thrown: window.holdStill.game.activeItems.active.some((item) => item.kind === 'adrenaline'),
+    }));
+    check('items: a guest using adrenaline gets the boost instead of throwing it', stim.adrenaline > 0 && !stim.held && !stim.thrown, stim);
+
+    await host.evaluate(() => {
+      const [remote] = window.holdStill.coop.remotes.values();
+      remote.inventory[0] = 'salts';
+    });
+    await until(guest, () => window.holdStill.game.player.inventory.slots.includes('salts'));
+    await use('salts');
+    await wait(300);
+    const salts = await guest.evaluate(() => ({
+      saltsFor: window.holdStill.game.player.saltsFor,
+      held: window.holdStill.game.player.inventory.slots.includes('salts'),
+      thrown: window.holdStill.game.activeItems.active.some((item) => item.kind === 'salts'),
+    }));
+    check('items: a guest using smelling salts gets the buff instead of throwing them', salts.saltsFor > 0 && !salts.held && !salts.thrown, salts);
+
     await host.evaluate(() => window.holdStill.game.activeItems.reset());
     await guest.evaluate(() => {
       const { net } = window.holdStill.coop;
@@ -352,7 +396,7 @@ const tests = {
     check('spoof: jumping across the map is refused', Math.hypot(seen.x - start.x, seen.z - start.z) < 6, seen);
     const look = await host.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); return { pitch: r.pitch, eye: r.eye, stamina: r.stamina, selected: r.selected, held: r.hand.kind }; });
     check('spoof: view values are clamped', look.pitch <= 1.45 && look.eye <= 1.65 && look.stamina <= 1, look);
-    check('spoof: the selected pocket is a real one, and claiming one puts nothing in their hand', look.selected === 2 && !look.held, look);
+    check('spoof: the selected pocket is a real one, and claiming one puts nothing in their hand', look.selected === 3 && !look.held, look);
     const heard = await host.evaluate(() => window.heard);
     check('spoof: noise is capped, throttled and heard where the player is', heard.length >= 1 && heard.length <= 6
       && heard.every((n) => n.radius > 0 && n.radius <= 35 && Math.hypot(n.x - seen.x, n.z - seen.z) < 6), heard);

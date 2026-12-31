@@ -10,7 +10,7 @@ Live static site: https://hold-still-site-inf2.onrender.com (Render assigned the
 | Blueprint name | Type | Purpose |
 | --- | --- | --- |
 | `hold-still-site` | static (always free; no `plan`/`region` in Blueprint) | Landing page + playable game (`/`, `/play/`) |
-| `hold-still-coop` | web / Node (free) | WebSockets, rooms, account API — URL may be `hold-still-coop-inf2.onrender.com` |
+| `hold-still-coop` | web / Node (starter) | WebSockets, rooms, account API — URL may be `hold-still-coop-inf2.onrender.com` |
 | `hold-still-db` | Postgres (free) | Accounts and shared rooms |
 
 Do not rename the existing co-op service or database, and do not change their plans, without Max’s approval.
@@ -39,14 +39,14 @@ Do this once `render.yaml` is on `main`, or after changing it:
 
 `HOLD_STILL_COOP_URL` in `site-config.js` points the published game at the co-op server. On localhost the game uses the server it came from, unless you add `?server=`.
 
-## What the free plan means
+## What the starter plan means
 
-- The co-op server stops after 15 minutes without players, and takes about a minute to start again. The game says so and waits.
-- Render may restart it at any time. That ends any round in progress.
-- It includes 5 GB of outgoing traffic a month. We measured about 13 KB/s for a two-player round, so that is roughly 100 hours of two-player rounds, and fewer with more players.
+- The co-op server stays on. It does not stop after 15 minutes without players.
+- A deploy still ends any round in progress.
+- The workspace includes 5 GB of outgoing traffic a month. We measured about 13 KB/s for a two-player round, so that is roughly 100 hours of two-player rounds, and fewer with more players.
 - The free Postgres database for this project expires **January 29, 2027** — upgrade or migrate before then.
 
-To keep the co-op server always on, change `plan: free` on that service only after Max approves a paid plan. Prices are at https://render.com/pricing.
+The co-op server uses `plan: starter`. Prices are at https://render.com/pricing.
 
 ## If it doesn't work
 

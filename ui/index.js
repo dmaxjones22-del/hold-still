@@ -26,7 +26,7 @@ export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
 export const SCREENS = ['menu','play','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','gauntlet','weekly','challenges','mode','saferoom','boards','none'];
 const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup', weekly:'challenges', solo:'freeplay', modes:'play', modepage:'mode' };
-const DIFFICULTIES = [['story','Story'],['standard','Standard'],['hard','Hard']];
+const DIFFICULTIES = [['story','Easy'],['standard','Standard'],['hard','Hard']];
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
   'A flashlight burst uses a quarter of your battery.',
@@ -536,7 +536,7 @@ export class HoldStillUI {
       map: this.selection.map,
       monster: this.monster().name,
       mission: this.mission().name,
-      note: 'Free Play · Marks and XP only',
+      note: 'Free Play',
     };
   }
 
@@ -556,7 +556,7 @@ export class HoldStillUI {
       const week = weekNumber();
       return ['Week ' + week + ' challenge'];
     }
-    return ['Free Play awards Marks and XP only'];
+    return ['No Free Play badges'];
   }
 
   renderMode() {
@@ -564,7 +564,7 @@ export class HoldStillUI {
     const snap = this.profileSnapshot();
     const preview = this.modePreview();
     const map = this.catalog.maps.find((m) => m.id === preview.map) ?? this.map();
-    const difficulty = this.selection.difficulty || 'standard';
+    const difficulty = this.selection.difficulty === 'easy' ? 'story' : (this.selection.difficulty || 'standard');
     const titles = { campaign: 'Campaign', gauntlet: 'Gauntlet', challenges: 'Challenges', freeplay: 'Free Play' };
     const resume = kind === 'gauntlet' && canResumeGauntlet(snap.gauntletRun) && !snap.gauntletRun.weekly
       || kind === 'challenges' && canResumeGauntlet(snap.gauntletRun) && snap.gauntletRun.weekly;
@@ -579,32 +579,36 @@ export class HoldStillUI {
     const freeSetup = kind === 'freeplay' ? this.freePlaySetup() : '';
     const boardLine = (r) => '#' + (r.rank || '') + ' ' + esc(r.username || r.accountId || '') +
       (r.chapters != null ? ' · ' + r.chapters + ' chapters' : r.depth != null ? ' · night ' + r.depth : '');
+    const difficultyLabel = (DIFFICULTIES.find(([id]) => id === difficulty) || DIFFICULTIES[1])[1];
+    const party = this.lobby?.players ?? [];
     return this.header(titles[kind] || 'Mode') +
       '<div class="content mode-shell modepage-shell"><div class="mode-scroll">' +
-      '<div class="page-heading"><div><div class="eyebrow">Mode page</div>' +
+      '<div class="page-heading"><div><div class="eyebrow">Lobby</div>' +
       '<h2>' + esc(titles[kind] || 'Mode') + '</h2></div>' + btn('back', ico('back') + ' Back', 'ghost') + '</div>' +
       '<div class="mode-page modepage-grid" data-mode="' + esc(kind) + '">' +
       '<section class="panel mode-preview"><div class="run-image">' + this.image(map.id) + '<span class="image-tag">' + esc(preview.note) + '</span></div>' +
-      '<div class="run-body"><div class="eyebrow">What awaits you</div><h2>' + esc(preview.monster) + '</h2>' +
+      '<div class="run-body"><div class="eyebrow">Tonight</div><h2>' + esc(map.name) + '</h2>' +
+      '<p class="mode-preview-line">' + esc(preview.monster) + ' · ' + esc(preview.mission) + '</p>' +
       '<dl class="mini-summary"><div><dt>Map</dt><dd>' + esc(map.name) + '</dd></div><div><dt>Monster</dt><dd>' + esc(preview.monster) + '</dd></div>' +
       '<div><dt>Mission</dt><dd>' + esc(preview.mission) + '</dd></div></dl></div></section>' +
-      '<section class="panel mode-side"><div class="eyebrow">Difficulty</div><div class="mode-difficulty" role="group" aria-label="Difficulty">' +
-      DIFFICULTIES.map(([id, label]) => '<button type="button" class="btn ' + (difficulty === id ? 'primary' : 'ghost') + '" data-difficulty="' + id + '">' + label + '</button>').join('') +
-      '</div>' +
-      '<div class="eyebrow mode-block-label">Party</div>' +
+      '<div class="mode-side">' +
+      '<section class="panel mode-panel"><div class="eyebrow">Party</div>' +
       '<div class="mode-party"><label class="field"><span>Your name</span><input id="hs-host-name" maxlength="18" autocomplete="off" value="' + esc(this.settings.values.playerName) + '"></label>' +
-      '<div class="row">' + btn('create-room', 'Host room', 'ghost') + btn('coop', 'Join with a code', 'ghost') + '</div>' +
-      '<p class="muted">Host a room to get a code. Friends ready up in the lobby before the run.</p>' +
-      (this.lobby?.players?.length ? '<ul class="mode-party-list player-slots">' + this.lobby.players.map((p) => '<li class="player-slot"><b>' + esc(p.name) + '</b><span>' + (p.ready ? 'Ready' : 'Not ready') + '</span></li>').join('') + '</ul>' : '<p class="muted">No party yet. Start plays solo with the defaults.</p>') +
-      '</div>' +
-      '<div class="eyebrow mode-block-label">Badges</div><ul class="mode-badges">' + this.modeBadges(kind).map((b) => '<li>' + esc(b) + '</li>').join('') + '</ul>' +
-      (showBoards ? '<div class="eyebrow mode-block-label">Leaderboard</div><div class="mode-board">' +
-        (rows.length ? rows.slice(0, 5).map((r) => '<p>' + boardLine(r) + '</p>').join('') : '<p class="muted">' + (this._boardLoading ? 'Loading scores…' : 'No scores yet.') + '</p>') +
-        '</div>' : '') +
-      (kind === 'freeplay' ? '<p class="mode-reward">Free Play rewards only Marks and XP.</p>' : '') +
+      '<div class="row">' + btn('create-room', 'Invite friends', 'ghost') + btn('coop', 'Join with a code', 'ghost') + '</div>' +
+      (party.length ? '<ul class="mode-party-list player-slots">' + party.map((p) => '<li class="player-slot"><b>' + esc(p.name) + '</b><span>' + (p.ready ? 'Ready' : 'Not ready') + '</span></li>').join('') + '</ul>' : '<p class="mode-party-empty">Solo · no party yet</p>') +
+      '</div></section>' +
+      '<section class="panel mode-panel"><div class="eyebrow">Difficulty</div><div class="mode-difficulty" role="group" aria-label="Difficulty">' +
+      DIFFICULTIES.map(([id, label]) => '<button type="button" class="btn ' + (difficulty === id ? 'primary' : 'ghost') + '" data-difficulty="' + id + '">' + label + '</button>').join('') +
+      '</div></section>' +
+      '<section class="panel mode-panel"><div class="eyebrow">Badges</div><ul class="mode-badges">' + this.modeBadges(kind).map((b) => '<li>' + esc(b) + '</li>').join('') + '</ul>' +
       (locked ? '<p class="muted">Gauntlet unlocks after campaign chapter 20.</p>' : '') +
-      '</section></div>' + freeSetup +
+      '</section>' +
+      (showBoards ? '<section class="panel mode-panel"><div class="eyebrow">Leaderboard</div><div class="mode-board">' +
+        (rows.length ? rows.slice(0, 5).map((r) => '<p>' + boardLine(r) + '</p>').join('') : '<p class="muted">' + (this._boardLoading ? 'Loading scores…' : 'No scores yet.') + '</p>') +
+        '</div></section>' : '') +
+      '</div></div>' + freeSetup +
       '</div><div class="mode-start setup-bottom panel">' +
+      '<p class="mode-start-meta">' + esc(map.name) + ' · ' + esc(difficultyLabel) + '</p>' +
       btn(startAction, startLabel + ' ' + ico('arrow'), 'primary large', locked ? 'disabled' : 'data-autofocus') +
       '</div></div>' +
       this.footer(kind === 'freeplay' ? 'Free Play rewards only Marks and XP.' : 'Start uses the defaults on this page.');
@@ -622,18 +626,25 @@ export class HoldStillUI {
       return '<button type="button" class="choice-card ' + (on ? 'chosen' : '') + (locked ? ' locked' : '') + '" data-pick="' + field + '" data-value="' +
         esc(entry.id) + '" aria-pressed="' + on + '"' + (locked ? ' disabled' : '') + '><span class="choice-text"><b>' + esc(entry.name) + '</b></span></button>';
     };
-    return '<section class="mode-setup panel"><div class="eyebrow">Free Play setup</div>' +
-      '<div class="mode-setup-grid"><div><h3>Map</h3><div class="choice-list compact-picks">' +
-      this.catalog.maps.map((m) => '<button type="button" class="choice-card ' + (m.id === s.map ? 'chosen' : '') + '" data-pick="map" data-value="' + esc(m.id) + '"><span class="choice-text"><b>' + esc(m.name) + '</b></span></button>').join('') +
-      '</div></div><div><h3>Monster</h3><div class="choice-list compact-picks">' + this.catalog.monsters.map((m) => option('monster', m)).join('') +
-      '</div></div><div><h3>Mission</h3><div class="choice-list compact-picks">' + this.catalog.missions.map((m) => option('mission', m)).join('') +
-      '</div></div></div>' +
+    const picker = (field, label, current, cards) =>
+      '<div class="mode-picker" data-picker="' + field + '">' +
+      '<button type="button" class="mode-picker-face" data-picker-toggle="' + field + '" data-pick="' + field + '" data-value="' + esc(current.id) + '">' +
+      '<span>' + label + '</span><b>' + esc(current.name) + '</b></button>' +
+      '<div class="mode-picker-list choice-list compact-picks" hidden>' + cards + '</div></div>';
+    return '<section class="mode-setup panel"><div class="mode-setup-head"><div class="eyebrow">Setup</div>' +
+      '<p class="mode-reward">Marks and XP only</p></div>' +
+      '<div class="mode-setup-grid">' +
+      picker('map', 'Map', this.map(), this.catalog.maps.map((m) => '<button type="button" class="choice-card ' + (m.id === s.map ? 'chosen' : '') + '" data-pick="map" data-value="' + esc(m.id) + '"><span class="choice-text"><b>' + esc(m.name) + '</b></span></button>').join('')) +
+      picker('monster', 'Monster', this.monster(), this.catalog.monsters.map((m) => option('monster', m)).join('')) +
+      picker('mission', 'Mission', this.mission(), this.catalog.missions.map((m) => option('mission', m)).join('')) +
+      '</div>' +
       '<div class="mode-strays stray-controls"><div class="row"><span>Strays</span>' +
       '<button type="button" class="btn ' + (strayMax > 0 ? 'primary' : 'ghost') + '" data-strays="on">On</button>' +
       '<button type="button" class="btn ' + (strayMax > 0 ? 'ghost' : 'primary') + '" data-strays="off">Off</button></div>' +
+      '<details class="mode-strays-more"><summary>Custom</summary>' +
       '<label class="field inline-field"><span>Max Strays</span><input id="hs-stray-max" type="range" min="0" max="3" step="1" value="' + strayMax + '" style="--pct:' + (strayMax / 3 * 100) + '%"><output>' + strayMax + '</output></label>' +
       '<label class="field inline-field"><span>Spawn chance</span><input id="hs-stray-chance" type="range" min="0" max="100" step="1" value="' + strayChance + '" style="--pct:' + strayChance + '%"><output>' + strayChance + '%</output></label>' +
-      '</div></section>';
+      '</details></div></section>';
   }
 
   renderChallenges() {
@@ -902,16 +913,18 @@ export class HoldStillUI {
       const unlocked = isChapterUnlocked(snap, ch.id);
       const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
       const mission = this.catalog.missions.find((m) => m.id === ch.mission);
-      const status = !unlocked ? 'Locked' : (done.has(ch.id) ? 'Cleared' : 'Open');
-      const boss = ch.boss ? ' · Boss' : '';
-      return '<button type="button" class="choice-card chapter-card level-card ' + (unlocked ? '' : 'locked') + (done.has(ch.id) ? ' chosen' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
-        (unlocked ? '' : 'disabled ') + (ch.id === 1 ? ' data-autofocus' : '') + '><span class="choice-text"><b>' +
-        ch.id + '. ' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + ' · ' + status + boss + '</small></span></button>';
+      const state = !unlocked ? 'locked' : (done.has(ch.id) ? 'cleared' : 'open');
+      const status = state === 'locked' ? 'Locked' : state === 'cleared' ? 'Cleared' : 'Open';
+      return '<button type="button" class="choice-card chapter-card level-card is-' + state + (ch.boss ? ' is-boss' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
+        (unlocked ? '' : 'disabled ') + (ch.id === 1 ? ' data-autofocus' : '') + '>' +
+        '<span class="level-index">' + String(ch.id).padStart(2, '0') + '</span>' +
+        '<span class="choice-text"><b>' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + (ch.boss ? ' · Boss' : '') + '</small></span>' +
+        '<span class="level-state">' + status + '</span></button>';
     }).join('');
     return this.header('Campaign') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">Level select · 20 chapters</div>' +
       '<h2>Find Nell</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
-      '<p class="lede small-lede">Pick a chapter, then start from the mode page. Chapters 10, 15 and 20 are boss nights.</p>' +
+      '<p class="lede small-lede">Pick a chapter, then start from the lobby. Chapters 10, 15 and 20 are boss nights.</p>' +
       '<div class="choice-list chapter-list level-select">' + cards + '</div></div></div>' +
       this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
   }
@@ -1298,7 +1311,7 @@ export class HoldStillUI {
       [k('interact'),'Pick up, hide in a locker, or hold to revive'],
       [k('flashlight'),'Toggle flashlight'],
       [k('burst'),'Flashlight burst — uses 25% battery'],
-      [['slot0','slot1','slot2'].map(k).join('')+' <kbd>Wheel</kbd>','Select an item'],
+      [['slot0','slot1','slot2','slotFlashlight'].map(k).join('')+' <kbd>Wheel</kbd>','Select an item or the flashlight'],
       [k('throw'),'Use the selected item'],
       [k('chat'),'Send a co-op message'],
       ['<kbd>Esc</kbd> / '+k('pause'),'Pause or open the game menu'],
@@ -1606,6 +1619,14 @@ export class HoldStillUI {
       this.profile?.setEquippedCharms?.((this.equippedCharms ?? []).filter(Boolean));
       if (this.screen === 'lobby') this.emit('pick-charms', { charmIds: (this.equippedCharms ?? []).filter(Boolean) });
       this.render();
+      return;
+    }
+    if (el.dataset.pickerToggle) {
+      const picker = el.closest('.mode-picker');
+      const list = picker?.querySelector('.mode-picker-list');
+      const open = !!list?.hidden;
+      this.view.querySelectorAll('.mode-picker-list').forEach((node) => { node.hidden = true; });
+      if (list) list.hidden = !open;
       return;
     }
     if (el.dataset.difficulty) {

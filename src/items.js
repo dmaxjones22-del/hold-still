@@ -137,9 +137,10 @@ export const DEPLOYABLE = [
 ];
 /** Everything that flies through the air and can score a direct hit. */
 export const THROWABLE = [
-  'bottle', 'soundgrenade', 'musicbox', 'flare', 'worklamp',
-  'battery', 'adrenaline', 'salts', 'mirror', 'smokebomb',
+  'bottle', 'soundgrenade', 'musicbox', 'flare', 'worklamp', 'smokebomb',
 ];
+/** Self-use items: the use key applies the effect instead of throwing. */
+export const SELF_USE = ['battery', 'adrenaline', 'salts', 'mirror'];
 
 /** Called at the end of World.buildItems. Marked loot sits on a table or bench — never on bare floor. */
 export function addExtraItems(world, add) {
@@ -583,19 +584,45 @@ export function useSelectedItem(game) {
   if (isNewItem(kind)) return useNewItem(game, deny);
 
   switch (kind) {
+    case 'flashlight':
+      return game.toggleFlashlight();
     case 'bottle':
       audio.throwBottle();
       world.throwBottle(game.camera.position, player.forward());
+      break;
+    case 'battery': {
+      if (player.battery >= 0.999) return deny('Your flashlight is already fully charged.');
+      const wasDead = player.battery === 0;
+      player.chargeBattery(BATTERY_CHARGE);
+      if (wasDead && !player.locker) player.flashlightOn = true;
+      audio.burst({ duration: 0.06, freq: 1800, type: 'bandpass', gain: 0.3 });
+      audio.burst({ duration: 0.05, freq: 2600, type: 'bandpass', gain: 0.3, delay: 0.12 });
+      game.hud.say('Battery — charged.', 2);
+      break;
+    }
+    case 'adrenaline':
+      if (player.adrenaline > 0) return deny('The adrenaline is still working.');
+      player.adrenaline = ADRENALINE_SECONDS * (player.perkMods?.stimDurationMul ?? 1);
+      player.stamina = 1;
+      player.exhausted = false;
+      player.crouching = false;
+      player.lungs = 1;
+      player.gaspLock = 0;
+      audio.burst({ duration: 0.55, freq: 900, sweepTo: 1600, type: 'bandpass', gain: 0.3, attack: 0.08 });
+      game.hud.say('Adrenaline.', 2);
+      break;
+    case 'salts':
+      applySalts(player, game);
+      break;
+    case 'mirror':
+      player.mirrorFor = MIRROR_SECONDS;
+      audio.burst({ duration: 0.12, freq: 2400, type: 'bandpass', gain: 0.35 });
+      game.hud.say('The mirror catches what is behind you.', 2.5);
       break;
     case 'soundgrenade':
     case 'musicbox':
     case 'flare':
     case 'worklamp':
-    case 'battery':
-    case 'adrenaline':
-    case 'salts':
-    case 'mirror':
-      // All of these fly; battery / adrenaline / mirror / salts apply on a near landing.
       audio.throwBottle();
       game.activeItems.throwItem(kind);
       break;
@@ -612,6 +639,7 @@ export function useSelectedItem(game) {
     default:
       return deny();
   }
+  if (kind === 'flashlight') return true;
   const index = inventory.selected;
   inventory.slots[index] = null;
   inventory.charges[index] = null;
