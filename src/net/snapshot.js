@@ -4,6 +4,9 @@ import { INVENTORY_SIZE, MAX_GENERAL_SLOTS, isInventoryItem } from '../inventory
 import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { isCry } from '../monsters/sounds.js';
 import { MAX_PLAYERS } from './protocol.js';
+import {
+  MAX_CLIP_INDEX, MAX_CLIP_TICKS, readClipState, threatClipCatalog, writeClipState,
+} from './animSync.js';
 
 const FAR = 1000; // metres, well past the edge of any map
 const MONSTER_STATES = new Set([
@@ -31,6 +34,8 @@ const MONSTER_STATES = new Set([
   'weep', 'pleased', 'angry', 'ask', 'reveal', 'admire', 'sit', 'accepts', 'grows',
   'calmed', 'point', 'wrap', 'hover', 'dart', 'feed', 'disguise', 'rise', 'scuttle', 'dying',
   'lurk', 'spill', 'retreat',
+  'lost', 'boil', 'drag', 'haze', 'wail', // Lantern Man, Swarm, Puppeteer, Illusioner, Banshee
+  'angry', 'posed', 'attach', 'study', 'wake', 'interrupt', 'curtsy', 'caught', 'work', 'surround', 'look',
 ]);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -113,10 +118,13 @@ function readMonster(raw) {
     monster.bait = { ...place(raw.bait), kind: text(raw.bait.kind, 24) };
   }
   if ('killI' in raw) monster.killI = whole(raw.killI, 0, 64);
+  if ('killN' in raw) monster.killN = whole(raw.killN, 0, 1e6);
   if ('killVictim' in raw) monster.killVictim = whole(raw.killVictim, 0, 2 ** 31);
   if ('visible' in raw) monster.visible = raw.visible !== false;
   if ('frenzyFor' in raw) monster.frenzyFor = number(raw.frenzyFor, 0, 40);
   if (isObject(raw.net)) monster.net = readNet(raw.net);
+  const clip = readClipState(raw);
+  if (clip) Object.assign(monster, clip);
   return monster;
 }
 
@@ -132,8 +140,19 @@ function readWildcardBody(raw) {
   if ('burnGlow' in raw) body.burnGlow = number(raw.burnGlow, 0, 10);
   if ('infectedN' in raw) body.infectedN = whole(raw.infectedN, 0, 500);
   if ('killI' in raw) body.killI = whole(raw.killI, 0, 64);
+  if ('killN' in raw) body.killN = whole(raw.killN, 0, 1e6);
   if ('killVictim' in raw) body.killVictim = whole(raw.killVictim, 0, 2 ** 31);
+  const clip = readClipState(raw);
+  if (clip) Object.assign(body, clip);
   return body;
+}
+
+function threatClipSample(threat) {
+  const model = threat?.model;
+  const name = model?._lastClipName ?? model?._current?.getClip?.()?.name ?? threat?._killClipName;
+  const time = model?._current?.time ?? 0;
+  const once = !!(model?._onceClip || threat?._playKill);
+  return writeClipState(name, time, threatClipCatalog(model), { once });
 }
 
 /** Host: compact pose/state for a threat (main monster or wildcard). */
@@ -172,12 +191,17 @@ export function writeThreatBody(threat, level) {
     body.killI = threat._killClipIndex;
     if (threat._killVictimId != null) body.killVictim = whole(threat._killVictimId, 0, 2 ** 31);
   }
+  if (Number.isInteger(threat._killSeq)) body.killN = whole(threat._killSeq, 0, 1e6);
+  const clip = threatClipSample(threat);
+  if (clip) Object.assign(body, clip);
   return body;
 }
 
 function readPlayer(raw) {
-  const reviving = isObject(raw.reviving) ? { p: number(raw.reviving.p, 0, 1) } : null;
-  return {
+  const reviving = isObject(raw.reviving)
+    ? { id: Number.isInteger(raw.reviving.id) ? whole(raw.reviving.id, 0, 2 ** 31) : undefined, p: number(raw.reviving.p, 0, 1) }
+    : null;
+  const player = {
     id: whole(raw.id, 0, 2 ** 31),
     ...place(raw),
     yaw: number(raw.yaw, -1e4, 1e4),
@@ -190,6 +214,8 @@ function readPlayer(raw) {
     downed: raw.downed === true,
     dead: raw.dead === true,
     escaped: raw.escaped === true,
+    sliding: raw.sliding === true,
+    sprinting: raw.sprinting === true,
     locker: whole(raw.locker, -1, FAR, -1),
     fuses: whole(raw.fuses, 0, 20),
     inventory: (() => {
@@ -210,7 +236,12 @@ function readPlayer(raw) {
     reviving,
     checkpointWake: raw.checkpointWake === true,
   };
+  const clip = readClipState(raw);
+  if (clip) Object.assign(player, clip);
+  return player;
 }
+
+export { MAX_CLIP_INDEX, MAX_CLIP_TICKS };
 
 function readObjectives(raw) {
   if (!isObject(raw)) return null;
@@ -312,6 +343,7 @@ export function readSnapshot(raw) {
       text: text(event.text, 200),
       seconds: number(event.seconds, 0, 10),
       denied: event.denied === true,
+      slipFree: event.slipFree === true,
     })),
     wildcard: typeof state.wildcard === 'string' && state.wildcard.length <= 24 ? state.wildcard : null,
     wildcards: list(state.wildcards, 24)
@@ -329,6 +361,12 @@ export function readSnapshot(raw) {
     extraMains: list(state.extraMains, 8)
       .filter((id) => typeof id === 'string' && id.length <= 24)
       .slice(0, 8),
+    gauntlet: isObject(state.gauntlet) ? {
+      seed: whole(state.gauntlet.seed, 0, 2 ** 32 - 1, 0),
+      index: whole(state.gauntlet.index, 0, 20, 0),
+      depth: whole(state.gauntlet.depth, 0, 20, 0),
+      weekly: state.gauntlet.weekly === true,
+    } : null,
     campaignChapter: whole(state.campaignChapter, 0, 20, 0),
     handicap: isObject(state.handicap) ? {
       players: whole(state.handicap.players, 1, 4, 1),

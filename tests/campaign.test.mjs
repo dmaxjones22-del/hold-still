@@ -79,8 +79,14 @@ describe('campaign unlock rules', () => {
     store.completeCampaignChapter(1);
     store.completeCampaignChapter(1);
     assert.deepEqual(store.get().completedChapters, [1]);
+    assert.deepEqual(store.get().campaignProgress.solo, [1]);
     store.completeCampaignChapter(3);
     assert.deepEqual(store.get().completedChapters, [1, 3]);
+    store.completeCampaignChapter(1, { coop: true });
+    assert.deepEqual(store.get().campaignProgress.coop, [1]);
+    assert.equal(isChapterUnlocked(store.get(), 2, { unlockAll: false, maxed: false, mode: 'coop' }), true);
+    assert.equal(isChapterUnlocked(store.get(), 4, { unlockAll: false, maxed: false, mode: 'solo' }), true);
+    assert.equal(isChapterUnlocked(store.get(), 2, { unlockAll: false, maxed: false, mode: 'solo' }), true);
     const merged = mergeProfiles({ completedChapters: [1, 2] }, { completedChapters: [5] });
     assert.deepEqual(merged.completedChapters, [1, 2, 5]);
   });

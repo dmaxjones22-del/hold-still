@@ -24,6 +24,7 @@ export const PERK_IDS = [
   'steadyHands',
   'lucky',
   'ironGut',
+  'unbroken',
 ];
 
 export const PERKS = {
@@ -123,6 +124,12 @@ export const PERKS = {
     upside: 'Better container loot',
     downside: 'Fewer containers',
   },
+  unbroken: {
+    id: 'unbroken',
+    name: 'Unbroken',
+    upside: '+20% max stamina. Stamina regenerates 30% faster, and 50% faster while hidden. Fear builds 30% slower. Breath-holding lasts 50% longer.',
+    downside: 'Gauntlet night 20 only',
+  },
   ironGut: {
     id: 'ironGut',
     name: 'Iron Gut',
@@ -162,6 +169,10 @@ const emptyMods = () => ({
   lootQualityMul: 1,
   lootCountMul: 1,
   containerSpawnMul: 1,
+  batteryDrainMul: 1,
+  staminaRegenMul: 1,
+  hiddenStaminaRegenMul: 1,
+  fearBuildMul: 1,
   stimDurationMul: 1,
   stimCrashMul: 1,
   soulCandleDurationMul: 1,
@@ -254,6 +265,13 @@ export function buildPerkModifiers(ids) {
         mods.stimDurationMul *= 1.45;
         mods.stimCrashMul *= 1.7;
         break;
+      case 'unbroken':
+        mods.maxStaminaMul *= 1.2;
+        mods.staminaRegenMul *= 1.3;
+        mods.hiddenStaminaRegenMul *= 1.5;
+        mods.fearBuildMul *= 0.7;
+        mods.lungDrainMul *= 1 / 1.5;
+        break;
       default:
         break;
     }
@@ -314,6 +332,7 @@ export function applyPerksToGame(game, perkIds) {
   const { player } = game;
   if (!player) return mods;
   player.perkMods = mods;
+  player.batteryDrainMul = mods.batteryDrainMul ?? 1;
   player.secondWindLeft = mods.secondWind ? 1 : 0;
   player.burstSealed = false;
   player.limp = false;

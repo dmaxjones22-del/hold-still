@@ -130,6 +130,22 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
     const chance = strayChance(n);
     const max = strayCap(n);
     let strays = pickStrays(primary, extras, { max, chance, rand, after80, mission });
+    if ((modifiers ?? []).includes('crowded') && max >= 2) {
+      const need = Math.min(2, max);
+      while (strays.length < need) {
+        const pool = compatibleWildcards(primary, [...extras, ...strays]);
+        shuffleInPlace(pool, rand);
+        let picked = null;
+        for (const id of pool) {
+          if (after80 || isFairCombo([primary, ...extras], [...strays, id], mission, { after80 })) {
+            picked = id;
+            break;
+          }
+        }
+        if (!picked) break;
+        strays.push(picked);
+      }
+    }
     if (!after80 && !isFairCombo([primary, ...extras], strays, mission, { after80 })) {
       strays = [];
     }

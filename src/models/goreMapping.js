@@ -1,5 +1,6 @@
 // Gore kill catalog from assets/models/animated/coop/gore_mapping.json
 import { KIND_TO_CHARACTER } from './coopPairedKills.js';
+import { registerSurvivorClipNames } from '../net/animSync.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
@@ -34,6 +35,7 @@ export async function loadGoreMapping() {
   for (const list of byMonster.values()) {
     list.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   }
+  registerSurvivorClipNames((raw.kills ?? []).map((row) => row.survivor_clip));
   return catalog;
 }
 

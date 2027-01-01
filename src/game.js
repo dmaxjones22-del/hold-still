@@ -30,7 +30,11 @@ import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
 import { revealContainer, stockContainers, stockStrayCounters } from './loot/stock.js';
 import { getCharmSpawnSpots } from './loot/hidden.js';
-import { applyCharmsToPlayer, pickupCharm, tryLastBreath, charmLabel } from './charms.js';
+import { applyCharmsToPlayer, pickupCharm, tryLastBreath, trySlipFree, charmLabel } from './charms.js';
+import { COSMETICS, cleanEquippedCosmetics } from './cosmetics.js';
+import { tintFlashlight } from './flashlightEffects.js';
+import { setHeldFlashlightSkin } from './heldView.js';
+import { loadFlashlightSkin } from './flashlightSkin.js';
 import { disposeCharmPickups, spawnCharmPickups, tickCharmGlint } from './charmWorld.js';
 import { setCharmSpotProvider } from './charmSpots.js';
 import { getSenseMul } from './senses.js';
@@ -41,6 +45,7 @@ import { clearCameraFromRagdolls } from './models/ragdollCam.js';
 import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
 import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById } from './campaign/chapters.js';
+import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -242,6 +247,15 @@ export class Game {
       : (uiForCharms?.equippedCharms ?? []);
     applyCharmsToPlayer(this.player, this.weekly ? [] : equippedCharms);
     fillStamina(this.player);
+    const look = cleanEquippedCosmetics(
+      uiForCharms?.equippedCosmetics ?? uiForCharms?.profile?.get?.()?.equippedCosmetics,
+      uiForCharms?.profile?.get?.(),
+    );
+    const torchId = look.torch;
+    const torch = COSMETICS[torchId];
+    if (this.player?.light) tintFlashlight(this.player.light, torch?.beam_color ?? null);
+    setHeldFlashlightSkin(torchId);
+    void loadFlashlightSkin(torchId);
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
@@ -256,7 +270,9 @@ export class Game {
         lootMul: this.handicap.lootMul * d.lootMul,
       };
     }
+    applyWeeklyHandicap(this);
     applyHandicapToGame(this, this.handicap);
+    applyWeeklyPlayerMods(this);
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
     this.bindInteractables();
@@ -288,7 +304,10 @@ export class Game {
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
     await ensureKillClipCatalog();
-    if (goreSettingOn()) await ensureGoreAssetsLoaded(this.monster?.kind ?? 'watcher');
+    if (goreSettingOn()) {
+      await ensureGoreAssetsLoaded(this.monster?.kind ?? 'watcher');
+      for (const id of this.extraMainIds ?? []) await ensureGoreAssetsLoaded(id);
+    }
     this.objectives.setupMissionProps();
     applyRunModelsLoaded(this);
     this.coop?.onRunStart();
@@ -297,14 +316,6 @@ export class Game {
 
   /** Host/solo: maybe spawn quiet second threats (Strays). Guests apply from the host snapshot. */
   rollWildcard(seed) {
-    if (this.coop?.active && !this.coop.isHost) return;
-    const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-    // ?stray= / ?strays= are aliases for ?wildcard= / ?wildcards= (internal ids unchanged).
-    const urlOverride = params?.get('wildcard') ?? params?.get('stray') ?? null;
-    const urlMaxRaw = params?.get('wildcards') ?? params?.get('strays');
-    const urlChanceRaw = params?.get('wildcardChance');
-    const coopSettings = this.coop?.active ? this.coop.settings : null;
-    const campaign = this.campaignChapter ? strayPolicyForChapter(this.campaignChapter) : null;
     const gLevel = this.gauntletLevel;
     if (gLevel && Array.isArray(gLevel.strays)) {
       this.wildcardIds = [...gLevel.strays];
@@ -315,6 +326,14 @@ export class Game {
       this.wildcardInfos = [];
       return;
     }
+    if (this.coop?.active && !this.coop.isHost) return;
+    const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    // ?stray= / ?strays= are aliases for ?wildcard= / ?wildcards= (internal ids unchanged).
+    const urlOverride = params?.get('wildcard') ?? params?.get('stray') ?? null;
+    const urlMaxRaw = params?.get('wildcards') ?? params?.get('strays');
+    const urlChanceRaw = params?.get('wildcardChance');
+    const coopSettings = this.coop?.active ? this.coop.settings : null;
+    const campaign = this.campaignChapter ? strayPolicyForChapter(this.campaignChapter) : null;
     const max = campaign
       ? campaign.max
       : (coopSettings?.wildcardMax ?? this.wildcardMax ?? 1);
@@ -350,13 +369,16 @@ export class Game {
 
   async applyWildcardIds(ids) {
     const list = Array.isArray(ids) ? ids.filter(Boolean) : (ids ? [ids] : []);
+    const extras = [...(this.extraMainIds ?? [])];
+    const spawnedExtras = (this.extraMains ?? []).map((m) => m.kind).join();
     const cur = this.wildcardIds ?? [];
-    if (list.join() === cur.join()) return;
+    if (list.join() === cur.join() && extras.join() === spawnedExtras) return;
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     const wasPlaying = this.mode === 'playing';
     const keys = keysForRun({
       monsterId: this.monster?.kind ?? 'watcher',
       wildcardIds: list,
+      extraMainIds: extras,
       coop: Boolean(this.coop?.active),
       missionId: this.objectives?.mission ?? null,
     });
@@ -558,6 +580,7 @@ export class Game {
     if (this.mode !== 'playing') return;
     look.fade = damp(look.fade, 0, 1.6, dt);
     if (coop) this.player.downed = !!coop.downed;
+    this._applyCoopVictimKillCamera();
     if (coop?.out) {
       const waiting = coop.escaped
         ? 'You are out — waiting for the team'
@@ -586,7 +609,8 @@ export class Game {
     let fear = clamp(1 - (distance - 2) / 13, 0, 1) * 0.6;
     if (chased) fear = Math.max(fear, 0.8);
     if (inEarshot) fear = 1;
-    look.fear = damp(look.fear, fear, 2.5, dt);
+    const fearRate = fear > look.fear ? 2.5 * (player.perkMods?.fearBuildMul ?? 1) : 2.5;
+    look.fear = damp(look.fear, fear, fearRate, dt);
     look.tintAmount = damp(look.tintAmount, 0, 5, dt);
     player.interference = clamp(1 - distance / 7, 0, 1);
     player.subjectDistance = this.isInFront(monster) ? distance : Infinity;
@@ -632,6 +656,59 @@ export class Game {
     updateTells(this, dt);
     if (this.objectives.active) this.objectives.drawCarrying();
     if (this.level.cellAt(player.x, player.z).char === 'X' && this.objectives.canEscape()) this.escape();
+  }
+
+  /** Host stores the victim on the threat. Guests already receive it on the snapshot. */
+  _coopKillVictimId(threat) {
+    if (threat?._killVictimId != null) return threat._killVictimId;
+    const state = threat === this.monster
+      ? this.coop?.latestState?.monster
+      : (this.coop?.latestState?.wildcardBodies ?? []).find((body) => body.kind === threat?.kind);
+    return state?.killVictim ?? null;
+  }
+
+  /** Co-op victim stays in play mode, so the kill view has to follow PlayerCamera here. */
+  _applyCoopVictimKillCamera() {
+    const coop = this.coop;
+    if (!coop?.active || coop.out || coop.playerId == null) {
+      this._endCoopVictimKillCamera();
+      return;
+    }
+    const killer = this.threats().find((threat) => (
+      threat?._playKill
+      && this._coopKillVictimId(threat) === coop.playerId
+      && threat.model?.usesAnimated
+      && threat.model._playerCamera
+    ));
+    if (!killer) {
+      this._endCoopVictimKillCamera();
+      return;
+    }
+    if (!this._coopVictimCam) {
+      this._cameraNearBefore = this.camera.near;
+      this.camera.near = 0.03;
+      this._coopVictimCam = true;
+      this._fpKill = true;
+    }
+    killer.model.root.rotation.y = killer.heading;
+    killer.model.mesh?.updateMatrixWorld?.(true);
+    killer.model.applyKillCamera(this.camera);
+    if ((killer.kind ?? '') === 'watcher') {
+      this.camera.translateZ(-0.12);
+      this.camera.translateY(0.07);
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  _endCoopVictimKillCamera() {
+    if (!this._coopVictimCam) return;
+    this._coopVictimCam = false;
+    this._fpKill = false;
+    if (this._cameraNearBefore != null) {
+      this.camera.near = this._cameraNearBefore;
+      this._cameraNearBefore = null;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   _lockerTaken(locker) {
@@ -1146,6 +1223,8 @@ export class Game {
     if (tryLastBreath(this.player, this)) return;
     // Smelling salts in a slot: one-shot self-revive.
     if (trySelfRevive(this)) return;
+    // Slip Free only if nothing above stopped the catch. See trySlipFree.
+    if (trySlipFree(this.player, this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.
     if (this.coop?.active && this.coop.onLocalCaught(reason, by === this.monster ? null : by)) return;
     const spot = this.objectives.recover();

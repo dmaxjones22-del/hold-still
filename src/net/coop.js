@@ -16,7 +16,7 @@ import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
-import { applyCharmsToPlayer, tryLastBreath } from '../charms.js';
+import { applyCharmsToPlayer, tryLastBreath, trySlipFree } from '../charms.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { chapterById } from '../campaign/chapters.js';
@@ -36,6 +36,10 @@ import {
 } from '../killSave.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
+import { resolveAnimatedSurvivorClip } from '../models/animatedClips.js';
+import {
+  clipDurationOf, survivorClipCatalog, tickClipClock, writeClipState,
+} from './animSync.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const round = (value) => Math.round(value * 1000) / 1000;
@@ -129,6 +133,8 @@ export class CoopSession {
     this.downCounts = new Map();
     this.bleed = new Map();
     this._bleedPulseAt = 0;
+    this._localClip = { name: 'Idle', time: 0, once: false, speed: 1 };
+    this._killSeq = 0;
   }
 
   _bindNet() {
@@ -258,11 +264,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet });
   }
 
   joinGame({ code, name }) {
@@ -422,8 +428,10 @@ export class CoopSession {
         dead: this.dead,
         escaped: this.escaped,
         sliding: player.slideFor > 0,
+        sprinting: Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 3.8 || player.adrenaline > 0,
         reviving: reviving(this.playerId),
         checkpointWake: this._checkpointWake?.has(this.playerId) === true,
+        ...this._clipFields(this._localClip),
       }),
       ...[...this.remotes.values()].map((remote) => describe(remote, {
         id: remote.id,
@@ -437,11 +445,70 @@ export class CoopSession {
         dead: remote.dead,
         escaped: remote.escaped,
         sliding: remote.sliding,
+        sprinting: remote.sprinting,
         ack: remote.ack,
         reviving: reviving(remote.id),
         checkpointWake: this._checkpointWake?.has(remote.id) === true,
+        ...this._remoteClipFields(remote),
       })),
     ];
+  }
+
+  _clipFields(clock) {
+    return writeClipState(clock?.name, clock?.time ?? 0, survivorClipCatalog(), { once: !!clock?.once }) ?? {};
+  }
+
+  _remoteClipFields(remote) {
+    if (Number.isInteger(remote.netClipI)) {
+      return { clipI: remote.netClipI, clipT: remote.netClipT ?? 0, clipO: remote.netClipO ?? 0 };
+    }
+    const clip = resolveAnimatedSurvivorClip(remote);
+    return writeClipState(clip.name, remote.avatar?._current?.time ?? 0, survivorClipCatalog(), { once: !!clip.once }) ?? {};
+  }
+
+  _localSurvivorState() {
+    const { player } = this.game;
+    const speed = Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0);
+    return {
+      sliding: player.slideFor > 0,
+      downed: this.downed,
+      dead: this.dead,
+      reviveProgress: this.reviveProgress,
+      hidden: !!player.locker,
+      holdingBreath: !!player.holdingBreath,
+      eye: player.eye,
+      moveSpeed: speed,
+      sprinting: speed > 3.8 || player.adrenaline > 0,
+      x: player.x,
+      z: player.z,
+    };
+  }
+
+  _clipDuration(name) {
+    const fromTemplate = clipDurationOf(name);
+    if (fromTemplate > 0) return fromTemplate;
+    for (const remote of this.remotes.values()) {
+      const action = remote.avatar?.actions?.[name];
+      const duration = action?.getClip?.()?.duration;
+      if (duration > 0) return duration;
+    }
+    return 0;
+  }
+
+  _tickLocalClip(dt) {
+    const clip = resolveAnimatedSurvivorClip(this._localSurvivorState());
+    this._localClip = tickClipClock(this._localClip, clip, dt, this._clipDuration(clip.name));
+  }
+
+  _leaveKillClip(monster) {
+    if (!monster) return;
+    monster._playKill = false;
+    monster._killVictimId = undefined;
+    monster._goreKillEntry = null;
+    monster.model?.setKillView?.(false, false);
+    monster.model?.leaveKillClip?.();
+    if (monster.model?.syncAnimation) monster.model.syncAnimation(monster);
+    else monster.animate?.(0);
   }
 
   // ---------------------------------------------------------------- snapshots
@@ -469,6 +536,12 @@ export class CoopSession {
       wildcard: game.wildcardId || null,
       wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 24),
       extraMains: [...(game.extraMainIds ?? [])].slice(0, 8),
+      gauntlet: game.gauntletRun ? {
+        seed: game.gauntletRun.seed,
+        index: game.gauntletRun.index,
+        depth: game.gauntletRun.depth,
+        weekly: !!game.gauntletRun.weekly,
+      } : null,
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
       mapId: game.level.map?.id ?? 'original',
@@ -496,8 +569,10 @@ export class CoopSession {
       ? state.wildcards
       : (state.wildcard ? [state.wildcard] : []);
     const cur = game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []);
+    const prevExtras = [...(game.extraMainIds ?? [])];
     if (Array.isArray(state.extraMains)) game.extraMainIds = state.extraMains;
-    if (nextWild.join() !== cur.join()) void game.applyWildcardIds(nextWild);
+    const extrasChanged = (game.extraMainIds ?? []).join() !== prevExtras.join();
+    if (nextWild.join() !== cur.join() || extrasChanged) void game.applyWildcardIds(nextWild);
     if (Array.isArray(state.banished)) game.applyBanished(state.banished);
     this._applyThreatBody(game.monster, state.monster, { main: true });
     for (const body of state.wildcardBodies ?? []) {
@@ -532,6 +607,10 @@ export class CoopSession {
     for (const event of state.events) {
       if (event.to && event.to !== this.playerId) continue;
       if (event.denied) game.audio.denied();
+      if (event.slipFree) {
+        game.player.slipFreeFor = 3;
+        game.player.exhausted = false;
+      }
       game.hud.say(event.text, event.seconds);
     }
   }
@@ -554,6 +633,14 @@ export class CoopSession {
     if (main) this.monsterTarget = state;
     else if (state.kind) this.wildcardTargets.set(state.kind, state);
     if (between(monster, state) > 4) Object.assign(monster, { x: state.x, z: state.z, heading: state.heading });
+    if (Number.isInteger(state.clipI)) {
+      monster._netClipI = state.clipI;
+      monster._netClipT = state.clipT ?? 0;
+      monster._netClipO = state.clipO ?? 0;
+    } else {
+      monster._netClipI = undefined;
+    }
+    const killSeqChanged = Number.isInteger(state.killN) && state.killN !== monster._killSeq;
     if (!Number.isInteger(state.killI) || state.killI < 0) {
       if (monster._playKill || monster._killClipIndex != null) {
         this.disposeRemoteGoreFx();
@@ -562,6 +649,7 @@ export class CoopSession {
         monster._killVictimId = undefined;
         monster._goreKillEntry = null;
         monster.model?.setKillView?.(false, false);
+        monster.model?.leaveKillClip?.();
         this._stagedKill = null;
         for (const remote of this.remotes.values()) {
           remote._pairedKillClip = null;
@@ -577,10 +665,11 @@ export class CoopSession {
       const goreRows = goreKillsForKind(kind, monster.model?.assetKey);
       const goreEntry = goreRows[state.killI] ?? null;
       let killName = monster._killClipName;
-      if (monster._killClipIndex !== state.killI) {
+      if (monster._killClipIndex !== state.killI || killSeqChanged) {
         const pick = pickKillClip(kind, state.killI, goreOn, monster.model?.actions, monster.model?.assetKey);
         if (pick) {
           monster._killClipIndex = state.killI;
+          monster._killSeq = state.killN ?? monster._killSeq;
           monster._killClipName = pick.name;
           monster._goreKillEntry = pick.goreEntry ?? goreEntry;
           killName = pick.name;
@@ -958,6 +1047,7 @@ export class CoopSession {
     if (this.grabs.has(this.playerId)) return true;
     if (trySecondWind(this.game)) return true;
     if (tryLastBreath(this.game.player, this.game)) return true;
+    if (trySlipFree(this.game.player, this.game)) return true;
     if (reason === 'survivor') {
       const [title, note] = this.game.objectives.ending(false, reason);
       this._finish({ escaped: false, reason, title, note });
@@ -994,6 +1084,11 @@ export class CoopSession {
       this._sayToAll(`${remote.name}: The Last Breath — it missed.`, 3.5);
       return;
     }
+    if (trySlipFree(remote, this.game)) {
+      this._sayToAll(`${remote.name} slipped free.`, 3.5);
+      this.events.push({ to: id, text: 'Slip Free — you break loose. Sprint for 3 seconds.', seconds: 3.4, slipFree: true });
+      return;
+    }
     if (remote.locker) {
       this.game.lockerNoise(remote.locker);
       remote.setLocker(this.game.level.lockers, -1);
@@ -1016,8 +1111,10 @@ export class CoopSession {
     }
     monster._playKill = true;
     monster._killVictimId = victimId;
+    monster._killSeq = (monster._killSeq ?? 0) + 1;
+    this._killSeq = monster._killSeq;
     monster.model?.setKillView?.(true, !!pick?.showGore);
-    if (name) monster.model?.playClip?.(name, { once: true, fade: 0.08 });
+    if (name) monster.model?.playClip?.(name, { once: true, fade: 0.08, restart: true });
     const duration = killClipDuration(monster);
     const clipName = monster._killClipName ?? name;
     const at = this._victimPlace(victimId);
@@ -1104,10 +1201,7 @@ export class CoopSession {
     if (!monster) return;
     const other = [...this.grabs.values()].some((g) => g.killer === monster && g.victimId !== victimId);
     if (!other) {
-      monster._playKill = false;
-      monster._killVictimId = undefined;
-      monster._goreKillEntry = null;
-      monster.model?.setKillView?.(false, false);
+      this._leaveKillClip(monster);
       this.game._disposeGoreKillFx?.();
       this.disposeRemoteGoreFx();
     }
@@ -1308,8 +1402,9 @@ export class CoopSession {
     monster._killClipName = pick.name;
     monster._goreKillEntry = pick.goreEntry ?? null;
     monster._playKill = true;
+    monster._killSeq = (monster._killSeq ?? 0) + 1;
     monster.model?.setKillView?.(true, pick.showGore);
-    monster.model?.playClip?.(pick.name, { once: true, fade: 0.08 });
+    monster.model?.playClip?.(pick.name, { once: true, fade: 0.08, restart: true });
     monster._killVictimId = victimId;
     const at = this.remotes.get(victimId) ?? game.player;
     monster.heading = Math.atan2(at.x - monster.x, at.z - monster.z);
@@ -1338,9 +1433,7 @@ export class CoopSession {
     if (!clipDone && this._wipeT < cap) return;
     this.teamWipeKill = false;
     game._disposeGoreKillFx?.();
-    monster._playKill = false;
-    monster._killVictimId = undefined;
-    monster.model?.setKillView?.(false, false);
+    this._leaveKillClip(monster);
     this._finish({
       escaped: false,
       reason: this._teamWipeReason || 'chase',
@@ -1382,9 +1475,7 @@ export class CoopSession {
     const at = this.remotes.get(victimId) ?? this.game.player;
     this.lastKiller = monster;
     if (afterKill || monster.model?.killClipFinished?.()) {
-      monster._playKill = false;
-      monster._killVictimId = undefined;
-      monster.model?.setKillView?.(false, false);
+      this._leaveKillClip(monster);
       monster.possessHidden = true;
       monster.visible = false;
       if (monster.model?.root) monster.model.root.visible = false;
@@ -1407,8 +1498,9 @@ export class CoopSession {
     monster._killClipName = pick.name;
     monster._goreKillEntry = pick.goreEntry ?? null;
     monster._playKill = true;
+    monster._killSeq = (monster._killSeq ?? 0) + 1;
     monster.model?.setKillView?.(true, pick.showGore);
-    monster.model?.playClip?.(pick.name, { once: true, fade: 0.08 });
+    monster.model?.playClip?.(pick.name, { once: true, fade: 0.08, restart: true });
     monster._killVictimId = victimId;
     monster.heading = Math.atan2(at.x - monster.x, at.z - monster.z);
     this._stageVictim(monster, victimId, pick.name, pick.goreEntry, goreOn);
@@ -1432,9 +1524,7 @@ export class CoopSession {
     if (this.possess.phase === 'kill') {
       this.stepKill(monster, dt);
       if (!monster.model?.killClipFinished?.()) return;
-      monster._playKill = false;
-      monster._killVictimId = undefined;
-      monster.model?.setKillView?.(false, false);
+      this._leaveKillClip(monster);
       monster.possessHidden = true;
       monster.visible = false;
       if (monster.model?.root) monster.model.root.visible = false;
@@ -1635,6 +1725,10 @@ export class CoopSession {
     }
     const own = this.revives.get(this.playerId);
     this.reviveProgress = own ? (now - own.startedAt) / 1000 / this.reviveSeconds() : 0;
+    for (const remote of this.remotes.values()) {
+      const hold = this.revives.get(remote.id);
+      remote.reviveProgress = hold ? (now - hold.startedAt) / 1000 / this.reviveSeconds(hold.targetId) : 0;
+    }
   }
 
   /** Host: where a teammate is holding [E] on this thing, or null. Their word counts only if they could really reach it. */
@@ -1685,6 +1779,7 @@ export class CoopSession {
   update(dt, keys) {
     if (!this.active || this.game.mode !== 'playing') return;
     const now = performance.now();
+    this._tickLocalClip(dt);
     for (const remote of this.remotes.values()) {
       const before = { x: remote.x, z: remote.z };
       remote.update(dt);
@@ -1738,9 +1833,12 @@ export class CoopSession {
       stamina: round(player.stamina),
       battery: round(player.battery),
       sliding: player.slideFor > 0,
+      sprinting: Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 3.8 || player.adrenaline > 0,
+      holdingBreath: !!player.holdingBreath,
       selected: player.inventory.selected,
       revivingId: this.reviveTarget?.id ?? null,
       holding: held && { what: held.kind, index: held.index ?? 0 },
+      ...this._clipFields(this._localClip),
     });
   }
 

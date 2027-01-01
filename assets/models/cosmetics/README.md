@@ -7,6 +7,8 @@ All pieces are fitted to the Survivor at rest pose, sizes in metres. `cosmetics.
 | `body` | the Survivor, split into parts |
 | `hair` `hats` `glasses` `face` `clothes` `gloves` `packs` `charms` | regular pieces: the first 23 plus 17 new ones |
 | `signature` | one piece for each of the 20 main monsters and 20 strays |
+| `unbroken` | the Gauntlet reward: mask, coat, gloves, trousers, boots and lantern, in 5 win levels |
+| `campaign` | the campaign reward: First Light jacket, Old Reliable flashlight, badges and title |
 | `trophies` | 40 trophies in two versions (`beaten`, `conquered`) and the `chains` they hang on |
 
 ## The body: use `body/survivor_parts.glb`
@@ -95,3 +97,53 @@ All 40 trophies together are about 6,200 triangles and 40 draw calls per player.
 ## Known limit
 
 The Dusk Cloak and the Wraith's shroud have no bones of their own, so an elbow or shoulder can show through for a moment at the end of Throw and during the fall in Death. When crouching, the front waist trophies sink into the thighs.
+
+## Reward sets
+
+### Unbroken (beat the Gauntlet)
+
+`sets.unbroken.wins` in `cosmetics.json` lists the exact six models to load for each win. Some pieces only change on certain wins, so they reuse files. After the fifth win, stay on 5.
+
+| Win | Marks | New stitches | What else changes |
+|---|---|---|---|
+| 1 | 20 | left lapel | one gold crack in the mask |
+| 2 | 40 | left sleeve | second gold crack, deep red neckerchief |
+| 3 | 60 | right sleeve | bronze shoulder plates, gold thread on the gloves |
+| 4 | 80 | front of the coat | gold collar edge, bronze toe caps |
+| 5 | 100 | across the back | mask mostly gold, scorches rimmed in gold, deep red lining |
+
+The lantern gains gold veins and more embers every win.
+
+- `only_with`: the tucked trousers and the tall boots only fit each other, so put both on together and take both off together.
+- The coat uses two single-sided materials, `cloth_outer` and `cloth_lining`. Leave them single-sided, or the two faces will flicker.
+
+### Campaign (finish all 20 chapters)
+
+The jacket and flashlight are in `campaign`. `badges` has the solo and co-op badge at 64, 128, 256 and 512 px. `titles` has the profile plate and the smaller leaderboard tag. Show all of them with `image-rendering: pixelated`.
+
+### Flashlights (slot `torch`)
+
+These two models are saved in their own space: grip at the origin, beam along +Z. Place them in the hand with `attach`:
+
+```js
+const i = skin.skeleton.bones.findIndex(b => b.name === item.bone);
+const at = new THREE.Matrix4().compose(
+  new THREE.Vector3(...item.attach.position), new THREE.Quaternion(...item.attach.quaternion), new THREE.Vector3(1, 1, 1));
+torch.applyMatrix4(at.premultiply(skin.skeleton.boneInverses[i]));
+skin.skeleton.bones[i].add(torch);
+```
+
+They are posed for the `Flashlight` clip, where the beam points straight ahead. `lens` is where the light leaves the torch.
+
+`flashlight_effects.js` has the beam colour and embers. It adds no lights, so equipping one mid-run does not rebuild materials.
+
+```js
+import { tintFlashlight, Embers } from './flashlight_effects.js';
+tintFlashlight(playerSpotLight, item.beam_color);          // null puts the old colour back
+const embers = new Embers({ count: item.embers, angle: playerSpotLight.angle });
+embers.rotation.y = Math.PI;                               // a camera looks along -Z
+camera.add(embers);                                        // the camera must be in the scene
+// every frame: embers.update(dt)
+```
+
+Old Reliable has `embers: 0`, so skip that step for it. The lens and lantern glass are the only emissive parts in either set. If embers bloom, lower `brightness` (default 0.5).
