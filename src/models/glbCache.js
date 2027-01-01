@@ -6,7 +6,7 @@ import { animatedPathForKey, ROT_KEYS, JOROGUMO_PROP_KEYS } from './animatedKeys
 import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.js';
 import { isCoopPossessedLoaded, loadCoopPossessed } from './coopPossessed.js';
 import { skinTexture } from '../textures.js';
-import { registerClipDurations } from '../net/animSync.js';
+import { registerClipDurations, registerSurvivorClipNames } from '../net/animSync.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
 import { MAIN_IDS } from '../gauntlet/config.js';
 
@@ -297,6 +297,7 @@ async function loadSharedSurvivorBody() {
   const job = (async () => {
     const gltf = await loadFile(animatedPathForKey('survivor'));
     registerTemplate('survivor', gltf, true, { animated: true });
+    registerSurvivorClipNames(['Revive Tend', 'Revive Get Up', 'Revive Helped Up']);
     const tpl = templates.get('survivor');
     for (const k of SURVIVOR_VARIANTS) {
       if (k !== 'survivor') templates.set(k, tpl);

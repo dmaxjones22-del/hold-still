@@ -63,8 +63,8 @@ describe('co-op snapshot animation fields', () => {
 });
 
 describe('remote survivor clip choice', () => {
-  it('plays Use while revive progress is set', () => {
-    assert.equal(resolveAnimatedSurvivorClip({ reviveProgress: 0.4, eye: 1.65, x: 0, z: 0 }).name, 'Use');
+  it('plays Revive Tend while revive progress is set', () => {
+    assert.equal(resolveAnimatedSurvivorClip({ reviveProgress: 0.4, eye: 1.65, x: 0, z: 0 }).name, 'Revive Tend');
   });
 
   it('plays Hurt while sliding', () => {
