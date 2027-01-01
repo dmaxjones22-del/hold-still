@@ -46,6 +46,9 @@ import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './
 import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById } from './campaign/chapters.js';
 import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
+import { SignalBoard, aimPoint, isSignalKind, signalLabel } from './signals.js';
+import { DropBoard, canShareItem, dropPlace, nearestHandTarget, putSlot, takeSlot } from './share.js';
+import { MIC_MAX_RADIUS, MIC_REPORT_MS, MicMonitor, micNoiseRadius } from './micNoise.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -138,6 +141,12 @@ export class Game {
     this.perkMods = null;
     this.charmPickups = [];
     this.ragdolls = [];
+    this.signals = new SignalBoard(this.scene);
+    this.drops = new DropBoard(this.world);
+    this.mic = new MicMonitor();
+    this.micAttract = false;
+    this.micSensitivity = 55;
+    this._micReadyAt = 0;
     this.showTitle();
   }
 
@@ -158,6 +167,8 @@ export class Game {
   clearRun() {
     this.world.reset();
     this.activeItems.reset();
+    this.signals.reset();
+    this.drops.reset();
     clearSaltsClouds(this);
     this.objectives.heldRadio?.removeFromParent();
     this.player.light.intensity = 0;
@@ -222,6 +233,14 @@ export class Game {
   }
 
   async start() {
+    // Co-op start is requested by both the session hook and the page that is waiting on it.
+    // Share one run so a second caller does not rebuild the world while figures are still loading.
+    if (this._startRun) return this._startRun;
+    this._startRun = this._beginRun().finally(() => { this._startRun = null; });
+    return this._startRun;
+  }
+
+  async _beginRun() {
     this._resetKillCameraState();
     this.ragdolls = [];
     this.killer = null;
@@ -229,6 +248,8 @@ export class Game {
     this.runStats = createRunStats();
     this.world.reset(seed);
     this.activeItems.reset();
+    this.signals.reset();
+    this.drops.reset();
     clearSaltsClouds(this);
     const index = this.coop?.active ? this.coop.roster.findIndex((p) => p.id === this.coop.playerId) : 0;
     const { spot, yaw } = this.spawnFor(Math.max(0, index));
@@ -500,6 +521,8 @@ export class Game {
       if (player.mirrorFor > 0) this.updateMirror(dt);
       if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
     }
+    this.signals.tick(dt, this.level);
+    this._tickMic(dt);
 
     // Host (or solo) runs monster AI. Clients render monster from snapshots.
     const isAuthority = !coop?.active || coop.isHost;
@@ -734,7 +757,7 @@ export class Game {
     if (player.locker) return { kind: 'leave' };
     let best = null;
     let bestScore = 0.45;
-    const pickup = (thing) => isInventoryItem(thing?.kind);
+    const pickup = (thing) => isInventoryItem(thing?.kind) || thing?.kind === 'drop';
     for (const thing of this.allInteractables()) {
       if (this.objectives.hidesFuseThings(thing.kind)) continue;
       if (thing.pendingSearch) continue;
@@ -785,6 +808,7 @@ export class Game {
     for (const charm of this.charmPickups ?? []) {
       if (!charm.taken && !charm.pendingSearch) extras.push(charm);
     }
+    extras.push(...(this.drops?.interactables() ?? []));
     return [
       ...this.interactables.filter((thing) => !thing.disabled),
       ...this.objectives.interactables(),
@@ -834,6 +858,7 @@ export class Game {
         if (target.hold?.active) return `Searching… ${Math.ceil(target.hold.left)}s`;
         return `Hold [E] Search ${target.label ?? 'container'}`;
       case 'charm': return `[E] Take ${charmLabel(target.charmId)}`;
+      case 'drop': return this.drops.prompt(target);
       case 'illusion': return ['fuse', 'keycard'].includes(target.looksLike) ? `[E] Take ${target.looksLike}` : player.inventory.prompt(target.looksLike);
       case 'fuse': return '[E] Take fuse';
       case 'locker':
@@ -911,6 +936,10 @@ export class Game {
     }
     else if (action === 'flashlight') this.toggleFlashlight();
     else if (action === 'burst') this.fireBurst();
+    else if (action === 'ping:monster' || action === 'ping:freeze' || action === 'ping:come') {
+      this.ping(action.slice(5));
+    } else if (action === 'drop') this.dropSelected();
+    else if (action === 'hand') this.handSelected();
     else if (action === 'throw' || action === 'use') {
       // Camera flash: host applies the photo for guests via reportUse (slot is not cleared).
       if (this.objectives.handleUse()) {
@@ -1013,6 +1042,9 @@ export class Game {
       case 'charm':
         pickupCharm(this, target);
         break;
+      case 'drop':
+        this.pickDrop(target);
+        break;
       case 'fuse':
         if ((player.pickupLag ?? 0) > 0) { audio.denied(); return; }
         this.take(target);
@@ -1052,6 +1084,158 @@ export class Game {
   hintItem(kind) {
     const hint = ITEMS[kind]?.hint;
     if (hint) this.hint(kind, hint);
+  }
+
+  /** Co-op only. Places a short-lived marker; never makes noise. */
+  ping(kind) {
+    const { coop, player } = this;
+    if (!coop?.active || !isSignalKind(kind)) return;
+    const fromId = coop.playerId;
+    if (!this.signals.canSend(fromId)) return;
+    this.signals.markSent(fromId);
+    if (coop.isHost) this._placeSignal(fromId, kind, player, coop.localName);
+    else coop.reportPing(kind);
+  }
+
+  /** Host: plant a ping from a known pose. Guests never choose the world point. */
+  _placeSignal(fromId, kind, who, name) {
+    if (!isSignalKind(kind) || !who) return null;
+    let at = { x: who.x, z: who.z };
+    if (kind === 'monster') {
+      at = aimPoint({
+        x: who.x, z: who.z, yaw: who.yaw ?? 0, pitch: who.pitch ?? 0, eye: who.eye ?? 1.65,
+      }, this.level);
+    }
+    const signal = this.signals.add({ from: fromId, kind, x: at.x, z: at.z, name });
+    if (fromId !== this.coop?.playerId) {
+      this.hud.say(`${name || 'Teammate'}: ${signalLabel(kind)}`, 1.8);
+    }
+    return signal;
+  }
+
+  dropSelected() {
+    const { player, coop } = this;
+    if (player.locker) {
+      this.audio.denied();
+      return;
+    }
+    if (coop?.active && !coop.isHost) {
+      const slot = player.inventory.selected;
+      const kind = player.inventory.slots[slot];
+      if (!canShareItem(kind) || player.inventory.holdingFlashlight) {
+        this.audio.denied();
+        return;
+      }
+      player.inventory.takeSelected();
+      coop.reportDrop(slot, kind);
+      return;
+    }
+    this._dropFrom(player, player.inventory, player.inventory.selected);
+  }
+
+  handSelected() {
+    const { player, coop } = this;
+    if (!coop?.active) {
+      this.audio.denied();
+      return;
+    }
+    const target = nearestHandTarget(player, [...coop.remotes.values()]);
+    if (!target) {
+      this.hud.say('No teammate close enough to hand that to.', 2);
+      this.audio.denied();
+      return;
+    }
+    if (!coop.isHost) {
+      const slot = player.inventory.selected;
+      const kind = player.inventory.slots[slot];
+      if (!canShareItem(kind) || player.inventory.holdingFlashlight) {
+        this.audio.denied();
+        return;
+      }
+      player.inventory.takeSelected();
+      coop.reportHand(target.id, slot, kind);
+      return;
+    }
+    this._handFrom(player, player.inventory, player.inventory.selected, target);
+  }
+
+  pickDrop(target) {
+    const { player, coop, audio } = this;
+    if ((player.pickupLag ?? 0) > 0) {
+      audio.denied();
+      return;
+    }
+    if (coop?.active && !coop.isHost) return;
+    const drop = this.drops.get(target.dropId ?? target.id);
+    if (!drop || drop.taken) return;
+    if (!player.inventory.add(drop.itemKind, drop.charges)) {
+      audio.denied();
+      this.hud.say('Inventory full. Use an item to free a slot.', 2.5);
+      return;
+    }
+    this.drops.take(drop.id);
+    const pickupDelay = player.perkMods?.pickupDelay ?? 0;
+    if (pickupDelay > 0) player.pickupLag = pickupDelay;
+    audio.pickUp();
+    this.hintItem(drop.itemKind);
+    const mul = player.perkMods?.interactNoiseMul ?? 1;
+    this.makeNoise(player.x, player.z, NOISE.pickUp * mul);
+  }
+
+  /** Host/solo: remove a pocket and leave the item on the floor, unless Hunger eats it. */
+  _dropFrom(who, bag, slot) {
+    const slots = bag.slots ?? bag.inventory ?? bag;
+    const charges = bag.charges;
+    const held = takeSlot(slots, charges, slot);
+    if (!held) {
+      this.audio?.denied?.();
+      return null;
+    }
+    const at = dropPlace(who);
+    for (const threat of this.threats()) {
+      if (threat?.feed?.(held.kind, at.x, at.z)) {
+        this.hud.say('The growth takes it.', 2.2);
+        return held;
+      }
+    }
+    const drop = this.drops.spawn({ ...held, ...at, from: who.id ?? this.coop?.playerId ?? 0 });
+    this.makeNoise(who.x, who.z, 6);
+    return drop;
+  }
+
+  _handFrom(giver, bag, slot, receiver) {
+    const slots = bag.slots ?? bag.inventory ?? bag;
+    const charges = bag.charges;
+    const recvSlots = receiver.inventory?.slots ?? receiver.inventory;
+    const recvCharges = receiver.inventory?.charges ?? receiver.charges;
+    if (!recvSlots || recvSlots.indexOf(null) < 0) {
+      this.coop?.tell?.(receiver.id, 'Their hands are full.', 2, true);
+      this.hud.say('Their hands are full.', 2);
+      return false;
+    }
+    const held = takeSlot(slots, charges, slot);
+    if (!held) return false;
+    if (receiver.inventory?.add) receiver.inventory.add(held.kind, held.charges);
+    else putSlot(recvSlots, recvCharges, held.kind, held.charges);
+    this.hud.say(`Handed ${ITEMS[held.kind]?.label ?? held.kind}.`, 1.8);
+    if (receiver.id) this.coop?.tell?.(receiver.id, `Received ${ITEMS[held.kind]?.label ?? held.kind}.`, 2);
+    return true;
+  }
+
+  _tickMic() {
+    if (!this.micAttract || this.mode !== 'playing') return;
+    const level = this.mic.sample();
+    const radius = micNoiseRadius(level, this.micSensitivity);
+    if (!(radius > 0)) return;
+    const now = performance.now();
+    if (now < this._micReadyAt) return;
+    this._micReadyAt = now + MIC_REPORT_MS;
+    const mul = (this.player.perkMods?.outgoingNoiseMul ?? 1) * getSenseMul(this.player, 'hearing');
+    const loud = radius * mul;
+    this.makeNoise(this.player.x, this.player.z, loud);
+    // Report the gated loudness after this client's sensitivity, never samples.
+    const gated = Math.min(1, radius / MIC_MAX_RADIUS);
+    this.coop?.reportMic(gated);
   }
 
   hintFuse() {

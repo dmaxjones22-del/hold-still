@@ -258,14 +258,26 @@ export class Inventory {
   get full() { return !this.slots.includes(null); }
   count(kind) { return this.slots.filter((slot) => slot === kind).length; }
 
-  add(kind) {
+  add(kind, charges = null) {
     if (isFlashlight(kind) || !isInventoryItem(kind)) return false;
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
     this.slots[free] = kind;
-    this.charges[free] = null;
+    this.charges[free] = Number.isInteger(charges) && charges > 0 ? charges : null;
     if (!this.holdingFlashlight && this.slots[this.selected] === null) this.selected = free;
     return true;
+  }
+
+  /** Pull the selected general-slot item out. The flashlight pocket cannot be emptied this way. */
+  takeSelected() {
+    if (this.holdingFlashlight) return null;
+    const i = this.selected;
+    const kind = this.slots[i];
+    if (!kind || isFlashlight(kind) || !isInventoryItem(kind)) return null;
+    const charges = this.charges[i];
+    this.slots[i] = null;
+    this.charges[i] = null;
+    return { kind, charges, slot: i };
   }
 
   /** Remove one instance of a kind; returns true if found. */
@@ -396,7 +408,7 @@ export class InventoryHud {
       ? 'Flashlight &nbsp;·&nbsp; Right click / Q or F to toggle'
       : isInventoryItem(current)
         ? ITEMS[current].description + ' &nbsp;·&nbsp; Right click / Q to use'
-        : '1–' + (inventory.flashlightIndex + 1) + ' / Wheel to select &nbsp;·&nbsp; Right click / Q to use';
+        : '1–' + (inventory.flashlightIndex + 1) + ' / Wheel to select &nbsp;·&nbsp; Right click / Q to use &nbsp;·&nbsp; X drop';
     const banners = [];
     if (effect > 0) banners.push('<div class="inventory-effect">Adrenaline ' + effect.toFixed(1) + 's</div>');
     if (salts > 0) banners.push('<div class="inventory-effect">Salts ' + salts.toFixed(1) + 's</div>');

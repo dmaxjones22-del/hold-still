@@ -20,6 +20,11 @@ export const BINDINGS = {
   slot1: ['Select slot 2', 'Digit2', 'Numpad2'],
   slot2: ['Select slot 3', 'Digit3', 'Numpad3'],
   slotFlashlight: ['Select flashlight', 'Digit4', 'Numpad4'],
+  pingMonster: ['Ping: monster here', 'KeyG', null],
+  pingFreeze: ['Ping: freeze', 'KeyH', null],
+  pingCome: ['Ping: come here', 'KeyV', null],
+  dropItem: ['Drop selected item', 'KeyX', null],
+  handItem: ['Hand item to teammate', 'KeyR', null],
   chat: ['Co-op text ping', 'Enter', null],
   pause: ['Pause / game menu', 'KeyP', null],
 };
@@ -56,6 +61,10 @@ export const TABS = [
       range('ambience', 'Ambience', 80, 0, 100, 1, '%', 'Drones, ventilation and distant sounds.'),
       range('uiVolume', 'Interface sounds', 35, 0, 100, 1, '%', 'Clicks and changes inside menus.'),
       toggle('muted', 'Mute all', false),
+    ]},
+    { title: 'Microphone', items: [
+      toggle('micAttract', 'Mic attracts monsters', false, 'Off by default. When on, loud speech becomes noise at your position. Audio is never sent to other players.'),
+      range('micSensitivity', 'Mic sensitivity', 55, 10, 100, 1, '%', 'Higher values treat quieter speech as noise.'),
     ]},
   ]},
   { id: 'controls', label: 'Controls', icon: 'keyboard', groups: [
@@ -292,6 +301,10 @@ export function renderSettings(settings, tabId) {
   }
   if (tab.id === 'audio') {
     body += `<section class="setting-group"><h3>Test</h3><div class="setting-row"><span class="setting-label">Preview audio<small>Plays a short test sound at the current volume.</small></span><div class="setting-control"><button type="button" class="btn small" data-action="audio-test">${ico('audio')} Play test</button></div></div></section>`;
+    body += `<section class="setting-group"><h3>Input level</h3>
+      <div class="setting-row"><span class="setting-label">Microphone meter<small>Moves only while “Mic attracts monsters” is on. Permission is asked at that moment.</small></span>
+      <div class="setting-control"><div class="mic-meter" data-mic-meter role="meter" aria-label="Microphone input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></div></div>
+    </section>`;
   }
   if (tab.id === 'accessibility') {
     body += `<section class="setting-group"><h3>Preview</h3><div class="access-preview"><div class="legend"><span><i class="pip carried"></i>Carried</span><span><i class="pip fitted"></i>Installed / done</span><span><i class="pip danger"></i>Danger</span></div><div class="subtitle-sample" style="--sub:${v.subtitleSize / 100}">“Please… don’t leave me.”</div></div></section>`;

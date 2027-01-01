@@ -1,6 +1,8 @@
 // Checks what the host's browser sends before the game uses it. The host is another player, so nothing in it is trusted:
 // every value that comes out of here is a number, a flag, a known word, or plain text of limited length.
 import { INVENTORY_SIZE, MAX_GENERAL_SLOTS, isInventoryItem } from '../inventory.js';
+import { isSignalKind } from '../signals.js';
+import { canShareItem } from '../share.js';
 import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { isCry } from '../monsters/sounds.js';
 import { MAX_PLAYERS } from './protocol.js';
@@ -381,6 +383,21 @@ export function readSnapshot(raw) {
       supplyNeeded: whole(state.handicap.supplyNeeded, 1, 12, 4),
       dawnSeconds: whole(state.handicap.dawnSeconds, 60, 600, 420),
     } : null,
+    signals: list(state.signals, 12).filter((row) => isObject(row) && isSignalKind(row.kind)).map((row) => ({
+      id: whole(row.id, 1, 1e9, 1),
+      from: whole(row.from, 0, 2 ** 31),
+      kind: row.kind,
+      ...place(row),
+      name: text(row.name, 18),
+      left: number(row.left, 0, 8),
+    })),
+    drops: list(state.drops, 24).filter((row) => isObject(row) && Number.isInteger(row.id) && canShareItem(row.kind)).map((row) => ({
+      id: whole(row.id, 1, 1e9, 1),
+      kind: row.kind,
+      charges: Number.isInteger(row.charges) ? whole(row.charges, 1, 9, null) : null,
+      ...place(row),
+      y: number(row.y, -5, 20, 0.12),
+    })),
     possess: isObject(state.possess) ? {
       id: whole(state.possess.id, 0, 2 ** 31),
       phase: text(state.possess.phase, 12),
