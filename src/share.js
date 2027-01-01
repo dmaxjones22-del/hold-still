@@ -28,21 +28,31 @@ export function putSlot(slots, charges, kind, left = null) {
   return free;
 }
 
-export function dropPlace(who) {
+export function dropPlace(who, level = null) {
   const yaw = who.yaw ?? 0;
-  return {
+  const at = {
     x: who.x - Math.sin(yaw) * 0.55,
     z: who.z - Math.cos(yaw) * 0.55,
   };
+  if (!level) return at;
+  const cell = level.cellAt?.(at.x, at.z);
+  const same = !level.storeys || level.storeyOf(at.x) === level.storeyOf(who.x);
+  if (cell && !level.blocksMovement?.(cell) && same) return at;
+  // A step off the stair half the dropper is standing on stays on that half.
+  const shared = !same && level.toward?.(at, who);
+  if (shared && level.cellAt?.(shared.x, shared.z) && !level.blocksMovement?.(level.cellAt(shared.x, shared.z))) {
+    return { x: shared.x, z: shared.z };
+  }
+  return { x: who.x, z: who.z };
 }
 
-export function nearestHandTarget(from, others, range = HAND_RANGE) {
+export function nearestHandTarget(from, others, range = HAND_RANGE, level = null) {
   let best = null;
   let bestDist = range;
   for (const other of others ?? []) {
     if (!other || other.dead || other.escaped || other.downed) continue;
     const at = other.at ?? other;
-    const dist = Math.hypot(at.x - from.x, at.z - from.z);
+    const dist = level?.gap ? level.gap(from, at) : Math.hypot(at.x - from.x, at.z - from.z);
     if (dist <= bestDist) {
       best = other;
       bestDist = dist;
@@ -66,6 +76,8 @@ export class DropBoard {
   spawn({ kind, charges = null, x, z, from = null }) {
     if (!canShareItem(kind) || !Number.isFinite(x) || !Number.isFinite(z)) return null;
     const y = (this.world?.level?.heightAt?.(x, z) ?? 0) + 0.12;
+    const cell = this.world?.level?.cellAt?.(x, z);
+    if (this.world?.level?.cellAt && (!cell || this.world.level.blocksMovement?.(cell))) return null;
     const drop = {
       id: this.nextId++,
       kind: 'drop',
@@ -164,7 +176,9 @@ export class DropBoard {
       drop.object = itemMesh(drop.itemKind);
       if (drop.object) this.world.place(drop.object, drop.x, drop.y, drop.z, 0, this.world.group);
     } else {
-      drop.object.position.set(drop.x, drop.y, drop.z);
+      // place() puts the mesh on the storey group in that floor's own coordinates.
+      drop.object.removeFromParent();
+      this.world.place(drop.object, drop.x, drop.y, drop.z, 0, this.world.group);
       drop.object.visible = true;
     }
   }

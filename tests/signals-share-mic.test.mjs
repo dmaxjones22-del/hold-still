@@ -9,10 +9,10 @@ register('data:text/javascript,' + encodeURIComponent(
 
 const { Inventory } = await import('../src/inventory.js');
 const {
-  SIGNAL_SECONDS, SignalBoard, aimPoint, clampSignalPlace, isSignalKind,
+  SIGNAL_SECONDS, SignalBoard, aimPoint, clampSignalPlace, floorPoint, isSignalKind,
 } = await import('../src/signals.js');
 const {
-  DropBoard, canShareItem, nearestHandTarget, putSlot, takeSlot,
+  DropBoard, canShareItem, dropPlace, nearestHandTarget, putSlot, takeSlot,
 } = await import('../src/share.js');
 const {
   MIC_MAX_RADIUS, micNoiseRadius, micReport, micThreshold, rmsLevel,
@@ -26,6 +26,27 @@ function fakeLevel() {
     canSee: (ax, az, bx, bz) => Math.hypot(bx - ax, bz - az) < 12,
     blocksMovement: (cell) => !cell || cell.wall,
     cellAt: (x) => (x > 20 ? { wall: true } : { wall: false }),
+  };
+}
+
+/** Two storeys laid side by side, with solid rock between x=20 and x=40. */
+function stackedLevel() {
+  return {
+    storeys: [{}, {}],
+    stride: 40,
+    storeyOf(x) { return x >= 40 ? 1 : 0; },
+    heightAt(x) { return x >= 40 ? 4 : 0; },
+    canSee(ax, az, bx, bz) { return this.storeyOf(ax) === this.storeyOf(bx) && Math.hypot(bx - ax, bz - az) < 16; },
+    blocksMovement(cell) { return !cell || cell.wall; },
+    cellAt(x) {
+      if (x < 0 || (x >= 20 && x < 40) || x >= 60) return { wall: true };
+      return { wall: false };
+    },
+    gap(a, b) {
+      if (this.storeyOf(a.x) !== this.storeyOf(b.x)) return Infinity;
+      return Math.hypot(a.x - b.x, a.z - b.z);
+    },
+    toward(place) { return place; },
   };
 }
 
@@ -59,6 +80,16 @@ describe('silent co-op signals', () => {
     assert.ok(aimed.z < 4);
     const clamped = clampSignalPlace({ x: 80, z: 4 }, { x: 4, z: 4 }, level, 8);
     assert.ok(Math.hypot(clamped.x - 4, clamped.z - 4) <= 8.01);
+  });
+
+  it('keeps a monster-here marker on a real floor of a stacked map', () => {
+    const level = stackedLevel();
+    const from = { x: 4, z: 4 };
+    assert.deepEqual(floorPoint({ x: 6, z: 4 }, from, level), { x: 6, z: 4 });
+    assert.equal(floorPoint({ x: 44, z: 4 }, from, level), null);
+    const aimed = aimPoint({ x: 4, z: 4, yaw: -Math.PI / 2, pitch: 0, eye: 1.65 }, level, 18);
+    assert.equal(level.storeyOf(aimed.x), 0);
+    assert.ok(aimed.x < 20);
   });
 
   it('round-trips signals and drops through snapshot sanitising', () => {
@@ -110,6 +141,21 @@ describe('item sharing', () => {
     const downed = { id: 4, x: 0.4, z: 0, at: { x: 0.4, z: 0 }, downed: true };
     assert.equal(nearestHandTarget(from, [far, downed, near]).id, 2);
     assert.equal(nearestHandTarget(from, [far, downed]), null);
+  });
+
+  it('drops and hands stay on the reachable floor', () => {
+    const level = stackedLevel();
+    const upstairs = { id: 2, x: 41.2, z: 0, at: { x: 41.2, z: 0 } };
+    const beside = { id: 3, x: 1.1, z: 0, at: { x: 1.1, z: 0 } };
+    assert.equal(nearestHandTarget({ x: 0, z: 0 }, [upstairs, beside], 2.2, level).id, 3);
+    const dropped = dropPlace({ x: 19.8, z: 4, yaw: -Math.PI / 2 }, level);
+    assert.equal(level.storeyOf(dropped.x), 0);
+    const board = new DropBoard({ level, place() {}, group: null });
+    const drop = board.spawn({ kind: 'bottle', x: dropped.x, z: dropped.z });
+    assert.equal(drop.y, level.heightAt(dropped.x, dropped.z) + 0.12);
+    assert.equal(board.spawn({ kind: 'flare', x: 30, z: 4 }), null);
+    const upstairsDrop = board.spawn({ kind: 'flare', x: 44, z: 4 });
+    assert.equal(upstairsDrop.y, 4.12);
   });
 
   it('keeps dropped items until they are taken', () => {

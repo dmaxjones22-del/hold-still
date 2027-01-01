@@ -26,40 +26,52 @@ export const signalLabel = (kind) => LABELS[kind] ?? 'Ping';
  * Walk the look ray until a wall, the range limit, or a downward glance meets the floor.
  * Hosts recompute this from the sender's pose so a client cannot plant a marker across the map.
  */
+/** Keep a plan point on a real floor. A stair point stays on the storey it belongs to. */
+export function floorPoint(place, from, level) {
+  if (!place || !Number.isFinite(place.x) || !Number.isFinite(place.z)) return null;
+  const cell = level.cellAt?.(place.x, place.z);
+  if (!cell || level.blocksMovement?.(cell)) return null;
+  if (!level.storeys || !from || level.storeyOf(place.x) === level.storeyOf(from.x)) return { x: place.x, z: place.z };
+  // Looking through a hole can land on the floor below. A stair hit is kept on the half the sender is standing on
+  // only when the other half is the same step; otherwise the marker stays on the floor the ray actually reached.
+  if (level.canSee?.(from.x, from.z, place.x, place.z)) return { x: place.x, z: place.z };
+  const shared = level.toward?.(place, from);
+  if (shared && level.storeyOf(shared.x) === level.storeyOf(from.x) && !level.blocksMovement?.(level.cellAt(shared.x, shared.z))) {
+    return { x: shared.x, z: shared.z };
+  }
+  return null;
+}
+
 export function aimPoint({ x, z, yaw = 0, pitch = 0, eye = 1.65 }, level, range = SIGNAL_RANGE) {
   const dirX = -Math.sin(yaw) * Math.cos(pitch);
   const dirZ = -Math.cos(yaw) * Math.cos(pitch);
   const dirY = Math.sin(pitch);
   const step = 0.35;
+  const from = { x, z };
   let last = { x, z };
   for (let d = step; d <= range; d += step) {
     const px = x + dirX * d;
     const pz = z + dirZ * d;
     const py = eye + dirY * d;
     const floor = level.heightAt(px, pz);
-    if (py <= floor + 0.12) return { x: px, z: pz };
+    const landed = floorPoint({ x: px, z: pz }, from, level);
+    if (!landed) return last;
+    if (py <= floor + 0.12) return landed;
     if (!level.canSee(x, z, px, pz) || level.blocksMovement?.(level.cellAt(px, pz))) {
       return last;
     }
-    last = { x: px, z: pz };
+    last = landed;
   }
   return last;
 }
 
 export function clampSignalPlace(place, from, level, maxDist = SIGNAL_RANGE + 2) {
   if (!place || !Number.isFinite(place.x) || !Number.isFinite(place.z)) return null;
-  const dx = place.x - from.x;
-  const dz = place.z - from.z;
-  const dist = Math.hypot(dx, dz);
-  let x = place.x;
-  let z = place.z;
-  if (dist > maxDist) {
-    x = from.x + (dx / dist) * maxDist;
-    z = from.z + (dz / dist) * maxDist;
-  }
-  const cell = level.cellAt(x, z);
-  if (!cell || level.blocksMovement?.(cell)) return { x: from.x, z: from.z };
-  return { x, z };
+  const landed = floorPoint(place, from, level);
+  if (!landed) return { x: from.x, z: from.z };
+  const dist = level.gap?.(from, landed) ?? Math.hypot(landed.x - from.x, landed.z - from.z);
+  if (dist > maxDist) return { x: from.x, z: from.z };
+  return landed;
 }
 
 function makeMarker(kind) {

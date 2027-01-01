@@ -994,7 +994,8 @@ export class CoopSession {
     else receiver = this.remotes.get(targetId);
     if (!receiver || receiver.dead || receiver.escaped || receiver.downed) return;
     const at = receiver.at ?? receiver;
-    if (between(remote.at, at) > HAND_RANGE + 1) return;
+    const reach = this.game.level?.gap ? this.game.level.gap(remote.at, at) : between(remote.at, at);
+    if (reach > HAND_RANGE + 1) return;
     this.game._handFrom(remote, remote, slot, receiver);
   }
 
@@ -1027,7 +1028,8 @@ export class CoopSession {
     if (!target || target.taken || game.objectives.hidesFuseThings(target.kind)) return;
     if (target.kind === 'collectorNest' || target.kind === 'puppetPerch' || (target.kind === 'locker' && target.locker?.locked)) return;
     const { at } = remote;
-    if (between(at, target) > (target.reach ?? REACH) + REACH_SLACK) return;
+    const gap = target.kind === 'drop' && game.level.gap ? game.level.gap(at, target) : between(at, target);
+    if (gap > (target.reach ?? REACH) + REACH_SLACK) return;
     if (target.kind !== 'generator' && !game.level.canSee(at.x, at.z, target.x, target.z)) return;
 
     // Mission items look like ordinary ones, but the mission decides what taking them means.

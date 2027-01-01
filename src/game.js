@@ -49,7 +49,7 @@ import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById } from './campaign/chapters.js';
 import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
 import { SignalBoard, aimPoint, isSignalKind, signalLabel } from './signals.js';
-import { DropBoard, canShareItem, dropPlace, nearestHandTarget, putSlot, takeSlot } from './share.js';
+import { DROP_REACH, DropBoard, canShareItem, dropPlace, nearestHandTarget, putSlot, takeSlot } from './share.js';
 import { MIC_MAX_RADIUS, MIC_REPORT_MS, MicMonitor, micNoiseRadius } from './micNoise.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -772,11 +772,13 @@ export class Game {
     for (const thing of this.allInteractables()) {
       if (this.objectives.hidesFuseThings(thing.kind)) continue;
       if (thing.pendingSearch) continue;
-      const dx = thing.x - player.x;
-      const dz = thing.z - player.z;
-      const distance = Math.hypot(dx, dz);
+      const spot = thing.kind === 'drop' && level.toward ? level.toward(thing, player) : thing;
+      const dx = spot.x - player.x;
+      const dz = spot.z - player.z;
+      const distance = thing.kind === 'drop' && level.gap ? level.gap(player, thing) : Math.hypot(dx, dz);
       if (thing.taken || distance > (thing.reach ?? REACH)) continue;
-      if (Math.abs(level.heightAt(thing.x, thing.z) - level.heightAt(player.x, player.z)) > 1.6) continue; // on another storey
+      if (thing.kind !== 'drop' && Math.abs(level.heightAt(thing.x, thing.z) - level.heightAt(player.x, player.z)) > 1.6) continue; // on another storey
+      if (thing.kind === 'drop' && level.storeys && level.storeyOf(thing.x) !== level.storeyOf(player.x) && !(level.gap(player, thing) < DROP_REACH + 0.4)) continue;
       // Ignores pitch, so things on the floor don't need aiming at.
       const facing = distance < 0.5 ? 1 : (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / distance;
       const score = facing - distance * 0.12;
@@ -1160,7 +1162,7 @@ export class Game {
       this.audio.denied();
       return;
     }
-    const target = nearestHandTarget(player, [...coop.remotes.values()]);
+    const target = nearestHandTarget(player, [...coop.remotes.values()], undefined, this.level);
     if (!target) {
       this.hud.say('No teammate close enough to hand that to.', 2);
       this.audio.denied();
@@ -1212,7 +1214,7 @@ export class Game {
       this.audio?.denied?.();
       return null;
     }
-    const at = dropPlace(who);
+    const at = dropPlace(who, this.level);
     for (const threat of this.threats()) {
       if (threat?.feed?.(held.kind, at.x, at.z)) {
         this.hud.say('The growth takes it.', 2.2);
