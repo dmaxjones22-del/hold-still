@@ -3,18 +3,22 @@ import { loadGoreMapping, goreKillsForKind } from './goreMapping.js';
 import { preloadGorePropFiles } from './goreProps.js';
 import { loadCoopGoreKills } from './coopGoreKills.js';
 
-let preloadPromise = null;
+let preloadPromise = Promise.resolve();
+const loadedKinds = new Set();
 
 /**
  * Warm gore assets without blocking boot (safe to call multiple times).
+ * Extra mains each need their own prop subset, so kinds accumulate.
  * @param {string} monsterKind primary threat kind for prop subset
  */
 export function preloadGoreAssets(monsterKind = 'watcher') {
-  if (preloadPromise) return preloadPromise;
-  preloadPromise = (async () => {
+  const kind = monsterKind || 'watcher';
+  if (loadedKinds.has(kind)) return preloadPromise;
+  loadedKinds.add(kind);
+  preloadPromise = preloadPromise.then(async () => {
     await loadGoreMapping();
     const paths = [];
-    for (const row of goreKillsForKind(monsterKind)) {
+    for (const row of goreKillsForKind(kind)) {
       for (const ev of row.prop_events ?? []) {
         if (ev.file) paths.push(ev.file);
       }
@@ -23,9 +27,9 @@ export function preloadGoreAssets(monsterKind = 'watcher') {
       paths.length ? preloadGorePropFiles(paths) : Promise.resolve(),
       loadCoopGoreKills(),
     ]);
-  })().catch((err) => {
+  }).catch((err) => {
     console.warn('[gore] preload failed', err);
-    preloadPromise = null;
+    loadedKinds.delete(kind);
   });
   return preloadPromise;
 }

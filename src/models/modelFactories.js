@@ -11,6 +11,9 @@ import { SwarmRiggedModel } from './swarmRigged.js';
 import { playPairedKillOnAvatar } from './coopPairedKills.js';
 import { playGoreKillOnAvatar } from './coopGoreKills.js';
 import { playPossessedOnAvatar } from './coopPossessed.js';
+import {
+  applyActionTime, clipNameOf, dequantiseClipTime, survivorClipCatalog,
+} from '../net/animSync.js';
 
 const CROSSFADE = 0.2;
 
@@ -32,6 +35,7 @@ function playSurvivorClip(avatar, clip) {
   if (!avatar?.mixer || !clip?.name) return;
   if (clip.pairedPossessed) {
     if (avatar._clipName !== clip.name) playPossessedOnAvatar(avatar, clip.name, { loop: !clip.once });
+    if (clip.netTime != null) applyActionTime(avatar._current, clip.netTime, { loop: !clip.once, baseRate: 1 });
     return;
   }
   if (clip.pairedCoop) {
@@ -42,11 +46,16 @@ function playSurvivorClip(avatar, clip) {
         : playPairedKillOnAvatar(avatar, clip.name, { loop: clip.loop });
       if (!played) playSurvivorClip(avatar, { name: 'Death', once: true });
     }
+    if (clip.netTime != null) applyActionTime(avatar._current, clip.netTime, { loop: !!clip.loop, baseRate: 1 });
     return;
   }
   if (!avatar?.actions) return;
   if (avatar._clipName === clip.name) {
-    if (clip.speed != null && avatar._current) avatar._current.timeScale = clip.speed;
+    if (clip.netTime != null && avatar._current) {
+      applyActionTime(avatar._current, clip.netTime, { loop: !clip.once, baseRate: clip.speed ?? 1 });
+    } else if (clip.speed != null && avatar._current) {
+      avatar._current.timeScale = clip.speed;
+    }
     return;
   }
   avatar._clipName = clip.name;
@@ -59,23 +68,47 @@ function playSurvivorClip(avatar, clip) {
   action.clampWhenFinished = !!clip.once;
   action.fadeIn(CROSSFADE).play();
   action.timeScale = clip.speed ?? 1;
+  if (clip.netTime != null) action.time = clip.netTime;
   if (prev && prev !== action) action.crossFadeFrom(prev, CROSSFADE, false);
   avatar._current = action;
+}
+
+function networkedSurvivorClip(remote) {
+  if (!Number.isInteger(remote?.netClipI)) return null;
+  const name = clipNameOf(survivorClipCatalog(), remote.netClipI);
+  if (!name) return null;
+  const once = remote.netClipO === 1
+    || name === 'Death'
+    || name.startsWith('Surv Gore')
+    || name.startsWith('Coop ')
+    || name === 'Possessed Rise'
+    || name === 'Possessed Attack';
+  return {
+    name,
+    once,
+    netTime: dequantiseClipTime(remote.netClipT ?? 0),
+    pairedPossessed: name.startsWith('Possessed '),
+    pairedCoop: name.startsWith('Surv Gore') || name.startsWith('Coop '),
+    loop: name === 'Possessed Idle' || name === 'Possessed Walk' || !!remote._pairedKillLoop,
+  };
 }
 
 export function createWatcherModel() {
   const body = createBody('watcher', { kind: 'watcher' });
   const clouded = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.93, 0.84), fog: false });
   const pupil = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.18, 0.16, 0.14), fog: false });
-  const face = body.face;
+  // Painted eyes sit on the Head bone; keep the glow in that bone's local space so it tracks animation.
+  const head = body.mesh?.getObjectByName('Head');
+  if (!head) throw new Error('Watcher Head bone missing');
   for (const side of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(0.022, 1), clouded);
+    eye.name = side < 0 ? 'WatcherEyeL' : 'WatcherEyeR';
     eye.scale.set(0.85, 1.1, 0.6);
-    eye.position.set(side * 0.045, face.position.y + 0.02, 0.11);
+    eye.position.set(side * 0.045, 0.084, 0.152);
     const pin = new THREE.Mesh(new THREE.IcosahedronGeometry(0.008, 0), pupil);
     pin.position.z = 0.014;
     eye.add(pin);
-    body.root.add(eye);
+    head.add(eye);
   }
   return body;
 }
@@ -157,9 +190,7 @@ export function createLullabyModel() { return createBody('lullaby'); }
 export function createGrinnerModel() { return createBody('grinner'); }
 
 export function createTaxidermistModel() {
-  requireTemplate('taxidermist');
-  const body = new GlbBody('taxidermist');
-  body.frozen = 1;
+  const body = createBody('taxidermist', { kind: 'taxidermist' });
   body.setPose = () => {};
   return body;
 }
@@ -229,6 +260,10 @@ export class GlbMimicModel extends RiggedBody {
     this.rig.add(this.mesh);
     this.mixer = inst.mixer;
     this.actions = inst.actions ?? {};
+    this._playerCamera = inst.root.userData._playerCamera ?? null;
+    this._eyelids = inst.root.userData._eyelids ?? null;
+    this._gore = inst.root.userData._gore ?? null;
+    this._current = null;
     this._lastClipName = null;
     if (this._face) this.root.remove(this._face);
     this._face = attachFaceAnchor(this.root, key);
@@ -244,6 +279,7 @@ export class GlbMimicModel extends RiggedBody {
     const key = on ? MIMIC_VARIANTS[this.variant] : SURVIVOR_VARIANTS[this.variant];
     this._swap(key);
     this.blank = on ? 1 : 0;
+    this.label.visible = !on;
   }
 
   setDisguise({ name, variant = 0 }) {
@@ -258,7 +294,9 @@ export class GlbMimicModel extends RiggedBody {
   update(dt, pose) {
     super.update(dt, { ...pose, limp: this.limp ? 0.7 : 1 });
     this._flicker -= dt;
-    if (this._flicker <= 0) {
+    if (this.revealed) {
+      this.label.visible = false;
+    } else if (this._flicker <= 0) {
       this._flicker = 0.2 + Math.random() * 0.8;
       this.label.visible = Math.random() > 0.25;
     }
@@ -323,7 +361,8 @@ export class GlbRemoteBody {
     if (remote?.ragdoll || this._ragdollLock) return;
     this.mixer?.update(dt);
     const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
-    playSurvivorClip(this, resolveSurvivorClip(remote, key));
+    const special = remote?._pairedKillClip || remote?._possessedClip || remote?._playDeath;
+    playSurvivorClip(this, special ? resolveSurvivorClip(remote, key) : (networkedSurvivorClip(remote) ?? resolveSurvivorClip(remote, key)));
   }
 }
 

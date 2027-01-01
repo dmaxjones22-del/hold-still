@@ -138,6 +138,7 @@ describe('flashlight slot', () => {
     const saved = persistableGauntletSave({
       ended: false, savedBetweenLevels: true, index: 1, depth: 1,
       inventory: [FLASHLIGHT, 'battery'], battery: 0.4, party: [],
+      levels: [{ level: 1 }, { level: 2 }],
     });
     assert.deepEqual(saved.inventory, ['battery']);
   });
