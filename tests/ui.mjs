@@ -323,6 +323,26 @@ const tests = {
     });
     check('prep: shoes keep the full-body look shot', (shoesCam.shot === 'look' || shoesCam.target == null || shoesCam.target > 0.7)
       && (shoesCam.distance == null || shoesCam.distance > 3), shoesCam);
+    await page.click('[data-hpr-category="head"]');
+    await page.click('[data-cosmetic="head_tan"]');
+    await wait(400);
+    await page.click('[data-cosmetic="head_fair"]');
+    await wait(500);
+    const fairCam = await page.evaluate(() => {
+      const stage = window.holdStill.ui._prepStage;
+      const canvas = window.holdStill.ui._prepCanvas;
+      return {
+        shot: stage?.shotName, target: stage?.cam?.target, distance: stage?.cam?.distance,
+        head: window.holdStill.ui.equippedCosmetics?.head,
+        cssW: canvas?.clientWidth, cssH: canvas?.clientHeight, bufW: canvas?.width, bufH: canvas?.height,
+      };
+    });
+    check('prep: Fair keeps the full-body look shot', fairCam.head === 'head_fair'
+      && (fairCam.shot === 'look' || fairCam.target == null || fairCam.target > 0.7)
+      && (fairCam.distance == null || fairCam.distance > 3), fairCam);
+    const pr = fairCam.cssW ? fairCam.bufW / fairCam.cssW : 1;
+    check('prep: Fair preview canvas matches its layout size', !fairCam.cssW
+      || (pr >= 0.99 && Math.abs(fairCam.bufH / fairCam.cssH - pr) < 0.05), fairCam);
     await page.context().close();
   },
 
