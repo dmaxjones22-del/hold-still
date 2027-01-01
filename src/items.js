@@ -400,6 +400,7 @@ export class ActiveItems {
     let hit = false;
     for (const threat of game.threats?.() ?? [monster]) {
       if (!threat || threat.bodiless || threat.distanceTo(at) > SOUND_GRENADE_RANGE) continue;
+      if (!threat.throughWalls && !game.level?.canSee?.(at.x, at.z, threat.x, threat.z)) continue;
       if (threat.hitStun) {
         threat.hitStun(SOUND_GRENADE_SECONDS);
         hit = true;
@@ -590,7 +591,7 @@ export function useSelectedItem(game) {
       return game.toggleFlashlight();
     case 'bottle':
       audio.throwBottle();
-      world.throwBottle(game.camera.position, player.forward());
+      world.throwBottle(game.camera.position, player.forward(), player);
       break;
     case 'battery': {
       if (player.battery >= 0.999) return deny('Your flashlight is already fully charged.');

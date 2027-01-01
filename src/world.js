@@ -595,11 +595,19 @@ export class World {
     void monster;
   }
 
-  throwBottle(origin, direction) {
+  throwBottle(origin, direction, who = null) {
     const mesh = props.buildBottle();
     mesh.position.copy(origin);
     this.group.add(mesh);
-    const velocity = direction.clone().multiplyScalar(11);
+    const throwMul = who?.perkMods?.throwSpeedMul ?? 1;
+    const spread = who?.perkMods?.throwSpread ?? 0;
+    const dir = direction.clone();
+    if (spread > 0) {
+      dir.x += (Math.random() - 0.5) * 2 * spread;
+      dir.z += (Math.random() - 0.5) * 2 * spread;
+      dir.normalize();
+    }
+    const velocity = dir.multiplyScalar(11 * throwMul);
     velocity.y += 2;
     this.flying.push({ mesh, velocity, hitMonster: false });
   }

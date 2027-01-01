@@ -8,6 +8,13 @@ export const STUN_DEFAULT = 2.0;
 export const STUN_LOUD = 4.0; // sound grenade
 export const STUN_WALL_KNOCK = 5.0; // crawler knocked off a wall
 export const STUN_COOLDOWN = 6.0;
+export const COOLDOWN_STUN_MUL = 0.5;
+
+/** Half stun while the monster is still inside its 6 s hit cooldown. */
+export function cooldownStunScale(threat, game) {
+  const now = game?.seconds ?? threat?.alive ?? 0;
+  return (threat?.hitCooldownUntil ?? 0) > now ? COOLDOWN_STUN_MUL : 1;
+}
 
 const LOUD_KINDS = new Set(['soundgrenade']);
 

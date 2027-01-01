@@ -67,13 +67,13 @@ export const PERKS = {
   fieldMedic: {
     id: 'fieldMedic',
     name: 'Field Medic',
-    upside: 'Revive teammates 2× faster',
+    upside: 'Revive teammates 2× faster; a self-bandage also speeds stamina regen for 10 s',
     downside: 'Healing yourself is slower',
   },
   secondWind: {
     id: 'secondWind',
     name: 'Second Wind',
-    upside: 'Get up once after a down, before a kill animation starts',
+    upside: 'Get up once after a down, before a kill animation starts. In co-op the team shares one charge.',
     downside: 'Then you limp and leave a blood trail for the rest of the match',
   },
   packRat: {
@@ -98,7 +98,7 @@ export const PERKS = {
     id: 'coldBlooded',
     name: 'Cold Blooded',
     upside: 'Cold slows you less',
-    downside: 'Heat (Hand Warmer) helps you less',
+    downside: 'Heat helps you less',
   },
   scentless: {
     id: 'scentless',
@@ -116,7 +116,7 @@ export const PERKS = {
     id: 'steadyHands',
     name: 'Steady Hands',
     upside: 'Hold-[E] interactions are much quieter',
-    downside: 'Those interactions take longer',
+    downside: 'Those interactions take a bit longer',
   },
   lucky: {
     id: 'lucky',
@@ -160,6 +160,7 @@ const emptyMods = () => ({
   interactNoiseMul: 1,
   reviveSpeedMul: 1,
   selfHealSpeedMul: 1,
+  fieldMedic: false,
   inventorySlots: 3,
   fullLoadSpeedMul: 1,
   monsterHearMul: 1,
@@ -223,6 +224,7 @@ export function buildPerkModifiers(ids) {
       case 'fieldMedic':
         mods.reviveSpeedMul *= 2;
         mods.selfHealSpeedMul *= 0.5;
+        mods.fieldMedic = true;
         break;
       case 'secondWind':
         mods.secondWind = true;
@@ -242,7 +244,7 @@ export function buildPerkModifiers(ids) {
         break;
       case 'coldBlooded':
         mods.sense.cold *= 0.62;
-        mods.heatHelpMul *= 0.55;
+        mods.heatHelpMul *= 0.80;
         break;
       case 'scentless':
         mods.walkTrailFadeMul *= 1.8;
@@ -254,12 +256,12 @@ export function buildPerkModifiers(ids) {
         mods.crowbarStunMul *= 0.7;
         break;
       case 'steadyHands':
-        mods.interactSpeedMul *= 0.62;
+        mods.interactSpeedMul *= 0.80;
         mods.interactNoiseMul *= 0.45;
         break;
       case 'lucky':
-        mods.lootQualityMul *= 1.28;
-        mods.containerSpawnMul *= 0.72;
+        mods.lootQualityMul *= 1.50;
+        mods.containerSpawnMul *= 0.85;
         break;
       case 'ironGut':
         mods.stimDurationMul *= 1.45;
@@ -334,26 +336,42 @@ export function applyPerksToGame(game, perkIds) {
   player.perkMods = mods;
   player.batteryDrainMul = mods.batteryDrainMul ?? 1;
   player.secondWindLeft = mods.secondWind ? 1 : 0;
+  game.secondWindLeft = mods.secondWind ? 1 : 0;
   player.burstSealed = false;
   player.limp = false;
   player.bloodTrail = false;
+  player.saltsSaveLeft = 1;
   resizeInventory(player, mods.inventorySlots);
   fillStamina(player);
   return mods;
 }
 
+function secondWindCharges(game, who) {
+  if (game?.coop?.active) return game.secondWindLeft ?? 0;
+  return who?.secondWindLeft ?? 0;
+}
+
+function spendSecondWind(game, who) {
+  if (game?.coop?.active) {
+    game.secondWindLeft = Math.max(0, (game.secondWindLeft ?? 0) - 1);
+    if (game.player) game.player.secondWindLeft = game.secondWindLeft;
+    for (const remote of game.coop.remotes?.values?.() ?? []) remote.secondWindLeft = game.secondWindLeft;
+    return;
+  }
+  if (who) who.secondWindLeft = Math.max(0, (who.secondWindLeft ?? 0) - 1);
+}
+
 /** @returns {boolean} true if a catch/down was prevented (before kill animation) */
-export function trySecondWind(game) {
-  if (!game?.player?.secondWindLeft) return false;
-  game.player.secondWindLeft -= 1;
-  const { player } = game;
-  player.fidget = 0;
-  player.velocity = { x: 0, z: 0 };
-  player.stamina = Math.max(player.stamina, maxStaminaOf(player) * 0.35);
-  player.exhausted = false;
-  player.limp = true;
-  player.bloodTrail = true;
-  game.hud?.say?.('Second wind — you get up. You limp, and you leave a blood trail.', 3.8);
+export function trySecondWind(game, who = game?.player) {
+  if (!who || !secondWindCharges(game, who)) return false;
+  spendSecondWind(game, who);
+  who.fidget = 0;
+  who.velocity = { x: 0, z: 0 };
+  who.stamina = Math.max(who.stamina ?? 0, maxStaminaOf(who) * 0.35);
+  who.exhausted = false;
+  who.limp = true;
+  who.bloodTrail = true;
+  if (who === game?.player) game.hud?.say?.('Second wind — you get up. You limp, and you leave a blood trail.', 3.8);
   return true;
 }
 

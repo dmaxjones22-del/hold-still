@@ -94,7 +94,8 @@ describe('perks', () => {
     assert.ok(swing.crowbarStunMul < 0.75);
     const quiet = buildPerkModifiers(['steadyHands']);
     assert.ok(quiet.interactNoiseMul < 0.5);
-    assert.ok(quiet.interactSpeedMul < 0.7);
+    assert.ok(quiet.interactSpeedMul < 0.85);
+    assert.ok(quiet.interactSpeedMul > 0.75);
     const quick = buildPerkModifiers(['quickHands']);
     assert.ok(quiet.interactNoiseMul < quick.interactNoiseMul);
     assert.ok(quiet.interactSpeedMul < quick.interactSpeedMul);
@@ -136,7 +137,7 @@ describe('charms', () => {
       charmMods: buildCharmModifiers(['duskCloak', 'owlFeather']),
     };
     assert.ok(getSenseMul(player, 'sight') < 0.75);
-    assert.ok(getSenseMul(player, 'hearing') < 0.9);
+    assert.ok(getSenseMul(player, 'hearing') < 0.8);
   });
 
   it('pickup persists on player until escape', () => {

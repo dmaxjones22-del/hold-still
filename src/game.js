@@ -30,7 +30,8 @@ import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
 import { revealContainer, stockContainers, stockStrayCounters } from './loot/stock.js';
 import { getCharmSpawnSpots } from './loot/hidden.js';
-import { applyCharmsToPlayer, pickupCharm, tryLastBreath, trySlipFree, charmLabel } from './charms.js';
+import { applyCharmsToPlayer, pickupCharm, resolveCharmSwap, teamLootCharms, tryLastBreath, trySlipFree, charmLabel } from './charms.js';
+import { charmEquipSlots } from './progression/unlocks.js';
 import { COSMETICS, cleanEquippedCosmetics } from './cosmetics.js';
 import { tintFlashlight } from './flashlightEffects.js';
 import { setHeldFlashlightSkin } from './heldView.js';
@@ -289,6 +290,8 @@ export class Game {
         ?? uiForCharms?.equippedCharms
         ?? [])
       : (uiForCharms?.equippedCharms ?? []);
+    const charmProfile = (typeof window !== 'undefined' ? (window.holdStillProfile ?? window.holdStillUI?.profile) : null)?.get?.() ?? {};
+    this.player.charmSlots = charmEquipSlots(charmProfile.level ?? 1);
     applyCharmsToPlayer(this.player, this.weekly ? [] : equippedCharms);
     fillStamina(this.player);
     const look = cleanEquippedCosmetics(
@@ -318,7 +321,7 @@ export class Game {
     applyWeeklyHandicap(this);
     applyHandicapToGame(this, this.handicap);
     applyWeeklyPlayerMods(this);
-    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
+    stockContainers(this.world, seed, this.perkMods, teamLootCharms(this));
     stockSpecials(this.world, this.monster.kind);
     this.unknownMode = !!(this.coop?.settings?.unknown
       || (typeof window !== 'undefined' && window.holdStillUI?.selection?.unknown)
@@ -725,7 +728,7 @@ export class Game {
         || (chased && monster.weakSight && !seesYou && player.isStill && distance < 9),
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
-    this.audio.monsterHearMul = player.perkMods?.monsterHearMul ?? 1;
+    this.audio.monsterHearMul = (player.perkMods?.monsterHearMul ?? 1) * (player.charmMods?.monsterHearMul ?? 1);
     tickCharmGlint(this.charmPickups, this.seconds);
     this.audio.update(dt, {
       camera: this.camera,
@@ -1056,6 +1059,19 @@ export class Game {
     if (this.mode !== 'playing') return;
     const { player, coop } = this;
     if (coop?.active && (coop.out || coop.downed || coop.grabs?.has(coop.playerId) || coop.grab?.victimId === coop.playerId)) return;
+    if (player.pendingCharm) {
+      if (action === 'drop') {
+        if (coop?.active && !coop.isHost) coop.reportCharmSwap('leave');
+        else resolveCharmSwap(player, 'leave', this);
+        return;
+      }
+      if (typeof action === 'string' && action.startsWith('slot:')) {
+        const index = Number(action.slice(5));
+        if (coop?.active && !coop.isHost) coop.reportCharmSwap(index);
+        else resolveCharmSwap(player, index, this);
+        return;
+      }
+    }
     if (player.inventory.handleAction(action)) return;
     if (action === 'interact') {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive
@@ -1511,7 +1527,7 @@ export class Game {
     const origin = new THREE.Vector3(position.x, position.y, position.z);
     const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion);
     this.audio.throwBottle({ x: origin.x, z: origin.z });
-    if (kind === 'bottle') this.world.throwBottle(origin, direction);
+    if (kind === 'bottle') this.world.throwBottle(origin, direction, remote);
     else this.activeItems.throwItem(kind, origin, direction);
   }
 
@@ -1555,7 +1571,7 @@ export class Game {
     if (this.objectives.protects(this.player)) return;
     if (trySecondWind(this)) return;
     if (tryLastBreath(this.player, this)) return;
-    // Smelling salts in a slot: one-shot self-revive.
+    // Smelling salts: one self-save per match if a vial is carried.
     if (trySelfRevive(this)) return;
     // Slip Free only if nothing above stopped the catch. See trySlipFree.
     if (trySlipFree(this.player, this)) return;

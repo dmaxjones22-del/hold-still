@@ -415,6 +415,16 @@ export function readSnapshot(raw) {
       name: text(row.name, 18),
       left: number(row.left, 0, 8),
     })),
+    charmsTaken: list(state.charmsTaken, 8).filter((id) => typeof id === 'string' && id.length <= 40),
+    foundCharms: isObject(state.foundCharms) ? Object.fromEntries(
+      Object.entries(state.foundCharms).slice(0, 4).map(([id, ids]) => [id, list(ids, 8).filter((charm) => typeof charm === 'string' && charm.length <= 24)]),
+    ) : undefined,
+    charmIds: isObject(state.charmIds) ? Object.fromEntries(
+      Object.entries(state.charmIds).slice(0, 4).map(([id, ids]) => [id, list(ids, 4).filter((charm) => typeof charm === 'string' && charm.length <= 24)]),
+    ) : undefined,
+    pendingCharm: isObject(state.pendingCharm) ? Object.fromEntries(
+      Object.entries(state.pendingCharm).slice(0, 4).map(([id, charm]) => [id, typeof charm === 'string' ? charm.slice(0, 24) : null]),
+    ) : undefined,
     drops: list(state.drops, 24).filter((row) => isObject(row) && Number.isInteger(row.id) && canShareItem(row.kind)).map((row) => ({
       id: whole(row.id, 1, 1e9, 1),
       kind: row.kind,

@@ -6,7 +6,7 @@
 import {
   HAND_WARMER_SECONDS, ITEMS, SHEET_SECONDS, spendUse, usesLeft,
 } from './inventory.js';
-import { applyThrownHit } from './monsters/hits.js';
+import { applyThrownHit, cooldownStunScale } from './monsters/hits.js';
 import { noteRevive } from './progression/runStats.js';
 import { fillStamina, maxStaminaOf } from './stamina.js';
 
@@ -83,7 +83,7 @@ function facing(who, thing) {
 
 /** Another carried item that has been used but not used up. */
 function wornGear({ slots, charges, selected }) {
-  return slots.findIndex((kind, i) => i !== selected && kind && ITEMS[kind].uses && usesLeft(slots, charges, i) < ITEMS[kind].uses);
+  return slots.findIndex((kind, i) => i !== selected && kind && kind !== 'bandage' && ITEMS[kind].uses && usesLeft(slots, charges, i) < ITEMS[kind].uses);
 }
 
 const compass = (who, thing) => {
@@ -252,7 +252,8 @@ const USES = {
     if (!trusted && !hurt) return 'You don’t need it yet.';
     Object.assign(who, { infection: 0, exhausted: false, lungs: 1, rotSlow: 1 });
     fillStamina(who);
-    say('Better.', 2);
+    if (who.perkMods?.fieldMedic) who.medicRegenFor = 10;
+    say(who.perkMods?.fieldMedic ? 'Better. Your hands stay steady for a bit.' : 'Better.', 2);
     game.audio.burst({ at: who, duration: 0.3, freq: 1200, sweepTo: 700, type: 'bandpass', gain: 0.7 });
     return 'spend';
   },
@@ -355,5 +356,6 @@ export function strike(game, threat, from) {
     if (!game.level.canWalk(threat.x, threat.z, next.x, next.z, 0.3)) break;
     Object.assign(threat, next);
   }
-  applyThrownHit(threat, 'crowbar', threat.wildcard ? SWING.stun + 1 : SWING.stun, { at: { x: threat.x, z: threat.z }, game });
+  const stun = (threat.wildcard ? SWING.stun + 1 : SWING.stun) * cooldownStunScale(threat, game);
+  applyThrownHit(threat, 'crowbar', stun, { at: { x: threat.x, z: threat.z }, game });
 }

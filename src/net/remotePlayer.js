@@ -137,6 +137,13 @@ export class RemotePlayer {
     this.netClipT = 0;
     this.netClipO = 0;
     this.secondWindLeft = 0;
+    this.saltsSaveLeft = 1;
+    this.medicRegenFor = 0;
+    this._charmsReady = false;
+    this._lastBreathGranted = false;
+    this._slipFreeGranted = false;
+    this.pendingCharm = null;
+    this.charmSlots = 1;
     this.burstSealed = false;
     this.burstReadyAt = 0;
     this.noiseReadyAt = 0;

@@ -32,7 +32,7 @@ export const CONTAINER_TYPES = {
     empty: 0.28,
     slots: 1,
     charmEligible: false,
-    weights: { bandage: 2, battery: 3, bottle: 2, salts: 1, handwarmer: 2, sheet: 1, ducttape: 1, flare: 1 },
+    weights: { bandage: 2, battery: 3, bottle: 2, salts: 1, handwarmer: 2, sheet: 1, ducttape: 1, flare: 1, walkietalkie: 1 },
   },
   locker: {
     label: 'Storage locker',
@@ -48,7 +48,7 @@ export const CONTAINER_TYPES = {
     empty: 0.24,
     slots: 2,
     charmEligible: false,
-    weights: { bottle: 2, battery: 2, bandage: 2, flare: 1, salts: 1, airfreshener: 1, sheet: 1, musicbox: 1 },
+    weights: { bottle: 2, battery: 2, bandage: 2, flare: 1, salts: 1, airfreshener: 1, sheet: 1, musicbox: 1, walkietalkie: 1 },
   },
   medicineCabinet: {
     label: 'Medicine cabinet',
@@ -211,7 +211,7 @@ export function lootModifiers(perkMods = {}, charms = []) {
     ...(perkMods.charmIds ?? []),
   ]);
   if (charmMods?.lootQualityMul > 0) qualityMul *= charmMods.lootQualityMul;
-  else if (ids.has('rabbitsFoot') || ids.has('rabbitFoot') || perkMods.rabbitsFoot) qualityMul *= 1.12;
+  else if (ids.has('rabbitsFoot') || ids.has('rabbitFoot') || perkMods.rabbitsFoot) qualityMul *= 1.25;
   return { qualityMul, countMul, containerSpawnMul: spawnMul, salvageMul };
 }
 

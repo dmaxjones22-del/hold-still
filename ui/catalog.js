@@ -107,12 +107,12 @@ export const ITEMS = {
   flashlight: { label: 'Flashlight', description: 'Toggle the beam — F still works from any slot' },
   bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Hollow; spills a Kappa’s head-dish' },
   battery: { label: 'Battery', description: 'Refills the flashlight — keep the light on the Still One' },
-  adrenaline: { label: 'Adrenaline', description: 'Sprint burst — also refills your breath against the Tally' },
-  soundgrenade: { label: 'Sound Grenade', description: 'Big burst — stuns the Watcher and the Hollow' },
+  adrenaline: { label: 'Adrenaline', description: 'Five-second sprint burst — also refills your breath against the Tally' },
+  soundgrenade: { label: 'Sound Grenade', description: 'Stuns listeners in the open for 6 s; walls block the blast' },
   musicbox: { label: 'Music Box', description: 'Lures noise-seekers; keeps the Lullaby calm; pleases La Llorona' },
   flare: { label: 'Flare', description: 'Freezes the Still One; thrown, decoys the Moth; burns the Jorogumo nest' },
   snare: { label: 'Snare', description: 'Floor jaws — holds any monster that steps on them' },
-  salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — or throw a stun-then-frenzy cloud' },
+  salts: { label: 'Smelling Salts', description: '10 s of no blinks and no stamina drain — or throw a stun-then-frenzy cloud. Once per match they can get you up.' },
   mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic; answers Kuchisake-onna' },
   worklamp: { label: 'Work Lamp', description: 'Steadies lights — stops the Taxidermist; baits the Moth' },
   salt: { label: 'Salt', uses: 3, description: 'Pour a line spirits can’t cross; offering for La Llorona; salts the Krasue’s body' },
@@ -122,7 +122,7 @@ export const ITEMS = {
   airfreshener: { label: 'Air Freshener', uses: 3, description: 'Wipes your scent trail and confuses anything that walks in' },
   walkietalkie: { label: 'Walkie-Talkie', uses: 4, description: 'Check on your team, or listen for how close it is; exposes the Caller' },
   sheet: { label: 'Old Sheet', uses: 3, description: 'Cover a mirror, hide under it while still, or please the Banshee' },
-  ducttape: { label: 'Duct Tape', uses: 4, description: 'Tapes a doorway shut, seals a vent, patches worn gear' },
+  ducttape: { label: 'Duct Tape', uses: 3, description: 'Tapes a doorway shut, seals a vent, patches worn gear except bandages' },
   smokebomb: { label: 'Smoke Bomb', uses: 2, description: 'Thrown smoke hides you, wipes scent and confuses' },
   bandage: { label: 'Bandage', uses: 2, description: 'Gets a downed teammate straight up; steadies you and clears the Rot' },
 };
@@ -134,12 +134,12 @@ export const PERKS = [
   { id: 'quickHands', name: 'Quick Hands', upside: 'Faster interactions', downside: 'Louder interactions' },
   { id: 'deepLungs', name: 'Deep Lungs', upside: 'Hold breath longer', downside: 'Recovering breath is slower and louder' },
   { id: 'strongArm', name: 'Strong Arm', upside: 'Throw farther and harder', downside: 'Less accurate aim' },
-  { id: 'fieldMedic', name: 'Field Medic', upside: 'Revive teammates 2× faster', downside: 'Healing yourself is slower' },
-  { id: 'secondWind', name: 'Second Wind', upside: 'Get up once after a down, before a kill animation', downside: 'Then you limp and leave a blood trail' },
+  { id: 'fieldMedic', name: 'Field Medic', upside: 'Revive teammates 2× faster; a self-bandage speeds stamina regen', downside: 'Healing yourself is slower' },
+  { id: 'secondWind', name: 'Second Wind', upside: 'Get up once after a down; co-op shares one charge', downside: 'Then you limp and leave a blood trail' },
   { id: 'packRat', name: 'Pack Rat', upside: '+1 inventory slot', downside: 'Slower when carrying a full load' },
   { id: 'featherweight', name: 'Featherweight', upside: 'Move faster', downside: '−1 inventory slot' },
   { id: 'faintSoul', name: 'Faint Soul', upside: 'Spirits sense your soul from ~30% closer', downside: 'Soul Candles burn out quicker for you' },
-  { id: 'coldBlooded', name: 'Cold Blooded', upside: 'Cold slows you less', downside: 'Heat like the Hand Warmer helps you less' },
+  { id: 'coldBlooded', name: 'Cold Blooded', upside: 'Cold slows you less', downside: 'Heat helps you less' },
   { id: 'scentless', name: 'Scentless', upside: 'Walking trail fades fast', downside: 'Sprinting leaves a stronger trail' },
   { id: 'sureSwing', name: 'Sure Swing', upside: 'Wider Crowbar timing window', downside: 'Shorter stun' },
   { id: 'steadyHands', name: 'Steady Hands', upside: 'Hold-[E] interactions are much quieter', downside: 'Those interactions take longer' },
@@ -149,8 +149,8 @@ export const PERKS = [
 ];
 
 export const CHARMS = [
-  { id: 'rabbitsFoot', name: "Rabbit's Foot", blurb: 'Slightly better container loot.' },
-  { id: 'owlFeather', name: 'Owl Feather', blurb: 'Sound-hunters hear you a little less.' },
+  { id: 'rabbitsFoot', name: "Rabbit's Foot", blurb: 'Better container loot. A teammate carrying one helps the search too.' },
+  { id: 'owlFeather', name: 'Owl Feather', blurb: 'Sound-hunters hear you less, and you hear monsters farther.' },
   { id: 'driedLavender', name: 'Dried Lavender', blurb: 'Scent and blood trackers lose your trail faster.' },
   { id: 'crackedLens', name: 'Cracked Lens', blurb: 'Fakes show their tell sooner.' },
   { id: 'emberStone', name: 'Ember Stone', blurb: 'Cold slows and chills you less.' },
@@ -160,7 +160,7 @@ export const CHARMS = [
   { id: 'lastBreath', name: 'The Last Breath', blurb: 'Once per match, a killing grab misses.' },
   { id: 'emberKeeper', name: 'Ember Keeper', blurb: 'Flashlight drains 20% slower. Low-battery flicker lasts twice as long.' },
   { id: 'slipFree', name: 'Slip Free', blurb: 'Once per round, break a catch nothing else stopped and sprint for 3 seconds.' },
-  { id: 'ghostTread', name: 'Ghost Tread', blurb: 'Sprinting is 40% quieter. Crouching is nearly silent.' },
+  { id: 'ghostTread', name: 'Ghost Tread', blurb: 'Sprinting is 40% quieter. Crouching is nearly silent. Hearing is reduced, but less than Owl Feather.' },
 ];
 
 export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';

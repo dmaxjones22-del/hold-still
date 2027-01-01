@@ -92,8 +92,8 @@ export const PERK_UNLOCKS = {
 export const SHOP_ITEMS = {
   bottle: { marks: 40, level: 1 },
   battery: { marks: 35, level: 1 },
-  ducttape: { marks: 30, level: 2 },
-  salts: { marks: 45, level: 2 },
+  ducttape: { marks: 45, level: 2 },
+  salts: { marks: 60, level: 2 },
   bandage: { marks: 40, level: 3 },
   flare: { marks: 55, level: 3 },
   adrenaline: { marks: 50, level: 3 },
@@ -109,7 +109,7 @@ export const SHOP_ITEMS = {
   crowbar: { marks: 70, level: 8 },
   smokebomb: { marks: 75, level: 11 },
   soulcandle: { marks: 85, level: 12 },
-  walkietalkie: { marks: 90, level: 14 },
+  walkietalkie: { marks: 50, level: 8 },
 };
 
 export const LOADOUT_SLOTS_AT_LEVEL = 10;
@@ -178,12 +178,12 @@ export const LEVEL_UNLOCKS = {
   5: ['Quick Hands perk · Snare, Hand Warmer'],
   6: ['Pack Rat perk · Circle Salt, Hand Mirror · Rust jacket'],
   7: ['Featherweight perk · Music Box, Sheet'],
-  8: ['Field Medic perk · Crowbar'],
+  8: ['Field Medic perk · Crowbar · Walkie-Talkie'],
   9: ['Scentless perk'],
   10: ['Second Wind perk · second starting-loadout slot'],
   11: ['Smoke Bomb in the shop'],
   12: ['Steady Hands perk · Soul Candle'],
-  14: ['Walkie-Talkie in the shop'],
+  14: ['Cold Blooded perk'],
   15: ['Second charm slot · 10% bonus Marks on escapes'],
   16: ['Faint Soul perk'],
   18: ['Lucky perk'],

@@ -25,7 +25,7 @@ export const CHARMS = {
     id: 'rabbitsFoot',
     name: "Rabbit's Foot",
     idea: 'luck',
-    blurb: 'Slightly better container loot.',
+    blurb: 'Better container loot. Any teammate carrying one helps the whole search.',
     weight: 100,
     depth: 0.15,
   },
@@ -33,7 +33,7 @@ export const CHARMS = {
     id: 'owlFeather',
     name: 'Owl Feather',
     idea: 'hearing',
-    blurb: 'Sound-hunters hear you a little less.',
+    blurb: 'Sound-hunters hear you less, and you hear monsters from farther.',
     weight: 80,
     depth: 0.22,
   },
@@ -116,7 +116,7 @@ export const CHARMS = {
     id: 'ghostTread',
     name: 'Ghost Tread',
     idea: 'gauntlet',
-    blurb: 'Sprinting is 40% quieter and crouching is nearly silent. Sound-hunters struggle to track you. Same in every mode.',
+    blurb: 'Sprinting is 40% quieter and crouching is nearly silent. Sound-hunters hear you less, but not as little as a dedicated hearing charm. Same in every mode.',
     weight: 0,
     depth: 1,
     gauntletOnly: true,
@@ -146,6 +146,7 @@ const emptyCharmMods = () => ({
   slipFree: false,
   sprintNoiseMul: 1,
   crouchNoiseMul: 1,
+  monsterHearMul: 1,
 });
 
 /** Per-player (not team-merged). */
@@ -156,10 +157,11 @@ export function buildCharmModifiers(ids) {
     if (!id) continue;
     switch (id) {
       case 'rabbitsFoot':
-        mods.lootQualityMul *= 1.12;
+        mods.lootQualityMul *= 1.25;
         break;
       case 'owlFeather':
-        mods.sense.hearing *= 0.86;
+        mods.sense.hearing *= 0.75;
+        mods.monsterHearMul *= 1.25;
         break;
       case 'driedLavender':
         mods.sense.scent *= 0.72;
@@ -194,7 +196,7 @@ export function buildCharmModifiers(ids) {
       case 'ghostTread':
         mods.sprintNoiseMul *= 0.6;
         mods.crouchNoiseMul *= 0.12;
-        mods.sense.hearing *= 0.5;
+        mods.sense.hearing *= 0.7;
         break;
       default:
         break;
@@ -207,10 +209,26 @@ export function applyCharmsToPlayer(player, charmIds) {
   const ids = [...new Set((charmIds ?? []).map(cleanCharmId).filter(Boolean))];
   const mods = buildCharmModifiers(ids);
   if (!player) return mods;
+  const started = player._charmsReady === true;
   player.charmIds = ids;
   player.charmMods = mods;
-  player.lastBreathLeft = mods.lastBreath ? 1 : 0;
-  player.slipFreeLeft = mods.slipFree ? 1 : 0;
+  // Finding another charm must not refill a spent Last Breath or Slip Free.
+  if (!started) {
+    player.lastBreathLeft = mods.lastBreath ? 1 : 0;
+    player.slipFreeLeft = mods.slipFree ? 1 : 0;
+    player._lastBreathGranted = !!mods.lastBreath;
+    player._slipFreeGranted = !!mods.slipFree;
+    player._charmsReady = true;
+  } else {
+    if (mods.lastBreath && !player._lastBreathGranted) {
+      player.lastBreathLeft = 1;
+      player._lastBreathGranted = true;
+    }
+    if (mods.slipFree && !player._slipFreeGranted) {
+      player.slipFreeLeft = 1;
+      player._slipFreeGranted = true;
+    }
+  }
   player.batteryDrainMul = (player.perkMods?.batteryDrainMul ?? 1) * (mods.batteryDrainMul ?? 1);
   const max = maxStaminaOf(player);
   if ((player.stamina ?? 0) > max) player.stamina = max;
@@ -218,9 +236,23 @@ export function applyCharmsToPlayer(player, charmIds) {
   return mods;
 }
 
+export function charmSlotsOf(player) {
+  if (Number.isInteger(player?.charmSlots) && player.charmSlots > 0) return player.charmSlots;
+  return Math.max(1, (player?.charmIds ?? []).length || 1);
+}
+
+/** Combined Rabbit's Foot from every survivor, so a guest's charm still raises loot. */
+export function teamLootCharms(game) {
+  const ids = [...(game?.player?.charmIds ?? [])];
+  for (const row of game?.coop?.roster ?? []) ids.push(...(row.charmIds ?? []));
+  for (const remote of game?.coop?.remotes?.values?.() ?? []) ids.push(...(remote.charmIds ?? []));
+  return [...new Set(ids.map(cleanCharmId).filter(Boolean))];
+}
+
 /** True if this grab was cancelled before a kill animation. */
 export function tryLastBreath(player, game) {
   if (!player?.lastBreathLeft) return false;
+  if (player.charmMods && !player.charmMods.lastBreath) return false;
   player.lastBreathLeft -= 1;
   player.fidget = 0;
   player.velocity = { x: 0, z: 0 };
@@ -240,6 +272,7 @@ export function tryLastBreath(player, game) {
  */
 export function trySlipFree(player, game) {
   if (!player?.slipFreeLeft) return false;
+  if (player.charmMods && !player.charmMods.slipFree) return false;
   player.slipFreeLeft -= 1;
   player.fidget = 0;
   player.exhausted = false;
@@ -317,20 +350,68 @@ export function disposeCharmPickups(game) {
   game.charmPickups = [];
 }
 
-export function pickupCharm(game, pickup) {
-  const player = game?.player;
+function rememberFound(player, id) {
+  player.runFoundCharms = [...new Set([...(player.runFoundCharms ?? []), id])];
+  player.heldCharmIds = [...new Set([...(player.heldCharmIds ?? []), id])];
+}
+
+function takeCharm(game, player, pickup, ids) {
+  pickup.taken = true;
+  if (pickup.mesh) pickup.mesh.visible = false;
+  rememberFound(player, pickup.charmId);
+  applyCharmsToPlayer(player, ids);
+  game?.hud?.say?.(`Charm found: ${charmLabel(pickup.charmId)}`, 3.4);
+  game?.audio?.tone?.({ type: 'sine', from: 660, to: 880, duration: 0.28, gain: 0.28, echo: 0.2 });
+}
+
+function swapPrompt(player, id) {
+  const held = (player.charmIds ?? []).map((charmId, i) => `${i + 1} ${charmLabel(charmId)}`).join(', ');
+  return `Charms full. ${held}. Press a number to swap in ${charmLabel(id)}, or X to leave it.`;
+}
+
+export function pickupCharm(game, pickup, who = game?.player) {
+  const player = who;
   if (!player || !pickup || pickup.taken) return false;
   const id = cleanCharmId(pickup.charmId);
   if (!id) return false;
-  pickup.taken = true;
-  if (pickup.mesh) pickup.mesh.visible = false;
-  player.runFoundCharms = [...new Set([...(player.runFoundCharms ?? []), id])];
-  player.heldCharmIds = [...new Set([...(player.heldCharmIds ?? []), id])];
-  const next = [...new Set([...(player.charmIds ?? []), id])];
-  applyCharmsToPlayer(player, next);
-  game.hud?.say?.(`Charm found: ${charmLabel(id)}`, 3.4);
-  game.audio?.tone?.({ type: 'sine', from: 660, to: 880, duration: 0.28, gain: 0.28, echo: 0.2 });
+  if ((player.charmIds ?? []).includes(id)) {
+    pickup.taken = true;
+    if (pickup.mesh) pickup.mesh.visible = false;
+    rememberFound(player, id);
+    game?.hud?.say?.(`Already carrying ${charmLabel(id)}.`, 2.6);
+    return id;
+  }
+  const current = [...new Set((player.charmIds ?? []).map(cleanCharmId).filter(Boolean))];
+  const cap = charmSlotsOf(player) + 1;
+  if (current.length >= cap) {
+    player.pendingCharm = { id, pickup };
+    const line = swapPrompt(player, id);
+    if (player === game?.player) game?.hud?.say?.(line, 5);
+    else game?.coop?.tell?.(player.id, line, 5);
+    return 'pending';
+  }
+  takeCharm(game, player, pickup, [...current, id]);
   return id;
+}
+
+/** `choice` is a 0-based charm index to replace, or `'leave'` to keep the current set. */
+export function resolveCharmSwap(player, choice, game) {
+  const pending = player?.pendingCharm;
+  if (!pending?.pickup || pending.pickup.taken) {
+    if (player) player.pendingCharm = null;
+    return false;
+  }
+  if (choice === 'leave' || choice === 'drop') {
+    player.pendingCharm = null;
+    game?.hud?.say?.(`Left ${charmLabel(pending.id)}.`, 2.2);
+    return true;
+  }
+  const ids = [...new Set((player.charmIds ?? []).map(cleanCharmId).filter(Boolean))];
+  if (!Number.isInteger(choice) || choice < 0 || choice >= ids.length) return false;
+  ids[choice] = pending.id;
+  player.pendingCharm = null;
+  takeCharm(game, player, pending.pickup, ids);
+  return true;
 }
 
 /** Escape: keep every charm held this run. Death: newly found ones are not persisted. */
