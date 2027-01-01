@@ -73,13 +73,14 @@ export async function loadFurniture(onProgress) {
     catalog = await readJson('assets/models/furniture/furniture.json');
     const models = catalog.models;
     let done = 0;
-    for (const spec of models) {
+    // The menu waits on this. Loading one model at a time makes a slow network hold the title screen for minutes.
+    await Promise.all(models.map(async (spec) => {
       const gltf = await readModel(spec.file);
       prepare(gltf.scene, spec);
       templates.set(spec.id, gltf.scene);
       done += 1;
       onProgress?.(done / models.length);
-    }
+    }));
     return catalog;
   })();
   try {
