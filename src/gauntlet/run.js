@@ -1,5 +1,5 @@
 import { CHAPTER_COUNT } from '../campaign/chapters.js';
-import { cleanCompletedChapters } from '../campaign/progress.js';
+import { campaignUnion } from '../campaign/progress.js';
 import { maxedProfileEnabled, unlockAllEnabled } from '../progression/config.js';
 import { boardForPlayers, GAUNTLET_CONQUEROR, GAUNTLET_LEVELS } from './config.js';
 import { generateGauntletRun } from './generate.js';
@@ -8,7 +8,7 @@ export function isGauntletUnlocked(profile, opts = {}) {
   const unlockAll = opts.unlockAll ?? unlockAllEnabled();
   const maxed = opts.maxed ?? maxedProfileEnabled();
   if (unlockAll || maxed) return true;
-  const done = new Set(cleanCompletedChapters(profile?.completedChapters));
+  const done = new Set(campaignUnion(profile));
   return done.has(CHAPTER_COUNT);
 }
 
@@ -22,7 +22,7 @@ export function emptyGauntletStats() {
 
 export function cleanGauntletStats(raw) {
   const base = emptyGauntletStats();
-  if (!raw || typeof raw !== 'object') return base;
+  if (!raw || typeof raw !== 'object') return { ...base, badges: [], title: '', rewardedDepth: 0, weeklyCosmetics: [] };
   for (const board of ['solo', 'duo', 'squad']) {
     const d = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(raw.bestDepth?.[board]) || 0)));
     const c = Math.max(0, Math.floor(Number(raw.fullClears?.[board]) || 0));
@@ -30,6 +30,19 @@ export function cleanGauntletStats(raw) {
     base.fullClears[board] = c;
   }
   base.conqueror = raw.conqueror === true;
+  const badges = [];
+  for (const id of Array.isArray(raw.badges) ? raw.badges : []) {
+    if (typeof id === 'string' && id.length <= 32 && !badges.includes(id)) badges.push(id);
+  }
+  base.badges = badges;
+  base.title = raw.title === 'Unbroken' || raw.title === 'Conqueror' || raw.title === 'Gauntlet Conqueror' ? 'Unbroken' : '';
+  base.badges = base.badges.map((id) => (id === 'party_conqueror' ? 'unbrokenParty' : id));
+  base.rewardedDepth = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(raw.rewardedDepth) || 0)));
+  base.weeklyCosmetics = Array.isArray(raw.weeklyCosmetics) ? raw.weeklyCosmetics.map(String).slice(0, 40) : [];
+  const clears = base.fullClears.solo + base.fullClears.duo + base.fullClears.squad;
+  const depth = Math.max(base.bestDepth.solo, base.bestDepth.duo, base.bestDepth.squad);
+  base.winCount = clears > 0 ? clears : ((base.conqueror || depth >= GAUNTLET_LEVELS) ? 1 : 0);
+  base.unbrokenWin = base.winCount > 0 ? Math.min(5, base.winCount) : 0;
   return base;
 }
 
@@ -42,6 +55,10 @@ export function recordGauntletDepth(stats, { board, depth, escapedLevel100 }) {
     next.fullClears[b] += 1;
     next.conqueror = true;
   }
+  next.badges = [...(stats?.badges ?? next.badges ?? [])];
+  next.title = stats?.title || next.title || '';
+  next.rewardedDepth = stats?.rewardedDepth || next.rewardedDepth || 0;
+  next.weeklyCosmetics = [...(stats?.weeklyCosmetics ?? next.weeklyCosmetics ?? [])];
   return next;
 }
 
@@ -59,8 +76,8 @@ export function startGauntletRun({ seed, players = 1, weekly = false, modifiers 
     depth: 0,
     cleanEscapes: 0,
     activeMs: 0,
-    alive: Array.from({ length: n }, (_, i) => i),
     party: cleaned.length ? cleaned : (n <= 1 ? [{ id: 0, name: 'solo' }] : []),
+    alive: cleaned.length ? cleaned.map((p) => p.id) : Array.from({ length: n }, (_, i) => i),
     inventory: [],
     battery: 1,
     ended: false,
@@ -126,6 +143,7 @@ export function persistableGauntletSave(run) {
     activeMs: run.activeMs || 0,
     alive: [...(run.alive ?? [])],
     inventory: [...(run.inventory ?? [])].filter((kind) => kind && kind !== 'flashlight'),
+    rewardedDepth: Math.max(0, Math.floor(Number(run.rewardedDepth) || 0)),
     ...(Math.floor(Number(run.inventorySlots) || 0) > 0
       ? { inventorySlots: Math.floor(Number(run.inventorySlots)) }
       : {}),
@@ -209,8 +227,53 @@ export function gauntletPartyCheck(run, lobbyPlayers = []) {
   };
 }
 
+/** Night is underway: the between-night checkpoint is no longer valid. */
+export function beginGauntletNight(run) {
+  if (!run || run.ended) return run;
+  return { ...run, savedBetweenLevels: false, nightStarted: true };
+}
+
 /** Mid-level quit or a wipe: the save is gone so a reload cannot undo the death. */
 export function wipeGauntletOnDeath(run) {
   if (!run) return { ended: true, won: false, midLevelQuit: true, savedBetweenLevels: false };
   return { ...run, ended: true, won: false, midLevelQuit: true, savedBetweenLevels: false };
+}
+
+/** Compact co-op room settings so guests start the same night as the host. */
+export function gauntletRoomSettings(run) {
+  if (!run || typeof run !== 'object' || run.ended) return null;
+  if (run.seed == null || !Number.isFinite(Number(run.seed))) return null;
+  return {
+    seed: run.seed >>> 0,
+    index: Math.max(0, Math.floor(Number(run.index) || 0)),
+    depth: Math.max(0, Math.floor(Number(run.depth) || 0)),
+    weekly: !!run.weekly,
+    modifiers: [...(run.modifiers ?? [])],
+    players: Math.min(4, Math.max(1, Math.floor(Number(run.players) || 1))),
+    inventory: [...(run.inventory ?? [])],
+    battery: Number.isFinite(run.battery) ? run.battery : 1,
+    alive: [...(run.alive ?? [])],
+    party: cleanGauntletParty(run.party),
+  };
+}
+
+export function runFromGauntletSettings(settings, saved = null) {
+  if (!settings || settings.seed == null) return null;
+  const run = startGauntletRun({
+    seed: settings.seed,
+    players: settings.players || 1,
+    weekly: !!settings.weekly,
+    modifiers: settings.modifiers ?? [],
+    party: settings.party ?? saved?.party ?? null,
+  });
+  run.index = Math.max(0, Math.floor(Number(settings.index) || 0));
+  run.depth = Math.max(0, Math.floor(Number(settings.depth) || 0));
+  if (Array.isArray(settings.inventory)) run.inventory = [...settings.inventory];
+  if (Number.isFinite(settings.battery)) run.battery = settings.battery;
+  if (Array.isArray(settings.alive) && settings.alive.length) run.alive = [...settings.alive];
+  if (saved && saved.seed === run.seed && (saved.index || 0) === run.index) {
+    if (saved.inventory?.length) run.inventory = [...saved.inventory];
+    if (Number.isFinite(saved.battery)) run.battery = saved.battery;
+  }
+  return run;
 }

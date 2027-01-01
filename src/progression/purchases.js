@@ -20,6 +20,7 @@ export function canUnlockPerk(profile, id) {
   if (profile.unlockedPerks.includes(id)) return { ok: false, reason: 'owned' };
   const spec = perkUnlockSpec(id);
   if (!spec) return { ok: false, reason: 'locked' };
+  if (id === 'unbroken') return { ok: false, reason: 'gauntlet' };
   if (unlockAllEnabled()) return { ok: true, cost: 0 };
   const level = profile.level ?? 1;
   if (level < spec.level) return { ok: false, reason: 'level', need: spec.level };

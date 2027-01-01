@@ -4,7 +4,7 @@
  * Systems remain in src/cosmetics.js, src/prepRoom.js, src/cosmeticView.js and HoldStillUI.
  */
 import { PERKS, CHARMS, ico, esc, clock } from './catalog.js';
-import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, SLOT_NAMES as COS_SLOT_NAMES, cosmeticsForSlot, colorToHex, defaultColorForSlot, TROPHY_DEFS } from '../src/cosmetics.js';
+import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, SLOT_NAMES as COS_SLOT_NAMES, cosmeticsForSlot, colorToHex, defaultColorForSlot, TROPHY_DEFS, unbrokenWinLevel } from '../src/cosmetics.js';
 import { CHAIN_PLACES, cleanHungTrophies, ownedTrophyIds, trophyProgress } from '../src/trophies.js';
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { SHOP_ITEMS, LEVEL_UNLOCKS, MAX_LEVEL, PERK_SLOT_UNLOCK_LEVELS } from '../src/progression/config.js';
@@ -116,6 +116,25 @@ function cosmeticStatus(c, u) {
 
 // Remember only the visible appearance category across re-renders.
 let appearanceSlot = 'jacket';
+function pixelImg(src, alt, cls) {
+  return '<img class="' + cls + '" src="' + src + '" alt="' + esc(alt) + '" style="image-rendering:pixelated">';
+}
+
+function campaignHonorHtml(s) {
+  const badges = s.campaignRewards?.badges ?? [];
+  const title = s.campaignRewards?.title === 'Survivor'
+    ? pixelImg('/assets/models/cosmetics/campaign/titles/survivor_profile_2x.png', 'Survivor', 'campaign-title')
+    : '';
+  const badgeHtml = badges.map((id) => {
+    const coop = id === 'campaign_coop';
+    const file = coop ? 'campaign_coop_128.png' : 'campaign_128.png';
+    return pixelImg('/assets/models/cosmetics/campaign/badges/' + file, coop ? 'Campaign Co-op' : 'Campaign Solo', 'campaign-badge');
+  }).join('');
+  const gauntlet = s.gauntlet?.title ? '<p class="hpr-note">Title: ' + esc(s.gauntlet.title) + '</p>' : '';
+  if (!title && !badgeHtml && !gauntlet) return '';
+  return '<div class="campaign-honors">' + title + badgeHtml + '</div>' + gauntlet;
+}
+
 function lookPanel(vm) {
   const equipped = vm.equipped ?? {};
   const preview = vm.preview ?? {};
@@ -133,9 +152,9 @@ function lookPanel(vm) {
   return '<div class="hpr-cats" aria-label="Appearance categories" role="group">' +
     ['head', 'hair', 'face', 'jacket', 'pants', 'shoes', 'gloves'].filter(s => slots.includes(s)).map(cat).join('') +
     '<div class="hpr-cat-label">Accessories</div>' +
-    ['hat', 'glasses', 'backpack', 'neck', 'cloak', 'chest', 'shoulder', 'arm'].filter(s => slots.includes(s)).map(cat).join('') + '</div>' +
+    ['hat', 'glasses', 'backpack', 'neck', 'cloak', 'chest', 'shoulder', 'arm', 'torch'].filter(s => slots.includes(s)).map(cat).join('') + '</div>' +
     '<div class="hpr-looks">' + picker + slots.map(slot => {
-      const options = cosmeticsForSlot(slot).map(c => {
+      const options = cosmeticsForSlot(slot, { wins: unbrokenWinLevel(vm.snap) }).map(c => {
         const equippedHere = equipped[slot] === c.id;
         const on = shown(slot) === c.id;
         const u = unlocks[c.id] ?? { ok: false };
@@ -441,6 +460,7 @@ export function renderProfilePage(vm) {
     '<section class="hpr-panel hpr-static">' + head('01', 'Survivor') +
     '<label class="field"><span>Player name</span><input id="hs-profile-name" maxlength="18" value="' + esc(vm.playerName) + '"></label>' +
     '<div class="hpr-level-row"><b>Level ' + esc(s.level ?? 1) + '</b><span class="hpr-marks">' + esc(s.marks ?? 0) + ' Marks</span></div>' +
+    campaignHonorHtml(s) +
     (s.xpToNext != null ? xpBar(s) : '<p class="hpr-note">' + esc(s.xp ?? 0) + ' XP</p>') +
     '<p class="hpr-note">' + esc(s.xp ?? 0) + ' total XP</p></section>' +
     '<section class="hpr-panel hpr-static hpr-account">' + head('02', 'Account') + auth + '</section>' +

@@ -7,6 +7,7 @@ import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.
 import { isCoopPossessedLoaded, loadCoopPossessed } from './coopPossessed.js';
 import { skinTexture } from '../textures.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
+import { MAIN_IDS } from '../gauntlet/config.js';
 
 export const COOP_PAIRED_KEY = 'survivor-paired-kills';
 export const COOP_POSSESSED_KEY = 'survivor-possessed';
@@ -418,8 +419,10 @@ export function templateFaceY(key) {
   return box.max.y - box.min.y * 0.08;
 }
 
-export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionId = null }) {
-  const keys = new Set(monsterId === 'wendigo' ? [] : [monsterId]);
+/** GLB keys for a main-roster monster, including multi-file bodies (Lantern, Twins, Wendigo, …). */
+export function addMonsterKeys(keys, monsterId) {
+  if (!monsterId) return keys;
+  if (monsterId !== 'wendigo') keys.add(monsterId);
   if (monsterId === 'lantern') {
     keys.delete('lantern');
     keys.add('lantern-man');
@@ -450,6 +453,13 @@ export function keysForRun({ monsterId, wildcardIds = [], coop = false, missionI
     keys.add('shuck');
     keys.add('shuck-half');
   }
+  return keys;
+}
+
+export function keysForRun({ monsterId, wildcardIds = [], extraMainIds = [], coop = false, missionId = null }) {
+  const keys = new Set();
+  addMonsterKeys(keys, monsterId);
+  for (const id of extraMainIds) addMonsterKeys(keys, id);
   for (const id of wildcardIds) {
     if (id === 'collector') {
       keys.add('collector');
@@ -569,19 +579,30 @@ export function getModelDebugSnapshot() {
   return { entries };
 }
 
-/** Load every GLB this run needs (parallel). Rejects if any asset is still missing after retries. */
-export async function ensureRunModels(game, onProgress) {
-  let wildcardIds = [...(game.wildcardIds ?? []), ...(game.extraMainIds ?? [])];
-  // Co-op guests do not roll wildcards locally; preload the pool so host snapshots can spawn any threat.
+/** IDs this run must have GLBs for, including extra mains and co-op guest preloads. */
+export function runModelRequest(game) {
+  let wildcardIds = [...(game.wildcardIds ?? [])];
+  let extraMainIds = [...(game.extraMainIds ?? [])];
+  // Co-op guests do not roll threats locally; preload the stray pool so host snapshots can spawn any stray.
+  // Extra mains are main-roster monsters: load the ones this night named, or every candidate if the night is not bound yet.
   if (game.coop?.active && !game.coop.isHost) {
     wildcardIds = [...new Set([...wildcardIds, ...WILDCARD_POOL])];
+    if ((game.gauntletRun || game.gauntletLevel) && extraMainIds.length === 0 && !game.gauntletLevel) {
+      extraMainIds = [...MAIN_IDS];
+    }
   }
-  const keys = keysForRun({
+  return {
     monsterId: game.monster?.kind ?? 'watcher',
     wildcardIds,
+    extraMainIds,
     coop: Boolean(game.coop?.active),
     missionId: game.objectives?.mission ?? null,
-  });
+  };
+}
+
+/** Load every GLB this run needs (parallel). Rejects if any asset is still missing after retries. */
+export async function ensureRunModels(game, onProgress) {
+  const keys = keysForRun(runModelRequest(game));
   await loadKeys(keys, onProgress);
 }
 
