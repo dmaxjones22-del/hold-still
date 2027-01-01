@@ -1,8 +1,8 @@
 // The Rot. It doesn't chase anyone. It spreads over the floor, walls and ceiling in slow waves, leaning towards warmth and
 // noise, swallows what is lying about, and drags under whoever stands in it too long.
 //
-// It lives on the map's own grid: a cell is either growing or it isn't, so it costs next to nothing to think about, and
-// guests in co-op only need the list of cells.
+// It lives on the map's own grid: a cell is either growing or it isn't, so it costs next to nothing to think about.
+// Guests get a compact bit mask of grown cells, plus a short index list for older co-op clients.
 import { SIDES } from '../level.js';
 import { isInventoryItem, isMissionItem } from '../inventory.js';
 import { between, pick } from './common.js';
@@ -12,12 +12,12 @@ import { cry } from './sounds.js';
 
 const SEEDS = 2;
 const SEED_FROM_START = 14;
-const WAVE_SECONDS = 5;
-const MOST_PER_WAVE = 4;
-/** It never takes more of the building than this. */
-const MOST_OF_FLOOR = 0.45;
-/** However big the building, no more than this, or the list of cells would not fit in one co-op message. */
-export const MOST_CELLS = 900;
+/** Seconds between growth waves. Anger still shortens the wait. */
+export const WAVE_SECONDS = 8;
+export const LEAST_PER_WAVE = 1;
+export const MOST_PER_WAVE = 3;
+/** Old co-op guests only read this many cell indices. Newer guests use the bit mask. */
+export const LEGACY_CELL_LIST = 1000;
 const CLEAR_OF_START = 5;
 const GROW_SECONDS = 8;
 const NOISE_SECONDS = 12;
@@ -136,9 +136,8 @@ export class Rot extends PartyWalker {
   spread(party) {
     const { level } = this;
     this.noises = this.noises.filter((noise) => noise.until > this.alive);
-    const room = Math.min(MOST_CELLS, Math.floor(level.floor.length * MOST_OF_FLOOR)) - this.cells.size;
     const spreadMul = this.handicapSpreadMul ?? 1;
-    const count = Math.min(room, MOST_PER_WAVE, Math.max(1, Math.round((1 + Math.floor(this.alive / 80) + Math.round(this.anger)) * spreadMul)));
+    const count = Math.min(MOST_PER_WAVE, Math.max(LEAST_PER_WAVE, Math.round((1 + Math.floor(this.alive / 80) + Math.round(this.anger)) * spreadMul)));
     const [start] = level.find('S');
     const pull = [
       ...party.map((s) => ({ x: s.x, z: s.z, weight: 1 + (this.game?.worldEffects?.heatOf(s) ?? 0) * 2 })),
@@ -217,18 +216,50 @@ export class Rot extends PartyWalker {
   }
 
   netState() {
-    return { cells: [...this.cells.keys()].map((cell) => this.order.get(cell)) };
+    const cells = [...this.cells.keys()].map((cell) => this.order.get(cell)).filter((i) => Number.isInteger(i));
+    return {
+      cells: cells.length > LEGACY_CELL_LIST ? cells.slice(0, LEGACY_CELL_LIST) : cells,
+      bits: encodeCellBits(cells, this.level.floor.length),
+    };
   }
 
-  applyNet({ cells }) {
-    if (!cells) return;
-    const now = new Set(cells.map((i) => this.level.floor[i]).filter(Boolean));
+  applyNet({ cells, bits } = {}) {
+    const indices = decodeCellBits(bits, this.level.floor.length) ?? cells;
+    if (!indices) return;
+    const now = new Set(indices.map((i) => this.level.floor[i]).filter(Boolean));
     for (const cell of this.cells.keys()) if (!now.has(cell)) this.cells.delete(cell);
     for (const cell of now) if (!this.cells.has(cell)) this.cells.set(cell, 0.05);
   }
 
   isComingFor(player) {
     return player.infection > 0.5;
+  }
+}
+
+/** Pack floor indices into a base64 bit mask so a full map still fits in one co-op snapshot. */
+export function encodeCellBits(indices, floorCount) {
+  const bytes = new Uint8Array(Math.ceil(Math.max(0, floorCount) / 8));
+  for (const i of indices ?? []) {
+    if (!Number.isInteger(i) || i < 0 || i >= floorCount) continue;
+    bytes[i >> 3] |= 1 << (i & 7);
+  }
+  let bin = '';
+  for (const byte of bytes) bin += String.fromCharCode(byte);
+  return btoa(bin);
+}
+
+export function decodeCellBits(bits, floorCount) {
+  if (typeof bits !== 'string' || !bits || !(floorCount > 0)) return null;
+  try {
+    const bin = atob(bits);
+    const out = [];
+    for (let i = 0; i < floorCount; i++) {
+      const byte = bin.charCodeAt(i >> 3);
+      if (byte & (1 << (i & 7))) out.push(i);
+    }
+    return out;
+  } catch {
+    return null;
   }
 }
 
