@@ -8,8 +8,12 @@ import { hashSeed, mulberry32, pickAvoiding, shuffleInPlace } from './rng.js';
 import { WILDCARD_POOL, compatibleWildcards } from '../monsters/wildcard.js';
 import { VARIANT_UNLOCKS, parentOf } from '../monsters/families.js';
 
-function gauntletMainIds() {
-  const extras = VARIANT_UNLOCKS.filter((spec) => spec.role === 'main').map((spec) => spec.id);
+function shippedVariantIds(role) {
+  return VARIANT_UNLOCKS.filter((spec) => spec.role === role).map((spec) => spec.id);
+}
+
+function gauntletMainIds(extraMains = []) {
+  const extras = extraMains.filter((id) => id && !MAIN_IDS.includes(id));
   return extras.length ? [...MAIN_IDS, ...extras] : MAIN_IDS;
 }
 
@@ -59,12 +63,12 @@ function pickStrays(mainId, extras, { max, chance, rand, after80, mission, allow
   return ids;
 }
 
-function pickExtraMains(primary, level, rand, previousMains, after80, mission, rollExtra = rollExtraMainCount) {
+function pickExtraMains(primary, level, rand, previousMains, after80, mission, rollExtra = rollExtraMainCount, mainIds = MAIN_IDS) {
   const extraCount = rollExtra(level, [rand(), rand(), rand(), rand()]);
   const extras = [];
   const avoid = new Set([primary, ...(previousMains ?? [])]);
   for (let i = 0; i < extraCount; i++) {
-    const pool = gauntletMainIds().filter((id) => !avoid.has(id));
+    const pool = mainIds.filter((id) => !avoid.has(id));
     shuffleInPlace(pool, rand);
     let picked = null;
     for (const id of pool) {
@@ -73,7 +77,7 @@ function pickExtraMains(primary, level, rand, previousMains, after80, mission, r
         break;
       }
     }
-    if (!picked && after80) picked = pool[0] ?? pickAvoiding(gauntletMainIds(), rand, [...avoid]);
+    if (!picked && after80) picked = pool[0] ?? pickAvoiding(mainIds, rand, [...avoid]);
     if (!picked) break;
     extras.push(picked);
     avoid.add(picked);
@@ -105,8 +109,10 @@ function rollExtraMainCountFromSlots(level, rolls, slotsFn) {
  * Unique mains; unique maps while the pool lasts; modes never back-to-back.
  * Pairings stay fair for the whole run.
  */
-export function generateGauntletRun(seed, { weekly = false, modifiers = [], tables = null, levelCount = GAUNTLET_LEVELS, unlockedStrays = [] } = {}) {
-  const strayPool = [...WILDCARD_POOL.filter((id) => !parentOf(id)), ...unlockedStrays.filter((id) => parentOf(id))];
+export function generateGauntletRun(seed, { weekly = false, modifiers = [], tables = null, levelCount = GAUNTLET_LEVELS, unlockedStrays = [], unlockedMains = [] } = {}) {
+  const strayExtras = weekly ? shippedVariantIds('stray') : unlockedStrays;
+  const mainExtras = weekly ? shippedVariantIds('main') : unlockedMains;
+  const strayPool = [...WILDCARD_POOL.filter((id) => !parentOf(id)), ...strayExtras.filter((id) => parentOf(id))];
   const strayCap = tables?.strayCapForLevel ?? strayCapForLevel;
   const strayChance = tables?.strayChanceForLevel ?? strayChanceForLevel;
   const extraSlots = tables?.extraMainSlotsForLevel ?? extraMainSlotsForLevel;
@@ -118,7 +124,7 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
   const total = Math.max(1, Math.floor(Number(levelCount) || GAUNTLET_LEVELS));
   const numeric = typeof seed === 'number' ? seed >>> 0 : hashSeed(String(seed));
   const rand = mulberry32(numeric);
-  const mainIds = gauntletMainIds();
+  const mainIds = gauntletMainIds(mainExtras);
   const firstMains = uniqueThenCycle(mainIds, rand, total);
   const firstMaps = uniqueThenCycle(MAP_IDS, rand, total);
   const firstModes = shuffleNoAdjacent(MISSION_IDS, rand, total);
@@ -134,7 +140,7 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
       const fair = MISSION_IDS.filter((id) => !avoid.has(id) && isFairCombo([primary], [], id, { after80 }));
       if (fair.length) mission = fair[Math.floor(rand() * fair.length)];
     }
-    const extras = pickExtraMains(primary, n, rand, prev?.mains, after80, mission, rollExtra);
+    const extras = pickExtraMains(primary, n, rand, prev?.mains, after80, mission, rollExtra, mainIds);
     const chance = strayChance(n);
     const max = strayCap(n);
     let strays = pickStrays(primary, extras, { max, chance, rand, after80, mission, allowedPool: strayPool });

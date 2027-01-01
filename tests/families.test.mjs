@@ -12,6 +12,8 @@ import { DUMMY_MAIN_VARIANT, DUMMY_STRAY_VARIANT } from './fixtures/dummy-varian
 import { freePlayUnlocks } from '../src/campaign/progress.js';
 import { unlockedStrayVariants } from '../src/campaign/strays.js';
 import { subclassVariant } from '../src/monsters/variant.js';
+import { generateGauntletRun } from '../src/gauntlet/generate.js';
+import { startGauntletRun } from '../src/gauntlet/run.js';
 
 const LIVE_MAINS = MONSTERS.map((m) => m.id);
 const LIVE_STRAYS = STRAYS.map((m) => m.id);
@@ -94,5 +96,17 @@ describe('monster families', () => {
     assert.deepEqual(unlockedStrayVariants([]), []);
     assert.ok(unlockedVariantIds([8], { role: 'stray' }).includes(DUMMY_STRAY_VARIANT.id));
     assert.equal(VARIANT_UNLOCKS.some((row) => row.id === DUMMY_MAIN_VARIANT.id), true);
+
+    const lockedPlan = generateGauntletRun('variant-lock', { levelCount: 40 });
+    assert.equal(lockedPlan.levels.some((lv) => lv.mains.includes(DUMMY_MAIN_VARIANT.id)), false);
+    const openPlan = generateGauntletRun('variant-lock', { levelCount: 40, unlockedMains: [DUMMY_MAIN_VARIANT.id] });
+    assert.equal(openPlan.levels.some((lv) => lv.mains.includes(DUMMY_MAIN_VARIANT.id)), true);
+    const weeklyPlan = generateGauntletRun('variant-lock', { weekly: true, levelCount: 40 });
+    assert.equal(weeklyPlan.levels.some((lv) => lv.mains.includes(DUMMY_MAIN_VARIANT.id)), true);
+
+    const lockedRun = startGauntletRun({ seed: 'variant-lock', profile: { completedChapters: [1] } });
+    assert.equal(lockedRun.levels.some((lv) => lv.mains.includes(DUMMY_MAIN_VARIANT.id)), false);
+    const openRun = startGauntletRun({ seed: 'variant-lock', profile: { completedChapters: [1, 4] } });
+    assert.equal(openRun.levels.some((lv) => lv.mains.includes(DUMMY_MAIN_VARIANT.id)), true);
   });
 });
