@@ -11,6 +11,7 @@ export function dressMoor(D, scene) {
   kit.many(new THREE.OctahedronGeometry(1), paint(0x6a6c64, { flatShading: true }), caps, false);
   D.props('%', ['heather', 'pasture', 'moor', 'bog', 'ruin'], (k, c) => { k.group.rotation.y = 0; hedge(k, c, D, R(1.5, 1.9)); });
   // Bog pools, sheep, standing stones, thorn trees.
+  D.whole(D.cells('bog', '='));
   D.props('=', 'bog', (k) => { k.mesh(new THREE.CircleGeometry(1, 11), paint(0x10201e, { roughness: 0.04, metalness: 0.4 }), 0, 0.03, 0, { rx: -Math.PI / 2, shadow: false }).scale.set(1.15, 1, 1); for (let i = 0; i < 5; i++) k.box(0.03, R(0.6, 1.2), 0.03, C.green, R(-1, 1), 0, R(-0.9, 0.9), { rz: R(-0.2, 0.2) }); });
   D.props('=', ['pasture', 'heather', 'stones', 'street', 'moor'], (k) => { k.group.rotation.y = R(0, 6); k.mesh(new THREE.IcosahedronGeometry(0.5, 1), paint(0x98968a, { roughness: 1 }), 0, 0.72, 0).scale.set(0.8, 0.8, 1.25); k.box(0.24, 0.26, 0.34, C.black, 0, 0.8, 0.72); for (const s of [-1, 1]) { for (const z of [-0.35, 0.35]) k.box(0.08, 0.4, 0.08, C.black, s * 0.2, 0, z); k.box(0.16, 0.05, 0.07, C.black, s * 0.18, 0.98, 0.64); k.ball(0.022, glow(0xc8d8a0, 1.5), s * 0.09, 0.95, 0.9); } });
   D.props('%', 'stones', (k) => k.box(R(0.8, 1.1), R(2.2, 3.4), R(0.45, 0.7), C.stone, 0, -0.1, 0, { ry: R(-0.5, 0.5), rz: R(-0.12, 0.12) }));

@@ -57,7 +57,7 @@ export class ColdOne extends PartyWalker {
     for (let dr = -reach; dr <= reach; dr++) {
       for (let dc = -reach; dc <= reach; dc++) {
         const cell = level.at(here.row + dr, here.col + dc);
-        if (!cell || level.blocksMovement(cell) || between(cell, this) > CHILL_RANGE) continue;
+        if (!cell || cell.phantom || level.blocksMovement(cell) || between(cell, this) > CHILL_RANGE) continue;
         const warm = this.game?.worldEffects?.heatAt(cell) ?? 0;
         chill.set(cell, Math.min(1 - warm, (chill.get(cell) ?? 0) + CHILL_RATE * dt));
       }

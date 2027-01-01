@@ -97,7 +97,8 @@ async function startRound(host, guest) {
 
 /** Puts a player somewhere, on their own page and on the host's record of them. */
 async function place(host, page, spot) {
-  await page.evaluate(({ x, z }) => Object.assign(window.holdStill.game.player, { x, z }), spot);
+  // Don't return the player: Playwright serializing it stalls the page for seconds.
+  await page.evaluate(({ x, z }) => { Object.assign(window.holdStill.game.player, { x, z }); }, spot);
   if (page === host) return;
   const id = await page.evaluate(() => window.holdStill.coop.playerId);
   await host.evaluate(([who, { x, z }]) => window.holdStill.coop.remotes.get(who).moveTo(x, z), [id, spot]);

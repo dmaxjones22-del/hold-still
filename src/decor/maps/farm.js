@@ -57,7 +57,7 @@ export function dressFarm(D, scene) {
   const vane = D.mover(mill.x, 9, mill.z + 0.4, 0, (k) => { k.ball(0.18, C.dark, 0, 0, 0); for (let i = 0; i < 10; i++) k.box(0.3, 1.5, 0.04, C.steel, Math.sin(i * 0.628) * 0.95, Math.cos(i * 0.628) * 0.95 - 0.75, 0, { rz: -i * 0.628, ry: 0.4 }); }); D.tick((dt, time) => { vane.rotation.z += dt * (0.7 + Math.sin(time * 0.2) * 0.5); });
   D.props('=', ['well', 'yard', 'orchard'], (k) => { k.box(1.8, 0.55, 0.7, C.steel, 0, 0.1, 0); k.box(1.6, 0.03, 0.5, C.black, 0, 0.62, 0); });
   D.props('%', 'yard', (k) => { k.tube(0.8, 0.8, 1.2, paint(0xa88a40), 0, 0.8, 0, { rx: Math.PI / 2, sides: 12 }); });
-  const grass = []; for (const c of level.floor) { if (!c.sky || ['corn', 'heart', 'well'].includes(D.type(c))) continue; for (let i = 0; i < 2; i++) { const s = R(0.8, 1.6); grass.push(placed(c.x + R(-1, 1), 0, c.z + R(-1, 1), R(0, 6), s, s, s)); } } kit.many(tuft(), paint(0x5c6832, { roughness: 1, side: THREE.DoubleSide }), grass, false);
+  const grass = []; for (const c of level.floor) { if (!c.sky || ['corn', 'heart', 'well'].includes(D.type(c))) continue; if (c.col >= (map.old ?? 99) && c.col % 2) continue; for (let i = 0; i < (c.col >= (map.old ?? 99) ? 1 : 2); i++) { const s = R(0.8, 1.6); grass.push(placed(c.x + R(-1, 1), 0, c.z + R(-1, 1), R(0, 6), s, s, s)); } } kit.many(tuft(), paint(0x5c6832, { roughness: 1, side: THREE.DoubleSide }), grass, false);
   D.litter('orchard', 3, (k) => barrel(k, C.wood)); D.litter('heart', 3, (k) => { k.ball(0.26, paint(0xb0662a), 0, 0.2, 0); k.box(0.05, 0.12, 0.05, C.green, 0, 0.42, 0); }, { gap: 1.5 }); D.litter('yard', 8, (k) => { k.ball(R(0.2, 0.32), paint(0xb0662a), 0, 0.2, 0); }, { gap: 6 });
   void crate; void pines;
 }

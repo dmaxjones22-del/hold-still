@@ -70,7 +70,7 @@ import { Banshee } from './banshee.js';
 import { Krasue } from './krasue.js';
 import { Jorogumo } from './jorogumo.js';
 import { Kappa } from './kappa.js';
-import { WILDCARD_POOL, wildcardScale } from './wildcard.js';
+import { AFFINITY, WILDCARD_POOL, wildcardScale } from './wildcard.js';
 import { Monster as LegacyMonster } from '../monster.js';
 
 const DEFAULT_ID = 'hollow';
@@ -423,7 +423,8 @@ export function setMonster(game, id, { force = false } = {}) {
 function spawnWildcardMonster(game, id, { extraMain = false } = {}) {
   const entry = anyEntry(id);
   if (!entry) return null;
-  if (!extraMain && !WILDCARD_POOL.includes(entry.id) && !DISABLED_STRAYS.includes(entry.id)) return null;
+  // Cut strays stay out of the random pool, but ?wildcard= still has to spawn them.
+  if (!extraMain && !WILDCARD_POOL.includes(entry.id) && !DISABLED_STRAYS.includes(entry.id) && !Object.hasOwn(AFFINITY, entry.id)) return null;
   // Those with `ownKill` are shown doing it themselves. The rest leave the kill view to the main monster.
   const monster = entry.make({
     level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason, monster.ownKill ? monster : undefined),

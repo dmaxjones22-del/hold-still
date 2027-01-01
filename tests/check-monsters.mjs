@@ -164,7 +164,8 @@ function drop(items, kind, { x, z }) {
 
 // ---------------------------------------------------------------- long runs
 
-for (const map of [null, ...Object.values(MAPS)]) {
+const onlyMap = process.env.MAP; // MAP=hospital node tests/check-monsters.mjs checks one map
+for (const map of onlyMap ? [MAPS[onlyMap]] : [null, ...Object.values(MAPS)]) {
   for (const kind of Object.keys(KINDS)) {
     const name = `${map?.id ?? 'original'}/${kind}`;
     const { level, monster, player, items, step, caught } = setup(kind, map);
@@ -193,6 +194,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
           player.z += ((path[0].z - player.z) / far) * move;
           stride += move;
           if (far < 0.1) path.shift();
+          if (level.cross(player)) path = [];
         }
         if (stride > 1.5) {
           stride = 0;
@@ -205,7 +207,7 @@ for (const map of [null, ...Object.values(MAPS)]) {
       }
 
       assert(Number.isFinite(monster.x + monster.z + monster.heading), `${name}: position is not a number`);
-      const jump = between(monster, was);
+      const jump = between(level.fold(monster, was.x), was); // taking the stairs moves it on the plan, not in the building
       // Taxidermist swaps between posed decoys; Grinner blink-jumps. Both teleport.
       // The Rot has no body: its place is whichever patch is nearest.
       if (!['taxidermist', 'grinner', 'twins', 'rot', 'echo', 'wendigo', 'shuck'].includes(kind)) {
@@ -264,7 +266,8 @@ function findThroughWall(level, loudness = 18) {
         const occ = soundOcclusion(level, cell.x, cell.z, far.x, far.z);
         if (occ.path !== 'wall') continue;
         const dist = Math.hypot(cell.x - far.x, cell.z - far.z);
-        const muted = hearingRange('watcher', loudness * occ.transmission);
+        const heard = soundOcclusion(level, cell.x, cell.z, far.x, far.z, { pierceKind: 'watcher' });
+        const muted = hearingRange('watcher', loudness * heard.transmission);
         if (dist > muted && dist < openRange) return { a: cell, throughWall: far };
       }
     }
@@ -306,7 +309,9 @@ function findWallAndDoor(level, loudness = 18) {
         const occ = soundOcclusion(level, cell.x, cell.z, far.x, far.z);
         if (occ.path !== 'wall') continue;
         const dist = Math.hypot(cell.x - far.x, cell.z - far.z);
-        const muted = hearingRange('watcher', loudness * occ.transmission);
+        // Hearing applies the Watcher's pierce, so the pair has to stay muted after that too.
+        const heard = soundOcclusion(level, cell.x, cell.z, far.x, far.z, { pierceKind: 'watcher' });
+        const muted = hearingRange('watcher', loudness * heard.transmission);
         if (dist > muted && dist < openRange) {
           throughWall = far;
           break;
@@ -1157,8 +1162,9 @@ check('hearing: walls mute footsteps that an open doorway still carries', () => 
   const distWall = between(listener, behindWall);
   // Loud enough in open air, quiet enough once the wall multiplies loudness.
   const loudness = 18;
+  const heardOcc = soundOcclusion(level, listener.x, listener.z, behindWall.x, behindWall.z, { pierceKind: 'watcher' });
   assert.ok(distWall < hearingRange('watcher', loudness));
-  assert.ok(distWall > hearingRange('watcher', loudness * wallOcc.transmission));
+  assert.ok(distWall > hearingRange('watcher', loudness * heardOcc.transmission));
 
   game.makeNoise(behindWall.x, behindWall.z, loudness);
   assert.equal(monster.state, 'patrol', 'closed wall should hide a moderate footstep');

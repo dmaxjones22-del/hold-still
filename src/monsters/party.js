@@ -81,7 +81,7 @@ export class PartyWalker extends Walker {
     }
     if (!this.goal) {
       const someone = party.length && Math.random() < 0.55 ? pick(party) : null;
-      const near = someone ? this.level.floor.filter((cell) => between(cell, someone) < WANDER_NEAR && between(cell, someone) > 4) : [];
+      const near = someone ? this.level.floor.filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x) && between(cell, someone) < WANDER_NEAR && between(cell, someone) > 4) : [];
       this.goal = near.length ? pick(near) : this.wanderSpot(party[0] ?? this);
     }
     const { x, z } = this.goal;

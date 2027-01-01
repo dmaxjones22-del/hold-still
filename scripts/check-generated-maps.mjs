@@ -16,7 +16,7 @@ for (const [id, make] of Object.entries(GENERATORS)) {
       for (const c of level.floor) if (!d.has(c)) throw new Error('unreachable floor');
       for (const f of level.find('F')) if (!SIDES.some(([r, k]) => level.at(f.row + r, f.col + k)?.char === '#')) throw new Error('cabinet off wall');
       if (level.find('X')[0].row !== level.rows - 1) throw new Error('exit wall');
-      if (level.find('*').length > 8) throw new Error('too many lamps');
+      for (let i = 0; i < (level.storeys?.length ?? 1); i++) if (level.find('*').filter((c) => level.storeyOf(c.x) === i).length > 8) throw new Error('too many lamps');
       for (const c of level.floor) {
         if (c.top - level.heightAt(c.x, c.z) < 1.9) throw new Error(`low ceiling in ${c.zone.floor}`);
         for (const [r, k] of SIDES) { const n = level.at(c.row + r, c.col + k); if (!n || level.blocksMovement(n)) continue; const mx = (c.x + n.x) / 2, mz = (c.z + n.z) / 2, e = .02; const s = Math.abs(level.heightAt(mx - k * e, mz - r * e) - level.heightAt(mx + k * e, mz + r * e)); if (s > .45) throw new Error(`ledge ${s.toFixed(2)} at ${c.char}${n.char} ${c.row},${c.col}`); }

@@ -18,6 +18,9 @@ import { generateMine } from './mine.js';
 import { generateSchool } from './school.js';
 import { generateSubway } from './subway.js';
 import { generateWarehouse } from './warehouse.js';
+import { expanded } from './expand.js';
+import { withFloors } from './floors.js';
+import { shareStrays } from './stack.js';
 import { addStrays } from './strays.js';
 
 /** One generator per map id. */
@@ -41,5 +44,5 @@ export const MONSTER_FOR_MAP = {
 
 export const GENERATORS = Object.fromEntries(Object.entries(MAKERS).map(([id, make]) => [
   id,
-  (seed) => Object.assign(addStrays(make(seed)), { monster: MONSTER_FOR_MAP[id] }),
+  (seed) => withFloors(Object.assign(shareStrays(addStrays(expanded(id, make)(seed))), { monster: MONSTER_FOR_MAP[id] })),
 ]));

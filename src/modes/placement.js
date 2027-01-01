@@ -10,7 +10,7 @@ export function walkDistances(level, from) {
   const queue = [from];
   for (const cell of queue) {
     for (const [dr, dc] of SIDES) {
-      const next = level.at(cell.row + dr, cell.col + dc);
+      const next = level.step(cell, dr, dc);
       if (!next || dist.has(next) || level.blocksMovement(next)) continue;
       dist.set(next, dist.get(cell) + 1);
       queue.push(next);
@@ -41,11 +41,11 @@ export function spreadSpots(level, count, { avoid = [], minFromStart = 4 } = {})
       if (chosen.includes(cell)) continue;
       let score = Infinity;
       for (const map of maps) score = Math.min(score, map.get(cell) ?? 0);
-      for (const spot of chosen) score = Math.min(score, walkDistances(level, spot).get(cell) ?? 0);
       if (score > bestScore) { best = cell; bestScore = score; }
     }
     if (!best) break;
     chosen.push(best);
+    maps.push(walkDistances(level, best)); // measured once, not again for every cell
   }
   return chosen;
 }
@@ -68,7 +68,7 @@ export function splitsFloor(level, cells) {
   const seen = new Set([open[0]]);
   for (const cell of seen) {
     for (const [dr, dc] of SIDES) {
-      const next = level.at(cell.row + dr, cell.col + dc);
+      const next = level.step(cell, dr, dc);
       if (next && !cells.has(next) && !level.blocksMovement(next)) seen.add(next);
     }
   }

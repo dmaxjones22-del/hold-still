@@ -184,7 +184,7 @@ const SURFACES = {
   wardConcreteWall: tall(paint(tiles([104, 104, 96], 128, 80, { grout: -26 }), tallBand(0, 0.16, 'rgb(52,52,48)')), { stain: 'rgba(16,14,8,.33)' }),
   wardBrick: tall(tiles([98, 62, 50], 32, 12, { offset: true, grout: -34, vary: 14 }), { stain: 'rgba(12,16,10,.33)' }),
   wardVinyl: floor(checks([128, 136, 122], [112, 122, 110], 64), { stain: 'rgba(34,38,26,.25)', roughness: 0.38 }),
-  wardTerrazzo: floor(paint(plain([136, 128, 112]), clods([136, 128, 112], 420, 3, 34)), { stain: 'rgba(36,28,18,.22)', roughness: 0.32 }),
+  wardTerrazzo: floor(paint(plain([136, 128, 112]), clods([136, 128, 112], 420, 3, 34)), { stain: 'rgba(36,28,18,.09)', roughness: 0.32 }),
   theatreFloor: floor(tiles([116, 134, 126], 32, 32, { grout: -34 }), { stain: 'rgba(44,20,14,.22)', roughness: 0.35 }),
   wardConcrete: floor(clods([92, 90, 82], 90, 26, 7), { stain: 'rgba(20,16,10,.12)', count: 6, roughness: 0.7 }),
   wardCeiling: floor(paint(tiles([142, 142, 128], 64, 64, { grout: -62, vary: 9 })), { stain: 'rgba(74,52,24,.3)', count: 5, roughness: 1 }),
