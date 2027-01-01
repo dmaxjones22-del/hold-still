@@ -80,6 +80,8 @@ describe('survivor ragdoll simulation', () => {
     const floorY = level.heightAt(start.x, start.z);
     for (let i = 0; i < 90; i++) stepRagdoll(doll, 1 / 30);
     assert.ok(hipsAboveFloor(doll, floorY, 0.25), 'hips fell through the floor');
+    const { skinnedMinY } = await import('../src/models/floorClamp.js');
+    assert.ok(skinnedMinY(body.mesh) >= floorY - 0.02, 'ragdoll mesh stayed above the floor');
     const box = ragdollAabb(doll);
     assert.ok(box.maxY - box.minY < 3, 'doll exploded');
     freezeRagdoll(doll);
