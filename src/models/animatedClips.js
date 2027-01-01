@@ -310,7 +310,7 @@ export function resolveAnimatedMonsterClip(kind, threat) {
         return { name: 'Stalk', speed: Math.min(2, (threat.speed ?? 1.4) / 1.39) };
       }
       if (st === 'alert' || st === 'search') return { name: 'Investigate', once: true };
-      if ((threat.speed ?? 0) > WALK_AT) return { name: 'Patrol', speed: Math.min(2, (threat.speed ?? 1.25) / 0.28) };
+      if ((threat.speed ?? 0) > WALK_AT) return { name: 'Patrol', speed: Math.min(2, (threat.speed ?? 1.6) / 0.28) };
       return { name: IDLE };
     case 'taxidermist':
       if (st === 'work' || threat.working) return { name: 'Working' };

@@ -383,7 +383,7 @@ check('specials match the monster', () => {
   const wanted = {
     watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
     mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
-    anesthetist: ['salts', 'sheet'],
+    // Anesthetist counters are not guaranteed; checked below.
     taxidermist: ['worklamp'], grinner: ['salts'],
     wraith: ['salt'], mourner: ['airfreshener'], cold: ['soulcandle'], inquisitor: ['soundgrenade'],
     sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
@@ -394,6 +394,9 @@ check('specials match the monster', () => {
     const visible = [...new Set(items.filter((item) => !item.taken).map((item) => item.kind))];
     for (const kind of list) assert.ok(visible.includes(kind), `${monster} missing ${kind}`);
   }
+  const before = items.map((item) => item.taken);
+  stockSpecials(world, 'anesthetist');
+  assert.deepEqual(items.map((item) => item.taken), before, 'anesthetist does not force salts or sheet');
 });
 
 check('watcher matches original hold-still safety', () => {

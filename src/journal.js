@@ -54,7 +54,7 @@ export const JOURNAL_MONSTERS = [
   { id: 'twins', name: 'The Twins', blurb: 'Watcher and Hunter. Keep eyes on the Watcher. Mirror or stun it to blind the link.' },
   { id: 'moth', name: 'The Moth', blurb: 'Drawn to light. Kill your beam, or throw a flare as a decoy or place a work lamp as bait.' },
   { id: 'lullaby', name: 'The Lullaby', blurb: 'A music box keeps it calm. Wind the main box, or set down a spare for about 18 seconds.' },
-  { id: 'anesthetist', name: 'The Anesthetist', blurb: 'Floods connected rooms with sleeping gas. Leave the haze. An Old Sheet slows the drowse; Smelling Salts wake a sleeper.' },
+  { id: 'anesthetist', name: 'The Anesthetist', blurb: 'Floods connected rooms with sleeping gas. Leave the haze. An Old Sheet or Smelling Salts only help if you brought them or found them.' },
   { id: 'taxidermist', name: 'The Taxidermist', blurb: 'Posed figures; one moves only in the flicker. A work lamp steadies the lights so it cannot move.' },
   { id: 'grinner', name: 'The Grinner', blurb: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.' },
   { id: 'wraith', name: 'The Wraith', blurb: 'Deaf, blind, and walls don’t stop it. It feels souls nearby, draws itself up, then flies. Pour salt, step aside late, or light a soul candle.' },

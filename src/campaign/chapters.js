@@ -57,9 +57,9 @@ const RAW = [
     story: "A closed carnival cinema still runs one reel. Nell's name is in the credits — last until morning.",
   },
   {
-    monster: 'anesthetist', mission: 'supply', mapId: 'hospital', extraItem: 'salts',
-    teaches: 'Leave rooms filled with sleeping gas; an Old Sheet slows the drowse, and Smelling Salts wake anyone who falls asleep',
-    story: 'The doctor on Nell\'s list still walks Mercy Ward. His letter says the vents hiss, then a green haze fills the rooms they feed. Leave those rooms. An Old Sheet slows the drowse. If someone falls asleep and starts to snore, Smelling Salts wake them before he follows the sound.',
+    monster: 'anesthetist', mission: 'supply', mapId: 'hospital',
+    teaches: 'Leave rooms filled with sleeping gas',
+    story: 'The doctor on Nell\'s list still walks Mercy Ward. His letter says the vents hiss, then a green haze fills the rooms they feed. Leave those rooms. An Old Sheet or Smelling Salts only help if you brought them or found them.',
   },
   {
     monster: 'wraith', mission: 'dawn', mapId: 'asylum', extraItem: 'salt',

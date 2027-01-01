@@ -8,11 +8,14 @@ import { cry } from './sounds.js';
 
 /** Starting values for playtesting. */
 export const ANESTHETIST = Object.freeze({
-  rooms: 3,
+  roomsMin: 2,
+  roomsMax: 3,
   opening: 8,
-  releaseSeconds: 3.2,
-  holdSeconds: 26,
-  cooldownSeconds: 16,
+  releaseSeconds: 3,
+  holdSeconds: 20,
+  clearSeconds: 3,
+  cooldownSeconds: 15,
+  sealChance: 1 / 3,
   buildPerSecond: 0.09,
   sheetMul: 0.42,
   recoverPerSecond: 0.14,
@@ -20,14 +23,22 @@ export const ANESTHETIST = Object.freeze({
   snoreLoudness: 42,
   snoreEvery: 1.5,
   grabRange: 1.25,
-  patrolSpeed: 1.25,
-  stalkSpeed: 2.55,
+  patrolSpeed: 1.6,
+  stalkSpeed: 2.6,
+  sleeperHuntSpeed: 4.3,
+  sightRange: 8,
+  walkHear: 8,
+  sprintHear: 20,
   wakeRange: 2.4,
-  maxCells: 360,
+  maxCells: 1400,
   startClear: 10,
 });
 
-const SPEED = { patrol: ANESTHETIST.patrolSpeed, stalk: ANESTHETIST.stalkSpeed };
+const SPEED = {
+  patrol: ANESTHETIST.patrolSpeed,
+  stalk: ANESTHETIST.stalkSpeed,
+  sleeper: ANESTHETIST.sleeperHuntSpeed,
+};
 
 export function sheetSlows(who) {
   return (who?.sheetFor ?? 0) > 0;
@@ -202,32 +213,60 @@ function safeRoomCells(game) {
   return cell ? new Set([cell]) : new Set();
 }
 
-/** Pick a few connected rooms away from the start. Host-only. */
-export function pickGasRooms(level, game = null, avoid = null) {
+/** Doorways and the first cells beyond them. A sealed release fills every one of these. */
+export function exitsOf(level, gas) {
+  const exits = new Set();
+  for (const cell of gas) {
+    for (const [dr, dc] of SIDES) {
+      const next = level.at(cell.row + dr, cell.col + dc);
+      if (!walkable(level, next) || gas.has(next)) continue;
+      exits.add(next);
+    }
+  }
+  return exits;
+}
+
+function sealExits(level, cells) {
+  for (const cell of exitsOf(level, cells)) cells.add(cell);
+  return cells;
+}
+
+/** Pick 2–3 connected rooms away from the start. Host-only. Door cells stay gassed so no release has a clean route. */
+export function pickGasRooms(level, game = null, avoid = null, { seal = false, roomCount = null } = {}) {
   const [start] = level.find('S');
   const rooms = roomsOf(level);
   const blocked = safeRoomCells(game);
+  const want = roomCount ?? (Math.random() < 0.5 ? ANESTHETIST.roomsMin : ANESTHETIST.roomsMax);
   const usable = rooms
     .map((members, i) => ({ i, members }))
     .filter(({ members }) => members.some((cell) => between(cell, start) > ANESTHETIST.startClear && !blocked.has(cell)));
+  let cells = null;
   if (usable.length >= 2) {
     const far = usable.filter(({ members }) => !avoid || members.every((cell) => between(cell, avoid) > 8));
     const seed = pick((far.length ? far : usable).map((row) => row.i));
     const chosen = [seed];
     const frontier = [...neighboursOf(level, rooms, seed)];
-    while (chosen.length < ANESTHETIST.rooms && frontier.length) {
+    while (chosen.length < want && frontier.length) {
       const next = frontier.shift();
       if (chosen.includes(next)) continue;
       chosen.push(next);
       for (const n of neighboursOf(level, rooms, next)) if (!chosen.includes(n) && !frontier.includes(n)) frontier.push(n);
     }
-    const cells = cellsForRooms(level, rooms, chosen);
-    for (const cell of [...cells]) if (blocked.has(cell) || between(cell, start) < 6) cells.delete(cell);
-    if (cells.size) return cells;
+    cells = cellsForRooms(level, rooms, chosen);
+    // Keep door cells gassed so leaving always walks through the haze. A clean doorway would be an easy way out.
+    for (const cell of [...cells]) {
+      if (isDoor(cell)) continue;
+      if (blocked.has(cell) || between(cell, start) < 6) cells.delete(cell);
+    }
+    if (!cells.size) cells = null;
   }
-  const spots = level.floor.filter((cell) => between(cell, start) > ANESTHETIST.startClear && !blocked.has(cell));
-  const seed = pick(spots.length ? spots : level.floor);
-  return clusterFallback(level, seed);
+  if (!cells) {
+    const spots = level.floor.filter((cell) => between(cell, start) > ANESTHETIST.startClear && !blocked.has(cell));
+    const seed = pick(spots.length ? spots : level.floor);
+    cells = clusterFallback(level, seed);
+  }
+  if (seal) sealExits(level, cells);
+  return cells;
 }
 
 class GasHaze {
@@ -242,7 +281,7 @@ class GasHaze {
     this.meshes = new Map();
   }
 
-  show(cells, dt) {
+  show(cells, dt, fade = 1) {
     const keep = new Set(cells);
     for (const [cell, mesh] of this.meshes) {
       if (keep.has(cell)) continue;
@@ -262,7 +301,7 @@ class GasHaze {
       }
       mesh.position.y = (cell.y ?? this.game.level.heightAt(cell.x, cell.z) ?? 0) + 0.08 + Math.sin(t * 1.4 + cell.col) * 0.03;
     }
-    this.mat.opacity = 0.16 + Math.sin(t * 2.1) * 0.05;
+    this.mat.opacity = (0.16 + Math.sin(t * 2.1) * 0.05) * Math.max(0, Math.min(1, fade));
     void dt;
   }
 
@@ -294,8 +333,10 @@ export class Anesthetist extends PartyWalker {
     this.haze = null;
     this.gas = new Set();
     this.gasLeft = 0;
+    this.clearLeft = 0;
     this.coolLeft = ANESTHETIST.opening;
     this.releaseFor = 0;
+    this.sealed = false;
     this.snoreIn = 0;
     this.ventAt = null;
     this.prey = null;
@@ -312,7 +353,23 @@ export class Anesthetist extends PartyWalker {
       this.repathIn = 0;
       return;
     }
+    // Walking carries about loudness 15; sprinting about 35. Both pull it off patrol.
+    if (loudness >= 12) {
+      this.goal = spot;
+      this.prey = null;
+      this.go('stalk');
+      this.repathIn = 0;
+      return;
+    }
     this.onNoise(spot);
+  }
+
+  litMover(party) {
+    return party.find((s) => {
+      if (!s || s.asleep || s.locker || s.isStill) return false;
+      const lit = !!(s.flashlightOn || (s.burst ?? 0) > 0.2);
+      return lit && this.distanceTo(s) <= ANESTHETIST.sightRange && this.sees(s);
+    }) ?? null;
   }
 
   gasCells() {
@@ -323,14 +380,17 @@ export class Anesthetist extends PartyWalker {
     return inGasAt(this.level, this.gas, who);
   }
 
-  flood(game) {
-    this.gas = pickGasRooms(this.level, game, this.ventAt);
+  flood(game, { seal = Math.random() < ANESTHETIST.sealChance } = {}) {
+    this.sealed = !!seal;
+    this.gas = pickGasRooms(this.level, game, this.ventAt, { seal: this.sealed });
     if (this.gas.size > ANESTHETIST.maxCells) {
       this.gas = new Set([...this.gas].slice(0, ANESTHETIST.maxCells));
+      if (this.sealed) sealExits(this.level, this.gas);
     }
     const first = [...this.gas][0];
     this.ventAt = first ? { x: first.x, z: first.z } : { x: this.x, z: this.z };
     this.gasLeft = ANESTHETIST.holdSeconds;
+    this.clearLeft = 0;
     cry(this, 'gasHiss', 0.9);
     this.game?.makeNoise?.(this.ventAt.x, this.ventAt.z, 10);
   }
@@ -338,8 +398,15 @@ export class Anesthetist extends PartyWalker {
   clearGas() {
     this.gas = new Set();
     this.gasLeft = 0;
+    this.clearLeft = 0;
+    this.sealed = false;
     this.coolLeft = ANESTHETIST.cooldownSeconds;
     this.ventAt = null;
+  }
+
+  gasFade() {
+    if (this.clearLeft > 0) return this.clearLeft / ANESTHETIST.clearSeconds;
+    return this.gas.size ? 1 : 0;
   }
 
   tickSleep(party, dt) {
@@ -379,7 +446,13 @@ export class Anesthetist extends PartyWalker {
 
     if (this.gasLeft > 0) {
       this.gasLeft -= dt;
-      if (this.gasLeft <= 0) this.clearGas();
+      if (this.gasLeft <= 0) {
+        this.gasLeft = 0;
+        this.clearLeft = ANESTHETIST.clearSeconds;
+      }
+    } else if (this.clearLeft > 0) {
+      this.clearLeft -= dt;
+      if (this.clearLeft <= 0) this.clearGas();
     } else {
       this.coolLeft -= dt;
     }
@@ -393,7 +466,7 @@ export class Anesthetist extends PartyWalker {
         this.present(dt);
         return;
       }
-      this.walkTo(sleeper, SPEED.stalk * (1 + this.anger * 0.08), dt);
+      this.walkTo(sleeper, SPEED.sleeper * (1 + this.anger * 0.08), dt);
       this.present(dt);
       return;
     }
@@ -407,7 +480,7 @@ export class Anesthetist extends PartyWalker {
       return;
     }
 
-    if (this.gas.size === 0 && this.coolLeft <= 0) {
+    if (this.gas.size === 0 && this.clearLeft <= 0 && this.coolLeft <= 0) {
       this.releaseFor = ANESTHETIST.releaseSeconds;
       this.go('release');
       cry(this, 'gasHiss', 0.45);
@@ -415,17 +488,37 @@ export class Anesthetist extends PartyWalker {
       return;
     }
 
+    const seen = this.litMover(party);
+    if (seen) {
+      this.prey = seen;
+      this.go('stalk');
+      if (this.canGrab(seen, ANESTHETIST.grabRange)) {
+        this.catchOne(seen, 'chase');
+        this.present(dt);
+        return;
+      }
+      this.walkTo(seen, SPEED.stalk * (1 + this.anger * 0.08), dt);
+      this.present(dt);
+      return;
+    }
+
     for (const s of party) {
       if (s.asleep) continue;
-      if (this.canGrab(s, ANESTHETIST.grabRange) && this.inGas(s) && (s.sleepiness ?? 0) > 0.7) {
+      if (this.canGrab(s, ANESTHETIST.grabRange) && (this.state === 'stalk' || (this.inGas(s) && (s.sleepiness ?? 0) > 0.7))) {
         this.catchOne(s, 'chase');
         this.present(dt);
         return;
       }
     }
 
+    if (this.state === 'stalk' && this.goal) {
+      if (this.walkTo(this.goal, SPEED.stalk, dt, 0.6)) this.go('patrol');
+      this.present(dt);
+      return;
+    }
+
     this.go(this.gas.size ? 'patrol' : 'wander');
-    const pace = this.gas.size ? SPEED.patrol : SPEED.patrol * 0.9;
+    const pace = SPEED.patrol;
     if (!this.goal || this.walkTo(this.goal, pace, dt, 0.5)) {
       const focus = this.nearest(party) ?? player;
       this.goal = this.gas.size
@@ -452,7 +545,7 @@ export class Anesthetist extends PartyWalker {
     this.animate(dt);
     if (typeof document === 'undefined' || !game?.scene) return;
     this.haze ??= new GasHaze(game);
-    this.haze.show(this.gas, dt);
+    this.haze.show(this.gas, dt, this.gasFade());
   }
 
   animate(dt) {
@@ -482,7 +575,7 @@ export class Anesthetist extends PartyWalker {
     });
     if (typeof document === 'undefined' || !game?.scene) return;
     this.haze ??= new GasHaze(game);
-    this.haze.show(this.gas, dt);
+    this.haze.show(this.gas, dt, this.gasFade());
   }
 
   clearDecoys() {
@@ -501,7 +594,9 @@ export class Anesthetist extends PartyWalker {
   netState() {
     return {
       cells: [...this.gas].map((cell) => this.order.get(cell)).filter((i) => Number.isInteger(i)),
-      meter: this.gasLeft > 0 ? Math.min(1, this.gasLeft / ANESTHETIST.holdSeconds) : 0,
+      meter: this.gasLeft > 0
+        ? Math.min(1, this.gasLeft / ANESTHETIST.holdSeconds)
+        : (this.clearLeft > 0 ? Math.min(1, this.clearLeft / ANESTHETIST.clearSeconds) : 0),
       flag: this.releaseFor > 0,
     };
   }

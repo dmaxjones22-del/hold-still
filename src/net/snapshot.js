@@ -58,7 +58,7 @@ function readNet(raw) {
   if ('variant' in raw) net.variant = whole(raw.variant, 0, 3);
   if ('at' in raw) net.at = whole(raw.at, 0, 40);
   if ('flag' in raw) net.flag = raw.flag === true;
-  if ('cells' in raw) net.cells = list(raw.cells, 1000).filter((i) => Number.isInteger(i) && i >= 0);
+  if ('cells' in raw) net.cells = list(raw.cells, 1400).filter((i) => Number.isInteger(i) && i >= 0);
   for (const key of ['off', 'smashed']) if (key in raw) net[key] = list(raw[key], 40).filter(Number.isInteger);
   if ('props' in raw) {
     net.props = list(raw.props, 16).filter((prop) => isObject(prop) && Number.isInteger(prop.id)).map((prop) => ({

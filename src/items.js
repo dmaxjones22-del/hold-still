@@ -35,7 +35,8 @@ export const SPECIALS = {
   twins: ['mirror', 'salts', 'flare', 'soundgrenade'],
   understudy: ['bottle', 'snare', 'smokebomb', 'adrenaline'],
   lullaby: ['musicbox', 'soundgrenade', 'bottle', 'adrenaline'],
-  anesthetist: ['salts', 'sheet', 'bottle', 'adrenaline'],
+  // Counters are not guaranteed. Special spots roll as ordinary loot, with salts and sheet weighted up.
+  anesthetist: [],
   taxidermist: ['worklamp', 'bottle', 'flare', 'mirror'],
   grinner: ['salts', 'mirror', 'battery', 'flare'],
   wraith: ['salt', 'soulcandle', 'bottle', 'salts'],
@@ -161,6 +162,8 @@ export function addExtraItems(world, add) {
 /** Leaves out only the special items made for this monster. Called at the start of every run. */
 export function stockSpecials(world, monsterKind) {
   const list = lookupInherited(SPECIALS, monsterKind, SPECIALS.hollow);
+  // Anesthetist special spots were already rolled as ordinary loot. Do not hide or replace them.
+  if (monsterKind === 'anesthetist') return;
   for (const item of world.items) {
     if (item.specialSpot === undefined) continue;
     if (!list.length) {

@@ -18,7 +18,11 @@ const { Level } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
 const {
   Anesthetist, ANESTHETIST, tickSleepiness, sleepDelta, wakeFromSalts, applySleepNet, roomsOf,
+  pickGasRooms, exitsOf,
 } = await import('../src/monsters/anesthetist.js');
+const { hearingRange } = await import('../src/monsters/hearing.js');
+const { stockSpecials } = await import('../src/items.js');
+const { rollContainerLoot } = await import('../src/loot/table.js');
 const { applySalts } = await import('../src/salts.js');
 const { readSnapshot, writeThreatBody } = await import('../src/net/snapshot.js');
 const { CHAPTERS } = await import('../src/campaign/chapters.js');
@@ -109,6 +113,99 @@ describe('Anesthetist gas and sleep', () => {
     const startCell = level.cellAt(start.x, start.z);
     assert.equal(monster.gas.has(startCell), false);
     assert.ok(roomsOf(level).length >= 2);
+    for (const cell of monster.gas) {
+      if (cell.char === '+') continue;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const next = level.at(cell.row + dr, cell.col + dc);
+        if (next?.char === '+' && !level.blocksMovement(next)) {
+          assert.equal(monster.gas.has(next), true, 'doorways stay gassed so there is no clean route');
+        }
+      }
+    }
+  });
+
+  it('uses the approved patrol, sight, hearing, and sleeper-hunt numbers', () => {
+    assert.equal(ANESTHETIST.patrolSpeed, 1.6);
+    assert.equal(ANESTHETIST.sleeperHuntSpeed, 4.3);
+    assert.equal(ANESTHETIST.sightRange, 8);
+    assert.equal(hearingRange('anesthetist', 15), 8);
+    assert.equal(hearingRange('anesthetist', 35), 20);
+    assert.equal(hearingRange('anesthetist', ANESTHETIST.snoreLoudness), ANESTHETIST.snoreLoudness * 0.85);
+  });
+
+  it('sees lit movement within 8 m and hunts a sleeper at 4.3 m/s', () => {
+    const { monster, player, level } = setup();
+    const spot = level.floor.find((cell) => {
+      const d = Math.hypot(cell.x - monster.x, cell.z - monster.z);
+      return d > 3 && d < 7 && level.canSee(monster.x, monster.z, cell.x, cell.z);
+    });
+    assert.ok(spot, 'need a lit cell in sight');
+    player.x = spot.x;
+    player.z = spot.z;
+    player.isStill = false;
+    player.flashlightOn = true;
+    monster.coolLeft = 30;
+    monster.update(DT, player, [player]);
+    assert.equal(monster.prey, player);
+    assert.equal(monster.state, 'stalk');
+
+    player.asleep = true;
+    player.snoring = true;
+    player.sleepiness = 1;
+    player.flashlightOn = false;
+    for (let t = 0; t < 1.2; t += DT) monster.update(DT, player, [player]);
+    assert.equal(monster.prey, player);
+    assert.ok(monster.speed > 3.6, `sleeper hunt speed ${monster.speed}`);
+  });
+
+  it('holds gas for 20 s, clears over 3 s, then waits 15 s', () => {
+    const { monster, player } = setup();
+    monster.flood(monster.game, { seal: false });
+    assert.equal(monster.gasLeft, 20);
+    for (let t = 0; t < 19.5; t += DT) monster.update(DT, player, [player]);
+    assert.ok(monster.gas.size > 0, 'gas still filling the rooms');
+    for (let t = 0; t < 1; t += DT) monster.update(DT, player, [player]);
+    assert.ok(monster.clearLeft > 0 || monster.gas.size > 0);
+    for (let t = 0; t < 3.2; t += DT) monster.update(DT, player, [player]);
+    assert.equal(monster.gas.size, 0);
+    assert.ok(monster.coolLeft > 14 && monster.coolLeft <= 15, `cooldown ${monster.coolLeft}`);
+  });
+
+  it('sometimes seals every exit of the gassed area', () => {
+    const { monster, level, game } = setup();
+    const open = pickGasRooms(level, game, null, { seal: false, roomCount: 2 });
+    assert.ok(exitsOf(level, open).size > 0, 'an unsealed release still has exits, but the doors are gassed');
+    monster.flood(game, { seal: true });
+    assert.equal(monster.sealed, true);
+    for (const door of monster.gas) {
+      if (door.char !== '+') continue;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const next = level.at(door.row + dr, door.col + dc);
+        if (!next || next.phantom || level.blocksMovement(next)) continue;
+        assert.equal(monster.gas.has(next), true, 'a sealed release fills every exit of the gassed area');
+      }
+    }
+    assert.equal(ANESTHETIST.sealChance, 1 / 3);
+    assert.equal(ANESTHETIST.releaseSeconds, 3);
+    assert.equal(ANESTHETIST.roomsMin, 2);
+    assert.equal(ANESTHETIST.roomsMax, 3);
+  });
+
+  it('does not guarantee an Old Sheet or Smelling Salts', () => {
+    const items = [
+      { kind: 'bottle', specialSpot: 0, taken: false },
+      { kind: 'salts', specialSpot: 1, taken: true },
+    ];
+    const world = { items, setTaken(item, taken) { item.taken = taken; } };
+    stockSpecials(world, 'anesthetist');
+    assert.equal(items[0].taken, false);
+    assert.equal(items[1].taken, true);
+    const plain = rollContainerLoot('cabinet', () => 0.2, { registered: new Set(['bottle', 'battery', 'bandage', 'flare', 'salts', 'airfreshener', 'sheet', 'musicbox']) });
+    const boosted = rollContainerLoot('cabinet', () => 0.2, {
+      registered: new Set(['bottle', 'battery', 'bandage', 'flare', 'salts', 'airfreshener', 'sheet', 'musicbox']),
+      weightMul: { salts: 1.5, sheet: 1.5 },
+    });
+    assert.ok(Array.isArray(plain) && Array.isArray(boosted));
   });
 
   it('draws the monster to a snoring sleeper', () => {
@@ -156,7 +253,7 @@ describe('Anesthetist gas and sleep', () => {
 describe('Anesthetist co-op sync', () => {
   it('lets the host own gas cells and sleep, and guests take that snapshot', () => {
     const host = setup();
-    host.monster.flood(host.game);
+    host.monster.flood(host.game, { seal: true });
     standInGas(host.player, host.monster);
     host.monster.tickSleep([host.player], 2);
     assert.ok(host.player.sleepiness > 0.1);
@@ -216,6 +313,8 @@ describe('Anesthetist co-op sync', () => {
 describe('Anesthetist roster wiring', () => {
   it('takes chapter 11, keeps the Lullaby in later pools, and joins Afflictions', () => {
     assert.equal(CHAPTERS[10].monster, 'anesthetist');
+    assert.equal(CHAPTERS[10].extraItem, null);
+    assert.match(CHAPTERS[10].teaches, /Leave rooms filled with sleeping gas/);
     assert.ok(MAIN_IDS.includes('anesthetist'));
     assert.ok(MAIN_IDS.includes('lullaby'));
     assert.ok(MAIN_MONSTER_IDS.includes('anesthetist'));

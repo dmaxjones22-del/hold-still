@@ -78,9 +78,11 @@ export function placeContainers(world) {
   world.charmSpots = getCharmSpawnSpots(world.level, world.containers);
 }
 
-export function stockContainers(world, seed, perkMods = {}, charms = []) {
+export function stockContainers(world, seed, perkMods = {}, charms = [], monsterKind = null) {
   const rand = seed == null ? Math.random : seededRandom((seed >>> 0) ^ 0x9e3779b9);
   const mods = lootModifiers(perkMods, charms);
+  // Anesthetist counters are found, not handed out. 1.5× only changes the random chance.
+  if (monsterKind === 'anesthetist') mods.weightMul = { salts: 1.5, sheet: 1.5 };
   applyContainerSpawnMul(world, mods.containerSpawnMul ?? 1);
   for (const box of world.containers ?? []) {
     box.searched = false;
@@ -92,9 +94,10 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
     box.hold.reset();
     if (box.disabled) continue;
     if (box.lid) box.lid.rotation.y = 0;
-    const loot = box.specialSpot !== undefined ? [] : rollContainerLoot(box.type, rand, mods);
+    const specialOrdinary = box.specialSpot !== undefined && monsterKind === 'anesthetist';
+    const loot = box.specialSpot !== undefined && !specialOrdinary ? [] : rollContainerLoot(box.type, rand, mods);
     box.slots.forEach((item, i) => {
-      if (box.specialSpot !== undefined && i === 0) {
+      if (box.specialSpot !== undefined && i === 0 && !specialOrdinary) {
         item.pendingSearch = true;
         world.setTaken(item, true);
         return;

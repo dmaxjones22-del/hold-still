@@ -318,7 +318,7 @@ export class Game {
     applyWeeklyHandicap(this);
     applyHandicapToGame(this, this.handicap);
     applyWeeklyPlayerMods(this);
-    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
+    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? [], this.monster?.kind);
     stockSpecials(this.world, this.monster.kind);
     this.unknownMode = !!(this.coop?.settings?.unknown
       || (typeof window !== 'undefined' && window.holdStillUI?.selection?.unknown)
