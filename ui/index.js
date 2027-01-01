@@ -1765,8 +1765,8 @@ export class HoldStillUI {
         this.show('briefing', { chapter: this.briefingChapter });
         break;
       }
-      case 'solo': this.show('setup',{mode:'solo'}); this.selection.campaignChapter = 0; this.selection.daily = false; break;
-      case 'host': this.show('setup',{mode:'host'}); break;
+      case 'solo': this.selection.campaignChapter = 0; this.selection.daily = false; this.show('setup',{mode:'solo'}); break;
+      case 'host': this.selection.daily = false; this.show('setup',{mode:'host'}); break;
       case 'coop': this.show('coop'); break;
       case 'profile': this.show('profile'); break;
       case 'prep': this.show('prep'); break;
