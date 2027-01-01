@@ -810,6 +810,7 @@ export const GRIPS = {
   ducttape: { at: [0.0415, 0.021, 0], thumb: [0, 0, 1], wrist: [0.35, -1, 0], r: 0.0215 },
   smokebomb: { at: [0, 0.044, 0], thumb: [0, 1, 0], wrist: [0.25, 0, 1], r: 0.0295 },
   bandage: sideways(0, 0.0255, 0.0255, -0.022),
+  flashlight: { at: [0, 0, 0.02], thumb: [0, 1, 0], wrist: [0, 0, -1], r: 0.022 },
 };
 
 const templates = new Map();

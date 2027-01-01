@@ -1562,7 +1562,7 @@ export default {
    "name": "Spider legs",
    "slot": "pack",
    "batch": 2,
-   "signature_of": "Jor\u014dgumo",
+   "signature_of": "Jorōgumo",
    "hides": [],
    "blocks": [
     "charm_dusk_cloak"
@@ -1586,6 +1586,139 @@ export default {
    "blocks": [
     "charm_dusk_cloak"
    ]
+  },
+  {
+   "id": "unbrokenMask",
+   "name": "Unbroken Mask",
+   "slot": "face",
+   "file": "face/face_unbroken_mask.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": false,
+   "triangles": 400,
+   "materials": [
+    "fixed"
+   ],
+   "hides": [],
+   "placeholderFile": "face/face_gas_mask.glb"
+  },
+  {
+   "id": "unbrokenCoat",
+   "name": "Unbroken Coat",
+   "slot": "jacket",
+   "file": "clothes/jacket_unbroken_coat.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 900,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Jacket"
+   ],
+   "placeholderFile": "clothes/jacket_survivor.glb"
+  },
+  {
+   "id": "unbrokenGloves",
+   "name": "Unbroken Gloves",
+   "slot": "gloves",
+   "file": "gloves/gloves_unbroken.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 450,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [],
+   "placeholderFile": "gloves/gloves_fingerless.glb"
+  },
+  {
+   "id": "unbrokenTrousers",
+   "name": "Unbroken Trousers",
+   "slot": "pants",
+   "file": "clothes/pants_unbroken.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 550,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Pants"
+   ],
+   "placeholderFile": "clothes/pants_work.glb"
+  },
+  {
+   "id": "unbrokenBoots",
+   "name": "Unbroken Boots",
+   "slot": "shoes",
+   "file": "clothes/boots_unbroken.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 700,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Shoes"
+   ],
+   "placeholderFile": "clothes/boots_work.glb"
+  },
+  {
+   "id": "unbrokenTorch",
+   "name": "Unbroken Lantern-Torch",
+   "slot": "flashlight",
+   "file": "items/flashlight_unbroken.glb",
+   "skinned": false,
+   "bone": null,
+   "colorable": false,
+   "triangles": 400,
+   "materials": [
+    "fixed",
+    "lens"
+   ],
+   "hides": []
+  },
+  {
+   "id": "firstLightJacket",
+   "name": "First Light Jacket",
+   "slot": "jacket",
+   "file": "clothes/jacket_first_light.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 880,
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "hides": [
+    "Survivor_Old_Jacket"
+   ],
+   "placeholderFile": "clothes/jacket_survivor.glb"
+  },
+  {
+   "id": "oldReliable",
+   "name": "Old Reliable",
+   "slot": "flashlight",
+   "file": "items/flashlight_old_reliable.glb",
+   "skinned": false,
+   "bone": null,
+   "colorable": false,
+   "triangles": 320,
+   "materials": [
+    "fixed",
+    "lens"
+   ],
+   "hides": []
   }
  ],
  "trophy_chains": [
@@ -1838,9 +1971,9 @@ export default {
       0.13998
      ],
      "quaternion": [
-      0.0,
+      0,
       0.07846,
-      0.0,
+      0,
       0.99692
      ]
     },
@@ -1851,9 +1984,9 @@ export default {
       0.1405
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.07846,
-      -0.0,
+      0,
       0.99692
      ]
     },
@@ -1864,9 +1997,9 @@ export default {
       0.13019
      ],
      "quaternion": [
-      0.0,
+      0,
       0.23345,
-      0.0,
+      0,
       0.97237
      ]
     },
@@ -1877,9 +2010,9 @@ export default {
       0.13112
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.23345,
-      -0.0,
+      0,
       0.97237
      ]
     },
@@ -1890,9 +2023,9 @@ export default {
       0.10798
      ],
      "quaternion": [
-      0.0,
+      0,
       0.38268,
-      0.0,
+      0,
       0.92388
      ]
     },
@@ -1903,9 +2036,9 @@ export default {
       0.10856
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.38268,
-      -0.0,
+      0,
       0.92388
      ]
     },
@@ -1916,9 +2049,9 @@ export default {
       0.07624
      ],
      "quaternion": [
-      0.0,
+      0,
       0.5225,
-      0.0,
+      0,
       0.85264
      ]
     },
@@ -1929,9 +2062,9 @@ export default {
       0.07669
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.5225,
-      -0.0,
+      0,
       0.85264
      ]
     },
@@ -1942,9 +2075,9 @@ export default {
       0.02769
      ],
      "quaternion": [
-      0.0,
+      0,
       0.64945,
-      0.0,
+      0,
       0.76041
      ]
     },
@@ -1955,9 +2088,9 @@ export default {
       0.02794
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.64945,
-      -0.0,
+      0,
       0.76041
      ]
     },
@@ -1968,9 +2101,9 @@ export default {
       -0.02796
      ],
      "quaternion": [
-      0.0,
+      0,
       0.76041,
-      0.0,
+      0,
       0.64945
      ]
     },
@@ -1981,9 +2114,9 @@ export default {
       -0.0279
      ],
      "quaternion": [
-      0.0,
+      0,
       0.76041,
-      0.0,
+      0,
       -0.64945
      ]
     },
@@ -1994,9 +2127,9 @@ export default {
       -0.0779
      ],
      "quaternion": [
-      0.0,
+      0,
       0.85264,
-      0.0,
+      0,
       0.5225
      ]
     },
@@ -2007,9 +2140,9 @@ export default {
       -0.07722
      ],
      "quaternion": [
-      0.0,
+      0,
       0.85264,
-      0.0,
+      0,
       -0.5225
      ]
     },
@@ -2020,9 +2153,9 @@ export default {
       -0.11052
      ],
      "quaternion": [
-      0.0,
+      0,
       0.92388,
-      0.0,
+      0,
       0.38268
      ]
     },
@@ -2033,9 +2166,9 @@ export default {
       -0.10883
      ],
      "quaternion": [
-      0.0,
+      0,
       0.92388,
-      0.0,
+      0,
       -0.38268
      ]
     },
@@ -2046,9 +2179,9 @@ export default {
       -0.13311
      ],
      "quaternion": [
-      0.0,
+      0,
       0.97237,
-      0.0,
+      0,
       0.23345
      ]
     },
@@ -2059,9 +2192,9 @@ export default {
       -0.13188
      ],
      "quaternion": [
-      0.0,
+      0,
       0.97237,
-      0.0,
+      0,
       -0.23345
      ]
     },
@@ -2072,9 +2205,9 @@ export default {
       -0.14194
      ],
      "quaternion": [
-      0.0,
+      0,
       0.99692,
-      0.0,
+      0,
       0.07846
      ]
     },
@@ -2085,9 +2218,9 @@ export default {
       -0.14154
      ],
      "quaternion": [
-      0.0,
+      0,
       0.99692,
-      0.0,
+      0,
       -0.07846
      ]
     }
@@ -2113,23 +2246,23 @@ export default {
       0.1353
      ],
      "quaternion": [
-      0.0,
+      0,
       0.15643,
-      0.0,
+      0,
       0.98769
      ]
     },
     {
      "position": [
-      -0.0,
+      0,
       0.932,
       0.14404
      ],
      "quaternion": [
-      0.0,
-      -0.0,
-      -0.0,
-      1.0
+      0,
+      0,
+      0,
+      1
      ]
     },
     {
@@ -2139,9 +2272,9 @@ export default {
       0.12042
      ],
      "quaternion": [
-      0.0,
+      0,
       0.30902,
-      0.0,
+      0,
       0.95106
      ]
     },
@@ -2152,9 +2285,9 @@ export default {
       0.13606
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.15643,
-      -0.0,
+      0,
       0.98769
      ]
     },
@@ -2165,9 +2298,9 @@ export default {
       0.09419
      ],
      "quaternion": [
-      0.0,
+      0,
       0.45399,
-      0.0,
+      0,
       0.89101
      ]
     },
@@ -2178,9 +2311,9 @@ export default {
       0.12126
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.30902,
-      -0.0,
+      0,
       0.95106
      ]
     },
@@ -2191,9 +2324,9 @@ export default {
       0.05274
      ],
      "quaternion": [
-      0.0,
+      0,
       0.58779,
-      0.0,
+      0,
       0.80902
      ]
     },
@@ -2204,9 +2337,9 @@ export default {
       0.09463
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.45399,
-      -0.0,
+      0,
       0.89101
      ]
     },
@@ -2214,12 +2347,12 @@ export default {
      "position": [
       0.19015,
       0.932,
-      0.0
+      0
      ],
      "quaternion": [
-      0.0,
+      0,
       0.70711,
-      0.0,
+      0,
       0.70711
      ]
     },
@@ -2230,9 +2363,9 @@ export default {
       0.05316
      ],
      "quaternion": [
-      0.0,
+      0,
       -0.58779,
-      -0.0,
+      0,
       0.80902
      ]
     },
@@ -2243,9 +2376,9 @@ export default {
       -0.05382
      ],
      "quaternion": [
-      0.0,
+      0,
       0.80902,
-      0.0,
+      0,
       0.58779
      ]
     },
@@ -2253,12 +2386,12 @@ export default {
      "position": [
       -0.19055,
       0.932,
-      -0.0
+      0
      ],
      "quaternion": [
-      0.0,
+      0,
       0.70711,
-      0.0,
+      0,
       -0.70711
      ]
     },
@@ -2269,9 +2402,9 @@ export default {
       -0.097
      ],
      "quaternion": [
-      0.0,
+      0,
       0.89101,
-      0.0,
+      0,
       0.45399
      ]
     },
@@ -2282,9 +2415,9 @@ export default {
       -0.05374
      ],
      "quaternion": [
-      0.0,
+      0,
       0.80902,
-      0.0,
+      0,
       -0.58779
      ]
     },
@@ -2295,9 +2428,9 @@ export default {
       -0.12401
      ],
      "quaternion": [
-      0.0,
+      0,
       0.95106,
-      0.0,
+      0,
       0.30902
      ]
     },
@@ -2308,9 +2441,9 @@ export default {
       -0.09625
      ],
      "quaternion": [
-      0.0,
+      0,
       0.89101,
-      0.0,
+      0,
       -0.45399
      ]
     },
@@ -2321,9 +2454,9 @@ export default {
       -0.13862
      ],
      "quaternion": [
-      0.0,
+      0,
       0.98769,
-      0.0,
+      0,
       0.15643
      ]
     },
@@ -2334,23 +2467,23 @@ export default {
       -0.12234
      ],
      "quaternion": [
-      0.0,
+      0,
       0.95106,
-      0.0,
+      0,
       -0.30902
      ]
     },
     {
      "position": [
-      0.0,
+      0,
       0.932,
       -0.14629
      ],
      "quaternion": [
-      0.0,
-      1.0,
-      0.0,
-      0.0
+      0,
+      1,
+      0,
+      0
      ]
     },
     {
@@ -2360,9 +2493,9 @@ export default {
       -0.13769
      ],
      "quaternion": [
-      0.0,
+      0,
       0.98769,
-      0.0,
+      0,
       -0.15643
      ]
     }
@@ -2418,8 +2551,7 @@ export default {
   },
   {
    "id": "trophy_tally",
-   "monster": "The Twins",
-   "placeholderFrom": "The Tally",
+   "monster": "The Tally",
    "kind": "main",
    "triangles": 116,
    "unlocks": "signature_tally_lung_pack",
@@ -2473,8 +2605,7 @@ export default {
   },
   {
    "id": "trophy_cold_one",
-   "monster": "The Lantern Man",
-   "placeholderFrom": "The Cold One",
+   "monster": "The Cold One",
    "kind": "main",
    "triangles": 234,
    "unlocks": "signature_cold_one_scarf",
@@ -2528,8 +2659,7 @@ export default {
   },
   {
    "id": "trophy_black_shuck",
-   "monster": "The Understudy",
-   "placeholderFrom": "Black Shuck",
+   "monster": "Black Shuck",
    "kind": "main",
    "triangles": 164,
    "unlocks": "signature_black_shuck_pelt",
@@ -2574,8 +2704,7 @@ export default {
   },
   {
    "id": "trophy_tenant",
-   "monster": "The Warden",
-   "placeholderFrom": "The Tenant",
+   "monster": "The Tenant",
    "kind": "stray",
    "triangles": 118,
    "unlocks": "signature_tenant_keyhole_mask",
@@ -2719,7 +2848,7 @@ export default {
   },
   {
    "id": "trophy_jorogumo",
-   "monster": "Jor\u014dgumo",
+   "monster": "Jorōgumo",
    "kind": "stray",
    "triangles": 194,
    "unlocks": "signature_jorogumo_legs",
@@ -2736,4 +2865,4 @@ export default {
    "conquered": "trophies/conquered/trophy_kappa_conquered.glb"
   }
  ]
-};
+}

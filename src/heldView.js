@@ -2,6 +2,12 @@
 // Everything here works from an item's kind, its model and its GRIPS entry, so a new item needs no code of its own.
 import * as THREE from 'three';
 import { GRIPS, ITEM_NAMES, WORLD_SCALE, buildItem } from './itemModels.js';
+import { loadFlashlightSkin, placeholderFlashlightSkin, setFlashlightLens } from './flashlightSkin.js';
+
+let heldFlashlightSkin = 'flashlight_standard';
+export function setHeldFlashlightSkin(id) {
+  heldFlashlightSkin = id || 'flashlight_standard';
+}
 import { Shape } from './itemKit.js';
 import { buildCamera } from './modes/evidence.js';
 import { buildFuel, buildKeys } from './modes/getaway.js';
@@ -38,6 +44,7 @@ const isTorch = ({ thumb, r }) => r < PALM && thumb.x > 0.7;
 
 function build(kind) {
   const lit = kind in GLOW ? { lit: true } : {};
+  if (kind === 'flashlight') return placeholderFlashlightSkin(heldFlashlightSkin);
   if (kind in ITEM_NAMES) return buildItem(kind, lit);
   const mission = MISSION[kind];
   if (!mission) return null;
@@ -154,8 +161,10 @@ export class HeldView {
     this.kind = kind;
     this.model = null;
     if (!kind) return;
-    if (!this.models.has(kind)) this.models.set(kind, this.assemble(kind));
-    this.model = this.models.get(kind);
+    const cacheKey = kind === 'flashlight' ? `flashlight:${heldFlashlightSkin}` : kind;
+    if (!this.models.has(cacheKey)) this.models.set(cacheKey, this.assemble(kind));
+    this.model = this.models.get(cacheKey);
+    if (kind === 'flashlight') this.#upgradeFlashlight(cacheKey);
     if (!this.model) {
       this.kind = null;
       return;
@@ -165,8 +174,24 @@ export class HeldView {
     this.glow.color.setHex(GLOW[kind] ?? 0);
   }
 
-  assemble(kind) {
-    const item = build(kind);
+  #upgradeFlashlight(cacheKey) {
+    const skin = heldFlashlightSkin;
+    loadFlashlightSkin(skin).then((item) => {
+      if (heldFlashlightSkin !== skin || !item) return;
+      const assembled = this.assemble('flashlight', item);
+      if (!assembled) return;
+      this.models.set(cacheKey, assembled);
+      if (this.kind === 'flashlight') {
+        this.holder.clear();
+        this.model = assembled;
+        this.holder.add(assembled.root);
+        setFlashlightLens(assembled.item, !!this.game?.player?.flashlightOn);
+      }
+    }).catch(() => {});
+  }
+
+  assemble(kind, ready = null) {
+    const item = ready ?? build(kind);
     if (!item) return null;
     item.traverse((part) => {
       if (!part.isMesh) return;
@@ -297,15 +322,30 @@ export class AvatarHand {
     if (kind !== this.kind) {
       this.item?.removeFromParent();
       this.kind = kind;
-      if (kind && !this.items.has(kind)) this.items.set(kind, this.attach(kind));
-      this.item = kind ? this.items.get(kind) : null;
+      const cacheKey = kind === 'flashlight' ? `flashlight:${heldFlashlightSkin}` : kind;
+      if (kind && !this.items.has(cacheKey)) this.items.set(cacheKey, this.attach(kind));
+      this.item = kind ? this.items.get(cacheKey) : null;
       if (this.item) this.bone.add(this.item);
+      if (kind === 'flashlight') this.#upgradeFlashlight(cacheKey);
     }
     if (this.item) this.raise(this.item.userData.roll);
   }
 
-  attach(kind) {
-    const item = build(kind);
+  #upgradeFlashlight(cacheKey) {
+    const skin = heldFlashlightSkin;
+    loadFlashlightSkin(skin).then((item) => {
+      if (heldFlashlightSkin !== skin || this.kind !== 'flashlight' || !item) return;
+      const next = this.attach('flashlight', item);
+      if (!next) return;
+      this.item?.removeFromParent();
+      this.items.set(cacheKey, next);
+      this.item = next;
+      this.bone.add(next);
+    }).catch(() => {});
+  }
+
+  attach(kind, ready = null) {
+    const item = ready ?? build(kind);
     if (!item) return null;
     item.traverse((part) => { if (part.isMesh) part.castShadow = false; });
     const { at, thumb, wrist, back, r } = gripOf(kind);

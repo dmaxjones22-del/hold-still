@@ -127,7 +127,7 @@ describe('gauntlet conqueror', () => {
     const p = solo.stored();
     for (const piece of CONQUEROR_COSMETICS) {
       assert.ok(p.unlockedCosmetics.includes(piece.id), piece.id);
-      assert.equal(COSMETICS[piece.id].placeholder, true);
+      assert.ok(COSMETICS[piece.id].file);
     }
     assert.equal(p.gauntlet.title, 'Unbroken');
     assert.ok(p.unlockedPerks.includes(CONQUEROR_PERK.id));

@@ -6,7 +6,7 @@ export const CAMPAIGN_JACKET = Object.freeze({
   id: 'firstLightJacket',
   name: 'First Light',
   slot: 'jacket',
-  file: 'clothes/first_light_jacket.glb',
+  file: 'clothes/jacket_first_light.glb',
   placeholder: true,
 });
 
@@ -14,7 +14,7 @@ export const CAMPAIGN_FLASHLIGHT = Object.freeze({
   id: 'oldReliable',
   name: 'Old Reliable',
   slot: 'flashlight',
-  file: 'flashlight/old_reliable.glb',
+  file: 'items/flashlight_old_reliable.glb',
   placeholder: true,
   beamColor: 0xffe2b8,
 });

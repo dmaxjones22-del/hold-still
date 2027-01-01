@@ -193,7 +193,7 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     if (!inst?.root) return;
     playIdle(inst);
     mixer = inst.mixer;
-    await applySurvivorLook(inst.root, look);
+    await applySurvivorLook(inst.root, { ...look, holdFlashlight: true });
     pivot.add(inst.root);
     pivot.rotation.y = yaw;
   }

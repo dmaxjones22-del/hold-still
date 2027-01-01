@@ -7,6 +7,7 @@ import {
   loadCosmeticTemplate, cloneCosmeticMeshes, attachSkinnedMeshes, attachRigidMeshes,
   paintNamedMaterial, disposeAttached, findSkin,
 } from './models/cosmeticAssets.js';
+import { loadFlashlightSkin } from './flashlightSkin.js';
 import { CHAIN_PLACES, chainOccupied, trophyFileFor, cleanHungTrophies } from './trophies.js';
 
 const HIDEABLE = ['Survivor_Old_Hair', 'Survivor_Old_Jacket', 'Survivor_Old_Pants', 'Survivor_Old_Shoes'];
@@ -52,9 +53,22 @@ function specForSlot(look, slot) {
   return COSMETICS[look[slot]];
 }
 
+async function loadSpecTemplate(spec) {
+  try {
+    return await loadCosmeticTemplate(spec.file);
+  } catch {
+    if (!spec.placeholderFile) return null;
+    try {
+      return await loadCosmeticTemplate(spec.placeholderFile);
+    } catch {
+      return null;
+    }
+  }
+}
+
 async function attachSpec(root, spec, color, skinTone) {
   if (!spec?.file) return [];
-  const tpl = await loadCosmeticTemplate(spec.file);
+  const tpl = await loadSpecTemplate(spec);
   if (!tpl) return [];
   const meshes = cloneCosmeticMeshes(tpl);
   const attached = spec.skinned
@@ -176,7 +190,8 @@ export function trophyLodDistance() {
   return TROPHY_LOD_M;
 }
 
-export async function applySurvivorLook(root, { cosmetics, charmIds, colors, hungTrophies, profile } = {}) {
+export async function applySurvivorLook(root, { cosmetics, charmIds, colors, hungTrophies, profile, holdFlashlight = false } = {}) {
+  const options = { holdFlashlight };
   if (!root) return null;
   const gen = (root.userData.lookGen ?? 0) + 1;
   root.userData.lookGen = gen;
@@ -205,5 +220,21 @@ export async function applySurvivorLook(root, { cosmetics, charmIds, colors, hun
     return look;
   }
   root.userData.attachedCosmetics = attached;
+  if (options.holdFlashlight) {
+    const torch = await attachPrepFlashlight(root, look.flashlight);
+    if (torch) attached.push(torch);
+  }
   return look;
+}
+
+async function attachPrepFlashlight(root, skinId) {
+  let bone = null;
+  root.traverse((node) => {
+    if (!bone && /^hand_?\.?R$/i.test(node.name)) bone = node;
+  });
+  if (!bone) return null;
+  const item = await loadFlashlightSkin(skinId);
+  item.name = 'prep-flashlight';
+  bone.add(item);
+  return item;
 }

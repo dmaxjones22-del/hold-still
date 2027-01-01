@@ -26,8 +26,8 @@ describe('campaign completion rewards', () => {
     assert.deepEqual(first.campaignRewards.badges, ['campaign_solo']);
     assert.equal(first.campaignProgress.solo.includes(20), true);
     assert.equal(first.campaignProgress.coop.includes(20), false);
-    assert.equal(COSMETICS.firstLightJacket.placeholder, true);
-    assert.equal(COSMETICS.oldReliable.placeholder, true);
+    assert.equal(COSMETICS.firstLightJacket.file, 'clothes/jacket_first_light.glb');
+    assert.equal(COSMETICS.oldReliable.file, 'items/flashlight_old_reliable.glb');
     assert.equal(COSMETICS.oldReliable.beamColor, 0xffe2b8);
     grantCampaignCompletion(s);
     assert.equal(s.stored().unlockedCosmetics.filter((id) => id === 'firstLightJacket').length, 1);

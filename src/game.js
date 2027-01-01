@@ -32,6 +32,8 @@ import { revealContainer, stockContainers, stockStrayCounters } from './loot/sto
 import { getCharmSpawnSpots } from './loot/hidden.js';
 import { applyCharmsToPlayer, pickupCharm, tryLastBreath, trySlipFree, charmLabel } from './charms.js';
 import { COSMETICS } from './cosmetics.js';
+import { setHeldFlashlightSkin } from './heldView.js';
+import { loadFlashlightSkin } from './flashlightSkin.js';
 import { disposeCharmPickups, spawnCharmPickups, tickCharmGlint } from './charmWorld.js';
 import { setCharmSpotProvider } from './charmSpots.js';
 import { getSenseMul } from './senses.js';
@@ -248,6 +250,8 @@ export class Game {
       ?? uiForCharms?.profile?.get?.()?.equippedCosmetics?.flashlight;
     const torch = COSMETICS[torchId];
     if (this.player?.light) this.player.light.color.setHex(torch?.beamColor ?? 0xffefd2);
+    setHeldFlashlightSkin(torchId);
+    void loadFlashlightSkin(torchId);
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;

@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { INVENTORY_SIZE } from '../inventory.js';
 import { BASE_MAX_STAMINA, STAMINA_POSE_MAX } from '../stamina.js';
-import { AvatarHand } from '../heldView.js';
+import { AvatarHand, setHeldFlashlightSkin } from '../heldView.js';
+import { setFlashlightLens } from '../flashlightSkin.js';
 import { CELL } from '../level.js';
 import { survivorVariantIndex } from '../models/glbCache.js';
 import { GlbRemoteBody } from '../models/modelFactories.js';
@@ -80,6 +81,8 @@ export class RemotePlayer {
   }
 
   applyLook({ cosmetics, charmIds, colors, hungTrophies, profile } = {}) {
+    setHeldFlashlightSkin(cosmetics?.flashlight);
+    this.flashlightSkin = cosmetics?.flashlight ?? 'flashlight_standard';
     this._lookPromise = applySurvivorLook(this.root, { cosmetics, charmIds, colors, hungTrophies, profile });
     return this._lookPromise;
   }
@@ -323,8 +326,9 @@ export class RemotePlayer {
       this.legR.rotation.x = this.sliding ? 0.9 : -swing;
     }
 
-    const held = this.selected === this.inventory.length ? null : this.inventory[this.selected];
+    const held = this.selected === this.inventory.length ? 'flashlight' : this.inventory[this.selected];
     this.hand.update(this.living && !this.hidden && !this._pairedKillClip && !this.ragdoll ? held : null);
+    if (held === 'flashlight') setFlashlightLens(this.hand.item, this.flashlightOn);
     this._ragdollPose = sampleBoneWorld(this.avatar?.mesh ?? this.root);
 
     // Both belong to `root`, which already stands where they do and faces their way (-Z).

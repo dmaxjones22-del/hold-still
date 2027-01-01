@@ -36,6 +36,7 @@ function fromJsonItem(item) {
     bone: item.bone,
     colorable: item.colorable !== false && !!item.presets,
     hides: item.hides ?? [],
+    placeholderFile: item.placeholderFile,
     presets: item.presets,
     materials: item.materials,
     blocks: item.blocks ?? [],
@@ -126,6 +127,13 @@ for (const item of catalog.items) {
   COSMETICS[spec.id] = spec;
 }
 
+const GAUNTLET_UNLOCKS = new Set(['unbrokenMask', 'unbrokenCoat', 'unbrokenGloves', 'unbrokenTrousers', 'unbrokenBoots', 'unbrokenTorch']);
+const CAMPAIGN_UNLOCKS = new Set(['firstLightJacket', 'oldReliable']);
+for (const id of GAUNTLET_UNLOCKS) if (COSMETICS[id]) COSMETICS[id].unlock = { type: 'gauntlet' };
+for (const id of CAMPAIGN_UNLOCKS) if (COSMETICS[id]) COSMETICS[id].unlock = { type: 'campaign' };
+if (COSMETICS.unbrokenTorch) COSMETICS.unbrokenTorch.beamColor = 0xffc56a;
+if (COSMETICS.oldReliable) COSMETICS.oldReliable.beamColor = 0xffe2b8;
+
 function placeholderCosmetic(id, slot, name, baseId) {
   const base = COSMETICS[baseId];
   if (!base) return;
@@ -142,31 +150,6 @@ function placeholderCosmetic(id, slot, name, baseId) {
 placeholderCosmetic('gauntlet_mask_ward', 'face', 'Ward Mask', 'face_dust_mask');
 placeholderCosmetic('gauntlet_jacket_night', 'jacket', 'Nightwatch Jacket', 'jacket_survivor');
 placeholderCosmetic('gauntlet_lens_ember', 'glasses', 'Ember Lens', 'glasses_round');
-placeholderCosmetic('unbrokenMask', 'face', 'Unbroken half mask', 'face_gas_mask');
-placeholderCosmetic('unbrokenCoat', 'jacket', 'Unbroken field coat', 'jacket_survivor');
-placeholderCosmetic('unbrokenGloves', 'gloves', 'Unbroken gloves', 'gloves_fingerless');
-placeholderCosmetic('unbrokenTrousers', 'pants', 'Unbroken trousers', 'pants_work');
-placeholderCosmetic('unbrokenBoots', 'shoes', 'Unbroken boots', 'boots_work');
-COSMETICS.unbrokenTorch = {
-  id: 'unbrokenTorch',
-  slot: 'flashlight',
-  name: 'Unbroken lantern torch (placeholder)',
-  placeholder: true,
-  expectedFile: 'flashlight/unbroken_torch.glb',
-  beamColor: 0xffc56a,
-  unlock: { type: 'gauntlet' },
-};
-placeholderCosmetic('firstLightJacket', 'jacket', 'First Light', 'jacket_survivor');
-COSMETICS.firstLightJacket.unlock = { type: 'campaign' };
-COSMETICS.oldReliable = {
-  id: 'oldReliable',
-  slot: 'flashlight',
-  name: 'Old Reliable (placeholder)',
-  placeholder: true,
-  expectedFile: 'flashlight/old_reliable.glb',
-  beamColor: 0xffe2b8,
-  unlock: { type: 'campaign' },
-};
 placeholderCosmetic('weekly_depth_pin', 'neck', 'Week Depth Pin', 'neck_none');
 placeholderCosmetic('weekly_depth_wrap', 'arm', 'Week Depth Wrap', 'arm_none');
 placeholderCosmetic('weekly_depth_cap', 'hat', 'Week Depth Cap', 'hat_beanie');

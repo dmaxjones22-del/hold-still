@@ -28,12 +28,12 @@ export const GAUNTLET_COSMETICS = Object.freeze({
 export const UNBROKEN_SET_ID = 'unbrokenSet';
 
 export const CONQUEROR_COSMETICS = Object.freeze([
-  { id: 'unbrokenMask', name: 'Unbroken — Half Mask', slot: 'face', placeholder: true, file: 'face/unbroken_mask.glb' },
-  { id: 'unbrokenCoat', name: 'Unbroken — Field Coat', slot: 'jacket', placeholder: true, file: 'clothes/unbroken_coat.glb' },
-  { id: 'unbrokenGloves', name: 'Unbroken — Gloves', slot: 'gloves', placeholder: true, file: 'gloves/unbroken_gloves.glb' },
-  { id: 'unbrokenTrousers', name: 'Unbroken — Trousers', slot: 'pants', placeholder: true, file: 'clothes/unbroken_trousers.glb' },
-  { id: 'unbrokenBoots', name: 'Unbroken — Boots', slot: 'shoes', placeholder: true, file: 'clothes/unbroken_boots.glb' },
-  { id: 'unbrokenTorch', name: 'Unbroken — Lantern Torch', slot: 'flashlight', placeholder: true, file: 'flashlight/unbroken_torch.glb' },
+  { id: 'unbrokenMask', name: 'Unbroken — Half Mask', slot: 'face', placeholder: true, file: 'face/face_unbroken_mask.glb' },
+  { id: 'unbrokenCoat', name: 'Unbroken — Field Coat', slot: 'jacket', placeholder: true, file: 'clothes/jacket_unbroken_coat.glb' },
+  { id: 'unbrokenGloves', name: 'Unbroken — Gloves', slot: 'gloves', placeholder: true, file: 'gloves/gloves_unbroken.glb' },
+  { id: 'unbrokenTrousers', name: 'Unbroken — Trousers', slot: 'pants', placeholder: true, file: 'clothes/pants_unbroken.glb' },
+  { id: 'unbrokenBoots', name: 'Unbroken — Boots', slot: 'shoes', placeholder: true, file: 'clothes/boots_unbroken.glb' },
+  { id: 'unbrokenTorch', name: 'Unbroken — Lantern Torch', slot: 'flashlight', placeholder: true, file: 'items/flashlight_unbroken.glb' },
 ]);
 
 export const CONQUEROR_PERK = Object.freeze({
