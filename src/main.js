@@ -145,9 +145,13 @@ function grantRunLoadout() {
     applyStartingLoadout(game, kinds);
     return kinds;
   }
-  if (game.gauntletRun?.index > 0 && game.gauntletRun.inventory?.length) {
-    applyStartingLoadout(game, game.gauntletRun.inventory);
-    return game.gauntletRun.inventory;
+  if (game.gauntletRun?.index > 0) {
+    const kinds = game.gauntletRun.inventory ?? [];
+    if (kinds.length) applyStartingLoadout(game, kinds);
+    if (Number.isFinite(game.gauntletRun.battery) && game.player) {
+      game.player.battery = Math.max(0, Math.min(1, game.gauntletRun.battery));
+    }
+    return kinds;
   }
   const mine = ui.equippedLoadout ?? store.get().equippedLoadout;
   const kinds = prepareRunLoadout(store, mine);
@@ -204,7 +208,19 @@ function showEnd(result) {
   }
   const g = progression?.summary?.gauntlet;
   if (g && result.escaped && !g.ended) {
-    ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: 60, weekly: g.weekly };
+    const run = game.gauntletRun ?? store?.get()?.gauntletRun;
+    ui.saferoom = {
+      depth: g.depth,
+      next: g.depth + 1,
+      seconds: 60,
+      weekly: g.weekly,
+      inventory: [...(run?.inventory ?? [])],
+      inventorySlots: run?.inventorySlots,
+      battery: run?.battery,
+      modifiers: [...(run?.modifiers ?? g.modifiers ?? [])],
+      party: [...(run?.party ?? [])],
+      coop: !!game.coop?.active,
+    };
     ui.show('saferoom');
     return;
   }
@@ -560,9 +576,20 @@ ui.setHandlers({
     ui.selection.gauntlet = true;
     ui.selection.freshGauntlet = false;
     ui.selection.weekly = !!game.weekly || !!ui.selection.weekly;
+    const store = ui.profile ?? window.holdStillProfile;
+    const saved = store?.get()?.gauntletRun;
+    if (saved && game.gauntletRun) {
+      game.gauntletRun = { ...game.gauntletRun, inventory: [...(saved.inventory ?? [])], battery: saved.battery, inventorySlots: saved.inventorySlots };
+    }
     if (!loadPickedMap({ ...ui.selection, map: currentGauntletLevel(game.gauntletRun)?.mapId ?? ui.selection.map }, 'solo')) {
       playSolo();
     }
+  },
+  'saferoom-restock'({ itemId } = {}) {
+    ui.restockSaferoomItem?.(itemId);
+  },
+  'saferoom-refill-battery'() {
+    ui.restockSaferoomBattery?.();
   },
   'gauntlet-save-quit'() {
     toMainMenu();

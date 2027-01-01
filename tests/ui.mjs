@@ -780,6 +780,78 @@ const tests = {
     check('progression: loadout in run', inv.includes('bottle'), inv);
     await page.context().close();
   },
+
+  async saferoom() {
+    const page = await openPage('/?debug', { reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.evaluate(() => {
+      const store = window.holdStillProfile;
+      const d = store.stored();
+      d.marks = Math.max(d.marks, 400);
+      store.save(d, { asStored: true });
+      const ui = window.holdStill.ui;
+      ui.options.freezeTimers = true;
+      ui.saferoom = {
+        depth: 3, next: 4, seconds: 60, left: 32, weekly: false,
+        inventory: ['bottle'], inventorySlots: 3, battery: 0.42, modifiers: [], party: [{ id: 0, name: 'solo' }],
+      };
+      store.saveGauntletRun({
+        seed: 1, weekly: false, modifiers: [], board: 'solo', players: 1, index: 3, depth: 3,
+        cleanEscapes: 0, activeMs: 0, alive: [0], inventory: ['bottle'], inventorySlots: 3, battery: 0.42,
+        ended: false, won: false, savedBetweenLevels: true, hostOwned: true,
+        party: [{ id: 0, name: 'solo' }], levels: [],
+      });
+      ui.show('saferoom');
+    });
+    const mid = await page.evaluate(() => {
+      const root = window.holdStill.ui.root;
+      return {
+        left: root.querySelector('[data-saferoom-left]')?.textContent,
+        urgent: root.querySelector('.page-saferoom')?.classList.contains('is-urgent'),
+        buy: !!root.querySelector('[data-saferoom-buy="battery"]'),
+        marks: root.querySelector('.saferoom-carry .panel-title .mono')?.textContent ?? '',
+        receivedSlot: !!root.querySelector('[data-saferoom-received]'),
+      };
+    });
+    check('saferoom: mid-countdown is visible and restock is offered', mid.left === '32' && !mid.urgent && mid.buy && /Marks/.test(mid.marks) && mid.receivedSlot, mid);
+
+    await page.evaluate(() => {
+      window.holdStill.ui.saferoom.left = 8;
+      window.holdStill.ui.render();
+    });
+    const late = await page.evaluate(() => ({
+      left: window.holdStill.ui.root.querySelector('[data-saferoom-left]')?.textContent,
+      urgent: window.holdStill.ui.root.querySelector('.page-saferoom')?.classList.contains('is-urgent'),
+      label: window.holdStill.ui.root.querySelector('[data-saferoom-clock-label]')?.textContent,
+    }));
+    check('saferoom: last 10 seconds use urgency styling', late.left === '8' && late.urgent && /Night starting/.test(late.label), late);
+
+    await page.click('[data-saferoom-buy="battery"]');
+    await wait(80);
+    const bought = await page.evaluate(() => ({
+      inventory: window.holdStillProfile.get().gauntletRun.inventory,
+      toast: window.holdStill.ui.root.querySelector('.toasts')?.textContent ?? '',
+      carried: [...window.holdStill.ui.root.querySelectorAll('.saferoom-slot b')].map((el) => el.textContent),
+      cost: window.holdStill.ui.root.querySelector('[data-saferoom-buy="battery"]')?.closest('.saferoom-shop-row')?.querySelector('.saferoom-shop-cost')?.textContent ?? '',
+    }));
+    check('saferoom: buying a battery fills a pocket and reports the Marks cost', bought.inventory.includes('battery') && /Battery added/.test(bought.toast) && /Marks/.test(bought.toast) && bought.carried.includes('Battery'), bought);
+
+    await page.evaluate(() => window.holdStill.ui.settings.set('uiScale', 140));
+    await wait(50);
+    const scaled = await page.evaluate(() => {
+      const root = window.holdStill.ui.root;
+      const clock = root.querySelector('.saferoom-clock')?.getBoundingClientRect();
+      const buy = root.querySelector('[data-saferoom-buy="bottle"]')?.getBoundingClientRect();
+      const ready = root.querySelector('[data-action="gauntlet-ready"]')?.getBoundingClientRect();
+      return {
+        clock: clock && clock.height > 20 && clock.bottom < innerHeight,
+        buy: buy && buy.width > 20 && buy.bottom < innerHeight,
+        ready: ready && ready.height > 20 && ready.bottom < innerHeight,
+      };
+    });
+    check('saferoom: countdown, restock and Ready stay on screen at 140%', scaled.clock && scaled.buy && scaled.ready, scaled);
+    await page.context().close();
+  },
 };
 
 try {

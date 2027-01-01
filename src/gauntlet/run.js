@@ -126,6 +126,9 @@ export function persistableGauntletSave(run) {
     activeMs: run.activeMs || 0,
     alive: [...(run.alive ?? [])],
     inventory: [...(run.inventory ?? [])].filter((kind) => kind && kind !== 'flashlight'),
+    ...(Math.floor(Number(run.inventorySlots) || 0) > 0
+      ? { inventorySlots: Math.floor(Number(run.inventorySlots)) }
+      : {}),
     battery: Number.isFinite(run.battery) ? run.battery : 1,
     ended: false,
     won: false,
