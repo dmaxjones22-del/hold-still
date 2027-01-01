@@ -22,10 +22,16 @@ describe('roster swap', () => {
       assert.ok(!ACTIVE_ROSTER.some((e) => e.id === id), id);
     }
     assert.ok(WILDCARD_ROSTER.some((e) => e.id === 'tenant' && e.disabled));
+    assert.ok(WILDCARD_ROSTER.some((e) => e.id === 'domovoi' && e.disabled));
+    assert.ok(WILDCARD_ROSTER.some((e) => e.id === 'shadow' && e.disabled));
+    assert.ok(ROSTER.some((e) => e.id === 'watcher' && e.disabled));
     assert.ok(!WILDCARD_POOL.includes('tenant'));
+    assert.ok(!WILDCARD_POOL.includes('domovoi'));
+    assert.ok(!WILDCARD_POOL.includes('shadow'));
     assert.ok(WILDCARD_POOL.includes('warden'));
-    assert.equal(ACTIVE_ROSTER.length, 20);
-    assert.equal(WILDCARD_POOL.length, 20);
+    assert.ok(WILDCARD_POOL.includes('llorona'));
+    assert.equal(ACTIVE_ROSTER.length, 19);
+    assert.equal(WILDCARD_POOL.length, 18);
   });
 
   it('keeps ?monster= for new and cut ids', () => {
@@ -34,8 +40,11 @@ describe('roster swap', () => {
     assert.equal(resolveMonsterId('understudy'), 'understudy');
     assert.equal(resolveMonsterId('cold'), 'cold');
     assert.equal(resolveMonsterId('tally'), 'tally');
-    assert.equal(resolveMonsterId('warden'), 'watcher');
-    assert.deepEqual(rollWildcards({ mainId: 'watcher', urlOverride: 'tenant', seed: 1 }).ids, ['tenant']);
+    assert.equal(resolveMonsterId('watcher'), 'watcher');
+    assert.equal(resolveMonsterId('warden'), 'hollow');
+    assert.deepEqual(rollWildcards({ mainId: 'hollow', urlOverride: 'tenant', seed: 1 }).ids, ['tenant']);
+    assert.deepEqual(rollWildcards({ mainId: 'hollow', urlOverride: 'domovoi', seed: 1 }).ids, ['domovoi']);
+    assert.deepEqual(rollWildcards({ mainId: 'hollow', urlOverride: 'shadow', seed: 1 }).ids, ['shadow']);
   });
 
   it('reuses cut trophy slots as placeholders', () => {
@@ -60,7 +69,7 @@ describe('roster swap', () => {
     assert.ok(INCOMPATIBLE.lantern.has('moth'));
     assert.ok(!compatibleWildcards('twins').includes('echo'));
     assert.ok(INCOMPATIBLE.mimic.has('understudy'));
-    assert.deepEqual(CHAPTER_MONSTER_SWAP, { cold: 'lantern', tally: 'twins', shuck: 'understudy' });
-    assert.deepEqual(DISABLED_STRAYS, ['tenant']);
+    assert.deepEqual(CHAPTER_MONSTER_SWAP, { cold: 'lantern', tally: 'twins', shuck: 'understudy', watcher: 'hollow' });
+    assert.deepEqual(DISABLED_STRAYS, ['tenant', 'domovoi', 'shadow']);
   });
 });

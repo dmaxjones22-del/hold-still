@@ -7,7 +7,7 @@ function initial() {
     flashlightOn: true, burstCooldown: 0, adrenaline: 0,
     stance: 'still', seconds: 0, prompt: '', holdStill: false, fidget: 0,
     warning: '', inventory: { slots: [null, null, null], uses: [], selected: 0, flashlight: true },
-    mission: 'fuses', map: 'original', monster: 'watcher',
+    mission: 'fuses', map: 'original', monster: 'hollow',
     installed: 0, carried: 0, needed: 3, powered: false,
     hasCard: false, notesFound: 0, code: '', carryingRadio: false, radioPlaced: false,
     survivorFollowing: false, survivorDistance: 0, exitUnlocked: false,

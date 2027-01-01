@@ -1,107 +1,109 @@
-// Campaign chapter table. Maps come from the per-monster pairing (#48 / #47).
-import { campaignBlurbForMap, mapIdForMonster } from '../maps.js';
+// Campaign chapter table. Each chapter keeps an explicit map, mission and story slot.
+import { campaignBlurbForMap } from '../maps.js';
 
 export const CHAPTER_COUNT = 20;
 export const BOSS_CHAPTERS = Object.freeze([10, 15, 20]);
 
 const RAW = [
   {
-    monster: 'watcher', mission: 'fuses',
-    teaches: 'Hold still in the dark and throw Glass Bottles as lures',
+    // TODO: replace Hollow with Patient Zero once that monster is built.
+    monster: 'hollow', mission: 'fuses', mapId: 'original',
+    teaches: 'Hold still when it is close, move quietly, and throw Glass Bottles as lures',
     story: "Nell's last message came from this hospital basement just before the power went out.",
   },
   {
-    monster: 'still', mission: 'keycard',
-    teaches: 'Keep your eyes and light on a threat, and save Battery charge',
+    monster: 'moth', mission: 'keycard', mapId: 'garden',
+    teaches: 'Use darkness as cover; your flashlight beam draws the Moth',
     story: 'You find Nell\'s scarf beside a note: "If you see it, don\'t look away."',
   },
   {
-    monster: 'moth', mission: 'supply',
-    teaches: 'Use darkness as cover and retreat to a safe room',
+    monster: 'rot', mission: 'supply', mapId: 'lighthouse',
+    teaches: 'Route around spreading ground; use Salt and Flares, and retreat to a safe room',
     story: 'Nell hid medicine here for other survivors and marked the boardwalks toward Wren House.',
   },
   {
-    monster: 'lullaby', mission: 'rescue',
-    teaches: 'Return to wind the music box while escorting a noisy survivor',
+    monster: 'still', mission: 'rescue', mapId: 'orphanage',
+    teaches: 'Keep your eyes and light on a threat while you escort a noisy survivor',
     story: 'A survivor at Wren House saw Nell being led toward Corliss Court.',
   },
   {
-    monster: 'crawler', mission: 'evidence',
-    teaches: 'Listen for vents, place Snares, and handle your first Stray',
+    monster: 'gashadokuro', mission: 'evidence', mapId: 'apartments',
+    teaches: 'Listen for chattering teeth and stay away from windows; handle your first Stray',
     story: "Nell's camera is still here, and its photos show the vent she crawled into.",
   },
   {
-    monster: 'taxidermist', mission: 'lockdown',
-    teaches: 'Read the buzz before a flicker and steady lights with a Work Lamp',
+    monster: 'understudy', mission: 'lockdown', mapId: 'museum',
+    teaches: 'Change lockers and routes; it studies how you hide and waits on the paths you reuse',
     story: "One exhibit wears Nell's coat. A note in its pocket points to a research site.",
   },
   {
-    monster: 'rot', mission: 'beacons',
-    teaches: 'Route around spreading ground; use Salt and Flares',
+    monster: 'mourner', mission: 'beacons', mapId: 'farm',
+    teaches: 'Break a scent trail by doubling back, crossing water, or using Air Freshener',
     story: "You find Nell's map north, drawn around the spreading growth.",
   },
   {
-    monster: 'mourner', mission: 'radio',
-    teaches: 'Break a scent trail by doubling back, crossing water, or using Air Freshener',
+    monster: 'taxidermist', mission: 'radio', mapId: 'cemetery',
+    teaches: 'Read the buzz before a flicker and steady lights with a Work Lamp',
     story: "A radio keeps crying out Nell's message, and it needs to reach a relay.",
   },
   {
-    monster: 'echo', mission: 'getaway',
-    teaches: 'Plan a route forward and never double back',
+    monster: 'grinner', mission: 'getaway', mapId: 'subway', extraItem: 'mirror',
+    teaches: 'Look straight at the threat at the edge of your vision',
     story: "The relay gives Nell's location. Soon you hear your own footsteps behind you.",
   },
   {
-    monster: 'grinner', mission: 'dawn', extraItem: 'mirror',
-    teaches: 'Look straight at the threat at the edge of your vision',
+    monster: 'twins', mission: 'dawn', mapId: 'carnival',
+    teaches: 'Keep eyes on the Watcher twin so it cannot move; the Hunter stays blind until the Watcher sees you',
     story: "A closed carnival cinema still runs one reel. Nell's name is in the credits — last until morning.",
   },
   {
-    monster: 'sleeper', mission: 'supply',
-    teaches: 'Limit noise, light and item use; once it wakes, you can\'t outrun it',
+    // TODO: replace Lullaby with Anesthetist once that monster is built.
+    monster: 'lullaby', mission: 'supply', mapId: 'hospital',
+    teaches: 'Return to wind the music box; when the tune dies, it hunts',
     story: 'One name on Nell\'s list is a doctor here, who left a letter addressed to you.',
   },
   {
-    monster: 'wraith', mission: 'dawn', extraItem: 'salt',
+    monster: 'wraith', mission: 'dawn', mapId: 'asylum', extraItem: 'salt',
     teaches: "Survive when walls don't protect you, using Salt and Soul Candles",
     story: 'The letter says Nell spent a night in this asylum and barely lived to see morning.',
   },
   {
-    monster: 'gashadokuro', mission: 'beacons',
-    teaches: 'Listen for chattering teeth and stay away from windows and doorways',
+    monster: 'lantern', mission: 'beacons', mapId: 'village',
+    teaches: 'Keep to the light you can spare; it only sees you in the dark',
     story: "Villagers' notes describe Nell lighting fires as the giant came over the ridge.",
   },
   {
-    monster: 'mimic', mission: 'rescue',
+    monster: 'mimic', mission: 'rescue', mapId: 'school',
     teaches: 'Check movement and name tags, and change your hiding spots',
     story: 'Someone at the school claims to be Nell. You have to be sure before leading them out.',
   },
   {
-    monster: 'inquisitor', mission: 'lockdown',
+    monster: 'inquisitor', mission: 'lockdown', mapId: 'warehouse',
     teaches: 'Carry less metal and hold still so it can\'t predict your path',
     story: 'The warehouse records show the creatures driving everyone toward the docks.',
   },
   {
-    monster: 'twins', mission: 'evidence',
-    teaches: 'Watch what you look at, because every glimpse marks you',
-    story: 'Nell photographed the pair on the moor and wrote that too many glimpses bring them after you.',
+    monster: 'crawler', mission: 'keycard', mapId: 'moor',
+    teaches: 'Listen for vents, place Snares, and stay off the paths it rattles through',
+    story: 'Nell marked the moor paths and wrote that something travels the walls between them.',
   },
   {
-    monster: 'understudy', mission: 'radio',
-    teaches: 'Hold your breath only as long as you can, and avoid gasping',
+    monster: 'echo', mission: 'radio', mapId: 'lodge',
+    teaches: 'Plan a route forward and never double back',
     story: "You carry a wailing radio through the lodge; Nell's last broadcast names a drowned station.",
   },
   {
-    monster: 'lantern', mission: 'fuses',
-    teaches: 'Keep to the light you can spare; powering the generator is the way out',
+    monster: 'sleeper', mission: 'fuses', mapId: 'flooded',
+    teaches: 'Limit noise, light and item use; once it wakes, you can\'t outrun it',
     story: "At the drowned pumping station, Nell's message shows where the remaining threats are gathering.",
   },
   {
-    monster: 'hollow', mission: 'keycard',
-    teaches: 'Move very quietly; counter hearing with a Music Box or Sound Grenade',
+    monster: 'echo', mission: 'evidence', mapId: 'mine',
+    teaches: 'Do not retrace your steps; a copy of you walks a few seconds behind',
     story: "Beyond a locked door is Nell's list of people who managed to escape.",
   },
   {
-    monster: 'wendigo', mission: 'getaway',
+    monster: 'wendigo', mission: 'getaway', mapId: 'forest',
     teaches: 'Watch overhead and leave before the Wendigo grows',
     story: "Nell's truck still sits in Blackpine Woods. You start it and find her waiting aboard.",
   },
@@ -113,12 +115,15 @@ export const CHAPTERS = RAW.map((row, i) => {
     id,
     monster: row.monster,
     mission: row.mission,
-    mapId: mapIdForMonster(row.monster),
+    mapId: row.mapId,
     teaches: row.teaches,
     story: row.story,
-    mapBlurb: campaignBlurbForMap(mapIdForMonster(row.monster)),
+    mapBlurb: campaignBlurbForMap(row.mapId, row.monster),
     extraItem: row.extraItem ?? null,
     boss: BOSS_CHAPTERS.includes(id),
+    placeholderFor: row.monster === 'hollow' && id === 1 ? 'patientZero'
+      : row.monster === 'lullaby' && id === 11 ? 'anesthetist'
+        : null,
   };
 });
 

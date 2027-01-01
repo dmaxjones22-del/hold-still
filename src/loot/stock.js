@@ -116,7 +116,10 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
  */
 export function stockStrayCounters(world, strays = [], random = Math.random) {
   const boxes = (world.containers ?? []).filter((box) => !box.disabled);
-  const wanted = [...new Set(strays.map((kind) => STRAY_COUNTERS[kind]).filter(Boolean))];
+  const wanted = [...new Set(strays.flatMap((kind) => {
+    const counter = STRAY_COUNTERS[kind];
+    return Array.isArray(counter) ? counter : (counter ? [counter] : []);
+  }))];
   const kept = new Set();
   for (const kind of wanted) {
     const there = boxes.flatMap((box) => box.slots).find((item) => item.kind === kind && item.pendingSearch);

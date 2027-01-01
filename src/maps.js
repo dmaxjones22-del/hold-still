@@ -4,12 +4,12 @@ import { GENERATORS, MONSTER_FOR_MAP } from './maps/gen/index.js';
 import { chosenSeed } from './maps/gen/plan.js';
 
 export function homeMonsterForMap(mapId) {
-  return MONSTER_FOR_MAP[mapId] ?? 'watcher';
+  return MONSTER_FOR_MAP[mapId] ?? 'hollow';
 }
 
 /** Campaign chapters: the map built for this main. Cut ids share the swap maps. */
 export function mapIdForMonster(kind) {
-  const want = { tally: 'lantern', shuck: 'twins', cold: 'understudy' }[kind] ?? kind;
+  const want = { tally: 'lantern', shuck: 'twins', cold: 'understudy', watcher: 'hollow' }[kind] ?? kind;
   for (const [mapId, monster] of Object.entries(MONSTER_FOR_MAP)) {
     if (monster === want || monster === kind) return mapId;
   }
@@ -64,7 +64,7 @@ export const DEFAULT_MAP = 'original';
 
 /** Short campaign lines keyed by map id, so chapter blurbs cannot drift from the live map. */
 export const MAP_CAMPAIGN_BLURBS = {
-  original: 'Hospital Basement — the Watcher listens in the boiler dark',
+  original: 'Hospital Basement — the Hollow listens in the boiler dark',
   garden: 'Ashgrove Sculpture Garden — the Still One waits among statues',
   lighthouse: 'Gannet Point Light — the Moth gathers at the lamps',
   orphanage: 'Wren House — the Lullaby waits by the music box',
@@ -86,7 +86,20 @@ export const MAP_CAMPAIGN_BLURBS = {
   forest: 'Blackpine Woods — the Wendigo hunts from the high perches',
 };
 
-export function campaignBlurbForMap(mapId) {
+const MONSTER_BLURB_NAMES = {
+  hollow: 'the Hollow', moth: 'the Moth', rot: 'the Rot', still: 'the Still One',
+  gashadokuro: 'the Gashadokuro', understudy: 'the Understudy', mourner: 'the Mourner',
+  taxidermist: 'the Taxidermist', grinner: 'the Grinner', twins: 'the Twins',
+  lullaby: 'the Lullaby', wraith: 'the Wraith', lantern: 'the Lantern Man',
+  mimic: 'the Mimic', inquisitor: 'the Inquisitor', crawler: 'the Crawler',
+  echo: 'the Echo', sleeper: 'the Sleeper', wendigo: 'the Wendigo',
+};
+
+export function campaignBlurbForMap(mapId, monsterId = null) {
+  const name = INFO[mapId]?.[0];
+  if (monsterId && name && MONSTER_BLURB_NAMES[monsterId]) {
+    return `${name} — ${MONSTER_BLURB_NAMES[monsterId]} is here`;
+  }
   return MAP_CAMPAIGN_BLURBS[mapId] ?? INFO[mapId]?.[1] ?? '';
 }
 

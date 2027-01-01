@@ -4,7 +4,8 @@ import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 import { Input } from './input.js';
 import { PostProcess } from './post.js';
-import { ROSTER, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
+import { ACTIVE_ROSTER, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
+import { mapRetiredId } from './monsters/disabledRoster.js';
 import { Sounds } from './monsters/sounds.js';
 import { MISSIONS, chosenMission } from './objectives.js';
 import { DEFAULT_MAP, MAP_CHOICES, homeMonsterForMap, resolveLayoutSeed, selectedMap } from './maps.js';
@@ -63,7 +64,7 @@ function offerMergeThenSignIn(session) {
 const HERE = selectedMap?.id ?? DEFAULT_MAP; // the world is built once, so another map needs a reload
 function playMonsterId() {
   if (new URLSearchParams(location.search).get('monster')) return chosenMonsterId();
-  return homeMonsterForMap(HERE, ROSTER.map((entry) => entry.id));
+  return mapRetiredId(homeMonsterForMap(HERE));
 }
 const PENDING_KEY = 'holdStill.ui.pending';
 const CONNECT_MS = 10_000;
@@ -92,7 +93,7 @@ const menuModelsReady = ensureMenuMonster().catch((error) => {
 });
 
 const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
-Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
+Object.assign(ui.catalog, { monsters: ACTIVE_ROSTER.map(describe), missions: MISSIONS.map(describe) });
 ui.setSelection({ map: HERE, monster: playMonsterId(), mission: chosenMission() });
 
 installCaptions(ui, game, { monsterSounds: Sounds, survivorSounds: SurvivorSounds });
