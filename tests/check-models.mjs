@@ -89,6 +89,24 @@ for (const key of ['lantern-man', 'twins-hunter', 'twins-watcher', 'understudy',
   const inst = cloneInstance(key);
   assert.ok(inst.root.getObjectByName('PlayerCamera'), `${key} missing PlayerCamera`);
 }
+for (const key of ['wendigo-stage-1', 'wendigo-stage-2', 'wendigo-stage-3']) {
+  const inst = cloneInstance(key);
+  assert.equal(inst.root.getObjectByName('Chest')?.parent?.name, 'Hips', `${key} Chest parent`);
+  assert.equal(inst.root.getObjectByName('Neck1')?.parent?.name, 'Spine3', `${key} Neck1 parent`);
+  assert.equal(inst.root.getObjectByName('Head')?.parent?.name, 'Neck1', `${key} Head parent`);
+  assert.equal(inst.root.getObjectByName('Spine1'), undefined, `${key} still has Spine1`);
+  assert.ok(inst.actions.Walk && inst.actions['Kill 1 Drop from above'], `${key} clips`);
+  assert.ok(inst.root.getObjectByName('PlayerCamera'), `${key} missing PlayerCamera`);
+}
+{
+  const sleeper = cloneInstance('sleeper');
+  assert.equal(sleeper.root.getObjectByName('Spine1')?.parent?.name, 'Hips');
+  assert.equal(sleeper.root.getObjectByName('Chest')?.parent?.name, 'Spine2');
+  assert.equal(sleeper.root.getObjectByName('Neck1')?.parent?.name, 'Chest');
+  assert.equal(sleeper.root.getObjectByName('Head')?.parent?.name, 'Neck2');
+  assert.equal(sleeper.root.getObjectByName('Sp1'), undefined);
+  assert.ok(sleeper.actions.Walk && sleeper.actions['Kill 1 Woken hunger'] && sleeper.root.getObjectByName('PlayerCamera'));
+}
 
 const watcher = factories.createWatcherModel();
 assert.ok(watcher.usesAnimated && watcher._playerCamera);
