@@ -23,6 +23,7 @@ import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTroph
 import { CHAPTER_COUNT, cleanCompletedChapters } from '../campaign/progress.js';
 import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
 import { LEGACY_GAUNTLET_IDS, reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
+import { emptyCampaignRewards, reconcileCampaignRewards, sanitizeCampaignRewards, cleanCampaignRewards } from '../campaign/rewards.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -47,6 +48,7 @@ function defaultProfile() {
     cleanEscapes: {},
     hungTrophies: {},
     completedChapters: [],
+    campaignRewards: emptyCampaignRewards(),
     gauntlet: emptyGauntletStats(),
     gauntletRun: null,
     weeklyBadges: [],
@@ -157,6 +159,9 @@ export function migrateProfile(raw) {
   p.gauntletRun = persistableGauntletSave(p.gauntletRun);
   reconcileGauntletUnlocks(p);
   sanitizeGauntletRewards(p);
+  p.campaignRewards = cleanCampaignRewards(p.campaignRewards);
+  reconcileCampaignRewards(p);
+  sanitizeCampaignRewards(p);
   p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
   p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
@@ -203,6 +208,7 @@ export function keepStoredProgress(incoming, stored) {
   next.firstEscapes = real.firstEscapes;
   next.cleanEscapes = real.cleanEscapes;
   next.completedChapters = real.completedChapters;
+  next.campaignRewards = real.campaignRewards;
   next.gauntlet = real.gauntlet;
   next.gauntletRun = real.gauntletRun;
   next.weeklyBadges = real.weeklyBadges;
@@ -246,6 +252,11 @@ export function mergeProfiles(local, remote) {
     cleanEscapes: mergeCleanEscapes(a.cleanEscapes, b.cleanEscapes),
     hungTrophies: mergeHungTrophies(a.hungTrophies, b.hungTrophies),
     completedChapters: cleanCompletedChapters([...(a.completedChapters ?? []), ...(b.completedChapters ?? [])]),
+    campaignRewards: {
+      granted: !!(a.campaignRewards?.granted || b.campaignRewards?.granted),
+      title: a.campaignRewards?.title || b.campaignRewards?.title || '',
+      badges: [...new Set([...(a.campaignRewards?.badges ?? []), ...(b.campaignRewards?.badges ?? [])])],
+    },
     gauntlet: cleanGauntletStats({
       bestDepth: {
         solo: Math.max(a.gauntlet?.bestDepth?.solo || 0, b.gauntlet?.bestDepth?.solo || 0),

@@ -799,7 +799,7 @@ export class HoldStillUI {
       ['solo','duo','squad'].map((b) => btn('board-' + b, b, b === board ? 'primary' : 'ghost')).join('') +
       '</div>' +
       '<section class="panel coop-card" style="margin-top:16px">' +
-      (rows.length ? rows.map((r) => '<p>#' + (r.rank || '') + ' ' + esc(r.username || r.accountId) + ' · depth ' + (r.depth || 0) + '</p>').join('') : '<p class="muted">No scores yet.</p>') +
+      (rows.length ? rows.map((r) => '<p>#' + (r.rank || '') + ' ' + esc(r.username || r.accountId) + (r.titles?.length ? ' · ' + esc(r.titles.join(' · ')) : '') + ' · depth ' + (r.depth || 0) + '</p>').join('') : '<p class="muted">No scores yet.</p>') +
       '</section></div>' + this.footer('Signed-in scores land on the Render server.');
   }
 

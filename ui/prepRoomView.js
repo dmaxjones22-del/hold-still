@@ -441,6 +441,8 @@ export function renderProfilePage(vm) {
     '<section class="hpr-panel hpr-static">' + head('01', 'Survivor') +
     '<label class="field"><span>Player name</span><input id="hs-profile-name" maxlength="18" value="' + esc(vm.playerName) + '"></label>' +
     '<div class="hpr-level-row"><b>Level ' + esc(s.level ?? 1) + '</b><span class="hpr-marks">' + esc(s.marks ?? 0) + ' Marks</span></div>' +
+    ((s.campaignRewards?.title || s.gauntlet?.title) ? '<p class="hpr-note">Title: ' + esc([s.campaignRewards?.title, s.gauntlet?.title].filter(Boolean).join(' · ')) + '</p>' : '') +
+    ((s.campaignRewards?.badges ?? []).length ? '<p class="hpr-note">Campaign badges: ' + esc((s.campaignRewards.badges ?? []).join(', ')) + '</p>' : '') +
     (s.xpToNext != null ? xpBar(s) : '<p class="hpr-note">' + esc(s.xp ?? 0) + ' XP</p>') +
     '<p class="hpr-note">' + esc(s.xp ?? 0) + ' total XP</p></section>' +
     '<section class="hpr-panel hpr-static hpr-account">' + head('02', 'Account') + auth + '</section>' +

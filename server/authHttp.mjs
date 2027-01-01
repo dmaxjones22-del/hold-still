@@ -4,6 +4,7 @@ import { SlidingWindow } from './limits.mjs';
 import { cleanUsername, hashPassword, verifyPassword } from './accounts.mjs';
 import { mergeProfiles, migrateProfile } from '../src/progression/profile.js';
 import { grantWeeklyDepthCosmetic, sanitizeGauntletRewards } from '../src/gauntlet/rewards.js';
+import { leaderboardTitles, sanitizeCampaignRewards } from '../src/campaign/rewards.js';
 import { rankWeeklyEntries } from '../src/weekly/leaderboard.js';
 import { scoreStoreFromAccounts } from './scores.mjs';
 import { weekNumber, weeklyRunPlan, modifiersForWeek } from '../src/weekly/week.js';
@@ -97,6 +98,15 @@ function corsOrigin(req, allowedOrigins) {
 
 export function createAuthHandler({ accountStore, allowedOrigins = null, getClientIp = (req) => req.socket?.remoteAddress || 'unknown', scoreStore = null }) {
   const scores = scoreStore ?? scoreStoreFromAccounts(accountStore);
+  async function withLeaderboardTitles(rows) {
+    const out = [];
+    for (const row of rows ?? []) {
+      const user = row?.accountId != null ? await accountStore.findById(row.accountId) : null;
+      const profile = user ? migrateProfile(user.profile) : null;
+      out.push({ ...row, titles: profile ? leaderboardTitles(profile) : [] });
+    }
+    return out;
+  }
   return async function handleAuth(req, res, pathname) {
     if (!pathname.startsWith('/api/')) return false;
     const origin = corsOrigin(req, allowedOrigins);
@@ -175,6 +185,7 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
           // Never let a buggy or stale client wipe a better cloud save (XP only goes up).
           if (profile.xp < existing.xp) profile = mergeProfiles(existing, profile);
           profile = sanitizeGauntletRewards(profile, existing);
+          profile = sanitizeCampaignRewards(profile, existing);
           const ok = await accountStore.saveProfile(accountId, profile);
           if (!ok) return sendJson(res, 500, { error: 'Could not save' }, origin);
           return sendJson(res, 200, { username: user.username, profile }, origin);
@@ -196,7 +207,7 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
         const url = new URL(req.url || '/', 'http://localhost');
         const week = Math.max(1, Number(url.searchParams.get('week')) || weekNumber());
         const board = url.searchParams.get('board') || 'solo';
-        const rows = await scores.listWeekly(week, board);
+        const rows = await withLeaderboardTitles(await scores.listWeekly(week, board));
         return sendJson(res, 200, { week, board, rows, top10: awardTop10(week, rows) }, origin);
       }
 
@@ -226,7 +237,7 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
       if (pathname === '/api/gauntlet/board' && req.method === 'GET') {
         const url = new URL(req.url || '/', 'http://localhost');
         const board = url.searchParams.get('board') || 'solo';
-        const rows = await scores.listGauntlet(board);
+        const rows = await withLeaderboardTitles(await scores.listGauntlet(board));
         return sendJson(res, 200, { board, rows }, origin);
       }
 

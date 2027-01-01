@@ -156,6 +156,17 @@ COSMETICS.unbrokenTorch = {
   beamColor: 0xffc56a,
   unlock: { type: 'gauntlet' },
 };
+placeholderCosmetic('firstLightJacket', 'jacket', 'First Light', 'jacket_survivor');
+COSMETICS.firstLightJacket.unlock = { type: 'campaign' };
+COSMETICS.oldReliable = {
+  id: 'oldReliable',
+  slot: 'flashlight',
+  name: 'Old Reliable (placeholder)',
+  placeholder: true,
+  expectedFile: 'flashlight/old_reliable.glb',
+  beamColor: 0xffe2b8,
+  unlock: { type: 'campaign' },
+};
 placeholderCosmetic('weekly_depth_pin', 'neck', 'Week Depth Pin', 'neck_none');
 placeholderCosmetic('weekly_depth_wrap', 'arm', 'Week Depth Wrap', 'arm_none');
 placeholderCosmetic('weekly_depth_cap', 'hat', 'Week Depth Cap', 'hat_beanie');
@@ -258,6 +269,9 @@ export function cosmeticUnlockOk(profile, id, { unlockAll = false } = {}) {
   }
   if (u.type === 'gauntlet') {
     return { ok: false, reason: 'gauntlet' };
+  }
+  if (u.type === 'campaign') {
+    return { ok: false, reason: 'campaign' };
   }
   if (u.type === 'conquer') {
     const trophy = Object.values(TROPHY_DEFS).find((t) => t.unlocks === id);

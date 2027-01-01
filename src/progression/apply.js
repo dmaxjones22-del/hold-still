@@ -9,6 +9,7 @@ import { chapterById, shouldUnlockChapterOnResult } from '../campaign/progress.j
 import { boardForPlayers, GAUNTLET_CONQUEROR } from '../gauntlet/config.js';
 import { clearGauntletLevel, markGauntletCheckpoint, persistableGauntletSave } from '../gauntlet/run.js';
 import { grantGauntletNightRewards } from '../gauntlet/rewards.js';
+import { grantCampaignCompletion } from '../campaign/rewards.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -25,6 +26,10 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const teamWin = shouldUnlockChapterOnResult(result);
   summary.firstClearChapter = !!(teamWin && chapter && !(profile.completedChapters ?? []).includes(chapter.id));
   if (teamWin && chapter) store.completeCampaignChapter(chapter.id);
+  if (teamWin && chapter?.id === 20) {
+    const party = game?.coop?.roster?.length || (game?.coop?.active ? 2 : 1);
+    summary.campaignRewards = grantCampaignCompletion(store, { coop: party > 1 });
+  }
 
   const skipChallengeRewards = !!(game?.gauntletRun || game?.weekly);
   if (game?.gauntletRun) {
