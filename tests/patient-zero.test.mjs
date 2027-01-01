@@ -20,8 +20,11 @@ const { PatientZero, hiddenFromPatientZero, seesSurvivor } = await import('../sr
 const {
   applyInfectedSnapshot, beginConversion, beginRaise, burnBody, coverBody, createInfectedState,
   finishRaise, isConverted, raisableBodies, readInfected, reconnectInfected, saltBody,
-  seedInfected, snapshotInfected, tickConversions, weighBody, WEIGH_SECONDS, RISE_SECONDS,
+  seedInfected, snapshotInfected, tickConversions, weighBody, WEIGH_SECONDS, SHEET_COVER_SECONDS, ZOMBIE_SPEED,
 } = await import('../src/monsters/infected.js');
+const { SPECIALS, stockSpecials } = await import('../src/items.js');
+const { rollContainerLoot, seededRandom } = await import('../src/loot/table.js');
+const { LUNGE_RANGE, LUNGE_WINDUP, SIGHT_RANGE } = await import('../src/monsters/patientZero.js');
 const { readSnapshot } = await import('../src/net/snapshot.js');
 const { CoopSession } = await import('../src/net/coop.js');
 const { CHAPTERS } = await import('../src/campaign/chapters.js');
@@ -63,7 +66,15 @@ function openPair(level) {
 describe('Patient Zero', () => {
   it('is chapter 1, with the Hollow moved to chapter 19', () => {
     assert.equal(CHAPTERS[0].monster, 'patientzero');
+    assert.match(CHAPTERS[0].teaches, /[Cc]rouch/);
+    assert.match(CHAPTERS[0].teaches, /bodies/);
     assert.equal(CHAPTERS[18].monster, 'hollow');
+    assert.match(CHAPTERS[18].teaches, /full-strength Hollow/);
+    assert.deepEqual(SPECIALS.patientzero, []);
+    assert.equal(SHEET_COVER_SECONDS, 30);
+    assert.equal(ZOMBIE_SPEED, 1.4);
+    assert.equal(LUNGE_RANGE, 2.2);
+    assert.equal(LUNGE_WINDUP, 0.6);
     assert.equal(familyOf('patientzero')?.id, 'infected');
     assert.ok(unknownPool({}, { unlockAll: true }).includes('patientzero'));
     assert.ok(MAIN_IDS.includes('patientzero'));
@@ -97,6 +108,56 @@ describe('Patient Zero', () => {
     hidden.isStill = false;
     hidden.flashlightOn = false;
     assert.equal(hiddenFromPatientZero(monster.game, hidden), false);
+    assert.equal(monster.sightRange, SIGHT_RANGE);
+    assert.equal(monster.shambleSpeed, 1.6);
+  });
+
+  it('winds up for 0.6 s before lunging from 2.2 m', () => {
+    const level = new Level(MAPS.original);
+    const monster = makeMonster(level);
+    const { start, near } = openPair(level);
+    monster.x = start.x;
+    monster.z = start.z;
+    const prey = {
+      x: monster.x + Math.min(2.0, Math.hypot(near.x - start.x, near.z - start.z)),
+      z: monster.z,
+      crouching: false, isStill: false, sprinting: false, flashlightOn: true, locker: null,
+      downed: false, escaped: false, dead: false,
+    };
+    // Keep the prey on the same open cell line when the map allows it.
+    if (!level.canSee(monster.x, monster.z, prey.x, prey.z)) {
+      prey.x = near.x;
+      prey.z = near.z;
+    }
+    monster.think(0.05, [prey], monster.game.infected);
+    if (monster.distanceTo(prey) <= LUNGE_RANGE) {
+      assert.equal(monster.state, 'windup');
+      monster.think(0.4, [prey], monster.game.infected);
+      assert.equal(monster.state, 'windup');
+      monster.think(0.2, [prey], monster.game.infected);
+      assert.equal(monster.state, 'lunge');
+    } else {
+      assert.equal(monster.state, 'hunt');
+    }
+  });
+
+  it('does not guarantee Salt or Flare, and gives them a 1.5x spawn weight', () => {
+    const items = [0, 1, 2, 3].map((specialSpot) => ({ kind: 'bottle', specialSpot, taken: false }));
+    const world = { items, setTaken(item, taken) { item.taken = taken; } };
+    stockSpecials(world, 'patientzero');
+    assert.equal(items.some((item) => !item.taken && (item.kind === 'salt' || item.kind === 'flare')), false);
+
+    const registered = null;
+    const count = (weightMul) => {
+      const rand = seededRandom(11);
+      let hits = 0;
+      for (let i = 0; i < 400; i++) {
+        const loot = rollContainerLoot('toolbox', rand, { registered, weightMul });
+        if (loot.includes('salt') || loot.includes('flare')) hits += 1;
+      }
+      return hits;
+    };
+    assert.ok(count({ salt: 1.5, flare: 1.5 }) > count(null));
   });
 
   it('raises a body, and salt, flare, sheet, weigh, and a hit stop it', () => {
@@ -158,10 +219,9 @@ describe('Patient Zero', () => {
     const state = createInfectedState();
     beginConversion(state, { id: 2, x: 4, z: 5 });
     assert.equal(isConverted(state, 2), true);
-    const risen = tickConversions(state, RISE_SECONDS);
-    assert.equal(risen.length, 1);
     assert.equal(state.conversions[0].risen, true);
-    tickConversions(state, RISE_SECONDS);
+    assert.equal(state.zombies.length, 1);
+    tickConversions(state, 1);
     assert.equal(state.zombies.length, 1);
 
     const session = new CoopSession({});
@@ -191,7 +251,6 @@ describe('Patient Zero', () => {
     const level = new Level(MAPS.original);
     const state = seedInfected(createInfectedState(), level, { coop: true, seed: 5 });
     beginConversion(state, { id: 2, x: 3, z: 3 });
-    tickConversions(state, RISE_SECONDS);
     assert.ok(state.zombies.length >= 1);
     seedInfected(state, level, { coop: true, seed: 9 });
     assert.equal(state.conversions.length, 0);

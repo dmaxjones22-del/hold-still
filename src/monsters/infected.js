@@ -3,10 +3,10 @@
 
 export const KIND = 'patientzero';
 export const RAISE_SECONDS = 4;
-export const RISE_SECONDS = 4;
+export const RISE_SECONDS = 0;
 export const WEIGH_SECONDS = 4;
-export const SHEET_COVER_SECONDS = 18;
-export const ZOMBIE_SPEED = 1.25;
+export const SHEET_COVER_SECONDS = 30;
+export const ZOMBIE_SPEED = 1.4;
 export const ZOMBIE_GRAB = 1.15;
 export const BODY_REACH = 2.2;
 export const SALT_BODY_RANGE = 2.4;
@@ -288,11 +288,13 @@ export function isPatientZeroKill(by, state, playerId) {
   return killerKindOf(by, state, playerId) === KIND;
 }
 
-/** Starts the 4 s rise. Permanent: no cure, no Smelling Salts. */
+/** A dead player rises at once. Permanent: no cure, no Smelling Salts. */
 export function beginConversion(state, { id, x, z }) {
-  if (state.conversions.some((row) => row.id === id)) return state.conversions.find((row) => row.id === id);
-  const row = { id, t: 0, x, z, risen: false };
+  const existing = state.conversions.find((row) => row.id === id);
+  if (existing) return existing;
+  const row = { id, t: 0, x, z, risen: true };
   state.conversions.push(row);
+  spawnZombie(state, x, z, { fromPlayer: id, state: 'rise' });
   return row;
 }
 
@@ -403,7 +405,7 @@ export function tickZombies(state, dt, party, game) {
 export function snapshotInfected(state) {
   if (!state) return null;
   return {
-    bodies: (state.bodies ?? []).slice(0, 12).map((body) => ({
+    bodies: (state.bodies ?? []).map((body) => ({
       id: body.id,
       x: body.x,
       z: body.z,
@@ -413,7 +415,7 @@ export function snapshotInfected(state) {
       weighT: body.weighT ?? 0,
       fromPlayer: body.fromPlayer ?? null,
     })),
-    zombies: (state.zombies ?? []).slice(0, 12).map((zombie) => ({
+    zombies: (state.zombies ?? []).map((zombie) => ({
       id: zombie.id,
       x: zombie.x,
       z: zombie.z,
@@ -422,7 +424,7 @@ export function snapshotInfected(state) {
       speed: zombie.speed ?? 0,
       fromPlayer: zombie.fromPlayer ?? null,
     })),
-    conversions: (state.conversions ?? []).slice(0, 8).map((row) => ({
+    conversions: (state.conversions ?? []).map((row) => ({
       id: row.id, t: row.t, x: row.x, z: row.z, risen: !!row.risen,
     })),
     firstDownedBy: { ...(state.firstDownedBy ?? {}) },
@@ -438,7 +440,7 @@ export function readInfected(raw) {
     return { bodies: [], zombies: [], conversions: [], firstDownedBy: {}, raiseTarget: null };
   }
   const num = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
-  const bodies = (Array.isArray(raw.bodies) ? raw.bodies : []).slice(0, 12).map((row, i) => ({
+  const bodies = (Array.isArray(raw.bodies) ? raw.bodies : []).map((row, i) => ({
     id: Number.isInteger(row?.id) ? row.id : i + 1,
     x: num(row?.x),
     z: num(row?.z),
@@ -448,7 +450,7 @@ export function readInfected(raw) {
     weighT: num(row?.weighT),
     fromPlayer: Number.isInteger(row?.fromPlayer) ? row.fromPlayer : null,
   }));
-  const zombies = (Array.isArray(raw.zombies) ? raw.zombies : []).slice(0, 12).map((row, i) => ({
+  const zombies = (Array.isArray(raw.zombies) ? raw.zombies : []).map((row, i) => ({
     id: Number.isInteger(row?.id) ? row.id : i + 1,
     x: num(row?.x),
     z: num(row?.z),
@@ -457,7 +459,7 @@ export function readInfected(raw) {
     speed: num(row?.speed),
     fromPlayer: Number.isInteger(row?.fromPlayer) ? row.fromPlayer : null,
   }));
-  const conversions = (Array.isArray(raw.conversions) ? raw.conversions : []).slice(0, 8).map((row) => ({
+  const conversions = (Array.isArray(raw.conversions) ? raw.conversions : []).map((row) => ({
     id: Number.isInteger(row?.id) ? row.id : 0,
     t: num(row?.t),
     x: num(row?.x),

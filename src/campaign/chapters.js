@@ -7,8 +7,8 @@ export const BOSS_CHAPTERS = Object.freeze([10, 15, 20]);
 const RAW = [
   {
     monster: 'patientzero', mission: 'fuses', mapId: 'original',
-    teaches: 'Crouch in the dark and hold still. Salt, flare, sheet, or hold E to stop a body rising',
-    story: "Nell's last message came from this hospital basement just before the power went out. The first one down here is slow — stop the bodies before they stand.",
+    teaches: 'Crouch in the darkness and hold still. Secure bodies before they rise — hold E if you have nothing else',
+    story: "Nell's last message came from this hospital basement just before the power went out. Crouch in the dark, and secure the bodies before they stand.",
   },
   {
     monster: 'moth', mission: 'keycard', mapId: 'garden',
@@ -98,8 +98,8 @@ const RAW = [
   },
   {
     monster: 'hollow', mission: 'evidence', mapId: 'mine',
-    teaches: 'Hold still when it is close, move quietly, and throw Glass Bottles as lures',
-    story: "Beyond a locked door is Nell's list of people who managed to escape. Something down here is blind, and it hears further than anything.",
+    teaches: 'The full-strength Hollow hears further than anything. Hold still when it is close, move quietly, and throw Glass Bottles as lures',
+    story: "Beyond a locked door is Nell's list of people who managed to escape. The Hollow down here is at full strength: blind, and it hears further than anything.",
   },
   {
     monster: 'wendigo', mission: 'getaway', mapId: 'forest',

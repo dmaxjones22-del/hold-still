@@ -26,7 +26,8 @@ import { lookupInherited } from './monsters/families.js';
 export const SPECIALS = {
   watcher: ['musicbox', 'soundgrenade', 'bottle', 'salts'],
   hollow: ['soundgrenade', 'musicbox', 'bottle', 'mirror'],
-  patientzero: ['salt', 'flare', 'sheet', 'bottle'],
+  // Salt and Flare are a 1.5× loot weight on Patient Zero maps, not a guarantee.
+  patientzero: [],
   still: ['flare', 'battery', 'mirror', 'worklamp'],
   crawler: ['snare', 'bottle', 'musicbox', 'flare'],
   mimic: ['mirror', 'soundgrenade', 'bottle', 'salts'],
@@ -160,10 +161,15 @@ export function addExtraItems(world, add) {
 
 /** Leaves out only the special items made for this monster. Called at the start of every run. */
 export function stockSpecials(world, monsterKind) {
-  const list = lookupInherited(SPECIALS, monsterKind, SPECIALS.hollow);
+  // An explicit empty list means this monster does not guarantee counters.
+  const list = Object.hasOwn(SPECIALS, monsterKind)
+    ? SPECIALS[monsterKind]
+    : lookupInherited(SPECIALS, monsterKind, SPECIALS.hollow);
   for (const item of world.items) {
     if (item.specialSpot === undefined) continue;
     if (!list.length) {
+      // Patient Zero rolls these spots as ordinary loot. Leave that roll in place.
+      if (monsterKind === 'patientzero') continue;
       world.setTaken(item, true);
       continue;
     }

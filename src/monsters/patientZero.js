@@ -12,6 +12,8 @@ import {
 export const SHAMBLE_SPEED = 1.6;
 export const LUNGE_SPEED = 3.15;
 export const LUNGE_SECONDS = 0.42;
+export const LUNGE_RANGE = 2.2;
+export const LUNGE_WINDUP = 0.6;
 export const SIGHT_RANGE = 8;
 export const CATCH = 1.22;
 export const LOUD_HEAR = 28;
@@ -82,17 +84,9 @@ export class PatientZero extends PartyWalker {
   reset() {
     super.reset();
     this.lungeFor = 0;
+    this.windupFor = 0;
     this.raiseFor = 0;
     this.prey = null;
-  }
-
-  applyCampaignSoftening(chapterId) {
-    const n = Math.floor(Number(chapterId));
-    const early = Number.isFinite(n) && n === 1;
-    this.sightRange = early ? 6.4 : SIGHT_RANGE;
-    this.shambleSpeed = early ? 1.35 : SHAMBLE_SPEED;
-    this.raiseSeconds = early ? 5 : RAISE_SECONDS;
-    this.loudHear = early ? 32 : LOUD_HEAR;
   }
 
   /** No rest after a catch: the infection does not pause. */
@@ -176,15 +170,26 @@ export class PatientZero extends PartyWalker {
         this.catchOne(prey, isMoving(prey) ? 'moved' : 'chase');
         return;
       }
-      if (this.distanceTo(prey) < 2.4 && this.state !== 'lunge') {
-        this.lungeFor = LUNGE_SECONDS;
-        this.go('lunge');
-      } else if (this.state !== 'lunge') {
+      if (this.distanceTo(prey) <= LUNGE_RANGE && this.state !== 'lunge' && this.state !== 'windup') {
+        this.windupFor = LUNGE_WINDUP;
+        this.go('windup');
+      } else if (this.state !== 'lunge' && this.state !== 'windup') {
         this.go('hunt');
       }
-    } else if (this.state === 'hunt' || this.state === 'lunge') {
+    } else if (this.state === 'hunt' || this.state === 'lunge' || this.state === 'windup') {
       this.prey = null;
+      this.windupFor = 0;
       this.go('wander');
+    }
+
+    if (this.state === 'windup') {
+      this.speed = 0;
+      this.windupFor -= dt;
+      if (this.windupFor <= 0) {
+        this.lungeFor = LUNGE_SECONDS;
+        this.go('lunge');
+      }
+      return;
     }
 
     if (this.state === 'lunge') {

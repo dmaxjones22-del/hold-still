@@ -26,7 +26,7 @@ describe('campaign chapters', () => {
     assert.equal(CHAPTERS[0].monster, 'patientzero');
     assert.equal(CHAPTERS[18].monster, 'hollow');
     assert.match(CHAPTERS[0].teaches, /hold still/i);
-    assert.match(CHAPTERS[0].teaches, /rising|rising/i);
+    assert.match(CHAPTERS[0].teaches, /rise/i);
     assert.match(CHAPTERS[18].teaches, /Hold still/);
     assert.equal(CHAPTERS[0].mission, 'fuses');
     assert.equal(CHAPTERS[0].mapId, 'original');

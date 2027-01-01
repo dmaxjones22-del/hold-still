@@ -165,6 +165,7 @@ function resolveBasicClip(kind, threat) {
     case 'patientzero':
       if (st === 'stunned' || (threat.snareHold ?? 0) > 0) return { name: 'Knocked back', once: true };
       if (st === 'raise') return { name: 'Kneel and raise', once: true };
+      if (st === 'windup') return { name: IDLE };
       if (st === 'lunge') return { name: 'Lunge', once: true };
       if (threat._playKill) return { name: 'Grab', once: true };
       return speed > 0.2 ? { name: 'Shamble', speed: Math.max(0.7, speed / 1.6) } : { name: IDLE };

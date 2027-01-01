@@ -317,7 +317,6 @@ export class Game {
     this.campaignChapter = chapterById(chapterRaw)?.id ?? 0;
     if (this.monster?.kind === 'hollow') this.monster.applyCampaignSoftening?.(this.campaignChapter);
     if (this.monster?.kind === 'patientzero') {
-      this.monster.applyCampaignSoftening?.(this.campaignChapter);
       seedInfected(this.infected, this.level, {
         coop: !!this.coop?.active,
         seed: (seed ?? this.level.map?.seed ?? 1) ^ 0x2701,
@@ -339,7 +338,11 @@ export class Game {
     applyWeeklyHandicap(this);
     applyHandicapToGame(this, this.handicap);
     applyWeeklyPlayerMods(this);
-    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
+    const patientZeroLoot = this.monster?.kind === 'patientzero';
+    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? [], {
+      weightMul: patientZeroLoot ? { salt: 1.5, flare: 1.5 } : null,
+      rollSpecials: patientZeroLoot,
+    });
     stockSpecials(this.world, this.monster.kind);
     this.unknownMode = !!(this.coop?.settings?.unknown
       || (typeof window !== 'undefined' && window.holdStillUI?.selection?.unknown)
@@ -392,7 +395,6 @@ export class Game {
     this.objectives.setupMissionProps();
     applyRunModelsLoaded(this);
     if (this.monster?.kind === 'hollow') this.monster.applyCampaignSoftening?.(this.campaignChapter);
-    if (this.monster?.kind === 'patientzero') this.monster.applyCampaignSoftening?.(this.campaignChapter);
     this.coop?.onRunStart();
     this.setMode('playing');
   }

@@ -175,12 +175,16 @@ export function containerSpec(type) {
  * qualityMul > 1 favours rarer ids; countMul > 1 can fill an extra slot.
  * `registered` defaults to ITEMS keys.
  */
-export function rollContainerLoot(type, rand = Math.random, { qualityMul = 1, countMul = 1, registered } = {}) {
+export function rollContainerLoot(type, rand = Math.random, { qualityMul = 1, countMul = 1, registered, weightMul = null } = {}) {
   const spec = containerSpec(type);
   const known = (kind) => itemInPlay(kind) && (registered ? registered.has(kind) : isLootKind(kind));
   const entries = Object.entries(spec.weights)
     .filter(([kind]) => known(kind))
-    .map(([kind, weight]) => [kind, weight * (qualityMul ** (rarity(kind) - 1))]);
+    .map(([kind, weight]) => {
+      const boost = Number(weightMul?.[kind]);
+      const mul = Number.isFinite(boost) && boost > 0 ? boost : 1;
+      return [kind, weight * mul * (qualityMul ** (rarity(kind) - 1))];
+    });
   const slots = Math.min(3, Math.max(1, Math.round(spec.slots * countMul)));
   if (!entries.length) return [];
   if (rand() < spec.empty) return [];

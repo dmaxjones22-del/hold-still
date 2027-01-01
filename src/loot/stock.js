@@ -78,9 +78,9 @@ export function placeContainers(world) {
   world.charmSpots = getCharmSpawnSpots(world.level, world.containers);
 }
 
-export function stockContainers(world, seed, perkMods = {}, charms = []) {
+export function stockContainers(world, seed, perkMods = {}, charms = [], { weightMul = null, rollSpecials = false } = {}) {
   const rand = seed == null ? Math.random : seededRandom((seed >>> 0) ^ 0x9e3779b9);
-  const mods = lootModifiers(perkMods, charms);
+  const mods = { ...lootModifiers(perkMods, charms), weightMul };
   applyContainerSpawnMul(world, mods.containerSpawnMul ?? 1);
   for (const box of world.containers ?? []) {
     box.searched = false;
@@ -92,9 +92,9 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
     box.hold.reset();
     if (box.disabled) continue;
     if (box.lid) box.lid.rotation.y = 0;
-    const loot = box.specialSpot !== undefined ? [] : rollContainerLoot(box.type, rand, mods);
+    const loot = box.specialSpot !== undefined && !rollSpecials ? [] : rollContainerLoot(box.type, rand, mods);
     box.slots.forEach((item, i) => {
-      if (box.specialSpot !== undefined && i === 0) {
+      if (box.specialSpot !== undefined && i === 0 && !rollSpecials) {
         item.pendingSearch = true;
         world.setTaken(item, true);
         return;
