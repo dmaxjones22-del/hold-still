@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { resolveMonsterClip } from './animClips.js';
 import { cloneInstance, hasTemplate, setKillMeshVisible, templateFaceY } from './glbCache.js';
 import { attachFaceAnchor } from './glbBody.js';
+import { bodyMinY, clampGoreAboveFloor } from './floorClamp.js';
 import {
   applyActionTime, clipNameOf, dequantiseClipTime, threatClipCatalog,
 } from '../net/animSync.js';
@@ -264,6 +265,20 @@ export class RiggedBody {
         node.material.emissive.setRGB(0.35, 0.32, 0.22);
         node.material.emissiveIntensity = glow * 0.8;
       });
+    }
+    if (this.mesh) {
+      this.root.updateMatrixWorld(true);
+      const floorY = this.root.getWorldPosition(_boneY).y;
+      clampGoreAboveFloor(this.mesh, floorY + 0.02);
+      // Stage 3's planted feet still drop through the floor on idle, sprint, and perch.
+      const threat = pose.threat ?? this._animThreat;
+      if (this.assetKey === 'wendigo-stage-3' && !threat?._playKill) {
+        const min = bodyMinY(this.mesh);
+        if (Number.isFinite(min) && min < floorY) {
+          this.rig.position.y += floorY - min;
+          this.root.updateMatrixWorld(true);
+        }
+      }
     }
   }
 }
