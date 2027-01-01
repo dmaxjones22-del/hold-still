@@ -1,4 +1,5 @@
 // Co-op server on its own, for a host that keeps a Node process running: WebSocket rooms and /health, no site.
+// Rooms relay poses and snapshots; animation clip fields are sanitised in rooms.mjs so old and new clients can mix.
 import { createGameServer } from './app.mjs';
 import { openAccountStore } from './accounts.mjs';
 

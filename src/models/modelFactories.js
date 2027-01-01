@@ -11,6 +11,9 @@ import { SwarmRiggedModel } from './swarmRigged.js';
 import { playPairedKillOnAvatar } from './coopPairedKills.js';
 import { playGoreKillOnAvatar } from './coopGoreKills.js';
 import { playPossessedOnAvatar } from './coopPossessed.js';
+import {
+  applyActionTime, clipNameOf, dequantiseClipTime, survivorClipCatalog,
+} from '../net/animSync.js';
 
 const CROSSFADE = 0.2;
 
@@ -32,6 +35,7 @@ function playSurvivorClip(avatar, clip) {
   if (!avatar?.mixer || !clip?.name) return;
   if (clip.pairedPossessed) {
     if (avatar._clipName !== clip.name) playPossessedOnAvatar(avatar, clip.name, { loop: !clip.once });
+    if (clip.netTime != null) applyActionTime(avatar._current, clip.netTime, { loop: !clip.once, baseRate: 1 });
     return;
   }
   if (clip.pairedCoop) {
@@ -42,11 +46,16 @@ function playSurvivorClip(avatar, clip) {
         : playPairedKillOnAvatar(avatar, clip.name, { loop: clip.loop });
       if (!played) playSurvivorClip(avatar, { name: 'Death', once: true });
     }
+    if (clip.netTime != null) applyActionTime(avatar._current, clip.netTime, { loop: !!clip.loop, baseRate: 1 });
     return;
   }
   if (!avatar?.actions) return;
   if (avatar._clipName === clip.name) {
-    if (clip.speed != null && avatar._current) avatar._current.timeScale = clip.speed;
+    if (clip.netTime != null && avatar._current) {
+      applyActionTime(avatar._current, clip.netTime, { loop: !clip.once, baseRate: clip.speed ?? 1 });
+    } else if (clip.speed != null && avatar._current) {
+      avatar._current.timeScale = clip.speed;
+    }
     return;
   }
   avatar._clipName = clip.name;
@@ -59,8 +68,29 @@ function playSurvivorClip(avatar, clip) {
   action.clampWhenFinished = !!clip.once;
   action.fadeIn(CROSSFADE).play();
   action.timeScale = clip.speed ?? 1;
+  if (clip.netTime != null) action.time = clip.netTime;
   if (prev && prev !== action) action.crossFadeFrom(prev, CROSSFADE, false);
   avatar._current = action;
+}
+
+function networkedSurvivorClip(remote) {
+  if (!Number.isInteger(remote?.netClipI)) return null;
+  const name = clipNameOf(survivorClipCatalog(), remote.netClipI);
+  if (!name) return null;
+  const once = remote.netClipO === 1
+    || name === 'Death'
+    || name.startsWith('Surv Gore')
+    || name.startsWith('Coop ')
+    || name === 'Possessed Rise'
+    || name === 'Possessed Attack';
+  return {
+    name,
+    once,
+    netTime: dequantiseClipTime(remote.netClipT ?? 0),
+    pairedPossessed: name.startsWith('Possessed '),
+    pairedCoop: name.startsWith('Surv Gore') || name.startsWith('Coop '),
+    loop: name === 'Possessed Idle' || name === 'Possessed Walk' || !!remote._pairedKillLoop,
+  };
 }
 
 export function createWatcherModel() {
@@ -331,7 +361,8 @@ export class GlbRemoteBody {
     if (remote?.ragdoll || this._ragdollLock) return;
     this.mixer?.update(dt);
     const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
-    playSurvivorClip(this, resolveSurvivorClip(remote, key));
+    const special = remote?._pairedKillClip || remote?._possessedClip || remote?._playDeath;
+    playSurvivorClip(this, special ? resolveSurvivorClip(remote, key) : (networkedSurvivorClip(remote) ?? resolveSurvivorClip(remote, key)));
   }
 }
 
