@@ -26,7 +26,7 @@ export function dressGarden(D, scene) {
     k.box(1.3, 0.3, 1.3, C.stone); k.tube(0.42, 0.5, 3.2, surface('marble'), 0, 0.3, 0, { sides: 10 }); k.box(1.2, 0.26, 1.2, C.stone, 0, 3.5, 0);
     for (const [dr, dc] of [[0, 3], [3, 0]]) if (D.at(c.row + dr, c.col + dc)?.char === '%' && D.type(D.at(c.row + dr, c.col + dc)) === 'colonnade' && inner(D.at(c.row + dr, c.col + dc))) kit.box(dc ? 6 : 0.5, 0.4, dr ? 6 : 0.5, C.stone, c.x + dc, 3.76, c.z + dr);
   });
-  const pool = map.extra.pool[0]; for (const c of level.cells) if (c.char === '=' && Math.abs(c.row - pool[0] + 0.5) < 1 && Math.abs(c.col - pool[1]) < 2) D.done.add(c);
+  const pool = map.extra.pool[0]; for (const c of level.cells) if (c.char === '=' && Math.abs(c.row - pool[0] + 0.5) < 1 && Math.abs(c.col - pool[1]) < 2) { D.done.add(c); D.whole([c]); }
   const p = kit.at(pool[1] * 2 + 1, 0, pool[0] * 2); p.tube(3.1, 3.2, 0.5, C.stone, 0, 0, 0, { sides: 14 }); p.tube(2.8, 2.8, 0.03, paint(0x1a3a40, { roughness: 0.04, metalness: 0.4 }), 0, 0.49, 0, { sides: 14 }); p.tube(0.24, 0.4, 1.4, C.stone, 0, 0.4, 0); p.tube(1, 0.3, 0.3, C.stone, 0, 1.7, 0, { sides: 10 });
   const drops = D.swarm(new THREE.OctahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0x9fc4d0, transparent: true, opacity: 0.6 }), 26); D.tick((dt, t) => { for (let i = 0; i < 26; i++) { const q = (t * 0.7 + i / 26) % 1, a = i * 2.4; drops.put(i, pool[1] * 2 + 1 + Math.cos(a) * q * 1.6, 2 + q * 1.2 - q * q * 2.7, pool[0] * 2 + Math.sin(a) * q * 1.6); } });
   // Statues: no two neighbours in the same pose, some facing the wrong way.

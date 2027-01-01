@@ -550,6 +550,7 @@ export class CoopSession {
       containers: containerSnapshot(game.world),
       activeItems: game.activeItems.snapshot(),
       objectives: game.objectives.snapshot(),
+      gates: game.gates?.snapshot(),
       cries: this.cries,
       hits: this.hits,
       events: this.events,
@@ -631,6 +632,7 @@ export class CoopSession {
       game.lootPhase = true;
       revealUnknownLoot(game);
     }
+    game.gates?.applySnapshot(state.gates);
     this._applyPossessSnapshot(state.possess);
     if (state.teamTainted) taintCleanEscape(game);
 
@@ -2004,6 +2006,7 @@ export class CoopSession {
   _blendThreat(monster, target, dt, footsteps) {
     if (!target || monster.banished) return;
     const blend = 1 - Math.exp(-14 * dt);
+    if (this.game.level.storeys) monster.x = this.game.level.fold(monster, target.x).x;
     const step = { x: (target.x - monster.x) * blend, z: (target.z - monster.z) * blend };
     monster.x += step.x;
     monster.z += step.z;

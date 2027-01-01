@@ -99,7 +99,7 @@ export function extraItemSpawns(level, existing = []) {
   const queue = [start];
   for (const cell of queue) {
     for (const [dr, dc] of SIDES) {
-      const next = level.at(cell.row + dr, cell.col + dc);
+      const next = level.step(cell, dr, dc);
       if (level.blocksMovement(next) || walked.has(next)) continue;
       walked.set(next, walked.get(cell) + 1);
       queue.push(next);
@@ -530,7 +530,7 @@ export class ActiveItems {
         for (let i = 0; i < steps; i++) {
           velocity.y -= 12 * h;
           const next = mesh.position.clone().addScaledVector(velocity, h);
-          if (game.level.blocksMovement(game.level.cellAt(next.x, next.z))) {
+          if (game.level.isInsideSolid(next.x, next.z)) {
             velocity.x = 0;
             velocity.z = 0;
           } else {
@@ -552,7 +552,7 @@ export class ActiveItems {
           if (mesh.position.y <= ground) {
             mesh.position.y = ground;
             // Beds are solid for pathfinding; make sure the ringing spot can be reached.
-            if (game.level.blocksMovement(game.level.cellAt(mesh.position.x, mesh.position.z))) {
+            if (game.level.isInsideSolid(mesh.position.x, mesh.position.z)) {
               const near = game.level.nearestFloor(mesh.position.x, mesh.position.z);
               mesh.position.x = near.x;
               mesh.position.z = near.z;

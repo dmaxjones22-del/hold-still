@@ -101,6 +101,13 @@ export function broadcastNoise(threats, x, z, loudness, sound = null) {
       ? soundOcclusion(level, threat.x, threat.z, x, z, { pierceKind: threat.kind }).transmission
       : 1;
     const range = hearingRange(threat.kind, heard * transmission, sound);
-    if (range > 0) threat.hear(x, z, range, heard);
+    if (range <= 0) continue;
+    // Upstairs and down it goes by the real distance, though on the plan the other storey is a long way off.
+    const there = level?.storeys ? level.fold({ x, z }, threat.x) : null;
+    if (!there?.storeys) threat.hear(x, z, range, heard);
+    else {
+      const away = Math.hypot(there.x - threat.x, there.z - threat.z, there.y - level.heightAt(threat.x, threat.z));
+      threat.hear(x, z, away <= range ? Infinity : 0, heard);
+    }
   }
 }
