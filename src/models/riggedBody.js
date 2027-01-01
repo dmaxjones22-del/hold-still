@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { resolveMonsterClip } from './animClips.js';
 import { cloneInstance, hasTemplate, setKillMeshVisible, templateFaceY } from './glbCache.js';
 import { attachFaceAnchor } from './glbBody.js';
+import { bodyMinY, clampGoreAboveFloor } from './floorClamp.js';
+import {
+  applyActionTime, clipNameOf, dequantiseClipTime, threatClipCatalog,
+} from '../net/animSync.js';
 
 const _camPos = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
@@ -125,10 +129,14 @@ export class RiggedBody {
     return !act.isRunning() && act.time > dur * 0.5;
   }
 
-  playClip(name, { once = false, speed = 1, fade = CROSSFADE, mirror = false } = {}) {
+  playClip(name, { once = false, speed = 1, fade = CROSSFADE, mirror = false, restart = true } = {}) {
     const action = pickClip(this.actions, name);
     if (!action) return;
     const prev = this._current;
+    if (!restart && prev === action && this._current) {
+      action.timeScale = speed;
+      return;
+    }
     action.reset();
     action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
     action.clampWhenFinished = once;
@@ -176,8 +184,26 @@ export class RiggedBody {
     position.y = THREE.MathUtils.lerp(position.y, target, blend);
   }
 
+  leaveKillClip() {
+    this._onceClip = null;
+    this._lastClipName = null;
+  }
+
+  applyNetworkClip(threat) {
+    if (!threat || !Number.isInteger(threat._netClipI)) return false;
+    const name = clipNameOf(threatClipCatalog(this), threat._netClipI);
+    if (!name) return false;
+    const once = threat._netClipO === 1 || !!threat._playKill;
+    if (this._lastClipName !== name) {
+      this.playClip(name, { once, speed: 1, restart: true });
+    }
+    applyActionTime(this._current, dequantiseClipTime(threat._netClipT ?? 0), { loop: !once, baseRate: 1 });
+    return true;
+  }
+
   syncAnimation(threat, pose = {}) {
     if (!threat) return;
+    if (this.applyNetworkClip(threat)) return;
     // Stay on the kill even after LoopOnce stops running. Otherwise the next
     // resolve + playClip restarts the clip from 0 and killClipFinished never trips.
     if (threat._playKill && threat._killClipName) return;
@@ -239,6 +265,20 @@ export class RiggedBody {
         node.material.emissive.setRGB(0.35, 0.32, 0.22);
         node.material.emissiveIntensity = glow * 0.8;
       });
+    }
+    if (this.mesh) {
+      this.root.updateMatrixWorld(true);
+      const floorY = this.root.getWorldPosition(_boneY).y;
+      clampGoreAboveFloor(this.mesh, floorY + 0.02);
+      // Stage 3's planted feet still drop through the floor on idle, sprint, and perch.
+      const threat = pose.threat ?? this._animThreat;
+      if (this.assetKey === 'wendigo-stage-3' && !threat?._playKill) {
+        const min = bodyMinY(this.mesh);
+        if (Number.isFinite(min) && min < floorY) {
+          this.rig.position.y += floorY - min;
+          this.root.updateMatrixWorld(true);
+        }
+      }
     }
   }
 }
