@@ -160,9 +160,7 @@ export function createLullabyModel() { return createBody('lullaby'); }
 export function createGrinnerModel() { return createBody('grinner'); }
 
 export function createTaxidermistModel() {
-  requireTemplate('taxidermist');
-  const body = new GlbBody('taxidermist');
-  body.frozen = 1;
+  const body = createBody('taxidermist', { kind: 'taxidermist' });
   body.setPose = () => {};
   return body;
 }
@@ -232,6 +230,10 @@ export class GlbMimicModel extends RiggedBody {
     this.rig.add(this.mesh);
     this.mixer = inst.mixer;
     this.actions = inst.actions ?? {};
+    this._playerCamera = inst.root.userData._playerCamera ?? null;
+    this._eyelids = inst.root.userData._eyelids ?? null;
+    this._gore = inst.root.userData._gore ?? null;
+    this._current = null;
     this._lastClipName = null;
     if (this._face) this.root.remove(this._face);
     this._face = attachFaceAnchor(this.root, key);
@@ -247,6 +249,7 @@ export class GlbMimicModel extends RiggedBody {
     const key = on ? MIMIC_VARIANTS[this.variant] : SURVIVOR_VARIANTS[this.variant];
     this._swap(key);
     this.blank = on ? 1 : 0;
+    this.label.visible = !on;
   }
 
   setDisguise({ name, variant = 0 }) {
@@ -261,7 +264,9 @@ export class GlbMimicModel extends RiggedBody {
   update(dt, pose) {
     super.update(dt, { ...pose, limp: this.limp ? 0.7 : 1 });
     this._flicker -= dt;
-    if (this._flicker <= 0) {
+    if (this.revealed) {
+      this.label.visible = false;
+    } else if (this._flicker <= 0) {
       this._flicker = 0.2 + Math.random() * 0.8;
       this.label.visible = Math.random() > 0.25;
     }
