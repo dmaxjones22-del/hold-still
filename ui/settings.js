@@ -19,6 +19,7 @@ export const BINDINGS = {
   slot0: ['Select slot 1', 'Digit1', 'Numpad1'],
   slot1: ['Select slot 2', 'Digit2', 'Numpad2'],
   slot2: ['Select slot 3', 'Digit3', 'Numpad3'],
+  slotFlashlight: ['Select flashlight', 'Digit4', 'Numpad4'],
   chat: ['Co-op text ping', 'Enter', null],
   pause: ['Pause / game menu', 'KeyP', null],
 };
@@ -250,7 +251,7 @@ export function canonicalKey(action) {
   return {
     forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD',
     sprint: 'ShiftLeft', crouch: 'KeyZ', holdBreath: 'HoldBreath', interact: 'KeyE', flashlight: 'KeyF',
-    throw: 'KeyQ', slot0: 'Digit1', slot1: 'Digit2', slot2: 'Digit3',
+    throw: 'KeyQ', slot0: 'Digit1', slot1: 'Digit2', slot2: 'Digit3', slotFlashlight: 'Digit4',
   }[action] ?? null;
 }
 

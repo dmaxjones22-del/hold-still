@@ -1,7 +1,7 @@
 import { computePayout, unlocksBetweenLevels } from './payouts.js';
 import { buildRunSummary } from './runStats.js';
 import { consumeEquippedForRun } from './purchases.js';
-import { isInventoryItem, itemInPlay } from '../inventory.js';
+import { isFlashlight, isInventoryItem, itemInPlay, stripFlashlightFromList } from '../inventory.js';
 import { evaluateChallenges } from './challenges.js';
 import { charmsKeptOnEscape, charmsLostOnDeath } from '../charms.js';
 import { applyCleanEscapes, isCleanEscape, matchThreatKinds } from '../trophies.js';
@@ -43,7 +43,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
       next.party = [{ id: 0, name: 'solo' }];
     }
     if (game.player?.inventory?.slots) {
-      next.inventory = game.player.inventory.slots.filter(Boolean);
+      next.inventory = stripFlashlightFromList(game.player.inventory.slots.filter(Boolean));
     }
     if (game.player?.battery != null) next.battery = game.player.battery;
     const checkpointed = next.ended ? next : markGauntletCheckpoint(next);
@@ -109,7 +109,7 @@ export function applyStartingLoadout(game, itemKinds) {
   if (!itemKinds?.length || !game?.player?.inventory) return;
   const { inventory } = game.player;
   for (const kind of itemKinds) {
-    if (!isInventoryItem(kind) || !itemInPlay(kind)) continue;
+    if (isFlashlight(kind) || !isInventoryItem(kind) || !itemInPlay(kind)) continue;
     const i = inventory.slots.findIndex((s) => s === null);
     if (i < 0) break;
     inventory.slots[i] = kind;
@@ -131,7 +131,7 @@ export function prepareRunLoadout(store, equippedOverride = null) {
 export function applyRemoteLoadout(remote, kinds) {
   if (!remote || !kinds?.length) return;
   for (const kind of kinds) {
-    if (!isInventoryItem(kind) || !itemInPlay(kind)) continue;
+    if (isFlashlight(kind) || !isInventoryItem(kind) || !itemInPlay(kind)) continue;
     const i = remote.inventory.findIndex((s) => s === null);
     if (i < 0) break;
     remote.inventory[i] = kind;

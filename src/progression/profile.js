@@ -13,7 +13,7 @@ import {
 import { CHARMS, cleanCharmId } from '../charms.js';
 import { CHALLENGES } from './challenges.js';
 import { PERKS } from '../perks.js';
-import { itemInPlay } from '../inventory.js';
+import { isFlashlight, itemInPlay } from '../inventory.js';
 import {
   COSMETIC_IDS,
   cleanEquippedCosmetics, cleanUnlockedCosmetics, clampEquippedCosmetics, mergeCosmetics,
@@ -110,8 +110,9 @@ export function migrateProfile(raw) {
     if (v) p.firstEscapes[k] = true;
   }
   p.stash = cleanStash(p.stash);
+  if (p.stash && typeof p.stash === 'object') delete p.stash.flashlight;
   const loadoutIds = (Array.isArray(p.equippedLoadout) ? p.equippedLoadout : [])
-    .filter((id) => SHOP_ITEM_IDS.has(id) && itemInPlay(id));
+    .filter((id) => !isFlashlight(id) && SHOP_ITEM_IDS.has(id) && itemInPlay(id));
   const seenLoadout = new Set();
   p.equippedLoadout = [];
   for (const id of loadoutIds) {

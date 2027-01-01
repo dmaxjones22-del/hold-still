@@ -1,5 +1,6 @@
 // Bridge between the game and the UI: live state to the HUD, remapped keys to the game, and settings to the engine.
 import { clamp, clock } from './catalog.js';
+import { staminaRatio } from '../src/stamina.js';
 import { canonicalKey, keyLabel } from './settings.js';
 
 const DEATHS = {
@@ -25,7 +26,7 @@ export class LegacyHudBridge {
   say(text, seconds) {
     const { settings } = this.ui;
     const use = settings.values.bindings.throw.filter(Boolean).map(keyLabel).join(' or ');
-    const slots = [0, 1, 2].map((i) => settings.label('slot' + i)).join('/');
+    const slots = [0, 1, 2].map((i) => settings.label('slot' + i)).join('/') + '/' + settings.label('slotFlashlight');
     this.ui.hud.say(String(text).replace(/right-click or Q\b/i, use).replace('1–3', slots), seconds);
   }
 
@@ -57,11 +58,11 @@ export function readGameState(game, run) {
 
   const state = {
     ...run,
-    battery:p.battery, stamina:p.stamina, noise:game.loudness,
+    battery:p.battery, stamina:staminaRatio(p), noise:game.loudness,
     exhausted:p.exhausted, flashlightOn:p.flashlightOn,
     burstCooldown:p.burstCooldown, adrenaline:p.adrenaline,
     stance, seconds:game.seconds,
-    inventory:{ slots:[...p.inventory.slots], uses:[...(p.inventory.charges ?? [])], selected:p.inventory.selected },
+    inventory:{ slots:[...p.inventory.slots], uses:[...(p.inventory.charges ?? [])], selected:p.inventory.selected, flashlight:true },
     installed:game.installed, carried:p.fuses, needed:3,
     powered:!!game.world.powered, exitUnlocked:!!o.exitUnlocked,
     coop:!!coop, room:coop?.code ?? '',
@@ -213,7 +214,8 @@ export function installInput(ui, input, { onAction, onLook, requestPointerLock }
   };
 
   function emitAction(action) {
-    if (action.startsWith('slot')) onAction('slot:' + action.slice(4));
+    if (action === 'slotFlashlight') onAction('slot-flashlight');
+    else if (action.startsWith('slot')) onAction('slot:' + action.slice(4));
     else if (['interact','flashlight','crouch','burst','throw'].includes(action)) onAction(action);
   }
 
