@@ -31,7 +31,7 @@ describe('roster swap', () => {
     assert.ok(!WILDCARD_POOL.includes('shadow'));
     assert.ok(WILDCARD_POOL.includes('warden'));
     assert.ok(WILDCARD_POOL.includes('llorona'));
-    assert.equal(ACTIVE_ROSTER.length, 19);
+    assert.equal(ACTIVE_ROSTER.length, 20);
     assert.equal(WILDCARD_POOL.length, 18);
   });
 

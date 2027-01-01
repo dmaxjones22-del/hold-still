@@ -87,7 +87,7 @@ export const MAP_CAMPAIGN_BLURBS = {
 };
 
 const MONSTER_BLURB_NAMES = {
-  hollow: 'the Hollow', moth: 'the Moth', rot: 'the Rot', still: 'the Still One',
+  hollow: 'the Hollow', patientzero: 'Patient Zero', moth: 'the Moth', rot: 'the Rot', still: 'the Still One',
   gashadokuro: 'the Gashadokuro', understudy: 'the Understudy', mourner: 'the Mourner',
   taxidermist: 'the Taxidermist', grinner: 'the Grinner', twins: 'the Twins',
   lullaby: 'the Lullaby', wraith: 'the Wraith', lantern: 'the Lantern Man',

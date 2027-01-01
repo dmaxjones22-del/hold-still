@@ -15,6 +15,7 @@ export const MAPS = [
 
 /** Selectable mains only. Strays (wildcards) are never listed here. */
 export const MONSTERS = [
+  { id: 'patientzero', name: 'Patient Zero', description: 'Slow, and it sees movement. Crouch in the dark and hold still. Stop bodies rising with salt, a flare, a sheet, or by holding E.' },
   { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. Hold still. The squeal only calls it. Use sound grenades, music boxes and bottles.' },
   { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },
   { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Place a snare at a vent exit to hold it.' },
@@ -186,6 +187,7 @@ export const MAIN_FAMILIES = [
   { id: 'trackers', name: 'Trackers', role: 'main', rule: 'It follows your path. Change routes.', tell: 'Weeping, a late footstep, or steps that copy yours.', counter: 'Smoke Bomb', counterId: 'smokebomb', icon: 'smokebomb' },
   { id: 'ambushers', name: 'Ambushers', role: 'main', rule: 'Do not stand where it strikes.', tell: 'A scrape overhead, or teeth outside the walls.', counter: 'Snare', counterId: 'snare', icon: 'snare' },
   { id: 'cold', name: 'Cold', role: 'main', rule: 'Keep warm. Heat holds it off.', tell: 'Frost on the breath, and rooms going cold.', counter: 'Hand Warmer', counterId: 'handwarmer', icon: 'breath' },
+  { id: 'infected', name: 'The Infected', role: 'main', rule: 'Hold still in the dark. Stop bodies rising.', tell: 'Wet chewing and a dragging foot. Flies get louder around the body it is heading for.', counter: 'Salt', counterId: 'salt', icon: 'salt' },
 ];
 
 export const STRAY_FAMILIES = [
@@ -223,6 +225,7 @@ export const STRAYS = [
 ];
 
 export const MONSTER_FAMILY = {
+  patientzero: { family: 'infected', parent: null, twist: null },
   hollow: { family: 'listeners', parent: null, twist: null },
   crawler: { family: 'listeners', parent: null, twist: null },
   inquisitor: { family: 'listeners', parent: null, twist: null },

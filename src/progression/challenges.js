@@ -29,7 +29,7 @@ export const CHALLENGES = {
 export const CHALLENGE_LIST = Object.values(CHALLENGES);
 
 export const MAIN_MONSTER_IDS = [
-  'watcher', 'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist', 'grinner',
+  'watcher', 'patientzero', 'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist', 'grinner',
   'wraith', 'mourner', 'lantern', 'inquisitor', 'sleeper', 'rot', 'echo',
   'wendigo', 'understudy', 'gashadokuro',
 ];

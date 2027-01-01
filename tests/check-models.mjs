@@ -50,6 +50,7 @@ const MAIN = [
   'llorona', 'llorona-angry', 'kuchisake', 'domovoi', 'hungryghost', 'banshee', 'krasue', 'krasue-body',
   'jorogumo', 'kappa',
   'lantern-man', 'twins-hunter', 'twins-watcher', 'twins-cord', 'understudy', 'warden', 'warden-keyring',
+  'patientzero',
 ];
 for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
   assert.ok(hasTemplate(key), `missing template ${key}`);

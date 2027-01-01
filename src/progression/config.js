@@ -133,6 +133,7 @@ export const PAYOUTS = {
 /** Harder mains pay more. Upcoming ids listed so later PRs inherit the table. */
 export const MONSTER_DIFFICULTY = {
   watcher: 1,
+  patientzero: 1.02,
   moth: 1.05,
   still: 1.08,
   lullaby: 1.1,

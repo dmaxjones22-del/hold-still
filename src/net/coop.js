@@ -38,6 +38,10 @@ import { isSignalKind } from '../signals.js';
 import { HAND_RANGE, canShareItem } from '../share.js';
 import { MIC_MAX_RADIUS, micReport } from '../micNoise.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
+import {
+  applyInfectedSnapshot, beginConversion, dropMissionItems, isConverted, isPatientZeroKill, recordFirstDown,
+  seedInfected, snapshotInfected,
+} from '../monsters/infected.js';
 import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
 import { captureKillContext, recapPayload } from '../deathRecap.js';
 import { identifyGuess, applyWrongIdentifyPenalty, tickUnknownMode } from '../unknownMode.js';
@@ -379,8 +383,9 @@ export class CoopSession {
 
   livingSurvivors() {
     const grabbed = this._grabbedSet();
-    const remotes = [...this.remotes.values()].filter((remote) => remote.living && !grabbed.has(remote.id));
-    if (this.out || this.downed || grabbed.has(this.playerId)) return remotes;
+    const converted = (id) => isConverted(this.game?.infected, id);
+    const remotes = [...this.remotes.values()].filter((remote) => remote.living && !grabbed.has(remote.id) && !converted(remote.id));
+    if (this.out || this.downed || grabbed.has(this.playerId) || converted(this.playerId)) return remotes;
     return [this.game.player, ...remotes];
   }
 
@@ -573,6 +578,7 @@ export class CoopSession {
       } : null,
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
+      infected: this.game.monster?.kind === 'patientzero' ? snapshotInfected(this.game.infected) : null,
       signals: game.signals.snapshot(),
       drops: game.drops.snapshot(),
       mapId: game.level.map?.id ?? 'original',
@@ -646,6 +652,7 @@ export class CoopSession {
     }
     game.gates?.applySnapshot(state.gates);
     this._applyPossessSnapshot(state.possess);
+    if (state.infected && this.game.infected) applyInfectedSnapshot(this.game.infected, state.infected);
     if (state.teamTainted) taintCleanEscape(game);
 
     for (const member of state.players) {
@@ -1407,6 +1414,7 @@ export class CoopSession {
     this.bleed.set(id, 0);
     this.lastDownedId = id;
     this.lastKiller = by;
+    if (this.game.infected) recordFirstDown(this.game.infected, id, by?.kind ?? this.game.monster?.kind);
     if (id === this.playerId) {
       this.downed = true;
       this.game.player.downed = true;
@@ -1458,6 +1466,24 @@ export class CoopSession {
     if (possess && this.active && this.game.mode === 'playing' && by?.kind === 'wraith') {
       this._beginWraithPossess(id, by, { afterKill: true });
     }
+    this._beginPatientZeroConversion(id, by);
+  }
+
+  _firstDowner(id) {
+    const kind = this.game.infected?.firstDownedBy?.[id] ?? this.game.infected?.firstDownedBy?.[String(id)];
+    if (!kind) return this.lastKiller;
+    return this.game.threats().find((threat) => threat.kind === kind) ?? { kind };
+  }
+
+  _beginPatientZeroConversion(id, by) {
+    if (!this.active || this.game.mode !== 'playing') return;
+    if (this.game.monster?.kind !== 'patientzero' || !this.game.infected) return;
+    if (!isPatientZeroKill(by, this.game.infected, id) && !isPatientZeroKill(this._firstDowner(id), this.game.infected, id)) return;
+    const at = this._victimPlace(id);
+    if (!at) return;
+    beginConversion(this.game.infected, { id, x: at.x, z: at.z });
+    const who = id === this.playerId ? this.game.player : this.remotes.get(id);
+    dropMissionItems(this.game, who, at);
   }
 
   _tickGrab(dt) {
@@ -1489,7 +1515,7 @@ export class CoopSession {
       const next = t + dt;
       this.bleed.set(id, next);
       if (Math.floor(next / 4) !== Math.floor(t / 4)) pulse.push(id);
-      if (next >= BLEED_SECONDS) this._markDead(id, 'bleed');
+      if (next >= BLEED_SECONDS) this._markDead(id, 'bleed', this._firstDowner(id));
     }
     for (const id of pulse) {
       const at = this._victimPlace(id);
@@ -1860,6 +1886,9 @@ export class CoopSession {
       remote.dead = false;
       remote.moveTo(spot.x, spot.z, { holdPose: true });
     }
+    if (this.game.monster?.kind === 'patientzero') {
+      seedInfected(this.game.infected, this.game.level, { coop: true, seed: (this.seed ?? 1) ^ 0xC0C0 });
+    }
     this.net.state(this.buildSnapshot());
     this._checkpointWake = null;
   }
@@ -2066,7 +2095,8 @@ export class CoopSession {
 
   _sendPose(keys) {
     const { player } = this.game;
-    const held = this.game.objectives.heldTarget(keys);
+    const held = this.game.objectives.heldTarget(keys)
+      ?? (keys.has('KeyE') && this.game.target?.kind === 'infectedBody' ? this.game.target : null);
     this.net.pose({
       x: round(player.x),
       z: round(player.z),

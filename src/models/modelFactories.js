@@ -639,6 +639,7 @@ export function createTenantKeysPickup() {
   return group;
 }
 
+export function createPatientZeroModel() { return createBody('patientzero'); }
 export function createWraithModel() { return createBody('wraith'); }
 export function createMournerModel() { return createBody('mourner'); }
 export function createInquisitorModel() { return createBody('inquisitor'); }
@@ -1081,6 +1082,7 @@ const MODEL_FACTORIES = {
   shadow: createShadowModel,
   swarm: createSwarmModel,
   wraith: createWraithModel,
+  patientzero: createPatientZeroModel,
   mourner: createMournerModel,
   cold: createColdModel,
   inquisitor: createInquisitorModel,

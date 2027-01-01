@@ -7,6 +7,7 @@ import {
   HAND_WARMER_SECONDS, ITEMS, SHEET_SECONDS, spendUse, usesLeft,
 } from './inventory.js';
 import { applyThrownHit } from './monsters/hits.js';
+import { coverNearBodies } from './monsters/infected.js';
 import { noteRevive } from './progression/runStats.js';
 import { fillStamina, maxStaminaOf } from './stamina.js';
 
@@ -186,6 +187,14 @@ const USES = {
   },
 
   sheet({ game, who, authority, trusted, say, place }) {
+    if (authority && game.monster?.kind === 'patientzero' && game.infected) {
+      const covered = coverNearBodies(game.infected, who);
+      if (covered) {
+        game.audio.burst({ at: who, duration: 0.4, freq: 600, sweepTo: 300, type: 'lowpass', gain: 1, attack: 0.1 });
+        say('Covered. It will not rise for a while.', 3);
+        return 'spend';
+      }
+    }
     const glass = surfaceNear(game, who);
     if (glass) {
       const { x, z, dx, dz } = glass.surface;

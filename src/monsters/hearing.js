@@ -12,6 +12,7 @@ export const HEARING = {
   // Blind sound-hunters — farthest ears.
   watcher: { mul: 1.0, note: 'Retired baseline hearing; hunts by sound first, with poor sight up close.' },
   hollow: { mul: 1.55, note: 'Base sound-hunter. Hears further than anything; pierces thin barriers (occlusion PIERCE 1.55).' },
+  patientzero: { mul: 0.32, note: 'Hears only loud sounds: sprinting and breaking glass.' },
   // Sound-aware movers.
   crawler: { mul: 0.7, note: 'Hears vents and loud lures; ignores quiet steps far away.' },
   mimic: { mul: 0.55, note: 'Listens enough to learn habits; not a pure sound-hunter.' },

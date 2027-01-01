@@ -112,6 +112,16 @@ export const MAIN_FAMILIES = [
     counterId: 'handwarmer',
     icon: 'breath',
   },
+  {
+    id: 'infected',
+    name: 'The Infected',
+    role: 'main',
+    rule: 'Hold still in the dark. Stop bodies rising.',
+    tell: 'Wet chewing and a dragging foot. Flies get louder around the body it is heading for.',
+    counter: 'Salt',
+    counterId: 'salt',
+    icon: 'salt',
+  },
 ];
 
 export const STRAY_FAMILIES = [
@@ -224,6 +234,7 @@ const member = (family, role, extra = {}) => ({ family, role, parent: null, twis
 /** Per-monster family membership. Variants set parent and twist. */
 export const MONSTER_MEMBERS = {
   hollow: member('listeners', 'main'),
+  patientzero: member('infected', 'main'),
   crawler: member('listeners', 'main'),
   inquisitor: member('listeners', 'main'),
   sleeper: member('listeners', 'main'),

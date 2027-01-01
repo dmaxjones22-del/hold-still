@@ -8,7 +8,7 @@ const HEARING = new Set([
   'watcher', 'hollow', 'crawler', 'mimic', 'tally', 'lullaby', 'sleeper',
   'inquisitor', 'echo', 'understudy', 'twins',
 ]);
-const SIGHT = new Set(['still', 'moth', 'lantern', 'grinner', 'taxidermist']);
+const SIGHT = new Set(['still', 'moth', 'lantern', 'grinner', 'taxidermist', 'patientzero']);
 const SCENT = new Set(['mourner', 'wendigo']);
 const SOUL = new Set(['wraith']);
 
@@ -36,6 +36,8 @@ const KIND_NAMES = {
   tally: 'the Tally',
   cold: 'the Cold One',
   shuck: 'Black Shuck',
+  patientzero: 'Patient Zero',
+  zombie: 'a raised body',
 };
 
 export function monsterLabel(kind, { hidden = false } = {}) {

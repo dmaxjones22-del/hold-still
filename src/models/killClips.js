@@ -47,6 +47,8 @@ export const CLEAN_KILL_CLIPS = {
   krasue: ['Kill 1 Latched on'],
   jorogumo: ['Kill 1 Out of the shroud'],
   kappa: ['Kill 1 Dragged under'],
+  // patient_zero.glb has no Kill clips; Grab is the catch.
+  patientzero: ['Grab'],
 };
 
 export function monsterHasKillClips(kind) {

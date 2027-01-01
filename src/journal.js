@@ -43,9 +43,11 @@ const TELL_LINES = {
   warden: 'A bolt slides. Somewhere a room goes dark.',
   kappa: 'Water slopping in a shallow dish, then a frog-wet hop.',
   hunger: 'Wet stomach gurgle and viscous drips from the growth.',
+  patientzero: 'Wet chewing and a dragging foot. Flies get louder around the body it is heading for.',
 };
 
 export const JOURNAL_MONSTERS = [
+  { id: 'patientzero', name: 'Patient Zero', blurb: 'Slow, and it sees movement. Crouch in the dark and hold still. Salt, a flare, an old sheet, or hold E to stop a body rising.' },
   { id: 'hollow', name: 'The Hollow', blurb: 'Blind, and it hears further than anything. Hold still. The squeal only calls it. Use sound grenades, music boxes and bottles.' },
   { id: 'still', name: 'The Still One', blurb: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },
   { id: 'crawler', name: 'The Crawler', blurb: 'It travels through the vents and walls. Place a snare at a vent exit to hold it.' },
@@ -109,6 +111,11 @@ const DEATH_LINES = {
   wendigo: { drop: 'It dropped from a perch. Do not stand underneath.' },
   understudy: { ambush: 'It learned your route and waited. Change paths each round.' },
   gashadokuro: { grab: 'It reached in through a window or roof. Listen for the teeth, and stay indoors away from openings.' },
+  patientzero: {
+    chase: 'It caught you. Crouch in the dark and hold still.',
+    moved: 'You moved, and it saw you. Crouch in the dark and freeze.',
+    zombie: 'A raised body took you. Salt, burn, cover, or weigh a body down before it rises.',
+  },
 };
 
 function emptyEntry() {

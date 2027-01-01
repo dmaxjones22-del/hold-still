@@ -51,6 +51,7 @@ const { Lullaby } = await import('../src/monsters/lullaby.js');
 const { Taxidermist } = await import('../src/monsters/taxidermist.js');
 const { Twins } = await import('../src/monsters/twins.js');
 const { Hollow } = await import('../src/monsters/hollow.js');
+const { PatientZero } = await import('../src/monsters/patientZero.js');
 const { Grinner } = await import('../src/monsters/grinner.js');
 const { Wraith } = await import('../src/monsters/wraith.js');
 const { Mourner } = await import('../src/monsters/mourner.js');
@@ -87,7 +88,7 @@ const { BlackShuck } = await import('../src/monsters/blackShuck.js');
 
 const CLASSES = {
   watcher: Watcher, lantern: LanternMan, still: StillOne, crawler: Crawler, mimic: Mimic, tally: Tally,
-  moth: Moth, lullaby: Lullaby, taxidermist: Taxidermist, twins: Twins, hollow: Hollow, grinner: Grinner,
+  moth: Moth, lullaby: Lullaby, taxidermist: Taxidermist, twins: Twins, hollow: Hollow, patientzero: PatientZero, grinner: Grinner,
   wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot,
   echo: Echo, wendigo: Wendigo, understudy: Understudy, gashadokuro: Gashadokuro, shuck: BlackShuck,
   hunger: Hunger, faceless: Faceless, tenant: Tenant, warden: Warden, collector: Collector, hostess: Hostess,

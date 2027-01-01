@@ -23,7 +23,11 @@ describe('campaign chapters', () => {
   it('lists 20 chapters on the original map slots, easy-first, with Twins 10, Inquisitor 15, Wendigo 20', () => {
     assert.equal(CHAPTER_COUNT, 20);
     assert.equal(CHAPTERS.length, 20);
-    assert.equal(CHAPTERS[0].monster, 'hollow');
+    assert.equal(CHAPTERS[0].monster, 'patientzero');
+    assert.equal(CHAPTERS[18].monster, 'hollow');
+    assert.match(CHAPTERS[0].teaches, /hold still/i);
+    assert.match(CHAPTERS[0].teaches, /rising|rising/i);
+    assert.match(CHAPTERS[18].teaches, /Hold still/);
     assert.equal(CHAPTERS[0].mission, 'fuses');
     assert.equal(CHAPTERS[0].mapId, 'original');
     assert.equal(CHAPTERS[9].monster, 'twins');
@@ -77,11 +81,14 @@ describe('campaign unlock rules', () => {
 
   it('unlocks monster and mode in free play only after that chapter is beaten', () => {
     const none = freePlayUnlocks({ completedChapters: [] }, { unlockAll: false, maxed: false });
-    assert.equal(none.monsters.has('hollow'), false);
+    assert.equal(none.monsters.has('patientzero'), false);
     assert.equal(none.missions.has('fuses'), false);
     const one = freePlayUnlocks({ completedChapters: [1] }, { unlockAll: false, maxed: false });
-    assert.equal(one.monsters.has('hollow'), true);
+    assert.equal(one.monsters.has('patientzero'), true);
+    assert.equal(one.monsters.has('hollow'), false);
     assert.equal(one.missions.has('fuses'), true);
+    const nineteen = freePlayUnlocks({ completedChapters: [19] }, { unlockAll: false, maxed: false });
+    assert.equal(nineteen.monsters.has('hollow'), true);
     assert.equal(one.monsters.has('still'), false);
     assert.equal(one.mapsOpen, true);
   });
@@ -226,7 +233,7 @@ describe('campaign payout', () => {
 describe('chapter selection', () => {
   it('points at the chapter map slot', () => {
     assert.deepEqual(selectionForChapter(1), {
-      campaignChapter: 1, map: 'original', monster: 'hollow', mission: 'fuses',
+      campaignChapter: 1, map: 'original', monster: 'patientzero', mission: 'fuses',
     });
     assert.equal(chapterById(0), null);
     assert.deepEqual(cleanCompletedChapters([1, 1, 99, 'x', 20]), [1, 20]);

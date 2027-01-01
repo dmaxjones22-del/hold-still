@@ -23,7 +23,7 @@ export const SENSE_CATEGORIES = Object.freeze([
 export const KIND_SENSE = Object.freeze({
   watcher: 'hearing', hollow: 'hearing', crawler: 'hearing', mimic: 'deception',
   tally: 'hearing', lullaby: 'hearing', sleeper: 'hearing', inquisitor: 'physical',
-  still: 'sight', moth: 'sight', lantern: 'sight', grinner: 'sight', taxidermist: 'sight',
+  still: 'sight', moth: 'sight', lantern: 'sight', grinner: 'sight', taxidermist: 'sight', patientzero: 'sight',
   twins: 'sight', mourner: 'scent', wendigo: 'scent', echo: 'scent', understudy: 'scent',
   wraith: 'soul', hungryghost: 'soul', krasue: 'soul',
   cold: 'cold', rot: 'physical',

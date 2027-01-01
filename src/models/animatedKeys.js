@@ -95,6 +95,7 @@ export const ANIMATED_FILE = {
   'twins-cord': 'animated/twins-cord.glb',
   understudy: 'animated/understudy.glb',
   warden: 'animated/warden.glb',
+  patientzero: 'animated/patient_zero.glb',
   'warden-keyring': 'animated/warden-keyring.glb',
   'jorogumo-web-hallway': 'animated/jorogumo/web-hallway.glb',
   'jorogumo-web-hallway-torn': 'animated/jorogumo/web-hallway-torn.glb',

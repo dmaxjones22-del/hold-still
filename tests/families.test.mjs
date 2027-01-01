@@ -71,14 +71,14 @@ describe('monster families', () => {
   it('lets a dummy variant inherit parent lookups and unlock after the parent', () => {
     registerTestMember(DUMMY_MAIN_VARIANT.id, { ...DUMMY_MAIN_VARIANT, unlock: true });
     registerTestMember(DUMMY_STRAY_VARIANT.id, { ...DUMMY_STRAY_VARIANT, unlock: true });
-    assert.equal(parentOf(DUMMY_MAIN_VARIANT.id), 'hollow');
-    assert.equal(inheritKind(DUMMY_MAIN_VARIANT.id), 'hollow');
-    const table = { hollow: { mul: 1 }, faceless: { mul: 0.35 } };
+    assert.equal(parentOf(DUMMY_MAIN_VARIANT.id), 'patientzero');
+    assert.equal(inheritKind(DUMMY_MAIN_VARIANT.id), 'patientzero');
+    const table = { patientzero: { mul: 1 }, faceless: { mul: 0.35 } };
     assert.deepEqual(lookupInherited(table, DUMMY_MAIN_VARIANT.id), { mul: 1 });
     assert.deepEqual(lookupInherited(table, DUMMY_STRAY_VARIANT.id), { mul: 0.35 });
 
     class Parent {
-      constructor() { this.kind = 'hollow'; this.rule = 'freeze'; }
+      constructor() { this.kind = 'patientzero'; this.rule = 'freeze'; }
       detect() { return this.rule; }
     }
     const Variant = subclassVariant(Parent, { id: DUMMY_MAIN_VARIANT.id, twist: DUMMY_MAIN_VARIANT.twist });
@@ -87,8 +87,8 @@ describe('monster families', () => {
     assert.equal(spawned.detect(), 'freeze');
     assert.equal(spawned.variantTwist, DUMMY_MAIN_VARIANT.twist);
 
-    const hollowChapter = 1;
-    assert.equal(variantUnlockChapter({ role: 'main', afterChapters: 3 }, hollowChapter), 4);
+    const patientZeroChapter = 1;
+    assert.equal(variantUnlockChapter({ role: 'main', afterChapters: 3 }, patientZeroChapter), 4);
     const locked = freePlayUnlocks({ completedChapters: [1] }, { unlockAll: false, maxed: false });
     assert.equal(locked.monsters.has(DUMMY_MAIN_VARIANT.id), false);
     const open = freePlayUnlocks({ completedChapters: [1, 4] }, { unlockAll: false, maxed: false });

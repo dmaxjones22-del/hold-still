@@ -1,6 +1,6 @@
 // The monster roster and the picker.
 //
-// Selectable (?monster=): hollow | still | crawler | mimic | twins | moth | lullaby | taxidermist | grinner
+// Selectable (?monster=): patientzero | hollow | still | crawler | mimic | twins | moth | lullaby | taxidermist | grinner
 //   | wraith | mourner | lantern | inquisitor | sleeper | rot | echo | wendigo | understudy | gashadokuro
 // Cut but still loadable: tally, cold, shuck, watcher.  Legacy: listener → hollow.  Wildcard ids as ?monster= → hollow
 // Wildcards (not in the picker): hunger, faceless, warden, collector, hostess,
@@ -32,6 +32,7 @@ import {
   createWendigoModel, createBlackShuckModel, createGashadokuroModel,
   createLaLloronaModel, createKuchisakeModel, createDomovoiModel, createHungryGhostModel,
   createBansheeModel, createKrasueModel, createJorogumoModel, createKappaModel,
+  createPatientZeroModel,
 } from '../models/modelFactories.js';
 import { ensureRunModels } from '../models/glbCache.js';
 import { Mimic } from './mimic.js';
@@ -70,6 +71,7 @@ import { Banshee } from './banshee.js';
 import { Krasue } from './krasue.js';
 import { Jorogumo } from './jorogumo.js';
 import { Kappa } from './kappa.js';
+import { PatientZero } from './patientZero.js';
 import { AFFINITY, WILDCARD_POOL, wildcardScale } from './wildcard.js';
 import { memberOf, parentOf, twistOf } from './families.js';
 import { Monster as LegacyMonster } from '../monster.js';
@@ -93,6 +95,12 @@ export const ROSTER = [
     name: 'The Still One',
     blurb: 'It only moves when you aren’t looking. Keep your eyes and your light on it. Flares hold it still.',
     make: (options) => new StillOne({ ...options, model: createStillOneModel() }),
+  },
+  {
+    id: 'patientzero',
+    name: 'Patient Zero',
+    blurb: 'Slow and shambling. It sees movement. Crouch in the dark and hold still. Stop bodies rising — salt, a flare, an old sheet, or hold E. A dead teammate rises.',
+    make: (options) => new PatientZero({ ...options, model: createPatientZeroModel() }),
   },
   {
     id: 'hollow',

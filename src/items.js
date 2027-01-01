@@ -26,6 +26,7 @@ import { lookupInherited } from './monsters/families.js';
 export const SPECIALS = {
   watcher: ['musicbox', 'soundgrenade', 'bottle', 'salts'],
   hollow: ['soundgrenade', 'musicbox', 'bottle', 'mirror'],
+  patientzero: ['salt', 'flare', 'sheet', 'bottle'],
   still: ['flare', 'battery', 'mirror', 'worklamp'],
   crawler: ['snare', 'bottle', 'musicbox', 'flare'],
   mimic: ['mirror', 'soundgrenade', 'bottle', 'salts'],

@@ -6,10 +6,9 @@ export const BOSS_CHAPTERS = Object.freeze([10, 15, 20]);
 
 const RAW = [
   {
-    // TODO: replace Hollow with Patient Zero once that monster is built.
-    monster: 'hollow', mission: 'fuses', mapId: 'original',
-    teaches: 'Hold still when it is close, move quietly, and throw Glass Bottles as lures',
-    story: "Nell's last message came from this hospital basement just before the power went out.",
+    monster: 'patientzero', mission: 'fuses', mapId: 'original',
+    teaches: 'Crouch in the dark and hold still. Salt, flare, sheet, or hold E to stop a body rising',
+    story: "Nell's last message came from this hospital basement just before the power went out. The first one down here is slow — stop the bodies before they stand.",
   },
   {
     monster: 'moth', mission: 'keycard', mapId: 'garden',
@@ -98,9 +97,9 @@ const RAW = [
     story: "At the drowned pumping station, Nell's message shows where the remaining threats are gathering.",
   },
   {
-    monster: 'echo', mission: 'evidence', mapId: 'mine',
-    teaches: 'Do not retrace your steps; a copy of you walks a few seconds behind',
-    story: "Beyond a locked door is Nell's list of people who managed to escape.",
+    monster: 'hollow', mission: 'evidence', mapId: 'mine',
+    teaches: 'Hold still when it is close, move quietly, and throw Glass Bottles as lures',
+    story: "Beyond a locked door is Nell's list of people who managed to escape. Something down here is blind, and it hears further than anything.",
   },
   {
     monster: 'wendigo', mission: 'getaway', mapId: 'forest',
@@ -121,9 +120,7 @@ export const CHAPTERS = RAW.map((row, i) => {
     mapBlurb: campaignBlurbForMap(row.mapId, row.monster),
     extraItem: row.extraItem ?? null,
     boss: BOSS_CHAPTERS.includes(id),
-    placeholderFor: row.monster === 'hollow' && id === 1 ? 'patientZero'
-      : row.monster === 'lullaby' && id === 11 ? 'anesthetist'
-        : null,
+    placeholderFor: row.monster === 'lullaby' && id === 11 ? 'anesthetist' : null,
   };
 });
 

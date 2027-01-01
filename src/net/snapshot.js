@@ -10,6 +10,7 @@ import {
   MAX_CLIP_INDEX, MAX_CLIP_TICKS, readClipState, threatClipCatalog, writeClipState,
 } from './animSync.js';
 import { readRecap, readRecapMap } from '../deathRecap.js';
+import { readInfected } from '../monsters/infected.js';
 
 const FAR = 1000; // metres, well past the edge of any map
 const MONSTER_STATES = new Set([
@@ -39,6 +40,7 @@ const MONSTER_STATES = new Set([
   'lurk', 'spill', 'retreat',
   'lost', 'boil', 'drag', 'haze', 'wail', // Lantern Man, Swarm, Puppeteer, Illusioner, Banshee
   'angry', 'posed', 'attach', 'study', 'wake', 'interrupt', 'curtsy', 'caught', 'work', 'surround', 'look',
+  'raise', 'seek', 'lured', // Patient Zero
 ]);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -430,6 +432,7 @@ export function readSnapshot(raw) {
       z: number(state.possess.z, -FAR, FAR),
       yaw: number(state.possess.yaw, -10, 10),
     } : null,
+    infected: state.infected ? readInfected(state.infected) : null,
   };
 }
 
