@@ -1,0 +1,208 @@
+// Co-op animation sync: clip indices, sliding/revive snapshot fields, threat states, and latency.
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { describe, it } from 'node:test';
+import {
+  CLIP_SNAP_SECONDS, clipIndexOf, clipNameOf, dequantiseClipTime, quantiseClipTime,
+  readClipState, smoothClipTime, survivorClipCatalog, tickClipClock, writeClipState,
+} from '../src/net/animSync.js';
+import { cleanPose, cleanSnapshot } from '../server/animRelay.mjs';
+
+const three = new URL('../vendor/three.module.js', import.meta.url).href;
+register('data:text/javascript,' + encodeURIComponent(
+  `export const resolve = (name, context, next) => name === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(name, context);`,
+));
+
+const { readSnapshot, writeThreatBody } = await import('../src/net/snapshot.js');
+const { resolveAnimatedSurvivorClip } = await import('../src/models/animatedClips.js');
+
+describe('co-op snapshot animation fields', () => {
+  it('keeps sliding, revive progress, clip index and quantised time', () => {
+    const catalog = survivorClipCatalog();
+    const clip = writeClipState('Run', 1.25, catalog, { once: false });
+    assert.ok(clip);
+    assert.equal(clipNameOf(catalog, clip.clipI), 'Run');
+    const snap = readSnapshot({
+      players: [{
+        id: 2, x: 1, z: 2, sliding: true, reviving: { id: 1, p: 0.4 }, ...clip,
+      }],
+    });
+    assert.equal(snap.players[0].sliding, true);
+    assert.equal(snap.players[0].reviving.p, 0.4);
+    assert.equal(snap.players[0].clipI, clip.clipI);
+    assert.equal(snap.players[0].clipT, quantiseClipTime(1.25));
+  });
+
+  it('keeps lantern lost and the other missing threat states', () => {
+    for (const state of ['lost', 'boil', 'drag', 'haze', 'wail']) {
+      assert.equal(readSnapshot({ monster: { state, x: 0, z: 0 } }).monster.state, state, state);
+    }
+  });
+
+  it('still reads an old snapshot that has no clip fields', () => {
+    const snap = readSnapshot({
+      players: [{ id: 1, x: 0, z: 0 }],
+      monster: { state: 'patrol', x: 1, z: 1, speed: 1 },
+    });
+    assert.equal(snap.players[0].clipI, undefined);
+    assert.equal(snap.monster.clipI, undefined);
+    assert.equal(snap.players[0].sliding, false);
+  });
+
+  it('drops a hostile clip index instead of throwing', () => {
+    const snap = readSnapshot({
+      players: [{ id: 1, clipI: 'Walk', clipT: 'nope' }],
+      monster: { clipI: 9999, clipT: -4 },
+    });
+    assert.equal(snap.players[0].clipI, undefined);
+    assert.equal(snap.monster.clipI, undefined);
+  });
+});
+
+describe('remote survivor clip choice', () => {
+  it('plays Use while revive progress is set', () => {
+    assert.equal(resolveAnimatedSurvivorClip({ reviveProgress: 0.4, eye: 1.65, x: 0, z: 0 }).name, 'Use');
+  });
+
+  it('plays Hurt while sliding', () => {
+    assert.equal(resolveAnimatedSurvivorClip({ sliding: true, eye: 1.65 }).name, 'Hurt');
+  });
+
+  it('plays Run for a sprint from the owner speed, not the smoothing gap', () => {
+    const clip = resolveAnimatedSurvivorClip({
+      eye: 1.65, moveSpeed: 5.2, sprinting: true, x: 0, z: 0, _tx: 0.01, _tz: 0,
+    });
+    assert.equal(clip.name, 'Run');
+  });
+});
+
+describe('clip time smoothing', () => {
+  it('snaps when the drift is over 0.25 s and otherwise lerps the rate', () => {
+    const snap = smoothClipTime(0.1, 0.5, 2, true, 1);
+    assert.equal(snap.snapped, true);
+    assert.equal(snap.time, 0.5);
+    const soft = smoothClipTime(1.0, 1.1, 2, true, 1);
+    assert.equal(soft.snapped, false);
+    assert.ok(soft.rate > 1);
+    assert.ok(Math.abs(0.1) < CLIP_SNAP_SECONDS);
+  });
+});
+
+describe('relay sanitiser keeps old and new clients compatible', () => {
+  it('passes through an old pose and snapshot unchanged apart from copies', () => {
+    const pose = cleanPose({ x: 1, z: 2, sliding: true });
+    assert.equal(pose.x, 1);
+    assert.equal(pose.sliding, true);
+    assert.equal(pose.clipI, undefined);
+    const state = cleanSnapshot({ seconds: 3, players: [{ id: 1, x: 0 }], monster: { state: 'patrol' } });
+    assert.equal(state.seconds, 3);
+    assert.equal(state.monster.state, 'patrol');
+  });
+
+  it('strips a bad clip field so a new guest does not throw', () => {
+    const pose = cleanPose({ clipI: 'Run', clipT: 12, x: 0 });
+    assert.equal(pose.clipI, undefined);
+    const state = cleanSnapshot({
+      players: [{ id: 1, clipI: 3, clipT: 9.5 }],
+      monster: { clipI: 2, clipT: 8.5, killN: 4 },
+    });
+    assert.equal(state.players[0].clipI, 3);
+    assert.equal(state.players[0].clipT, 0);
+    assert.equal(state.monster.clipT, 0);
+    assert.equal(state.monster.killN, 4);
+  });
+});
+
+describe('latency and jitter: clips match on both sides', () => {
+  it('keeps the receiver on the authority clip through 150 ms ± 50 ms delay', () => {
+    const catalog = survivorClipCatalog();
+    const walkI = clipIndexOf(catalog, 'Walk');
+    const runI = clipIndexOf(catalog, 'Run');
+    assert.ok(walkI >= 0 && runI >= 0);
+
+    let authority = { name: 'Walk', time: 0, once: false, speed: 1 };
+    let receiver = { name: 'Idle', time: 0, rate: 1 };
+    const duration = 1.2;
+    const dt = 1 / 60;
+    const pending = [];
+    const history = [];
+    let now = 0;
+    let snapAcc = 0;
+    const samples = [];
+
+    const delay = () => 0.15 + (Math.random() * 0.1 - 0.05);
+    let lastArrive = 0;
+    const clipAt = (t) => {
+      for (let i = history.length - 1; i >= 0; i--) if (history[i].t <= t) return history[i];
+      return history[0];
+    };
+
+    for (let step = 0; step < 60 * 6; step++) {
+      now += dt;
+      if (now > 2 && now < 4) authority = tickClipClock(authority, { name: 'Run', speed: 1.2 }, dt, duration);
+      else authority = tickClipClock(authority, { name: 'Walk', speed: 1 }, dt, duration);
+      history.push({ t: now, name: authority.name, time: authority.time });
+
+      snapAcc += dt;
+      if (snapAcc >= 1 / 15) {
+        snapAcc = 0;
+        const packed = writeClipState(authority.name, authority.time, catalog);
+        const at = Math.max(now + delay(), lastArrive);
+        lastArrive = at;
+        pending.push({ at, packed, name: authority.name, sent: now });
+      }
+
+      while (pending.length && pending[0].at <= now) {
+        const msg = pending.shift();
+        const name = clipNameOf(catalog, msg.packed.clipI);
+        const target = dequantiseClipTime(msg.packed.clipT);
+        if (receiver.name !== name) {
+          receiver = { name, time: target, rate: 1 };
+        } else {
+          const smoothed = smoothClipTime(receiver.time, target, duration, true, 1);
+          receiver.time = smoothed.snapped ? smoothed.time : receiver.time;
+          receiver.rate = smoothed.rate;
+        }
+      }
+
+      receiver.time = (receiver.time + dt * receiver.rate) % duration;
+      if (now > 0.8) {
+        const held = clipAt(now - 0.3);
+        const settled = held.name === authority.name;
+        samples.push({
+          auth: settled ? authority.name : held.name,
+          recv: receiver.name,
+          dt: Math.abs((settled ? authority.time : held.time) - receiver.time),
+          settled,
+        });
+      }
+    }
+
+    const mismatches = samples.filter((row) => row.settled && row.auth !== row.recv);
+    assert.equal(mismatches.length, 0, `clip mismatches: ${JSON.stringify(mismatches.slice(0, 5))}`);
+    const late = samples.filter((row) => row.settled && row.dt > 0.35 && row.dt < duration - 0.35);
+    assert.ok(late.length < samples.length * 0.08, `time drift samples: ${late.length}/${samples.length}`);
+  });
+});
+
+describe('writeThreatBody includes clip fields when the model has actions', () => {
+  it('adds a clip index from the live mixer name', () => {
+    const threat = {
+      x: 1, z: 2, heading: 0, state: 'lost', speed: 1.2, anger: 0,
+      model: {
+        actions: { Idle: {}, Walk: {}, Lunge: {} },
+        _lastClipName: 'Walk',
+        _current: { time: 0.5, getClip: () => ({ name: 'Walk', duration: 1 }) },
+      },
+    };
+    const body = writeThreatBody(threat, { lockers: [] });
+    assert.equal(body.state, 'lost');
+    assert.equal(typeof body.clipI, 'number');
+    assert.equal(body.clipT, quantiseClipTime(0.5));
+    const read = readSnapshot({ monster: body }).monster;
+    assert.equal(read.state, 'lost');
+    assert.equal(read.clipI, body.clipI);
+  });
+});
+
+void readClipState;

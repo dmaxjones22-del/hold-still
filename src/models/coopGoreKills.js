@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { playPairedKillOnAvatar } from './coopPairedKills.js';
+import { registerSurvivorClipNames } from '../net/animSync.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 const loader = new GLTFLoader();
@@ -31,6 +32,7 @@ export async function loadCoopGoreKills() {
   for (const clip of gltf.animations ?? []) {
     goreSurvivorClips.set(clip.name, clip);
   }
+  registerSurvivorClipNames([...goreSurvivorClips.keys()]);
 }
 
 export function isCoopGoreKillsLoaded() {

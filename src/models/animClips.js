@@ -173,13 +173,15 @@ export function resolveSurvivorClip(remote, variantKey = 'survivor') {
   if (remote.reviveProgress > 0) return { name: 'revive' };
   if (remote.hidden) return { name: 'hide' };
   if (remote.holdingBreath) return { name: 'hold_breath' };
-  const spd = Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
+  const spd = Number.isFinite(remote.moveSpeed)
+    ? remote.moveSpeed
+    : Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
   const crouch = (remote.eye ?? 1.65) < 1.2;
   if (crouch) {
     if (spd > 0.5) return { name: 'crouch_walk', speed: Math.min(1.8, spd / 2) };
     return { name: 'crouch_idle' };
   }
-  if (spd > 4) return { name: 'run', speed: Math.min(2, spd / 5) };
+  if (remote.sprinting || spd > 4) return { name: 'run', speed: Math.min(2, Math.max(spd, 4.2) / 5) };
   if (spd > 0.35) return { name: 'walk', speed: Math.min(1.8, spd / 2.7) };
   return { name: 'idle' };
 }

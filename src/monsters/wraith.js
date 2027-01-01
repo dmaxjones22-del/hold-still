@@ -61,6 +61,7 @@ export class Wraith extends PartyWalker {
     if (this.possessHidden) {
       this.speed = 0;
       if (this.model?.root) this.model.root.visible = false;
+      this.model?.syncAnimation?.(this);
       return;
     }
     const party = this.living(player, survivors);

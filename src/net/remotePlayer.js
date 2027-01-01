@@ -129,6 +129,12 @@ export class RemotePlayer {
     this.poseAt = 0;
     this.travel = 0; // metres they may still move, which refills with time
     this.sliding = false;
+    this.sprinting = false;
+    this.moveSpeed = 0;
+    this.holdingBreath = false;
+    this.netClipI = null;
+    this.netClipT = 0;
+    this.netClipO = 0;
     this.secondWindLeft = 0;
     this.burstSealed = false;
     this.burstReadyAt = 0;
@@ -218,9 +224,16 @@ export class RemotePlayer {
     this.downed = !!state.downed;
     this.dead = !!state.dead;
     this.escaped = !!state.escaped;
+    this.sliding = !!state.sliding;
+    this.reviveProgress = state.reviving?.p ?? 0;
     this.inventory = state.inventory;
     this.selected = state.selected;
     this.setLocker(lockers, state.locker);
+    if (Number.isInteger(state.clipI)) {
+      this.netClipI = state.clipI;
+      this.netClipT = state.clipT ?? 0;
+      this.netClipO = state.clipO ?? 0;
+    }
     this.aimCamera();
   }
 
@@ -241,6 +254,13 @@ export class RemotePlayer {
     this.flashlightOn = pose.flashlightOn === true && !this.hidden;
     this.revivingId = Number.isInteger(pose.revivingId) ? pose.revivingId : null;
     this.sliding = pose.sliding === true;
+    this.sprinting = pose.sprinting === true;
+    this.holdingBreath = pose.holdingBreath === true;
+    if (Number.isInteger(pose.clipI)) {
+      this.netClipI = pose.clipI;
+      this.netClipT = pose.clipT ?? 0;
+      this.netClipO = pose.clipO ?? 0;
+    }
     this.selected = Number.isInteger(pose.selected) ? number(pose.selected, 0, this.inventory.length, 0) : this.selected;
     const { what, index } = pose.holding ?? {};
     this.holding = typeof what === 'string' && Number.isInteger(index) ? { what, index } : null;
@@ -318,6 +338,7 @@ export class RemotePlayer {
     }
 
     const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
+    this.moveSpeed = speed;
     const holdKillPose = this.dead && !this._possessedClip && !this._pairedKillClip;
     if (!this.ragdoll && !holdKillPose && typeof this.avatar?.animate === 'function') {
       this.avatar.animate(dt, this);

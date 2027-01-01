@@ -5,6 +5,7 @@ import { cleanHungTrophies } from '../src/trophies.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
 import { cleanGauntletParty, gauntletPartyCheck, gauntletRoomSettings } from '../src/gauntlet/run.js';
+import { cleanPose, cleanSnapshot } from './animRelay.mjs';
 
 const MAX_PLAYERS = 4;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -564,7 +565,7 @@ export class RoomHub {
       }
       case 'pose':
         if (playing && !isHost && isPlainObject(msg.pose)) {
-          this.#relay(room, { type: 'pose', from: conn.playerId, pose: msg.pose }, (p) => p.id === room.hostId);
+          this.#relay(room, { type: 'pose', from: conn.playerId, pose: cleanPose(msg.pose) }, (p) => p.id === room.hostId);
         }
         return undefined;
       case 'action':
@@ -575,7 +576,7 @@ export class RoomHub {
         return undefined;
       case 'state':
         if (playing && isHost && isPlainObject(msg.state)) {
-          this.#relay(room, { type: 'state', state: msg.state }, (p) => p.id !== conn.playerId);
+          this.#relay(room, { type: 'state', state: cleanSnapshot(msg.state) }, (p) => p.id !== conn.playerId);
         }
         return undefined;
     }
