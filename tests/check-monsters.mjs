@@ -1310,6 +1310,74 @@ check('every main and stray has a distinct proximity tell', async () => {
   assert.ok(tellStrength(10) > 0 && tellStrength(10) < 1);
 });
 
+check('every live monster belongs to exactly one family', async () => {
+  const {
+    MONSTER_MEMBERS, familyOf, MAIN_FAMILIES, STRAY_FAMILIES, inheritKind, lookupInherited,
+    registerTestMember, unregisterTestMember, parentOf,
+  } = await import('../src/monsters/families.js');
+  const { DUMMY_MAIN_VARIANT, DUMMY_STRAY_VARIANT } = await import('./fixtures/dummy-variant.mjs');
+  const liveMains = ACTIVE_ROSTER.map((e) => e.id);
+  const liveStrays = [...WILDCARD_POOL];
+  const seen = new Set();
+  for (const id of [...liveMains, ...liveStrays]) {
+    assert.ok(MONSTER_MEMBERS[id], `missing family for ${id}`);
+    assert.equal(seen.has(id), false);
+    seen.add(id);
+    const family = familyOf(id);
+    assert.ok(family, id);
+    if (liveMains.includes(id)) {
+      assert.equal(MONSTER_MEMBERS[id].role, 'main');
+      assert.ok(MAIN_FAMILIES.some((f) => f.id === family.id));
+    } else {
+      assert.equal(MONSTER_MEMBERS[id].role, 'stray');
+      assert.ok(STRAY_FAMILIES.some((f) => f.id === family.id));
+    }
+  }
+  for (const family of MAIN_FAMILIES) assert.equal(family.role, 'main');
+  for (const family of STRAY_FAMILIES) assert.equal(family.role, 'stray');
+
+  registerTestMember(DUMMY_MAIN_VARIANT.id, DUMMY_MAIN_VARIANT);
+  registerTestMember(DUMMY_STRAY_VARIANT.id, DUMMY_STRAY_VARIANT);
+  try {
+    assert.equal(inheritKind(DUMMY_MAIN_VARIANT.id), 'hollow');
+    assert.equal(parentOf(DUMMY_STRAY_VARIANT.id), 'faceless');
+    const { hearingOf } = await import('../src/monsters/hearing.js');
+    assert.equal(hearingOf(DUMMY_MAIN_VARIANT.id).mul, hearingOf('hollow').mul);
+    const { tellDef, tellBlurb } = await import('../src/monsters/tells.js');
+    assert.equal(tellDef(DUMMY_MAIN_VARIANT.id), tellDef('hollow'));
+    assert.ok(tellBlurb(DUMMY_MAIN_VARIANT.id).includes(tellBlurb('hollow')));
+    const { SPECIALS } = await import('../src/items.js');
+    assert.deepEqual(lookupInherited(SPECIALS, DUMMY_MAIN_VARIANT.id, []), SPECIALS.hollow);
+    const { MAIN_SOLE_COUNTER } = await import('../src/gauntlet/fairness.js');
+    assert.equal(lookupInherited(MAIN_SOLE_COUNTER, 'still-dummy', null), null);
+    assert.equal(lookupInherited({ still: 'flare' }, 'still', null), 'flare');
+    const { INCOMPATIBLE, AFFINITY, compatibleWildcards, registerStrayVariant, unregisterStrayVariant } = await import('../src/monsters/wildcard.js');
+    assert.equal(lookupInherited(INCOMPATIBLE, DUMMY_STRAY_VARIANT.id, null), INCOMPATIBLE.faceless);
+    assert.equal(lookupInherited(AFFINITY, DUMMY_STRAY_VARIANT.id, null), AFFINITY.faceless);
+    registerStrayVariant(DUMMY_STRAY_VARIANT.id);
+    assert.ok(WILDCARD_POOL.includes(DUMMY_STRAY_VARIANT.id));
+    const openPool = [...WILDCARD_POOL];
+    const parentOk = compatibleWildcards('hollow', [], openPool).includes('faceless');
+    assert.equal(compatibleWildcards('hollow', [], openPool).includes(DUMMY_STRAY_VARIANT.id), parentOk);
+    unregisterStrayVariant(DUMMY_STRAY_VARIANT.id);
+    const { senseForKind } = await import('../src/senses.js');
+    const { parentOf: parentWalk } = await import('../src/monsters/families.js');
+    assert.equal(senseForKind(DUMMY_MAIN_VARIANT.id, parentWalk), senseForKind('hollow', parentWalk));
+    const { animatedKeyForKind } = await import('../src/models/animatedKeys.js');
+    assert.equal(animatedKeyForKind(DUMMY_MAIN_VARIANT.id, parentWalk), animatedKeyForKind('hollow', parentWalk));
+    const { resolveMonsterId, rosterEntry } = await import('../src/monsters/index.js');
+    assert.equal(resolveMonsterId(DUMMY_MAIN_VARIANT.id), DUMMY_MAIN_VARIANT.id);
+    const entry = rosterEntry(DUMMY_MAIN_VARIANT.id);
+    assert.equal(entry.id, DUMMY_MAIN_VARIANT.id);
+    assert.equal(entry.parent, 'hollow');
+  } finally {
+    const { unregisterStrayVariant } = await import('../src/monsters/wildcard.js');
+    unregisterStrayVariant(DUMMY_STRAY_VARIANT.id);
+    unregisterTestMember(DUMMY_MAIN_VARIANT.id);
+    unregisterTestMember(DUMMY_STRAY_VARIANT.id);
+  }
+});
+
 check('chase music system is gone from the audio engine', async () => {
   assert.equal(typeof AudioEngine.prototype.buildChaseStrings, 'undefined');
   const fs = await import('node:fs');

@@ -5,6 +5,7 @@
 // geometry the host and clients already share, so co-op hearing stays consistent.
 
 import { soundOcclusion } from '../occlusion.js';
+import { lookupInherited } from './families.js';
 
 /** How far each kind hears relative to the Watcher (mul 1 = baseline). */
 export const HEARING = {
@@ -59,7 +60,7 @@ export const HEARING = {
   hush: { mul: 0, silence: true, silenceRange: 10, note: 'Deaf. Steals sound within ~10 m.' },
 };
 
-export const hearingOf = (kind) => HEARING[kind] ?? { mul: 0.35 };
+export const hearingOf = (kind) => lookupInherited(HEARING, kind, { mul: 0.35 });
 
 /** Metres from which this kind can hear a noise of the given loudness. `sound` is 'breath' for breathing. */
 export function hearingRange(kind, loudness, sound = null) {

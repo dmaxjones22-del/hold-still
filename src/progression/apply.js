@@ -23,6 +23,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const freePlay = isFreePlayRun(game);
   summary.playerLevel = store.level;
   summary.freePlay = freePlay;
+  if (result?.identifiedUnknown) summary.identifiedUnknown = true;
   summary.firstEscapeThreat = !freePlay && !!(summary.escaped && summary.monsterKind && !profile.firstEscapes?.[summary.monsterKind]);
   const chapterId = Number(game?.campaignChapter) || 0;
   const chapter = chapterById(chapterId);
