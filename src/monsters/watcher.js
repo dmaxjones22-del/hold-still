@@ -69,7 +69,7 @@ export class Watcher {
   }
 
   distanceTo(place) {
-    return between(this, place);
+    return this.level.gap(this, place);
   }
 
   isInEarshot(player) {
@@ -227,17 +227,22 @@ export class Watcher {
 
   wander(player, leaveThemAlone = false) {
     const { floor } = this.level;
+    const here = floor.filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
+    const pool = here.length ? here : floor;
     if (this.lure) {
-      this.goal = pick(floor.filter((cell) => between(cell, this.lure) < 9));
+      const nearLure = pool.filter((cell) => between(cell, this.lure) < 9);
+      this.goal = pick(nearLure.length ? nearLure : pool);
     } else if (leaveThemAlone) {
-      const distant = floor.filter((cell) => between(cell, player) > 22);
+      const distant = pool.filter((cell) => between(cell, player) > 22);
       const closestPass = (cell) => Math.min(...this.level.findPath(this.x, this.z, cell.x, cell.z).slice(4).map((step) => between(step, player)));
-      this.goal = Array.from({ length: 8 }, () => pick(distant.length ? distant : floor))
+      this.goal = Array.from({ length: 8 }, () => pick(distant.length ? distant : pool))
         .map((cell) => ({ cell, pass: closestPass(cell) }))
         .reduce((best, option) => (option.pass > best.pass ? option : best)).cell;
     } else {
       const near = Math.random() < 0.35 + this.anger * 0.35;
-      this.goal = pick(floor.filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15)));
+      const prowled = this.level.prowl(player).filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
+      const choices = (near ? pool : (prowled.length ? prowled : pool)).filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15));
+      this.goal = pick(choices.length ? choices : pool);
     }
     this.enter('patrol');
   }
@@ -323,12 +328,14 @@ export class Watcher {
     if (this.distanceTo(target) < (taken ? FACE_TO_FACE : 0.3)) return true;
 
     const next = this.stepAround(this.nextWaypoint(target, dt));
-    const distance = this.distanceTo(next) || 1;
+    // Walk toward the stair landing on this storey, not the other storey's plan coordinates.
+    const aim = this.level.toward(next, this);
+    const distance = Math.hypot(aim.x - this.x, aim.z - this.z) || 1;
     const pace = speed * (1 + this.anger * 0.12);
     const step = Math.min(pace * dt, distance);
-    this.turnTowards(next, dt * 8);
-    this.x += ((next.x - this.x) / distance) * step;
-    this.z += ((next.z - this.z) / distance) * step;
+    this.turnTowards(aim, dt * 8);
+    this.x += ((aim.x - this.x) / distance) * step;
+    this.z += ((aim.z - this.z) / distance) * step;
     this.level.collide(this, 0.25);
     this.keepClear();
     this.speed = pace;

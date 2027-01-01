@@ -1,8 +1,8 @@
-// Line 4 Subway: a stack of levels that run the length of the map. Service rooms and the open track at the bottom, two
-// platforms with a stalled train between them, the ticket hall over the top, and the street above that.
+// Line 4 Subway, the platform level: service rooms, the open track, two platforms with a stalled train between them, and
+// the emergency way out. The ticket hall above and the tunnels below are added by expand.js.
 import { Plan, settle } from './plan.js';
 
-const ROWS = 39, COLS = 55;
+const ROWS = 25, COLS = 55;
 
 function build(seed) {
   const p = new Plan(seed, ROWS, COLS), { R } = p;
@@ -31,22 +31,10 @@ function build(seed) {
   p.room('passage', [11, end, 19, end + 1], { y: 1, top: 3.4 });
   for (const r of [12, 18]) for (let k = Math.min(end + 2, 50); k <= (end === 1 ? 4 : 50); k++) p.set(r, k, '.');
   p.room('passage', [11, end === 1 ? 3 : 50, 19, end === 1 ? 4 : 50], { carve: false, y: 1, top: 3.4 });
-  // Stairs to the ticket hall.
-  const stairs = [R.int(10, 14), R.int(38, 43)]; if (R.chance(0.5)) stairs.push(27);
-  p.room('stairwell', [21, 5, 24, 49], { carve: false, y: 1, top: 6.4 });
-  for (const s of stairs) p.ramp([21, s, 24, s + 1], 'row', 1, 3);
-  p.extra.stairs = stairs.map((s) => [21, s]);
-  const hall = p.room('tickets', [25, 6, 31, 48], { y: 3, top: 6.4 });
-  const gate = R.int(26, 27) + 1;
-  for (let k = 14; k <= 40; k++) if ((k - 14) % 4 !== 2) p.set(gate, k, '=');
-  p.extra.gates = [[gate, 14], [gate, 40]];
-  const shops = R.shuffle(['kiosk', 'lost', 'control']);
-  [[33, 3, 36, 12], [33, 14, 36, 21], [33, 33, 36, 42]].forEach((at, i) => { p.room(shops[i], at, { y: 3, top: 6 }); const w = R.int(at[1] + 1, at[3] - 2); p.set(32, w, '+'); p.set(32, w + (i === 1 ? 2 : 4), '+'); for (const k of [w, w + (i === 1 ? 2 : 4)]) p.doors.push({ row: 32, col: k, axis: 'ns', type: shops[i] }); });
-  p.room('sill', [32, 1, 32, 53], { carve: false, y: 3, top: 6 });
-  // Street stairs.
-  const x = 27;
-  p.room('street', [32, x - 1, 37, x + 1], { carve: false, y: 3, top: undefined }); p.ramp([32, x - 1, 36, x + 1], 'row', 3, 5);
-  p.room('street', [37, x - 1, 37, x + 1], { y: 5, top: undefined }); p.set(38, x, 'X'); p.set(29, x, 'S');
+  // The way out: a passage behind the far platform, with an emergency door at the end of it.
+  p.room('passage', [22, 5, 23, 49], { y: 1, top: 3.4 }); p.room('passage', [21, 5, 21, 49], { carve: false, y: 1, top: 3.4 });
+  for (const k of [R.int(8, 12), R.int(24, 30), R.int(41, 46)]) p.door(21, k, 'ns', 'passage');
+  const x = 27; p.set(ROWS - 1, x, 'X'); p.set(22, x, 'S'); p.keep.add(`23,${x}`);
 
   for (const it of service) {
     const [r0, c0, r1, c1] = it.at;
@@ -57,14 +45,12 @@ function build(seed) {
   }
   const gen = p.free(p.list('pump')[0]).find(([r, k]) => r === 5 && p.open(6, k)); if (gen) { p.set(gen[0], gen[1], 'P'); p.keep.add(`${gen[0] + 1},${gen[1]}`); }
   for (const it of [north, south]) for (let k = 9; k <= 46; k += 6) { p.block(it.at[0] + 2, k, '%'); if (R.chance(0.6)) p.block(it.at[0] + 2, k + 2, '='); }
-  for (let k = 9; k <= 45; k += 9) p.block(30, k, '%');
-  for (const t of ['kiosk', 'lost', 'control']) { const [r0, c0, , c1] = p.list(t)[0].at; for (let k = c0 + 1; k < c1; k += 2) p.block(r0 + 2, k, t === 'lost' ? '%' : '='); }
   p.drop('M', track, { test: (r, k) => k < 20 || k > 34 });
-  for (const it of ['crew', 'crew', 'lost', 'control', hall, south, track, 'stores']) p.locker(it, 7);
-  p.cabinets(['relay', 'crew', 'stores', 'lost', 'control', hall, 'kiosk', track]);
-  p.lamp(hall, 28, 18); p.lamp(hall, 28, 38); p.lamp(north, 12, 27); p.lamp(south, 18, 16); p.lamp(south, 18, 40); p.lamp('pump'); p.lamp(track, 8, 27); p.lamp('passage');
-  p.each('B', ['relay', 'stores', 'train', north, south, 'kiosk', track]); p.each('O', [track, track, north, south, 'train', hall, hall, 'crew', 'lost']); p.each('A', ['train', 'control']); p.each('N', ['lost', 'crew']);
-  for (const [w, t] of [['tickets', 'LINE 4\nCLOSED'], ['tickets', 'READ\nTHE BOARDS'], ['track', 'MIND\nTHE GAP'], ['crew', 'IT RODE\nTO THE END'], ['lost', 'NOBODY\nCLAIMED IT'], ['relay', '3 FUSES'], ['track', 'HOLD\nSTILL']]) p.scrawl(w, t);
+  for (const it of ['crew', 'crew', 'relay', south, north, track, 'stores', 'pump']) p.locker(it, 7);
+  p.cabinets(['relay', 'crew', 'stores', 'pump', 'passage', track]);
+  p.lamp('passage', 22, 20); p.lamp(north, 12, 27); p.lamp(south, 18, 16); p.lamp(south, 18, 40); p.lamp('pump'); p.lamp(track, 8, 27); p.lamp('passage');
+  p.each('B', ['relay', 'stores', 'train', north, south, track]); p.each('O', [track, track, north, south, 'train', 'crew']); p.each('A', ['train']); p.each('N', ['crew']);
+  for (const [w, t] of [['passage', 'NO POWER\nNO DOOR'], ['track', 'MIND\nTHE GAP'], ['crew', 'IT RODE\nTO THE END'], ['relay', '3 FUSES'], ['track', 'HOLD\nSTILL']]) p.scrawl(w, t);
   if (R.chance(0.5)) p.mirror();
   return p;
 }
@@ -76,13 +62,13 @@ export function generateSubway(seed) {
     description: 'Service rooms, open track, two platforms and a stalled train you have to climb through. The departure boards still count down, but not to a train.',
     generatorHint: 'The generator is in the pump room, behind the open track.',
     theme: { style: 'subway', wallHeight: 5, lamp: 10137800, ambient: 5400700, fog: 0x0c1824, fogDensity: 0.034, ambience: { drone: 48, draught: 280, gain: 0.048 } },
-    title: { row: 28, col: 12 },
+    title: { row: 12, col: 12 },
     base: { top: 5, floor: 'tunnel', wall: 'tunnel', ceiling: 'blockwork', outer: 'stationTile', outerTop: 8.2, skirt: 'platformEdge', steps: 'platform', lamp: 3.6 },
     skins: {
       relay: ['cellarFloor', 'wardConcreteWall'], crew: ['cellarCheck', 'wardConcreteWall'], pump: ['pumpGrate', 'wardConcreteWall'], stores: ['cellarFloor', 'wardConcreteWall'], track: ['ballast', 'tunnel'],
       platform: ['platform', 'stationTile', 'blockwork'], train: ['carFloor', 'stationTile', 'blockwork'], passage: ['platform', 'stationTile'], stairwell: ['platform', 'stationTile'], tickets: ['wardTerrazzo', 'stationTile'],
       kiosk: ['vault', 'officeWall'], lost: ['vault', 'officeWall'], control: ['carpet', 'officeWall'], sill: ['vault', 'stationTile'], street: ['platform', 'stationTile'],
     },
-    smears: ['platform', 'train', 'track', 'tickets'], missions: ['relay', 'crew', 'stores', 'train', 'platform', 'track', 'kiosk', 'lost', 'control'],
+    smears: ['platform', 'train', 'track'], missions: ['relay', 'crew', 'stores', 'train', 'platform', 'track'],
   });
 }
