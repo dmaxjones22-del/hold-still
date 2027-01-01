@@ -59,7 +59,8 @@ for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
 {
   const body = cloneInstance('survivor');
   assert.ok(body.root.getObjectByName('Survivor_Skin'), 'parts body missing Survivor_Skin');
-  assert.equal(Object.keys(body.actions).length, 12, 'survivor should keep 12 clips');
+  assert.equal(Object.keys(body.actions).length, 15, 'survivor should keep the locomotion clips and the revive pair');
+  assert.ok(body.actions['Revive Tend'] && body.actions['Revive Get Up'] && body.actions['Revive Helped Up']);
 }
 assert.ok(factories.createTaxidermyDummy(1).root, 'taxidermy pose dummy');
 
