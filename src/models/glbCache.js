@@ -7,6 +7,7 @@ import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.
 import { isCoopPossessedLoaded, loadCoopPossessed } from './coopPossessed.js';
 import { skinTexture } from '../textures.js';
 import { registerClipDurations } from '../net/animSync.js';
+import { attachReactionClips, loadReactionClips } from './reactionClips.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
 import { MAIN_IDS } from '../gauntlet/config.js';
 
@@ -401,6 +402,7 @@ export function cloneInstance(key) {
     if (tpl.animated) bindKillMeshRefs(root);
     setKillMeshVisible(root, false, false);
     mixer.update(0);
+    if (!SURVIVOR_VARIANTS.includes(key)) attachReactionClips(root, mixer, actions, key);
   }
   return { root, mixer, actions, rigged: tpl.rigged, animated: tpl.animated };
 }
@@ -523,6 +525,7 @@ export function keysForRun({ monsterId, wildcardIds = [], extraMainIds = [], coo
 }
 
 export async function loadKeys(keys, onProgress) {
+  await loadReactionClips();
   const list = [...new Set(keys)];
   if (!list.length) {
     onProgress?.(1);
