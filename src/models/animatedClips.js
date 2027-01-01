@@ -8,13 +8,25 @@ const STUNNED = 'Stunned';
 const NOTICE = 'Notice';
 const ATTACK = 'Attack';
 
+function stunClip(threat) {
+  const actions = threat.model?.actions;
+  if (actions?.[STUNNED]) return STUNNED;
+  if (actions?.Stun) return 'Stun';
+  return STUNNED;
+}
+
 function stunned(threat) {
-  if (threat.state === 'stunned' || (threat.pinned ?? 0) > 0) return { name: STUNNED };
+  if (threat.state === 'stunned' || (threat.pinned ?? 0) > 0) {
+    return { name: stunClip(threat) };
+  }
   return null;
 }
 
 function snared(threat) {
-  if ((threat.snareHold ?? 0) > 0) return { name: STUNNED };
+  if ((threat.snareHold ?? 0) > 0) {
+    const name = stunClip(threat);
+    return { name };
+  }
   return null;
 }
 
@@ -69,6 +81,7 @@ function resolveBasicClip(kind, threat) {
   if (st === 'stunned' || (threat.snareHold ?? 0) > 0) {
     if (kind === 'lantern') return { name: 'Flinch Light', once: true };
     if (kind === 'twins') return { name: 'Crawl', speed: 0.3 };
+    if (threat.model?.actions?.Stun) return { name: 'Stun' };
     return { name: IDLE, speed: 0.35 };
   }
   switch (kind) {
