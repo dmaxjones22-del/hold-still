@@ -110,6 +110,19 @@ export function smoothClipTime(current, target, duration, loop, baseRate = 1) {
   return { time, rate, snapped: false };
 }
 
+/**
+ * A later victim must not restart a kill clip that is already playing for the same body.
+ * killN still advances so clients agree a new death happened; the clip itself keeps its time.
+ */
+export function killClipShouldRestart({
+  playing = false, currentName = null, nextName = null, clipTime = 0, currentVictim = null, nextVictim = null,
+} = {}) {
+  if (!playing || !currentName || currentName !== nextName) return true;
+  if (!(clipTime > 0.05)) return true;
+  if (currentVictim != null && nextVictim != null && currentVictim !== nextVictim) return true;
+  return false;
+}
+
 export function applyActionTime(action, targetSeconds, { loop = false, baseRate = 1 } = {}) {
   if (!action) return null;
   const duration = action.getClip?.()?.duration ?? 0;

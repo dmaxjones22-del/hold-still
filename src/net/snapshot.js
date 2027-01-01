@@ -122,6 +122,8 @@ function readMonster(raw) {
   if ('killVictim' in raw) monster.killVictim = whole(raw.killVictim, 0, 2 ** 31);
   if ('visible' in raw) monster.visible = raw.visible !== false;
   if ('frenzyFor' in raw) monster.frenzyFor = number(raw.frenzyFor, 0, 40);
+  if ('stateTime' in raw) monster.stateTime = number(raw.stateTime, 0, 1e4);
+  if ('exposed' in raw) monster.exposed = raw.exposed === true;
   if (isObject(raw.net)) monster.net = readNet(raw.net);
   const clip = readClipState(raw);
   if (clip) Object.assign(monster, clip);
@@ -186,6 +188,8 @@ export function writeThreatBody(threat, level) {
   if ((threat.saltsImmuneFor ?? 0) > 0) body.saltsImmuneFor = round3(threat.saltsImmuneFor);
   if ((threat.burnGlow ?? 0) > 0) body.burnGlow = round3(threat.burnGlow);
   if (threat.infected?.size) body.infectedN = threat.infected.size;
+  if (Number.isFinite(threat.stateTime)) body.stateTime = round3(threat.stateTime);
+  if (threat.model?.exposed) body.exposed = true;
   if (threat.netState) body.net = threat.netState();
   if (threat._playKill && Number.isInteger(threat._killClipIndex)) {
     body.killI = threat._killClipIndex;
