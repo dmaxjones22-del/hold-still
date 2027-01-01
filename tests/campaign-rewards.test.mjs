@@ -20,17 +20,17 @@ describe('campaign completion rewards', () => {
     s.completeCampaignChapter(20);
     grantCampaignCompletion(s);
     const first = s.stored();
-    assert.ok(first.unlockedCosmetics.includes('firstLightJacket'));
-    assert.ok(first.unlockedCosmetics.includes('oldReliable'));
+    assert.ok(first.unlockedCosmetics.includes('first_light_jacket'));
+    assert.ok(first.unlockedCosmetics.includes('old_reliable_flashlight'));
     assert.equal(first.campaignRewards.title, CAMPAIGN_TITLE);
     assert.deepEqual(first.campaignRewards.badges, ['campaign_solo']);
     assert.equal(first.campaignProgress.solo.includes(20), true);
     assert.equal(first.campaignProgress.coop.includes(20), false);
-    assert.equal(COSMETICS.firstLightJacket.file, 'clothes/jacket_first_light.glb');
-    assert.equal(COSMETICS.oldReliable.file, 'items/flashlight_old_reliable.glb');
-    assert.equal(COSMETICS.oldReliable.beamColor, 0xffe2b8);
+    assert.equal(COSMETICS.first_light_jacket.file, 'campaign/first_light_jacket.glb');
+    assert.equal(COSMETICS.old_reliable_flashlight.file, 'campaign/old_reliable_flashlight.glb');
+    assert.equal(COSMETICS.old_reliable_flashlight.beamColor, 0xfff0dc);
     grantCampaignCompletion(s);
-    assert.equal(s.stored().unlockedCosmetics.filter((id) => id === 'firstLightJacket').length, 1);
+    assert.equal(s.stored().unlockedCosmetics.filter((id) => id === 'first_light_jacket').length, 1);
     assert.equal(buildPerkModifiers([]).maxStaminaMul, 1);
   });
 
@@ -49,13 +49,13 @@ describe('campaign completion rewards', () => {
     assert.equal(p.campaignProgress.solo.includes(20), false);
     assert.ok(p.campaignRewards.badges.includes('campaign_coop'));
     assert.equal(p.campaignRewards.badges.includes('campaign_solo'), false);
-    assert.ok(p.unlockedCosmetics.includes('firstLightJacket'));
+    assert.ok(p.unlockedCosmetics.includes('first_light_jacket'));
   });
 
   it('migrates a profile that already finished the campaign', () => {
     const migrated = migrateProfile({ completedChapters: [20] });
-    assert.ok(migrated.unlockedCosmetics.includes('firstLightJacket'));
-    assert.ok(migrated.unlockedCosmetics.includes('oldReliable'));
+    assert.ok(migrated.unlockedCosmetics.includes('first_light_jacket'));
+    assert.ok(migrated.unlockedCosmetics.includes('old_reliable_flashlight'));
     assert.equal(migrated.campaignRewards.title, 'Survivor');
     assert.ok(migrated.campaignRewards.badges.includes('campaign_solo'));
     assert.equal(migrated.campaignRewards.badges.includes('campaign_coop'), false);
@@ -66,12 +66,12 @@ describe('campaign completion rewards', () => {
 
   it('strips campaign cosmetics when chapter 20 is not finished', () => {
     const clean = sanitizeCampaignRewards({
-      unlockedCosmetics: ['firstLightJacket', 'oldReliable'],
+      unlockedCosmetics: ['first_light_jacket', 'old_reliable_flashlight'],
       completedChapters: [3],
       campaignRewards: { granted: true, title: 'Survivor', badges: ['campaign_solo', 'campaign_coop'] },
     }, { unlockedCosmetics: [], completedChapters: [3], campaignRewards: {} });
-    assert.equal(clean.unlockedCosmetics.includes('firstLightJacket'), false);
-    assert.equal(clean.unlockedCosmetics.includes('oldReliable'), false);
+    assert.equal(clean.unlockedCosmetics.includes('first_light_jacket'), false);
+    assert.equal(clean.unlockedCosmetics.includes('old_reliable_flashlight'), false);
     assert.equal(clean.campaignRewards.title, '');
   });
 
@@ -79,11 +79,11 @@ describe('campaign completion rewards', () => {
     const s = store();
     s.completeCampaignChapter(20, { coop: false });
     grantCampaignCompletion(s);
-    const marks = s.stored().unlockedCosmetics.filter((id) => id === 'firstLightJacket' || id === 'oldReliable').length;
+    const marks = s.stored().unlockedCosmetics.filter((id) => id === 'first_light_jacket' || id === 'old_reliable_flashlight').length;
     s.completeCampaignChapter(20, { coop: true });
     grantCampaignCompletion(s);
     const later = s.stored();
-    assert.equal(later.unlockedCosmetics.filter((id) => id === 'firstLightJacket' || id === 'oldReliable').length, marks);
+    assert.equal(later.unlockedCosmetics.filter((id) => id === 'first_light_jacket' || id === 'old_reliable_flashlight').length, marks);
     assert.ok(later.campaignRewards.badges.includes('campaign_solo'));
     assert.ok(later.campaignRewards.badges.includes('campaign_coop'));
   });

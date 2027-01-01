@@ -348,6 +348,7 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   if (remote.reviveProgress > 0) return { name: 'Use', speed: 0.9 };
   if (remote.hidden) return { name: 'Hide in locker' };
   if (remote.holdingBreath) return { name: 'Hold still' };
+  const holdingTorch = remote.selected === (remote.inventory?.length ?? 3);
   const crouch = (remote.eye ?? 1.65) < 1.2;
   if (crouch) {
     if (spd > 0.5) return { name: 'Crouch walk', speed: Math.min(1.8, spd / 2) };
@@ -355,6 +356,7 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   }
   if (spd > 4) return { name: 'Run', speed: Math.min(2, spd / 5) };
   if (spd > 0.35) return { name: 'Walk', speed: Math.min(1.8, spd / 2.7) };
+  if (holdingTorch) return { name: 'Flashlight' };
   return { name: IDLE };
 }
 

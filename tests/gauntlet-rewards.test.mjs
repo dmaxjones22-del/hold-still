@@ -139,12 +139,18 @@ describe('gauntlet conqueror', () => {
     coop.recordGauntletDepth('duo', 20, true);
     grantGauntletNightRewards(coop, { depth: 20, players: 2, won: true, died: false, paidThrough: 19 });
     assert.ok(coop.stored().gauntlet.badges.includes('unbrokenParty'));
+    assert.equal(solo.stored().gauntlet.winCount, 1);
+    solo.recordGauntletDepth('solo', 20, true);
+    const again = solo.stored();
+    assert.equal(again.gauntlet.winCount, 2);
+    assert.equal(again.gauntlet.unbrokenWin, 2);
+    assert.ok(again.unlockedCosmetics.includes('unbroken_half_mask_win2'));
   });
 
   it('strips conqueror unlocks a cloud save cannot justify', () => {
     const incoming = {
       unlockedCharms: ['emberKeeper'],
-      unlockedCosmetics: ['unbrokenMask'],
+      unlockedCosmetics: ['unbroken_half_mask_win1'],
       unlockedPerks: ['unbroken'],
       gauntlet: { bestDepth: { solo: 1, duo: 0, squad: 0 }, conqueror: false, badges: [], title: 'Unbroken' },
     };
@@ -153,7 +159,7 @@ describe('gauntlet conqueror', () => {
       gauntlet: { bestDepth: { solo: 1, duo: 0, squad: 0 } },
     });
     assert.equal(clean.unlockedCharms.includes('emberKeeper'), false);
-    assert.equal(clean.unlockedCosmetics.includes('unbrokenMask'), false);
+    assert.equal(clean.unlockedCosmetics.includes('unbroken_half_mask_win1'), false);
     assert.equal(clean.unlockedPerks.includes('unbroken'), false);
   });
 
@@ -168,8 +174,10 @@ describe('gauntlet conqueror', () => {
     assert.ok(migrated.unlockedCharms.includes('slipFree'));
     assert.ok(migrated.unlockedCharms.includes('ghostTread'));
     assert.ok(migrated.unlockedPerks.includes('unbroken'));
-    assert.ok(migrated.unlockedCosmetics.includes('unbrokenMask'));
-    assert.ok(migrated.unlockedCosmetics.includes('unbrokenCoat'));
+    assert.ok(migrated.unlockedCosmetics.includes('unbroken_half_mask_win1'));
+    assert.ok(migrated.unlockedCosmetics.includes('unbroken_field_coat_win1'));
+    assert.equal(migrated.gauntlet.winCount, 1);
+    assert.equal(migrated.gauntlet.unbrokenWin, 1);
     assert.equal(migrated.gauntlet.title, 'Unbroken');
   });
 });

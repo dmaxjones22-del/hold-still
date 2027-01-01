@@ -3,20 +3,23 @@ import { CHAPTER_COUNT } from './chapters.js';
 import { campaignCompletion } from './progress.js';
 
 export const CAMPAIGN_JACKET = Object.freeze({
-  id: 'firstLightJacket',
+  id: 'first_light_jacket',
   name: 'First Light',
   slot: 'jacket',
-  file: 'clothes/jacket_first_light.glb',
-  placeholder: true,
+  file: 'campaign/first_light_jacket.glb',
 });
 
 export const CAMPAIGN_FLASHLIGHT = Object.freeze({
-  id: 'oldReliable',
+  id: 'old_reliable_flashlight',
   name: 'Old Reliable',
-  slot: 'flashlight',
-  file: 'items/flashlight_old_reliable.glb',
-  placeholder: true,
-  beamColor: 0xffe2b8,
+  slot: 'torch',
+  file: 'campaign/old_reliable_flashlight.glb',
+  beamColor: 0xfff0dc,
+});
+
+export const LEGACY_CAMPAIGN_COSMETIC_IDS = Object.freeze({
+  firstLightJacket: 'first_light_jacket',
+  oldReliable: 'old_reliable_flashlight',
 });
 
 export const CAMPAIGN_TITLE = 'Survivor';

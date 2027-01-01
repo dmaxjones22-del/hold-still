@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { INVENTORY_SIZE } from '../inventory.js';
 import { BASE_MAX_STAMINA, STAMINA_POSE_MAX } from '../stamina.js';
 import { AvatarHand, setHeldFlashlightSkin } from '../heldView.js';
-import { setFlashlightLens } from '../flashlightSkin.js';
+import { setFlashlightLens, torchSpec } from '../flashlightSkin.js';
+import { tintFlashlight, Embers } from '../flashlightEffects.js';
 import { CELL } from '../level.js';
 import { survivorVariantIndex } from '../models/glbCache.js';
 import { GlbRemoteBody } from '../models/modelFactories.js';
@@ -81,8 +82,9 @@ export class RemotePlayer {
   }
 
   applyLook({ cosmetics, charmIds, colors, hungTrophies, profile } = {}) {
-    setHeldFlashlightSkin(cosmetics?.flashlight);
-    this.flashlightSkin = cosmetics?.flashlight ?? 'flashlight_standard';
+    setHeldFlashlightSkin(cosmetics?.torch ?? cosmetics?.flashlight);
+    this.flashlightSkin = cosmetics?.torch ?? cosmetics?.flashlight ?? 'torch_standard';
+    tintFlashlight(this.light, torchSpec(this.flashlightSkin)?.beam_color ?? null);
     this._lookPromise = applySurvivorLook(this.root, { cosmetics, charmIds, colors, hungTrophies, profile });
     return this._lookPromise;
   }
@@ -329,6 +331,7 @@ export class RemotePlayer {
     const held = this.selected === this.inventory.length ? 'flashlight' : this.inventory[this.selected];
     this.hand.update(this.living && !this.hidden && !this._pairedKillClip && !this.ragdoll ? held : null);
     if (held === 'flashlight') setFlashlightLens(this.hand.item, this.flashlightOn);
+    this.#syncTorchFx(held === 'flashlight' && this.flashlightOn);
     this._ragdollPose = sampleBoneWorld(this.avatar?.mesh ?? this.root);
 
     // Both belong to `root`, which already stands where they do and faces their way (-Z).
@@ -337,6 +340,29 @@ export class RemotePlayer {
     this.lightTarget.position.set(0.22, hand + Math.sin(this.pitch) * 8, -Math.cos(this.pitch) * 8);
     this.light.intensity = this.flashlightOn && !this.downed && !this.hidden ? 55 : 0;
     this.label.visible = !this.hidden;
+  }
+
+  #syncTorchFx(on) {
+    const spec = torchSpec(this.flashlightSkin);
+    const lens = this.hand.item?.getObjectByName?.('lens');
+    if (lens) {
+      lens.getWorldPosition(this.light.position);
+      this.root.worldToLocal(this.light.position);
+    }
+    const count = spec?.embers ?? 0;
+    if (!on || count < 1 || !lens) {
+      if (this.embers) this.embers.visible = false;
+      return;
+    }
+    if (!this.embers || this.embers.userData.count !== count) {
+      this.embers?.removeFromParent();
+      this.embers?.dispose?.();
+      this.embers = new Embers({ count });
+      this.embers.userData.count = count;
+      lens.add(this.embers);
+    }
+    this.embers.visible = true;
+    this.embers.update(1 / 30);
   }
 
   dispose(scene) {

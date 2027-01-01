@@ -12,7 +12,7 @@ import { isPerkSelectable, selectablePerkIds, charmEquipSlots, perkEquipSlots } 
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { charmLabel } from '../src/charms.js';
 import { canUnlockCosmetic, purchaseCosmetic } from '../src/progression/purchases.js';
-import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS } from '../src/cosmetics.js';
+import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS, equipCosmeticPair } from '../src/cosmetics.js';
 import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
@@ -545,7 +545,8 @@ export class HoldStillUI {
     const preview = { ...this.previewCosmetics };
     delete preview[spec.slot];
     this.previewCosmetics = preview;
-    const next = { ...cleanEquippedCosmetics(this.equippedCosmetics), [spec.slot]: id };
+    const wins = this.profileSnapshot()?.gauntlet?.unbrokenWin || 0;
+    const next = equipCosmeticPair(this.equippedCosmetics, id, wins);
     this.setEquippedCosmetics(next);
   }
 
@@ -795,6 +796,14 @@ export class HoldStillUI {
       '</div></div>' + this.footer('One save per profile. A death or a new run deletes it.');
   }
 
+  leaderboardTitleHtml(titles) {
+    const list = titles ?? [];
+    if (!list.length) return '';
+    return list.map((title) => title === 'Survivor'
+      ? ' · <img class="campaign-title-tag" src="/assets/models/cosmetics/campaign/titles/survivor_leaderboard_2x.png" alt="Survivor" style="image-rendering:pixelated;height:16px;vertical-align:middle">'
+      : ' · ' + esc(title)).join('');
+  }
+
   renderBoards() {
     const rows = this.boardRows ?? [];
     const board = this.boardKind ?? 'solo';
@@ -805,7 +814,7 @@ export class HoldStillUI {
       ['solo','duo','squad'].map((b) => btn('board-' + b, b, b === board ? 'primary' : 'ghost')).join('') +
       '</div>' +
       '<section class="panel coop-card" style="margin-top:16px">' +
-      (rows.length ? rows.map((r) => '<p>#' + (r.rank || '') + ' ' + esc(r.username || r.accountId) + (r.titles?.length ? ' · ' + esc(r.titles.join(' · ')) : '') + ' · depth ' + (r.depth || 0) + '</p>').join('') : '<p class="muted">No scores yet.</p>') +
+      (rows.length ? rows.map((r) => '<p>#' + (r.rank || '') + ' ' + esc(r.username || r.accountId) + leaderboardTitleHtml(r.titles) + ' · depth ' + (r.depth || 0) + '</p>').join('') : '<p class="muted">No scores yet.</p>') +
       '</section></div>' + this.footer('Signed-in scores land on the Render server.');
   }
 
@@ -1139,7 +1148,7 @@ export class HoldStillUI {
 
   renderPrep() {
     const snap = this.profileSnapshot();
-    const equipped = cleanEquippedCosmetics(this.equippedCosmetics ?? snap.equippedCosmetics);
+    const equipped = cleanEquippedCosmetics(this.equippedCosmetics ?? snap.equippedCosmetics, snap);
     const unlocks = {};
     for (const id of Object.keys(COSMETICS)) {
       unlocks[id] = canUnlockCosmetic({ ...snap, level: snap.level }, id);
@@ -1610,7 +1619,7 @@ export class HoldStillUI {
   }
 
   currentPrepLook() {
-    const cosmetics = cleanEquippedCosmetics({ ...this.equippedCosmetics, ...this.previewCosmetics });
+    const cosmetics = cleanEquippedCosmetics({ ...this.equippedCosmetics, ...this.previewCosmetics }, this.profileSnapshot());
     return {
       cosmetics,
       charmIds: this.equippedCharms ?? [],

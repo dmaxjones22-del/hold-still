@@ -39,6 +39,10 @@ export function cleanGauntletStats(raw) {
   base.badges = base.badges.map((id) => (id === 'party_conqueror' ? 'unbrokenParty' : id));
   base.rewardedDepth = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(raw.rewardedDepth) || 0)));
   base.weeklyCosmetics = Array.isArray(raw.weeklyCosmetics) ? raw.weeklyCosmetics.map(String).slice(0, 40) : [];
+  const clears = base.fullClears.solo + base.fullClears.duo + base.fullClears.squad;
+  const depth = Math.max(base.bestDepth.solo, base.bestDepth.duo, base.bestDepth.squad);
+  base.winCount = clears > 0 ? clears : ((base.conqueror || depth >= GAUNTLET_LEVELS) ? 1 : 0);
+  base.unbrokenWin = base.winCount > 0 ? Math.min(5, base.winCount) : 0;
   return base;
 }
 

@@ -164,6 +164,8 @@ export function migrateProfile(raw) {
   p.campaignRewards = cleanCampaignRewards(p.campaignRewards);
   reconcileCampaignRewards(p);
   sanitizeCampaignRewards(p);
+  p.unlockedCosmetics = cleanUnlockedCosmetics(p.unlockedCosmetics);
+  p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: levelFromTotalXp(p.xp) }, p.equippedCosmetics);
   p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
   p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};

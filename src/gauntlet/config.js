@@ -13,7 +13,7 @@ export const GAUNTLET_CONQUEROR = {
   title: 'Unbroken',
   perkId: 'unbroken',
   setId: 'unbrokenSet',
-  cosmetics: ['unbrokenMask', 'unbrokenCoat', 'unbrokenGloves', 'unbrokenTrousers', 'unbrokenBoots', 'unbrokenTorch'],
+  cosmetics: ['unbroken_half_mask_win1', 'unbroken_field_coat_win1', 'unbroken_gloves_win1', 'unbroken_cargo_trousers_win1', 'unbroken_boots_win1', 'unbroken_bronze_lantern_win1'],
   partyBadge: 'unbrokenParty',
 };
 

@@ -31,7 +31,8 @@ import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
 import { revealContainer, stockContainers, stockStrayCounters } from './loot/stock.js';
 import { getCharmSpawnSpots } from './loot/hidden.js';
 import { applyCharmsToPlayer, pickupCharm, tryLastBreath, trySlipFree, charmLabel } from './charms.js';
-import { COSMETICS } from './cosmetics.js';
+import { COSMETICS, cleanEquippedCosmetics } from './cosmetics.js';
+import { tintFlashlight } from './flashlightEffects.js';
 import { setHeldFlashlightSkin } from './heldView.js';
 import { loadFlashlightSkin } from './flashlightSkin.js';
 import { disposeCharmPickups, spawnCharmPickups, tickCharmGlint } from './charmWorld.js';
@@ -246,10 +247,13 @@ export class Game {
       : (uiForCharms?.equippedCharms ?? []);
     applyCharmsToPlayer(this.player, this.weekly ? [] : equippedCharms);
     fillStamina(this.player);
-    const torchId = uiForCharms?.equippedCosmetics?.flashlight
-      ?? uiForCharms?.profile?.get?.()?.equippedCosmetics?.flashlight;
+    const look = cleanEquippedCosmetics(
+      uiForCharms?.equippedCosmetics ?? uiForCharms?.profile?.get?.()?.equippedCosmetics,
+      uiForCharms?.profile?.get?.(),
+    );
+    const torchId = look.torch;
     const torch = COSMETICS[torchId];
-    if (this.player?.light) this.player.light.color.setHex(torch?.beamColor ?? 0xffefd2);
+    if (this.player?.light) tintFlashlight(this.player.light, torch?.beam_color ?? null);
     setHeldFlashlightSkin(torchId);
     void loadFlashlightSkin(torchId);
     this.player.runFoundCharms = [];

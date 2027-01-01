@@ -1588,137 +1588,536 @@ export default {
    ]
   },
   {
-   "id": "unbrokenMask",
-   "name": "Unbroken Mask",
-   "slot": "face",
-   "file": "face/face_unbroken_mask.glb",
+   "id": "unbroken_half_mask_win1",
+   "file": "unbroken/unbroken_half_mask_win1.glb",
    "skinned": false,
    "bone": "Head",
    "colorable": false,
-   "triangles": 400,
+   "triangles": 268,
    "materials": [
     "fixed"
    ],
+   "slot": "face",
    "hides": [],
-   "placeholderFile": "face/face_gas_mask.glb"
+   "name": "Half mask",
+   "set": "unbroken",
+   "from_win": 1,
+   "blocks_slots": [
+    "glasses"
+   ]
   },
   {
-   "id": "unbrokenCoat",
-   "name": "Unbroken Coat",
-   "slot": "jacket",
-   "file": "clothes/jacket_unbroken_coat.glb",
+   "id": "unbroken_half_mask_win2",
+   "file": "unbroken/unbroken_half_mask_win2.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": false,
+   "triangles": 268,
+   "materials": [
+    "fixed"
+   ],
+   "slot": "face",
+   "hides": [],
+   "name": "Half mask",
+   "set": "unbroken",
+   "from_win": 2,
+   "blocks_slots": [
+    "glasses"
+   ]
+  },
+  {
+   "id": "unbroken_half_mask_win3",
+   "file": "unbroken/unbroken_half_mask_win3.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": false,
+   "triangles": 268,
+   "materials": [
+    "fixed"
+   ],
+   "slot": "face",
+   "hides": [],
+   "name": "Half mask",
+   "set": "unbroken",
+   "from_win": 3,
+   "blocks_slots": [
+    "glasses"
+   ]
+  },
+  {
+   "id": "unbroken_half_mask_win4",
+   "file": "unbroken/unbroken_half_mask_win4.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": false,
+   "triangles": 268,
+   "materials": [
+    "fixed"
+   ],
+   "slot": "face",
+   "hides": [],
+   "name": "Half mask",
+   "set": "unbroken",
+   "from_win": 4,
+   "blocks_slots": [
+    "glasses"
+   ]
+  },
+  {
+   "id": "unbroken_half_mask_win5",
+   "file": "unbroken/unbroken_half_mask_win5.glb",
+   "skinned": false,
+   "bone": "Head",
+   "colorable": false,
+   "triangles": 268,
+   "materials": [
+    "fixed"
+   ],
+   "slot": "face",
+   "hides": [],
+   "name": "Half mask",
+   "set": "unbroken",
+   "from_win": 5,
+   "blocks_slots": [
+    "glasses"
+   ]
+  },
+  {
+   "id": "unbroken_field_coat_win1",
+   "file": "unbroken/unbroken_field_coat_win1.glb",
    "skinned": true,
    "bone": null,
    "colorable": false,
-   "triangles": 900,
+   "triangles": 1314,
    "materials": [
-    "dye",
-    "fixed"
+    "cloth_lining",
+    "cloth_outer",
+    "fixed",
+    "net"
    ],
+   "slot": "jacket",
    "hides": [
     "Survivor_Old_Jacket"
    ],
-   "placeholderFile": "clothes/jacket_survivor.glb"
+   "name": "Field coat",
+   "set": "unbroken",
+   "from_win": 1,
+   "push_belt_charms_out": 0.028
   },
   {
-   "id": "unbrokenGloves",
-   "name": "Unbroken Gloves",
+   "id": "unbroken_field_coat_win2",
+   "file": "unbroken/unbroken_field_coat_win2.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 1460,
+   "materials": [
+    "cloth_lining",
+    "cloth_outer",
+    "fixed",
+    "net"
+   ],
+   "slot": "jacket",
+   "hides": [
+    "Survivor_Old_Jacket"
+   ],
+   "name": "Field coat",
+   "set": "unbroken",
+   "from_win": 2,
+   "push_belt_charms_out": 0.028
+  },
+  {
+   "id": "unbroken_field_coat_win3",
+   "file": "unbroken/unbroken_field_coat_win3.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 1580,
+   "materials": [
+    "cloth_lining",
+    "cloth_outer",
+    "fixed",
+    "net"
+   ],
+   "slot": "jacket",
+   "hides": [
+    "Survivor_Old_Jacket"
+   ],
+   "name": "Field coat",
+   "set": "unbroken",
+   "from_win": 3,
+   "push_belt_charms_out": 0.028
+  },
+  {
+   "id": "unbroken_field_coat_win4",
+   "file": "unbroken/unbroken_field_coat_win4.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 1580,
+   "materials": [
+    "cloth_lining",
+    "cloth_outer",
+    "fixed",
+    "net"
+   ],
+   "slot": "jacket",
+   "hides": [
+    "Survivor_Old_Jacket"
+   ],
+   "name": "Field coat",
+   "set": "unbroken",
+   "from_win": 4,
+   "push_belt_charms_out": 0.028
+  },
+  {
+   "id": "unbroken_field_coat_win5",
+   "file": "unbroken/unbroken_field_coat_win5.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 1580,
+   "materials": [
+    "cloth_lining",
+    "cloth_outer",
+    "fixed",
+    "net"
+   ],
+   "slot": "jacket",
+   "hides": [
+    "Survivor_Old_Jacket"
+   ],
+   "name": "Field coat",
+   "set": "unbroken",
+   "from_win": 5,
+   "push_belt_charms_out": 0.028
+  },
+  {
+   "id": "unbroken_gloves_win1",
+   "file": "unbroken/unbroken_gloves_win1.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 764,
+   "materials": [
+    "fixed"
+   ],
    "slot": "gloves",
-   "file": "gloves/gloves_unbroken.glb",
-   "skinned": true,
-   "bone": null,
-   "colorable": false,
-   "triangles": 450,
-   "materials": [
-    "dye",
-    "fixed"
-   ],
    "hides": [],
-   "placeholderFile": "gloves/gloves_fingerless.glb"
+   "name": "Wrapped gloves",
+   "set": "unbroken",
+   "from_win": 1
   },
   {
-   "id": "unbrokenTrousers",
-   "name": "Unbroken Trousers",
-   "slot": "pants",
-   "file": "clothes/pants_unbroken.glb",
+   "id": "unbroken_gloves_win3",
+   "file": "unbroken/unbroken_gloves_win3.glb",
    "skinned": true,
    "bone": null,
    "colorable": false,
-   "triangles": 550,
+   "triangles": 764,
    "materials": [
-    "dye",
     "fixed"
    ],
+   "slot": "gloves",
+   "hides": [],
+   "name": "Wrapped gloves",
+   "set": "unbroken",
+   "from_win": 3
+  },
+  {
+   "id": "unbroken_cargo_trousers_win1",
+   "file": "unbroken/unbroken_cargo_trousers_win1.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 540,
+   "materials": [
+    "fixed"
+   ],
+   "slot": "pants",
    "hides": [
     "Survivor_Old_Pants"
    ],
-   "placeholderFile": "clothes/pants_work.glb"
+   "name": "Tucked trousers",
+   "set": "unbroken",
+   "from_win": 1,
+   "only_with": "unbroken_boots"
   },
   {
-   "id": "unbrokenBoots",
-   "name": "Unbroken Boots",
-   "slot": "shoes",
-   "file": "clothes/boots_unbroken.glb",
+   "id": "unbroken_boots_win1",
+   "file": "unbroken/unbroken_boots_win1.glb",
    "skinned": true,
    "bone": null,
    "colorable": false,
-   "triangles": 700,
+   "triangles": 836,
    "materials": [
-    "dye",
     "fixed"
    ],
+   "slot": "shoes",
    "hides": [
     "Survivor_Old_Shoes"
    ],
-   "placeholderFile": "clothes/boots_work.glb"
+   "name": "Mud boots",
+   "set": "unbroken",
+   "from_win": 1,
+   "only_with": "unbroken_cargo_trousers"
   },
   {
-   "id": "unbrokenTorch",
-   "name": "Unbroken Lantern-Torch",
-   "slot": "flashlight",
-   "file": "items/flashlight_unbroken.glb",
-   "skinned": false,
-   "bone": null,
-   "colorable": false,
-   "triangles": 400,
-   "materials": [
-    "fixed",
-    "lens"
-   ],
-   "hides": []
-  },
-  {
-   "id": "firstLightJacket",
-   "name": "First Light Jacket",
-   "slot": "jacket",
-   "file": "clothes/jacket_first_light.glb",
+   "id": "unbroken_boots_win4",
+   "file": "unbroken/unbroken_boots_win4.glb",
    "skinned": true,
    "bone": null,
    "colorable": false,
-   "triangles": 880,
+   "triangles": 836,
    "materials": [
-    "dye",
     "fixed"
    ],
+   "slot": "shoes",
+   "hides": [
+    "Survivor_Old_Shoes"
+   ],
+   "name": "Mud boots",
+   "set": "unbroken",
+   "from_win": 4,
+   "only_with": "unbroken_cargo_trousers"
+  },
+  {
+   "id": "unbroken_bronze_lantern_win1",
+   "file": "unbroken/unbroken_bronze_lantern_win1.glb",
+   "skinned": false,
+   "bone": "HandR",
+   "colorable": false,
+   "triangles": 930,
+   "materials": [
+    "fixed",
+    "torch_light"
+   ],
+   "slot": "torch",
+   "hides": [],
+   "attach": {
+    "position": [
+     -0.25745,
+     0.85435,
+     0.06515
+    ],
+    "quaternion": [
+     0.42919,
+     0.45435,
+     -0.54072,
+     0.56301
+    ]
+   },
+   "name": "Bronze lantern",
+   "set": "unbroken",
+   "from_win": 1,
+   "beam_color": "#ffcf8a",
+   "embers": 14,
+   "lens": [
+    0,
+    0,
+    0.175
+   ]
+  },
+  {
+   "id": "unbroken_bronze_lantern_win2",
+   "file": "unbroken/unbroken_bronze_lantern_win2.glb",
+   "skinned": false,
+   "bone": "HandR",
+   "colorable": false,
+   "triangles": 930,
+   "materials": [
+    "fixed",
+    "torch_light"
+   ],
+   "slot": "torch",
+   "hides": [],
+   "attach": {
+    "position": [
+     -0.25745,
+     0.85435,
+     0.06515
+    ],
+    "quaternion": [
+     0.42919,
+     0.45435,
+     -0.54072,
+     0.56301
+    ]
+   },
+   "name": "Bronze lantern",
+   "set": "unbroken",
+   "from_win": 2,
+   "beam_color": "#ffcf8a",
+   "embers": 20,
+   "lens": [
+    0,
+    0,
+    0.175
+   ]
+  },
+  {
+   "id": "unbroken_bronze_lantern_win3",
+   "file": "unbroken/unbroken_bronze_lantern_win3.glb",
+   "skinned": false,
+   "bone": "HandR",
+   "colorable": false,
+   "triangles": 930,
+   "materials": [
+    "fixed",
+    "torch_light"
+   ],
+   "slot": "torch",
+   "hides": [],
+   "attach": {
+    "position": [
+     -0.25745,
+     0.85435,
+     0.06515
+    ],
+    "quaternion": [
+     0.42919,
+     0.45435,
+     -0.54072,
+     0.56301
+    ]
+   },
+   "name": "Bronze lantern",
+   "set": "unbroken",
+   "from_win": 3,
+   "beam_color": "#ffcf8a",
+   "embers": 26,
+   "lens": [
+    0,
+    0,
+    0.175
+   ]
+  },
+  {
+   "id": "unbroken_bronze_lantern_win4",
+   "file": "unbroken/unbroken_bronze_lantern_win4.glb",
+   "skinned": false,
+   "bone": "HandR",
+   "colorable": false,
+   "triangles": 930,
+   "materials": [
+    "fixed",
+    "torch_light"
+   ],
+   "slot": "torch",
+   "hides": [],
+   "attach": {
+    "position": [
+     -0.25745,
+     0.85435,
+     0.06515
+    ],
+    "quaternion": [
+     0.42919,
+     0.45435,
+     -0.54072,
+     0.56301
+    ]
+   },
+   "name": "Bronze lantern",
+   "set": "unbroken",
+   "from_win": 4,
+   "beam_color": "#ffcf8a",
+   "embers": 32,
+   "lens": [
+    0,
+    0,
+    0.175
+   ]
+  },
+  {
+   "id": "unbroken_bronze_lantern_win5",
+   "file": "unbroken/unbroken_bronze_lantern_win5.glb",
+   "skinned": false,
+   "bone": "HandR",
+   "colorable": false,
+   "triangles": 930,
+   "materials": [
+    "fixed",
+    "torch_light"
+   ],
+   "slot": "torch",
+   "hides": [],
+   "attach": {
+    "position": [
+     -0.25745,
+     0.85435,
+     0.06515
+    ],
+    "quaternion": [
+     0.42919,
+     0.45435,
+     -0.54072,
+     0.56301
+    ]
+   },
+   "name": "Bronze lantern",
+   "set": "unbroken",
+   "from_win": 5,
+   "beam_color": "#ffcf8a",
+   "embers": 40,
+   "lens": [
+    0,
+    0,
+    0.175
+   ]
+  },
+  {
+   "id": "first_light_jacket",
+   "file": "campaign/first_light_jacket.glb",
+   "skinned": true,
+   "bone": null,
+   "colorable": false,
+   "triangles": 1104,
+   "materials": [
+    "fixed"
+   ],
+   "slot": "jacket",
    "hides": [
     "Survivor_Old_Jacket"
    ],
-   "placeholderFile": "clothes/jacket_survivor.glb"
+   "name": "First Light",
+   "set": "campaign"
   },
   {
-   "id": "oldReliable",
-   "name": "Old Reliable",
-   "slot": "flashlight",
-   "file": "items/flashlight_old_reliable.glb",
+   "id": "old_reliable_flashlight",
+   "file": "campaign/old_reliable_flashlight.glb",
    "skinned": false,
-   "bone": null,
+   "bone": "HandR",
    "colorable": false,
-   "triangles": 320,
+   "triangles": 730,
    "materials": [
     "fixed",
-    "lens"
+    "torch_light"
    ],
-   "hides": []
+   "slot": "torch",
+   "hides": [],
+   "attach": {
+    "position": [
+     -0.25745,
+     0.85435,
+     0.06515
+    ],
+    "quaternion": [
+     0.42919,
+     0.45435,
+     -0.54072,
+     0.56301
+    ]
+   },
+   "name": "Old Reliable",
+   "set": "campaign",
+   "beam_color": "#fff0dc",
+   "embers": 0,
+   "lens": [
+    0,
+    0.046,
+    0.108
+   ]
   }
  ],
  "trophy_chains": [
@@ -2864,5 +3263,68 @@ export default {
    "beaten": "trophies/beaten/trophy_kappa.glb",
    "conquered": "trophies/conquered/trophy_kappa_conquered.glb"
   }
- ]
+ ],
+ "sets": {
+  "unbroken": {
+   "earned_by": "beating the Gauntlet",
+   "stitches": {
+    "1": 20,
+    "2": 40,
+    "3": 60,
+    "4": 80,
+    "5": 100
+   },
+   "wins": {
+    "1": {
+     "face": "unbroken_half_mask_win1",
+     "jacket": "unbroken_field_coat_win1",
+     "gloves": "unbroken_gloves_win1",
+     "pants": "unbroken_cargo_trousers_win1",
+     "shoes": "unbroken_boots_win1",
+     "torch": "unbroken_bronze_lantern_win1"
+    },
+    "2": {
+     "face": "unbroken_half_mask_win2",
+     "jacket": "unbroken_field_coat_win2",
+     "gloves": "unbroken_gloves_win1",
+     "pants": "unbroken_cargo_trousers_win1",
+     "shoes": "unbroken_boots_win1",
+     "torch": "unbroken_bronze_lantern_win2"
+    },
+    "3": {
+     "face": "unbroken_half_mask_win3",
+     "jacket": "unbroken_field_coat_win3",
+     "gloves": "unbroken_gloves_win3",
+     "pants": "unbroken_cargo_trousers_win1",
+     "shoes": "unbroken_boots_win1",
+     "torch": "unbroken_bronze_lantern_win3"
+    },
+    "4": {
+     "face": "unbroken_half_mask_win4",
+     "jacket": "unbroken_field_coat_win4",
+     "gloves": "unbroken_gloves_win3",
+     "pants": "unbroken_cargo_trousers_win1",
+     "shoes": "unbroken_boots_win4",
+     "torch": "unbroken_bronze_lantern_win4"
+    },
+    "5": {
+     "face": "unbroken_half_mask_win5",
+     "jacket": "unbroken_field_coat_win5",
+     "gloves": "unbroken_gloves_win3",
+     "pants": "unbroken_cargo_trousers_win1",
+     "shoes": "unbroken_boots_win4",
+     "torch": "unbroken_bronze_lantern_win5"
+    }
+   }
+  }
+ },
+ "campaign": {
+  "badge": "campaign/badges/campaign_*.png",
+  "badge_coop": "campaign/badges/campaign_coop_*.png",
+  "title": {
+   "text": "Survivor",
+   "profile": "campaign/titles/survivor_profile_*.png",
+   "leaderboard": "campaign/titles/survivor_leaderboard_*.png"
+  }
+ }
 }

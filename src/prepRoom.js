@@ -28,6 +28,12 @@ function buildSafehouse() {
   return g;
 }
 
+function playFlashlight(inst) {
+  const action = inst.actions?.Flashlight ?? inst.actions?.Idle ?? inst.actions?.idle;
+  if (!action) return;
+  action.reset().setLoop(THREE.LoopRepeat, Infinity).play();
+}
+
 function playIdle(inst) {
   const action = inst.actions?.Idle
     ?? inst.actions?.idle
@@ -139,6 +145,7 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
       if (Math.abs(delta) < 0.002) desiredYaw = null;
     }
     mixer?.update(dt);
+    pivot?.traverse((node) => node.userData?.torchEmbers?.update?.(dt));
     if (lamp) lamp.intensity = 1.35 + Math.sin(now * 0.0016) * 0.12;
     renderer.render(scene, camera);
   }
@@ -155,7 +162,7 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
       camera.position.set(0.9, 1.35, 3.15);
       camera.lookAt(0, 1.05, 0);
       scene.add(new THREE.AmbientLight(0x3a342c, 0.28));
-      lamp = new THREE.PointLight(0xffc080, 1.4, 7, 1.6);
+      lamp = new THREE.PointLight(0xffc080, 2.8, 8, 1.4);
       lamp.position.set(-0.7, 1.9, 0.2);
       scene.add(lamp);
       scene.add(buildSafehouse());
@@ -191,7 +198,7 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     mixer = null;
     const inst = cloneInstance(jacket);
     if (!inst?.root) return;
-    playIdle(inst);
+    playFlashlight(inst);
     mixer = inst.mixer;
     await applySurvivorLook(inst.root, { ...look, holdFlashlight: true });
     pivot.add(inst.root);

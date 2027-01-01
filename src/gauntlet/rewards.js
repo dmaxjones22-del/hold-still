@@ -1,5 +1,6 @@
 // Gauntlet rewards: escalating night pay, milestone charms/cosmetics, Conqueror, badges.
 import { GAUNTLET_LEVELS } from './config.js';
+import { gauntletWinCount } from '../cosmetics.js';
 
 export const GAUNTLET_CHARMS = Object.freeze({
   5: {
@@ -28,12 +29,21 @@ export const GAUNTLET_COSMETICS = Object.freeze({
 export const UNBROKEN_SET_ID = 'unbrokenSet';
 
 export const CONQUEROR_COSMETICS = Object.freeze([
-  { id: 'unbrokenMask', name: 'Unbroken — Half Mask', slot: 'face', placeholder: true, file: 'face/face_unbroken_mask.glb' },
-  { id: 'unbrokenCoat', name: 'Unbroken — Field Coat', slot: 'jacket', placeholder: true, file: 'clothes/jacket_unbroken_coat.glb' },
-  { id: 'unbrokenGloves', name: 'Unbroken — Gloves', slot: 'gloves', placeholder: true, file: 'gloves/gloves_unbroken.glb' },
-  { id: 'unbrokenTrousers', name: 'Unbroken — Trousers', slot: 'pants', placeholder: true, file: 'clothes/pants_unbroken.glb' },
-  { id: 'unbrokenBoots', name: 'Unbroken — Boots', slot: 'shoes', placeholder: true, file: 'clothes/boots_unbroken.glb' },
-  { id: 'unbrokenTorch', name: 'Unbroken — Lantern Torch', slot: 'flashlight', placeholder: true, file: 'items/flashlight_unbroken.glb' },
+  { id: 'unbroken_half_mask_win1', name: 'Unbroken — Half Mask', slot: 'face', file: 'unbroken/unbroken_half_mask_win1.glb' },
+  { id: 'unbroken_field_coat_win1', name: 'Unbroken — Field Coat', slot: 'jacket', file: 'unbroken/unbroken_field_coat_win1.glb' },
+  { id: 'unbroken_gloves_win1', name: 'Unbroken — Gloves', slot: 'gloves', file: 'unbroken/unbroken_gloves_win1.glb' },
+  { id: 'unbroken_cargo_trousers_win1', name: 'Unbroken — Trousers', slot: 'pants', file: 'unbroken/unbroken_cargo_trousers_win1.glb' },
+  { id: 'unbroken_boots_win1', name: 'Unbroken — Boots', slot: 'shoes', file: 'unbroken/unbroken_boots_win1.glb' },
+  { id: 'unbroken_bronze_lantern_win1', name: 'Unbroken — Bronze Lantern', slot: 'torch', file: 'unbroken/unbroken_bronze_lantern_win1.glb' },
+]);
+
+export const UNBROKEN_COSMETIC_IDS = Object.freeze([
+  'unbroken_half_mask_win1', 'unbroken_half_mask_win2', 'unbroken_half_mask_win3', 'unbroken_half_mask_win4', 'unbroken_half_mask_win5',
+  'unbroken_field_coat_win1', 'unbroken_field_coat_win2', 'unbroken_field_coat_win3', 'unbroken_field_coat_win4', 'unbroken_field_coat_win5',
+  'unbroken_gloves_win1', 'unbroken_gloves_win3',
+  'unbroken_cargo_trousers_win1',
+  'unbroken_boots_win1', 'unbroken_boots_win4',
+  'unbroken_bronze_lantern_win1', 'unbroken_bronze_lantern_win2', 'unbroken_bronze_lantern_win3', 'unbroken_bronze_lantern_win4', 'unbroken_bronze_lantern_win5',
 ]);
 
 export const CONQUEROR_PERK = Object.freeze({
@@ -49,15 +59,21 @@ export const LEGACY_GAUNTLET_IDS = Object.freeze({
   saltKnot: 'slipFree',
   stillwaterToken: 'ghostTread',
   nightbound: 'unbroken',
-  gauntlet_conqueror_mask: 'unbrokenMask',
-  gauntlet_conqueror_jacket: 'unbrokenCoat',
-  gauntlet_conqueror_hat: 'unbrokenMask',
-  lastLightMask: 'unbrokenMask',
-  lastLightCoat: 'unbrokenCoat',
-  lastLightGloves: 'unbrokenGloves',
-  lastLightTrousers: 'unbrokenTrousers',
-  lastLightBoots: 'unbrokenBoots',
-  lastLightTorch: 'unbrokenTorch',
+  gauntlet_conqueror_mask: 'unbroken_half_mask_win1',
+  gauntlet_conqueror_jacket: 'unbroken_field_coat_win1',
+  gauntlet_conqueror_hat: 'unbroken_half_mask_win1',
+  lastLightMask: 'unbroken_half_mask_win1',
+  lastLightCoat: 'unbroken_field_coat_win1',
+  lastLightGloves: 'unbroken_gloves_win1',
+  lastLightTrousers: 'unbroken_cargo_trousers_win1',
+  lastLightBoots: 'unbroken_boots_win1',
+  lastLightTorch: 'unbroken_bronze_lantern_win1',
+  unbrokenMask: 'unbroken_half_mask_win1',
+  unbrokenCoat: 'unbroken_field_coat_win1',
+  unbrokenGloves: 'unbroken_gloves_win1',
+  unbrokenTrousers: 'unbroken_cargo_trousers_win1',
+  unbrokenBoots: 'unbroken_boots_win1',
+  unbrokenTorch: 'unbroken_bronze_lantern_win1',
   party_conqueror: 'unbrokenParty',
 });
 
@@ -81,7 +97,7 @@ export const WEEKLY_DEPTH_COSMETICS = Object.freeze([
 export const GAUNTLET_EXCLUSIVE_CHARM_IDS = Object.freeze(Object.values(GAUNTLET_CHARMS).map((c) => c.id));
 export const GAUNTLET_EXCLUSIVE_COSMETIC_IDS = Object.freeze([
   ...Object.values(GAUNTLET_COSMETICS).map((c) => c.id),
-  ...CONQUEROR_COSMETICS.map((c) => c.id),
+  ...UNBROKEN_COSMETIC_IDS,
   ...WEEKLY_DEPTH_COSMETICS.map((c) => c.id),
 ]);
 
@@ -158,7 +174,13 @@ export function reconcileGauntletUnlocks(profile) {
   }
   if (depth >= 20 || stats.conqueror) {
     addUnique(rewards.badges, 'depth_20');
-    for (const piece of CONQUEROR_COSMETICS) addUnique(cosmetics, piece.id);
+    const wins = Math.min(5, Math.max(1, gauntletWinCount(profile)));
+    for (const id of UNBROKEN_COSMETIC_IDS) {
+      const from = Number(String(id).match(/_win(\d+)$/)?.[1] || 1);
+      if (from <= wins) addUnique(cosmetics, id);
+    }
+    rewards.winCount = gauntletWinCount({ gauntlet: stats });
+    rewards.unbrokenWin = wins;
     addUnique(perks, CONQUEROR_PERK.id);
     rewards.title = 'Unbroken';
     if ((stats.fullClears?.solo || 0) > 0 || (stats.bestDepth?.solo || 0) >= 20) {
@@ -252,7 +274,7 @@ export function sanitizeGauntletRewards(incoming, existing = null) {
     if (id === GAUNTLET_COSMETICS[5].id) return depth >= 5;
     if (id === GAUNTLET_COSMETICS[10].id) return depth >= 10;
     if (id === GAUNTLET_COSMETICS[15].id) return depth >= 15;
-    if (CONQUEROR_COSMETICS.some((c) => c.id === id)) return conquered;
+    if (UNBROKEN_COSMETIC_IDS.includes(id)) return conquered;
     return false;
   };
   next.unlockedCharms = (next.unlockedCharms ?? []).filter(keepCharm);
