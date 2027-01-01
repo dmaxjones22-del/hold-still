@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CHAPTERS, CHAPTER_COUNT, BOSS_CHAPTERS, chapterById, selectionForChapter } from '../src/campaign/chapters.js';
-import { mapIdForMonster, MAP_CHOICES } from '../src/maps.js';
+import { mapIdForMonster, MAP_CHOICES, campaignBlurbForMap } from '../src/maps.js';
 import {
   cleanCompletedChapters, isChapterUnlocked, markChapterComplete,
   freePlayUnlocks, shouldUnlockChapterOnResult,
@@ -40,6 +40,10 @@ describe('campaign chapters', () => {
       assert.ok(EXISTING_MAPS.has(ch.mapId), ch.id + ' map ' + ch.mapId);
       assert.equal(ch.mapId, mapIdForMonster(ch.monster));
       assert.equal(ch.boss, BOSS_CHAPTERS.includes(ch.id));
+      const map = MAP_CHOICES.find((m) => m.id === ch.mapId);
+      assert.equal(ch.mapBlurb, campaignBlurbForMap(ch.mapId));
+      assert.ok(ch.mapBlurb.includes(map.name), ch.id + ' blurb names ' + map.name);
+      assert.ok(ch.mapBlurb.length <= 80, ch.id + ' blurb length ' + ch.mapBlurb.length);
     }
   });
 });
