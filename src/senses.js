@@ -19,6 +19,17 @@ export const SENSE_CATEGORIES = Object.freeze([
   'sight', 'hearing', 'scent', 'soul', 'cold', 'physical', 'deception',
 ]);
 
+/** Primary sense per kind. Variants fall back to the parent. */
+export const KIND_SENSE = Object.freeze({
+  watcher: 'hearing', hollow: 'hearing', crawler: 'hearing', mimic: 'deception',
+  tally: 'hearing', lullaby: 'hearing', sleeper: 'hearing', inquisitor: 'physical',
+  still: 'sight', moth: 'sight', lantern: 'sight', grinner: 'sight', taxidermist: 'sight',
+  twins: 'sight', mourner: 'scent', wendigo: 'scent', echo: 'scent', understudy: 'scent',
+  wraith: 'soul', hungryghost: 'soul', krasue: 'soul',
+  cold: 'cold', rot: 'physical',
+  faceless: 'deception', caller: 'deception', illusioner: 'deception', reflection: 'deception',
+});
+
 function mulOf(bag, sense) {
   if (!bag) return 1;
   const nested = bag.sense?.[sense];
@@ -51,4 +62,15 @@ export function senseRange(player, sense, metres) {
 /** Deception: how soon a fake shows its tell (seconds). Lower mul → sooner. */
 export function deceptionTellScale(player) {
   return getSenseMul(player, 'deception');
+}
+
+export function senseForKind(kind, parentOf = null) {
+  let cur = kind;
+  const seen = new Set();
+  while (cur && !seen.has(cur)) {
+    if (KIND_SENSE[cur]) return KIND_SENSE[cur];
+    seen.add(cur);
+    cur = typeof parentOf === 'function' ? parentOf(cur) : null;
+  }
+  return 'hearing';
 }
