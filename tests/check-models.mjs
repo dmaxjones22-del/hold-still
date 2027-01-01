@@ -85,6 +85,35 @@ assert.ok(isCoopPossessedLoaded());
 const taxidermist = factories.createTaxidermistModel();
 assert.ok(taxidermist.usesAnimated && taxidermist._playerCamera, 'taxidermist uses the animated body');
 assert.ok(taxidermist.actions.Walk && taxidermist.actions['Kill 1 A good specimen'], 'taxidermist clips loaded');
+{
+  const { skinnedMinY } = await import('../src/models/floorClamp.js');
+  const holdClip = (model, clip) => {
+    model.playClip(clip, { once: true, fade: 0 });
+    const dur = model.actions[clip].getClip().duration;
+    while ((model._current?.time ?? 0) < dur - 0.03) model.update(1 / 30, {});
+    model.update(0, {});
+    model.root.updateMatrixWorld(true);
+    return skinnedMinY(model.mesh);
+  };
+  const faceless = factories.createFacelessModel();
+  faceless.setDisguise({ name: 'Stranger', variant: 1 });
+  faceless.setKillView(true, false);
+  assert.ok(holdClip(faceless, 'Kill 2 Tear') >= -0.01, 'faceless variant Kill 2 stays above the floor');
+  const collector = factories.createCollectorModel();
+  collector.setKillView(true, true);
+  assert.ok(holdClip(collector, 'Kill 2 The other button') >= -0.01, 'collector Kill 2 stays above the floor');
+  taxidermist.setKillView(true, false);
+  holdClip(taxidermist, 'Kill 2 Stitches');
+  const drop = taxidermist.mesh.getObjectByName('Drop1');
+  taxidermist.mesh.updateMatrixWorld(true);
+  assert.ok(drop.matrixWorld.elements[13] >= 0.015, 'taxidermist clean kill drops stay above the floor');
+  const wendigo = factories.createWendigoModel();
+  wendigo.setStage(3);
+  wendigo.playClip('Idle', { fade: 0 });
+  for (let i = 0; i < 48; i++) wendigo.update(1 / 24, {});
+  wendigo.root.updateMatrixWorld(true);
+  assert.ok(skinnedMinY(wendigo.mesh) >= -0.01, 'wendigo stage 3 idle stays above the floor');
+}
 for (const key of ['lantern-man', 'twins-hunter', 'twins-watcher', 'understudy', 'warden']) {
   const inst = cloneInstance(key);
   assert.ok(inst.root.getObjectByName('PlayerCamera'), `${key} missing PlayerCamera`);
