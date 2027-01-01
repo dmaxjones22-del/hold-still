@@ -20,12 +20,50 @@ export function isCampaignUnlocked(profile, { unlockAll = unlockAllEnabled(), ma
   return !!(unlockAll || maxed);
 }
 
+export function emptyCampaignProgress() {
+  return { solo: [], coop: [] };
+}
+
+export function cleanCampaignProgress(raw, legacyCompleted = []) {
+  const base = emptyCampaignProgress();
+  const src = raw && typeof raw === 'object' ? raw : null;
+  if (src && (cleanCompletedChapters(src.solo).length || cleanCompletedChapters(src.coop).length)) {
+    base.solo = cleanCompletedChapters(src.solo);
+    base.coop = cleanCompletedChapters(src.coop);
+    return base;
+  }
+  // Older saves stored one list and did not record solo vs co-op. Those clears migrate to solo.
+  base.solo = cleanCompletedChapters(legacyCompleted);
+  return base;
+}
+
+export function campaignChaptersFor(profile, mode = 'solo') {
+  const progress = cleanCampaignProgress(profile?.campaignProgress, profile?.completedChapters);
+  return mode === 'coop' ? progress.coop : progress.solo;
+}
+
+export function campaignUnion(profile) {
+  const progress = cleanCampaignProgress(profile?.campaignProgress, profile?.completedChapters);
+  return cleanCompletedChapters([...(profile?.completedChapters ?? []), ...progress.solo, ...progress.coop]);
+}
+
+export function campaignCompletion(profile) {
+  const progress = cleanCampaignProgress(profile?.campaignProgress, profile?.completedChapters);
+  return {
+    solo: progress.solo.includes(CHAPTER_COUNT),
+    coop: progress.coop.includes(CHAPTER_COUNT),
+    soloChapters: progress.solo,
+    coopChapters: progress.coop,
+  };
+}
+
 export function isChapterUnlocked(profile, id, opts = {}) {
   const n = Math.floor(Number(id));
   if (n < 1 || n > CHAPTER_COUNT) return false;
   if (isCampaignUnlocked(profile, opts)) return true;
   if (n === 1) return true;
-  const done = new Set(cleanCompletedChapters(profile?.completedChapters));
+  const mode = opts.mode === 'coop' ? 'coop' : opts.mode === 'solo' ? 'solo' : null;
+  const done = new Set(mode ? campaignChaptersFor(profile, mode) : campaignUnion(profile));
   return done.has(n) || done.has(n - 1);
 }
 
@@ -35,7 +73,7 @@ export function markChapterComplete(completed, id) {
 
 export function freePlayUnlocks(profile, opts = {}) {
   const openAll = isCampaignUnlocked(profile, opts);
-  const done = new Set(cleanCompletedChapters(profile?.completedChapters));
+  const done = new Set(campaignUnion(profile));
   const monsters = new Set();
   const missions = new Set();
   if (openAll) {

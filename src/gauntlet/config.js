@@ -10,10 +10,11 @@ export const MAP_IDS = [...new Set(CHAPTERS.map((ch) => ch.mapId))];
 
 export const GAUNTLET_CONQUEROR = {
   badgeId: 'gauntlet_conqueror',
-  // TODO: owner picks the real exclusive cosmetic and charm slot.
-  cosmeticSlot: 'gauntlet_exclusive',
-  charmSlot: 'gauntlet_charm',
-  title: 'Gauntlet Conqueror',
+  title: 'Unbroken',
+  perkId: 'unbroken',
+  setId: 'unbrokenSet',
+  cosmetics: ['unbroken_half_mask_win1', 'unbroken_field_coat_win1', 'unbroken_gloves_win1', 'unbroken_cargo_trousers_win1', 'unbroken_boots_win1', 'unbroken_bronze_lantern_win1'],
+  partyBadge: 'unbrokenParty',
 };
 
 /** 1–5: no Strays. Cap then rises toward the end. */

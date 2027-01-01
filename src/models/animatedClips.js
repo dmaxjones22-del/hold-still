@@ -53,8 +53,8 @@ const BASIC_SETS = {
   kappa: { attack: 'Lunge and grab', run: 'Walk', walk: 'Walk' },
   lantern: { attack: 'Lunge', run: 'Walk', walk: 'Walk', idle: IDLE },
   twins: { attack: 'Sprint', run: 'Sprint', walk: 'Crawl', idle: 'Crawl' },
-  'twins-watch': { attack: 'Head_Snap', run: 'Head_Snap', walk: IDLE, idle: IDLE },
-  understudy: { attack: 'Ambush', run: 'Walk_Smooth', walk: 'Walk_Awkward', idle: IDLE },
+  'twins-watch': { attack: 'Head Snap', run: 'Head Snap', walk: IDLE, idle: IDLE },
+  understudy: { attack: 'Ambush', run: 'Walk Smooth', walk: 'Walk Awkward', idle: IDLE },
   warden: { attack: 'Walk', run: 'Walk', walk: 'Walk', idle: IDLE },
 };
 
@@ -67,7 +67,7 @@ function resolveBasicClip(kind, threat) {
   if (threat._playKill) return { name: attack, once: true };
   if ((threat.frenzyFor ?? 0) > 0) return { name: run, speed: 1.5 };
   if (st === 'stunned' || (threat.snareHold ?? 0) > 0) {
-    if (kind === 'lantern') return { name: 'Flinch_Light', once: true };
+    if (kind === 'lantern') return { name: 'Flinch Light', once: true };
     if (kind === 'twins') return { name: 'Crawl', speed: 0.3 };
     return { name: IDLE, speed: 0.35 };
   }
@@ -89,7 +89,7 @@ function resolveBasicClip(kind, threat) {
       if (st === 'interrogate') return { name: 'Interrogate', once: true };
       break;
     case 'lantern':
-      if (st === 'stunned' || (threat.snareHold ?? 0) > 0) return { name: 'Flinch_Light', once: true };
+      if (st === 'stunned' || (threat.snareHold ?? 0) > 0) return { name: 'Flinch Light', once: true };
       if (st === 'hunt' && speed > 3.2) return { name: 'Lunge', once: true };
       break;
     case 'twins':
@@ -97,16 +97,16 @@ function resolveBasicClip(kind, threat) {
       if (speed > 2.4) return { name: 'Sprint', speed: Math.min(1.4, speed / 3.2) };
       return { name: 'Crawl', speed: speed > 0.2 ? Math.max(0.6, speed / 1.4) : 0.35 };
     case 'twins-watch':
-      if (st === 'look') return { name: 'Head_Snap', once: true };
+      if (st === 'look') return { name: 'Head Snap', once: true };
       return { name: IDLE };
     case 'understudy':
       if (st === 'ambush' && (threat.reach ?? 0) > 0.2) return { name: 'Ambush', once: true };
-      if (threat._checkingHide) return { name: 'Check_HidingSpot', once: true };
+      if (threat._checkingHide) return { name: 'Check Hiding Spot', once: true };
       if ((threat.skill?.() ?? threat.skill ?? 0) > 0.45) {
-        if (speed > 0.2) return { name: 'Walk_Smooth', speed: Math.max(0.6, speed / 1.6) };
+        if (speed > 0.2) return { name: 'Walk Smooth', speed: Math.max(0.6, speed / 1.6) };
         return { name: IDLE };
       }
-      if (speed > 0.2) return { name: 'Walk_Awkward', speed: Math.max(0.5, speed / 1.4) };
+      if (speed > 0.2) return { name: 'Walk Awkward', speed: Math.max(0.5, speed / 1.4) };
       return { name: IDLE };
     case 'warden':
       if (threat._sealClip) return { name: threat._sealClip, once: true };
@@ -340,7 +340,9 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   }
   if (remote._playDeath) return { name: 'Death', once: true };
   if (remote.sliding) return { name: 'Hurt', speed: 0.35 };
-  const spd = Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
+  const spd = Number.isFinite(remote.moveSpeed)
+    ? remote.moveSpeed
+    : Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
   if (remote.downed) {
     if (spd > 0.2) return { name: 'Crouch walk', speed: 0.45 };
     return { name: 'Hurt', speed: 0.2 };
@@ -348,13 +350,16 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   if (remote.reviveProgress > 0) return { name: 'Use', speed: 0.9 };
   if (remote.hidden) return { name: 'Hide in locker' };
   if (remote.holdingBreath) return { name: 'Hold still' };
+  const holdingTorch = remote.selected === (remote.inventory?.length ?? 3);
   const crouch = (remote.eye ?? 1.65) < 1.2;
   if (crouch) {
     if (spd > 0.5) return { name: 'Crouch walk', speed: Math.min(1.8, spd / 2) };
     return { name: 'Crouch' };
   }
-  if (spd > 4) return { name: 'Run', speed: Math.min(2, spd / 5) };
+  // Survivor bodies have Run as the sprint gait; there is no separate Sprint clip.
+  if (remote.sprinting || spd > 4) return { name: 'Run', speed: Math.min(2, Math.max(spd, 4.2) / 5) };
   if (spd > 0.35) return { name: 'Walk', speed: Math.min(1.8, spd / 2.7) };
+  if (holdingTorch) return { name: 'Flashlight' };
   return { name: IDLE };
 }
 

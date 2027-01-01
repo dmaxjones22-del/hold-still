@@ -84,6 +84,8 @@ export class Player {
     this.light.position.set(0.26, -0.24, 0.05);
     this.light.target.position.set(0, 0, -9);
     this.flashlightOn = true;
+    this.flashlightLocked = false;
+    this.batteryDrainMul = 1;
     this.battery = 1;
     this.beam = 0;
     this.burst = 0;
@@ -121,6 +123,8 @@ export class Player {
     this.heldCharmIds = [];
     this.secondWindLeft = 0;
     this.lastBreathLeft = 0;
+    this.slipFreeLeft = 0;
+    this.slipFreeFor = 0;
     this.burstSealed = false;
     this.limp = false;
     this.downed = false;
@@ -166,6 +170,7 @@ export class Player {
     }
     this.burst = Math.max(0, this.burst - dt * 2.6);
     this.burstCooldown = Math.max(0, this.burstCooldown - dt);
+    this.slipFreeFor = Math.max(0, (this.slipFreeFor ?? 0) - dt);
     this.fidget = Math.max(0, this.fidget - dt * 45);
     this.heldFor = Math.max(0, this.heldFor - dt);
     this.mirrorFor = Math.max(0, this.mirrorFor - dt);
@@ -173,8 +178,9 @@ export class Player {
     // Walking about shakes the sheet off sooner.
     this.sheetFor = Math.max(0, this.sheetFor - dt * (this.isStill ? 1 : 3));
     // saltsFor is ticked in game via tickSalts (also clears slows).
+    if (this.flashlightLocked) this.flashlightOn = false;
     if (this.flashlightOn) {
-      this.battery = Math.max(0, this.battery - dt / BATTERY_SECONDS);
+      this.battery = Math.max(0, this.battery - (dt / BATTERY_SECONDS) * (this.batteryDrainMul ?? 1));
       if (this.battery === 0) this.flashlightOn = false;
     }
     this.stillFor += dt;
@@ -198,7 +204,8 @@ export class Player {
       this.adrenaline = 0;
     }
     const boosted = !this.downed && this.adrenaline > 0 && !this.crouching && (forward !== 0 || right !== 0);
-    const sprinting = !this.downed && (boosted || (keys.has('ShiftLeft') && forward > 0 && !this.exhausted));
+    const slipBurst = (this.slipFreeFor ?? 0) > 0 && !this.downed;
+    const sprinting = !this.downed && (slipBurst || boosted || (keys.has('ShiftLeft') && forward > 0 && !this.exhausted));
     const sliding = this.slideFor > 0;
     if (sprinting && !sliding) this.crouching = false;
     if (sliding) this.crouching = true;
@@ -228,7 +235,7 @@ export class Player {
     if (travelled / dt > 0.2) this.stillFor = 0;
 
     const staminaDrain = (this.perkMods?.staminaDrainMul ?? 1) / STAMINA_SECONDS;
-    if ((sprinting || sliding) && !boosted && !(this.saltsFor > 0)) {
+    if ((sprinting || sliding) && !boosted && !(this.saltsFor > 0) && !slipBurst) {
       this.stamina = Math.max(0, this.stamina - dt * staminaDrain);
       if (this.stamina === 0) this.exhausted = true;
     } else if (!sliding) {
@@ -242,7 +249,9 @@ export class Player {
       this.stride = 0;
       this._lastStepVol = gait.volume;
       this.audio.footstep(gait.volume);
-      const noiseMul = this.perkMods?.footstepNoiseMul ?? 1;
+      let noiseMul = this.perkMods?.footstepNoiseMul ?? 1;
+      if (sprinting) noiseMul *= this.charmMods?.sprintNoiseMul ?? 1;
+      else if (this.crouching) noiseMul *= this.charmMods?.crouchNoiseMul ?? 1;
       this.onNoise(this.x, this.z, gait.noise * noiseMul);
     }
     const trail = this.scentTrail ?? (this.scentTrail = []);
@@ -261,7 +270,11 @@ export class Player {
   }
 
   recover(dt) {
-    this.stamina = Math.min(maxStaminaOf(this), this.stamina + dt / RECOVERY_SECONDS);
+    const hidden = !!this.locker;
+    const regen = hidden
+      ? (this.perkMods?.hiddenStaminaRegenMul ?? 1)
+      : (this.perkMods?.staminaRegenMul ?? 1);
+    this.stamina = Math.min(maxStaminaOf(this), this.stamina + (dt / RECOVERY_SECONDS) * regen);
     if (this.stamina > maxStaminaOf(this) * 0.35) this.exhausted = false;
   }
 
@@ -297,7 +310,7 @@ export class Player {
   // ---------------------------------------------------------------- flashlight
 
   toggleFlashlight() {
-    if (this.locker || (!this.flashlightOn && this.battery === 0)) return false;
+    if (this.flashlightLocked || this.locker || (!this.flashlightOn && this.battery === 0)) return false;
     this.flashlightOn = !this.flashlightOn;
     return true;
   }
@@ -372,7 +385,8 @@ export class Player {
     aim.z = damp(aim.z, -Math.max(clearance, 0.7), 10, dt);
     this.exposure = damp(this.exposure, clamp((clearance / BEAM_FULL_AT) ** 1.2, 0.07, 1), 7, dt);
 
-    const failing = Math.max(this.interference, this.battery < 0.15 ? 0.6 : 0);
+    const warnAt = 0.15 * (this.charmMods?.lowBatteryWarnMul ?? 1);
+    const failing = Math.max(this.interference, this.battery < warnAt ? 0.6 : 0);
     const flicker = !this.reduceFlashing && Math.random() < failing * 0.3 ? 0.15 : 1;
     const beamMul = this.perkMods?.flashlightBeamMul ?? 1;
     const rangeMul = this.perkMods?.flashlightRangeMul ?? 1;
