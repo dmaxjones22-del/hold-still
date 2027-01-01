@@ -3,6 +3,9 @@
 
 import { ITEMS, isMissionItem, itemInPlay } from '../inventory.js';
 
+/** Keep in sync with COUNTER_WEIGHT in items.js. table.js cannot import items.js (cycle). */
+const COUNTER_WEIGHT = 1.5;
+
 /** Every carryable id the design names, including ones PR #29 may register later. */
 export const LOOT_ITEM_IDS = [
   'bottle', 'battery', 'adrenaline', 'soundgrenade', 'musicbox', 'flare', 'snare', 'salts',
@@ -175,12 +178,13 @@ export function containerSpec(type) {
  * qualityMul > 1 favours rarer ids; countMul > 1 can fill an extra slot.
  * `registered` defaults to ITEMS keys.
  */
-export function rollContainerLoot(type, rand = Math.random, { qualityMul = 1, countMul = 1, registered } = {}) {
+export function rollContainerLoot(type, rand = Math.random, { qualityMul = 1, countMul = 1, registered, weightBoosts } = {}) {
   const spec = containerSpec(type);
   const known = (kind) => itemInPlay(kind) && (registered ? registered.has(kind) : isLootKind(kind));
+  const boosts = weightBoosts instanceof Set ? weightBoosts : new Set(weightBoosts ?? []);
   const entries = Object.entries(spec.weights)
     .filter(([kind]) => known(kind))
-    .map(([kind, weight]) => [kind, weight * (qualityMul ** (rarity(kind) - 1))]);
+    .map(([kind, weight]) => [kind, weight * (qualityMul ** (rarity(kind) - 1)) * (boosts.has(kind) ? COUNTER_WEIGHT : 1)]);
   const slots = Math.min(3, Math.max(1, Math.round(spec.slots * countMul)));
   if (!entries.length) return [];
   if (rand() < spec.empty) return [];

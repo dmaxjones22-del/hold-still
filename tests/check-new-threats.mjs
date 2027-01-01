@@ -723,7 +723,7 @@ check('perks: Cold Blooded makes warmth help less, and Faint Soul burns candles 
   assert.equal(game.activeItems.active.length, 0, 'a 50 s candle is out after 25 s');
 });
 
-check('loot: whatever gets rid of a Stray that is about can always be found, and nothing is lost for it', () => {
+check('loot: Stray counters are not guaranteed into free containers', () => {
   const slot = (kind) => ({ kind, pendingSearch: !!kind, taken: true, object: new THREE.Group(), x: 0, y: 0, z: 0 });
   const world = {
     group: new THREE.Group(), place() {}, setTaken(item, taken) { item.taken = taken; },
@@ -736,7 +736,9 @@ check('loot: whatever gets rid of a Stray that is about can always be found, and
   };
   stockStrayCounters(world, ['caller', 'reflection', 'illusioner']);
   const found = world.containers.filter((box) => !box.disabled).flatMap((box) => box.slots).filter((item) => item.pendingSearch && item.taken).map((item) => item.kind);
-  assert.deepEqual(found.sort(), ['salt', 'sheet', 'walkietalkie']);
+  assert.deepEqual(found.sort(), ['bottle', 'salt']);
+  assert.ok(!found.includes('walkietalkie'));
+  assert.ok(!found.includes('sheet'));
 });
 
 console.log('All new-threat checks passed.');

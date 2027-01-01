@@ -78,6 +78,7 @@ export class Player {
     this.holdingBreath = false;
     this.gaspFor = 0;
     this.rotSlow = 1;
+    this.webSlow = 1;
     this.rotExposure = 0;
 
     // Held low and to one side, so it throws shadows you can see.
@@ -112,6 +113,7 @@ export class Player {
     this.swing = null; // a Crowbar swing in progress, see itemUse.js
     this.infection = 0; // 0..1, how far the Rot has got into them
     this.slowMul = 1; // set each frame by whatever is underfoot
+    this.webSlow = 1;
     this._shadowDrainImmune = false;
     this.slideFor = 0;
     this.sprinting = false;
@@ -228,7 +230,7 @@ export class Player {
     this.velocity.x = damp(this.velocity.x, ((-sin * forward + cos * right) / length) * targetSpeed, accel, dt);
     this.velocity.z = damp(this.velocity.z, ((-cos * forward - sin * right) / length) * targetSpeed, accel, dt);
 
-    const slow = (this.rotSlow ?? 1) * this.slowMul;
+    const slow = (this.rotSlow ?? 1) * this.slowMul * (this.webSlow ?? 1);
     const from = { x: this.x, z: this.z };
     this.x += this.velocity.x * dt * slow;
     this.z += this.velocity.z * dt * slow;

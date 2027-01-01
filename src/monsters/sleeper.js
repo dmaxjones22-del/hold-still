@@ -14,16 +14,16 @@ const LIGHT_RANGE = 12;
 const BURST_WAKES = 0.25;
 const ITEM_WAKES = 0.05;
 const ITEM_RANGE = 18;
-const POWER_WAKES = 0.25;
+const POWER_WAKES = 0.15;
 /** Fuses going in keep it from sleeping as deeply again: this much of the meter for all of them. */
 const RESTLESS = 0.35;
 const SETTLES_AFTER = 4;
-const SETTLE_RATE = 0.006;
+const SETTLE_RATE = 0.012;
 const MUSIC_SETTLES = 0.04;
 const MUSIC_RANGE = 14;
 const STIR_SECONDS = 1.6;
 const RISE_SECONDS = 1.4;
-const CHASE_SPEED = 6.8;
+const CHASE_SPEED = 5.9;
 const GRAB = 1.3;
 /** Shoving it wakes it outright. */
 const TOUCH_RANGE = 1.1;

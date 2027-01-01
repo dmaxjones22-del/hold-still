@@ -192,21 +192,22 @@ check('kappa: a thrown bottle spills the dish', () => {
   assert.deepEqual(game.banished, ['kappa']);
 });
 
-check('stray counters for folklore are stocked', () => {
+check('stray counters for folklore are not guaranteed', () => {
   const slot = (kind) => ({ kind, pendingSearch: !!kind, taken: true, object: new THREE.Group(), x: 0, y: 0, z: 0 });
   const world = {
     group: new THREE.Group(), place() {}, setTaken(item, taken) { item.taken = taken; },
     containers: [
       { slots: [slot('salt'), slot(null)] },
-      { slots: [slot('sheet'), slot(null)] },
-      { slots: [slot('bottle'), slot(null)] },
+      { slots: [slot(null), slot(null)] },
+      { slots: [slot(null), slot(null)] },
       { slots: [slot(null), slot(null)] },
     ],
   };
   stockStrayCounters(world, ['kappa', 'banshee']);
   const found = world.containers.flatMap((box) => box.slots).filter((item) => item.pendingSearch && item.taken).map((item) => item.kind);
-  assert.ok(found.includes('bottle'));
-  assert.ok(found.includes('sheet'));
+  assert.deepEqual(found, ['salt']);
+  assert.ok(!found.includes('bottle'));
+  assert.ok(!found.includes('sheet'));
 });
 
 void noteStrayPleased;

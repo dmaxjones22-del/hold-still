@@ -318,7 +318,9 @@ export class Game {
     applyWeeklyHandicap(this);
     applyHandicapToGame(this, this.handicap);
     applyWeeklyPlayerMods(this);
-    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
+    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? [], {
+      main: this.monster.kind,
+    });
     stockSpecials(this.world, this.monster.kind);
     this.unknownMode = !!(this.coop?.settings?.unknown
       || (typeof window !== 'undefined' && window.holdStillUI?.selection?.unknown)
@@ -355,7 +357,14 @@ export class Game {
     if (this.unknownMode) this.hud.say('Something is down here. You do not know what yet. Identify it from its tells.', 6);
     else this.noteJournalMeet(this.monster?.kind);
     this.rollWildcard(seed); // after mission so home affinities can match
-    if (!this.coop?.active || this.coop.isHost) stockStrayCounters(this.world, this.wildcardIds ?? []);
+    if (!this.coop?.active || this.coop.isHost) {
+      stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? [], {
+        main: this.monster.kind,
+        strays: this.wildcardIds ?? [],
+        extraMains: this.extraMainIds ?? [],
+      });
+      stockStrayCounters(this.world, this.wildcardIds ?? []);
+    }
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
@@ -566,6 +575,7 @@ export class Game {
     if (!coop?.out) {
       player.holdingBreath = keys.has('HoldBreath');
       player.update(dt, keys);
+      player.webSlow = 1;
       this.heldView.update(dt);
       tickSalts(player, dt);
       if (coop?.active && coop.isHost) {

@@ -373,25 +373,11 @@ check('a new run starts calm', () => {
   }
 });
 
-check('specials match the monster', () => {
-  const kinds = ['musicbox', 'soundgrenade', 'flare', 'snare', 'salts', 'mirror', 'worklamp', 'adrenaline', 'battery', 'bottle',
-    'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'smokebomb', 'bandage'];
-  const items = [0, 1, 2, 3].flatMap((specialSpot) => kinds.map((kind) => ({ kind, specialSpot, taken: false })));
+check('specials are no longer guaranteed by stockSpecials', () => {
+  const items = [0, 1, 2, 3].map((specialSpot) => ({ kind: 'bottle', specialSpot, taken: true }));
   const world = { items: [...items, { kind: 'bottle', taken: false }], setTaken(item, taken) { item.taken = taken; } };
-  // First special spot is the primary counter for that main.
-  const wanted = {
-    watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
-    mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
-    taxidermist: ['worklamp'], grinner: ['salts'],
-    wraith: ['salt'], mourner: ['airfreshener'], cold: ['soulcandle'], inquisitor: ['soundgrenade'],
-    sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
-    wendigo: ['flare'], shuck: ['salts'], gashadokuro: ['bottle'],
-  };
-  for (const [monster, list] of Object.entries(wanted)) {
-    stockSpecials(world, monster);
-    const visible = [...new Set(items.filter((item) => !item.taken).map((item) => item.kind))];
-    for (const kind of list) assert.ok(visible.includes(kind), `${monster} missing ${kind}`);
-  }
+  stockSpecials(world, 'hollow');
+  assert.ok(items.every((item) => item.taken && item.kind === 'bottle'), 'stockSpecials must not place guaranteed counters');
 });
 
 check('watcher matches original hold-still safety', () => {

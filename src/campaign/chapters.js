@@ -53,7 +53,7 @@ const RAW = [
   },
   {
     monster: 'twins', mission: 'dawn', mapId: 'carnival',
-    teaches: 'Keep eyes on the Watcher twin so it cannot move; the Hunter stays blind until the Watcher sees you',
+    teaches: 'Keep eyes on the Watcher twin so it cannot turn and spot you; the Hunter stays blind until the Watcher sees you',
     story: "A closed carnival cinema still runs one reel. Nell's name is in the credits — last until morning.",
   },
   {

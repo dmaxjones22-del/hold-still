@@ -122,7 +122,7 @@ export const ROSTER = [
   {
     id: 'twins',
     name: 'The Twins',
-    blurb: 'Two bodies, one mind. Keep eyes on the Watcher so it cannot move. The Hunter is blind until the Watcher sees you. A hand mirror or stun on the Watcher blinds the link.',
+    blurb: 'Two bodies, one mind. Keep eyes on the Watcher so it cannot turn and spot you. The Hunter is blind until the Watcher sees you. A hand mirror or stun on the Watcher blinds the link.',
     make: (options) => {
       const twins = new Twins({ ...options, model: createTwinsHunterModel() });
       twins.attachWatchModel(() => createTwinsWatcherModel());

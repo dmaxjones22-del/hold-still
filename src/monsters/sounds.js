@@ -197,6 +197,12 @@ export const Sounds = {
   interrogate(audio, monster, weight = 1) {
     for (let i = 0; i < 6; i++) audio.tone({ at: at(monster), type: 'sawtooth', from: rand(95, 130), to: 80, duration: 0.3, gain: 0.35 * weight, attack: 0.05, delay: i * 0.55, echo: 0.6 });
   },
+  /** Loud sting for the teammate the Inquisitor just learned about: chain rattle, then a shouted question. */
+  inquisitorReveal(audio, monster, weight = 1) {
+    for (let i = 0; i < 10; i++) audio.burst({ at: at(monster), duration: 0.05, freq: 2100 + i * 180, type: 'bandpass', q: 7, gain: 3.2 * weight, delay: i * 0.04, echo: 0.7 });
+    audio.tone({ at: at(monster), type: 'sawtooth', from: 180, to: 90, duration: 0.55, gain: 0.85 * weight, attack: 0.02, echo: 0.9 });
+    audio.burst({ duration: 0.35, freq: 700, sweepTo: 240, type: 'bandpass', q: 1.4, gain: 2.4 * weight, attack: 0.02, echo: 0.8 });
+  },
   sleeperWake(audio, monster, weight = 1) {
     audio.burst({ at: at(monster), duration: 1.6, freq: 260, sweepTo: 900, type: 'bandpass', q: 1.4, gain: 4 * weight, attack: 0.9, echo: 0.9 });
     audio.tone({ at: at(monster), type: 'sawtooth', from: 55, to: 160, duration: 1.7, gain: 0.7 * weight, attack: 0.6, echo: 1 });
@@ -337,7 +343,7 @@ for (const kind of [
   'taxidermistBuzz', 'taxidermistScrape', 'grinnerGlint',
   'swarmBuzz', 'swarmBurn',
   'wraithRise', 'wraithFly', 'wraithLunge', 'wraithRecoil', 'mournerSniff', 'mournerSob', 'iceCreak',
-  'chainSettle', 'chainPull', 'interrogate', 'sleeperWake', 'rotSizzle',
+  'chainSettle', 'chainPull', 'interrogate', 'inquisitorReveal', 'sleeperWake', 'rotSizzle',
   'callerVoice', 'callerUnhinge', 'callerHangUp', 'glassStep', 'glassCrack', 'fakeVanish', 'fakeScream', 'illusionReach',
   'wendigoGrow', 'wendigoClimb', 'wendigoDrop', 'shuckMark', 'gashaChatter', 'gashaReach',
   'lloronaWeep', 'lloronaWail', 'kuchisakeAsk', 'kuchisakeReveal', 'kuchisakeAdmire',
