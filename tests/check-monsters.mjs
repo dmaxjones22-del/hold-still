@@ -26,7 +26,7 @@ const { Level, SIDES } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
 const { Watcher, FIDGET_LIMIT, GRACE_SECONDS } = await import('../src/monsters/watcher.js');
 const { watcherSeesPlayer, WATCHER_SIGHT_RANGE } = await import('../src/monsters/watcherSight.js');
-const { Hollow } = await import('../src/monsters/hollow.js');
+const { Hollow, HOLLOW_EARLY_HEARING, HOLLOW_EARLY_FIDGET, HOLLOW_EARLY_HUNT } = await import('../src/monsters/hollow.js');
 const { StillOne } = await import('../src/monsters/stillOne.js');
 const { Crawler } = await import('../src/monsters/crawler.js');
 const { Mimic } = await import('../src/monsters/mimic.js');
@@ -329,15 +329,16 @@ function findWallAndDoor(level, loudness = 18) {
   throw new Error('no listener with a muting wall and a heard doorway');
 }
 
-check('roster is twenty selectable mains', () => {
+check('roster is nineteen selectable mains', () => {
   assert.deepEqual(ACTIVE_ROSTER.map((e) => e.id), [
-    'watcher', 'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist', 'grinner',
+    'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist', 'grinner',
     'wraith', 'mourner', 'lantern', 'inquisitor', 'sleeper', 'rot', 'echo',
     'wendigo', 'understudy', 'gashadokuro',
   ]);
   assert.ok(ROSTER.some((e) => e.id === 'tally' && e.disabled));
   assert.ok(ROSTER.some((e) => e.id === 'cold' && e.disabled));
   assert.ok(ROSTER.some((e) => e.id === 'shuck' && e.disabled));
+  assert.ok(ROSTER.some((e) => e.id === 'watcher' && e.disabled));
 });
 
 check('inventory is exactly twenty carryables', () => {
@@ -353,11 +354,12 @@ check('inventory is exactly twenty carryables', () => {
 check('legacy and wildcard monster ids fall back', () => {
   assert.equal(resolveMonsterId('listener'), 'hollow');
   assert.equal(resolveMonsterId('rot'), 'rot');
-  assert.equal(resolveMonsterId('caller'), 'watcher');
-  assert.equal(resolveMonsterId('hunger'), 'watcher');
-  assert.equal(resolveMonsterId('faceless'), 'watcher');
+  assert.equal(resolveMonsterId('caller'), 'hollow');
+  assert.equal(resolveMonsterId('hunger'), 'hollow');
+  assert.equal(resolveMonsterId('faceless'), 'hollow');
   assert.equal(resolveMonsterId('echo'), 'echo');
   assert.equal(resolveMonsterId('watcher'), 'watcher');
+  assert.equal(resolveMonsterId('hollow'), 'hollow');
 });
 
 check('a new run starts calm', () => {
@@ -442,6 +444,23 @@ check('hollow: flashlight squeal still alerts instead of stunning', () => {
   monster.lastPlayer = player;
   monster.stun();
   assert.equal(monster.state, 'alert');
+});
+
+check('hollow: campaign chapters 1-3 soften hearing, fidget and chase; later chapters and Free Play stay full', () => {
+  const { monster } = setup('hollow');
+  monster.applyCampaignSoftening(1);
+  assert.equal(monster.hearingMul, HOLLOW_EARLY_HEARING);
+  assert.equal(monster.fidgetLimit, HOLLOW_EARLY_FIDGET);
+  assert.equal(monster.huntSpeed, HOLLOW_EARLY_HUNT);
+  monster.applyCampaignSoftening(3);
+  assert.equal(monster.hearingMul, HOLLOW_EARLY_HEARING);
+  monster.applyCampaignSoftening(4);
+  assert.equal(monster.hearingMul, 1);
+  assert.equal(monster.fidgetLimit, FIDGET_LIMIT);
+  assert.equal(monster.huntSpeed, 4.6);
+  monster.applyCampaignSoftening(0);
+  assert.equal(monster.hearingMul, 1);
+  assert.equal(monster.fidgetLimit, FIDGET_LIMIT);
 });
 
 check('item stun: a thrown bottle stuns every main monster', () => {
@@ -690,35 +709,35 @@ check('wildcard roll is deterministic and respects max / compatibility', () => {
   assert.equal(homeChance('faceless', 'original', 'rescue'), 0.5);
 });
 
-check('faceless home chance is about 50% under seed and never above max', () => {
+check('listed spawn chance gates every Stray roll; home maps only bias the pick', () => {
   assert.equal(homeChance('faceless', 'original', 'rescue'), 0.5);
-  // Isolate Faceless: other wildcards also home on original/rescue.
-  const saved = Object.fromEntries(
-    Object.entries(AFFINITY).map(([id, entry]) => [id, entry.homes]),
-  );
-  for (const id of Object.keys(AFFINITY)) {
-    if (id !== 'faceless') AFFINITY[id].homes = [];
-  }
-  let hits = 0;
-  const N = 400;
-  for (let seed = 0; seed < N; seed++) {
-    const { ids } = rollWildcards({
-      mainId: 'watcher', mapId: 'original', missionId: 'rescue',
-      max: 1, chance: 0, seed, // general fill off — only home rolls
-    });
-    assert.ok(ids.length <= 1);
-    if (ids.includes('faceless')) hits++;
-  }
-  for (const [id, homes] of Object.entries(saved)) AFFINITY[id].homes = homes;
-  const rate = hits / N;
-  assert.ok(rate > 0.35 && rate < 0.65, `faceless rescue rate ${rate}`);
-  // With competition and max=1, never more than one wildcard from homes+fill.
   for (let seed = 0; seed < 80; seed++) {
     const { ids } = rollWildcards({
-      mainId: 'watcher', mapId: 'original', missionId: 'rescue', max: 1, chance: 0, seed,
+      mainId: 'hollow', mapId: 'original', missionId: 'rescue',
+      max: 1, chance: 0, seed,
     });
-    assert.ok(ids.length <= 1);
+    assert.deepEqual(ids, []);
   }
+  let hits = 0;
+  let homeFaceless = 0;
+  let awayFaceless = 0;
+  const N = 400;
+  for (let seed = 0; seed < N; seed++) {
+    const home = rollWildcards({
+      mainId: 'hollow', mapId: 'original', missionId: 'rescue',
+      max: 1, chance: 1, seed,
+    });
+    const away = rollWildcards({
+      mainId: 'hollow', mapId: 'original', missionId: 'fuses',
+      max: 1, chance: 1, seed,
+    });
+    assert.ok(home.ids.length <= 1);
+    if (home.ids.length) hits++;
+    if (home.ids.includes('faceless')) homeFaceless++;
+    if (away.ids.includes('faceless')) awayFaceless++;
+  }
+  assert.equal(hits, N);
+  assert.ok(homeFaceless > awayFaceless, `faceless home ${homeFaceless} vs away ${awayFaceless}`);
 });
 
 check('echo: a stun only freezes it, and looking away does not send it off', () => {
@@ -866,12 +885,12 @@ check('watcher sight: nothing behind the creature', () => {
   assert.ok(!watcherSeesPlayer(monster, player, level));
 });
 
-check('twenty wildcards in the pool; twenty selectable mains', () => {
-  assert.equal(WILDCARD_POOL.length, 20);
-  assert.equal(ACTIVE_ROSTER.length, 20);
+check('eighteen wildcards in the pool; nineteen selectable mains', () => {
+  assert.equal(WILDCARD_POOL.length, 18);
+  assert.equal(ACTIVE_ROSTER.length, 19);
   assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
   assert.equal(homeChance('hush', 'lodge', 'fuses'), 0.4);
-  assert.equal(homeChance('shadow', 'mine', 'fuses'), 0.4);
+  assert.equal(homeChance('shadow', 'mine', 'fuses'), null);
   assert.equal(homeChance('puppeteer', 'original', 'rescue'), 0.45);
   assert.equal(homeChance('swarm', 'farm', 'fuses'), 0.38);
   assert.equal(homeChance('swarm', 'original', 'fuses'), null);

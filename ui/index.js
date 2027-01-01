@@ -48,7 +48,7 @@ export class HoldStillUI {
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
-    this.selection = { map:'original', monster:'watcher', mission:'fuses', soloPerks:[], campaignChapter:0, difficulty:'standard', ...(options.selection ?? {}) };
+    this.selection = { map:'original', monster:'hollow', mission:'fuses', soloPerks:[], campaignChapter:0, difficulty:'standard', ...(options.selection ?? {}) };
     this.modeKind = 'freeplay';
     this.briefingChapter = 1;
     this.setupMode = 'solo';
@@ -153,6 +153,16 @@ export class HoldStillUI {
       this.applySettings();
       if (changed === 'fullscreen') this.applyFullscreen(values.fullscreen);
       this.emit('settings', { values, changed });
+      // A setting can be forced back off after the click, for example when mic permission is refused.
+      if (this.screen === 'settings' && changed) {
+        const sw = this.view.querySelector(`[data-setting="${changed}"][role="switch"]`);
+        if (sw) {
+          const on = values[changed] === true;
+          sw.setAttribute('aria-checked', String(on));
+          const text = sw.querySelector('.switch-text');
+          if (text) text.textContent = on ? 'On' : 'Off';
+        }
+      }
       const saved = this.view.querySelector('[data-saved]');
       if (saved) saved.textContent = this.settings.persisted ? 'Changes saved automatically' : 'Storage unavailable — changes last for this session';
     });

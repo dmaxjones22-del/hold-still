@@ -4,7 +4,8 @@ import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 import { Input } from './input.js';
 import { PostProcess } from './post.js';
-import { ROSTER, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
+import { ACTIVE_ROSTER, setMonster, chosenId as chosenMonsterId } from './monsters/index.js';
+import { mapRetiredId } from './monsters/disabledRoster.js';
 import { Sounds } from './monsters/sounds.js';
 import { MISSIONS, chosenMission } from './objectives.js';
 import { DEFAULT_MAP, MAP_CHOICES, homeMonsterForMap, resolveLayoutSeed, selectedMap } from './maps.js';
@@ -73,7 +74,7 @@ function offerMergeThenSignIn(session) {
 const HERE = selectedMap?.id ?? DEFAULT_MAP; // the world is built once, so another map needs a reload
 function playMonsterId() {
   if (new URLSearchParams(location.search).get('monster')) return chosenMonsterId();
-  return homeMonsterForMap(HERE, ROSTER.map((entry) => entry.id));
+  return mapRetiredId(homeMonsterForMap(HERE));
 }
 const PENDING_KEY = 'holdStill.ui.pending';
 const CONNECT_MS = 10_000;
@@ -103,7 +104,7 @@ const menuModelsReady = ensureMenuMonster().catch((error) => {
 });
 
 const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
-Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
+Object.assign(ui.catalog, { monsters: ACTIVE_ROSTER.map(describe), missions: MISSIONS.map(describe) });
 ui.freePlay = loadFreePlaySettings(localStorage, profile.get());
 ui.setSelection({
   map: HERE, monster: playMonsterId(), mission: chosenMission(),
@@ -124,6 +125,19 @@ installInput(ui, input, {
 const applySettings = () => {
   applyGameSettings(ui.settings.values, { game, renderer, post, audio });
   applyStraySettings();
+  game.micSensitivity = ui.settings.values.micSensitivity ?? 55;
+  const wantMic = ui.settings.values.micAttract === true;
+  game.micAttract = wantMic;
+  if (wantMic) {
+    void game.mic.setEnabled(true).then((ok) => {
+      if (ok) return;
+      game.micAttract = false;
+      if (ui.settings.values.micAttract) ui.settings.set('micAttract', false);
+      ui.toast?.('Microphone permission is needed for that option.', 'danger');
+    });
+  } else {
+    void game.mic.setEnabled(false);
+  }
 };
 
 function currentPlayMode() {
@@ -401,7 +415,7 @@ function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter }) 
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
   const seed = layoutSeedFor(map || HERE, mapSeed);
   if (seed) url.searchParams.set('seed', String(seed));
-  if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
+  if (monster && monster !== 'hollow') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
   if (campaignChapter) url.searchParams.set('campaign', String(campaignChapter));
   if (room) url.searchParams.set('room', room);
@@ -975,6 +989,12 @@ function step(now) {
   const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
   last = now;
   // Two frames can share a timestamp, and speeds are worked out by dividing by dt.
+  const meter = ui.root?.querySelector?.('[data-mic-meter] i');
+  if (meter) {
+    const level = game.micAttract ? game.mic.sample() : 0;
+    meter.style.width = `${Math.round(level * 100)}%`;
+    meter.parentElement?.setAttribute('aria-valuenow', String(Math.round(level * 100)));
+  }
   if (isPaused() || dt === 0) return;
   game.update(dt, input.keys);
   if (game.mode === 'caught' && ui.screen === 'hud') ui.show('none');

@@ -15,9 +15,8 @@ export const MAPS = [
 
 /** Selectable mains only. Strays (wildcards) are never listed here. */
 export const MONSTERS = [
-  { id: 'watcher', name: 'The Watcher', description: 'Blind, and listening. Hold still. A music box lures it; a sound grenade stuns it; bottles pull it away.' },
+  { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. Hold still. The squeal only calls it. Use sound grenades, music boxes and bottles.' },
   { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },
-  { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.' },
   { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Place a snare at a vent exit to hold it.' },
   { id: 'mimic', name: 'The Mimic', description: 'It wears your friends’ faces. A hand mirror shows it has no reflection.' },
   { id: 'twins', name: 'The Twins', description: 'Watcher and Hunter. Keep eyes on the Watcher. Mirror or stun it to blind the link.' },
@@ -109,7 +108,7 @@ export const ico = (name) => icon(typeof name === 'string' ? (PATHS[name] ?? PAT
 
 export const ITEMS = {
   flashlight: { label: 'Flashlight', description: 'Toggle the beam — F still works from any slot' },
-  bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Watcher and the Hollow; spills a Kappa’s head-dish' },
+  bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Hollow; spills a Kappa’s head-dish' },
   battery: { label: 'Battery', description: 'Refills the flashlight — keep the light on the Still One' },
   adrenaline: { label: 'Adrenaline', description: 'Sprint burst — also refills your breath against the Tally' },
   soundgrenade: { label: 'Sound Grenade', description: 'Big burst — stuns the Watcher and the Hollow' },
@@ -119,7 +118,7 @@ export const ITEMS = {
   salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — or throw a stun-then-frenzy cloud' },
   mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic; answers Kuchisake-onna' },
   worklamp: { label: 'Work Lamp', description: 'Steadies lights — stops the Taxidermist; baits the Moth' },
-  salt: { label: 'Salt', uses: 3, description: 'Pour a line spirits can’t cross; offering for the Domovoi; salts the Krasue’s body' },
+  salt: { label: 'Salt', uses: 3, description: 'Pour a line spirits can’t cross; offering for La Llorona; salts the Krasue’s body' },
   crowbar: { label: 'Crowbar', uses: 4, description: 'Swing just before it grabs you; pries locks, wedges doors, breaks glass' },
   soulcandle: { label: 'Soul Candle', uses: 2, description: 'Warm light that keeps the cold off, draws the Wraith, and calms the Hungry Ghost' },
   handwarmer: { label: 'Hand Warmer', uses: 3, description: 'Keeps you warm on the move — but the Rot likes warmth too' },

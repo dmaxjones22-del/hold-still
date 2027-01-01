@@ -47,8 +47,8 @@ export const ITEMS = {
   bottle: {
     label: 'Glass Bottle',
     marker: 'O',
-    description: 'Throw as a noise lure — pulls the Watcher and the Hollow',
-    hint: 'Throw the bottle. The Watcher and the Hollow follow the smash. It also breaks Puppeteer strings and shatters the Faceless.',
+    description: 'Throw as a noise lure — pulls the Hollow',
+    hint: 'Throw the bottle. The Hollow follows the smash. It also breaks Puppeteer strings and shatters the Faceless.',
     icon: svg('<path d="M13 3h6v7l4 6v13H9V16l4-6z"/><path d="M9 19h14v6H9zM13 6h6"/>'),
   },
   battery: {
@@ -68,8 +68,8 @@ export const ITEMS = {
   },
   soundgrenade: {
     label: 'Sound Grenade',
-    description: 'Big burst — stuns the Watcher and the Hollow',
-    hint: 'Throw a sound grenade near the Watcher or Hollow to stun it. Far away, the noise only calls it. Also overloads the Hush up close.',
+    description: 'Big burst — stuns the Hollow',
+    hint: 'Throw a sound grenade near the Hollow to stun it. Far away, the noise only calls it. Also overloads the Hush up close.',
     icon: svg('<rect x="11" y="11" width="10" height="17" rx="3"/><path d="M13 11V7h6v4M19 7l5 3v6M11 17h10M11 22h10M5 14c-2 3-2 7 0 10M27 19c1 2 1 4 0 6"/>'),
   },
   musicbox: {
@@ -77,7 +77,7 @@ export const ITEMS = {
     marker: 'N',
     fallback: 2,
     description: 'Lures noise-seekers for ' + MUSIC_BOX_SECONDS + 's; calms the Lullaby',
-    hint: 'Wind and throw the music box. Its tune pulls the Watcher, Hollow, Tally and other listeners to it, and keeps the Lullaby calm. Two close hits overload the Hush.',
+    hint: 'Wind and throw the music box. Its tune pulls the Hollow, Tally and other listeners to it, keeps the Lullaby calm, and pleases La Llorona. Two close hits overload the Hush.',
     icon: svg('<path d="M5 16h22v11H5zM5 16l3-7h19v7M13 23v-4l6-1v4"/><circle cx="12" cy="23" r="1.4"/><circle cx="18" cy="22" r="1.4"/>'),
   },
   flare: {
@@ -114,7 +114,7 @@ export const ITEMS = {
     label: 'Salt',
     uses: 3,
     description: 'Pour a line spirits can’t cross; keeps the Rot back',
-    hint: 'Pour salt on the floor. The Wraith can’t cross it and the Rot can’t grow over it for a while. Poured beside an illusion it breaks it, and beside the Illusioner it drives it out.',
+    hint: 'Pour salt on the floor. The Wraith can’t cross it and the Rot can’t grow over it for a while. Salt near La Llorona pleases her. Poured beside an illusion it breaks it, and beside the Illusioner it drives it out.',
     icon: svg('<path d="M10 11h12v17H10zM10 11l2-6h8l2 6M13 16h6M14 7h.1M16 8h.1M18 7h.1"/><path d="M5 28h2M25 28h2"/>'),
   },
   crowbar: {
@@ -258,14 +258,26 @@ export class Inventory {
   get full() { return !this.slots.includes(null); }
   count(kind) { return this.slots.filter((slot) => slot === kind).length; }
 
-  add(kind) {
+  add(kind, charges = null) {
     if (isFlashlight(kind) || !isInventoryItem(kind)) return false;
     const free = this.slots.indexOf(null);
     if (free < 0) return false;
     this.slots[free] = kind;
-    this.charges[free] = null;
+    this.charges[free] = Number.isInteger(charges) && charges > 0 ? charges : null;
     if (!this.holdingFlashlight && this.slots[this.selected] === null) this.selected = free;
     return true;
+  }
+
+  /** Pull the selected general-slot item out. The flashlight pocket cannot be emptied this way. */
+  takeSelected() {
+    if (this.holdingFlashlight) return null;
+    const i = this.selected;
+    const kind = this.slots[i];
+    if (!kind || isFlashlight(kind) || !isInventoryItem(kind)) return null;
+    const charges = this.charges[i];
+    this.slots[i] = null;
+    this.charges[i] = null;
+    return { kind, charges, slot: i };
   }
 
   /** Remove one instance of a kind; returns true if found. */
@@ -396,7 +408,7 @@ export class InventoryHud {
       ? 'Flashlight &nbsp;·&nbsp; Right click / Q or F to toggle'
       : isInventoryItem(current)
         ? ITEMS[current].description + ' &nbsp;·&nbsp; Right click / Q to use'
-        : '1–' + (inventory.flashlightIndex + 1) + ' / Wheel to select &nbsp;·&nbsp; Right click / Q to use';
+        : '1–' + (inventory.flashlightIndex + 1) + ' / Wheel to select &nbsp;·&nbsp; Right click / Q to use &nbsp;·&nbsp; X drop';
     const banners = [];
     if (effect > 0) banners.push('<div class="inventory-effect">Adrenaline ' + effect.toFixed(1) + 's</div>');
     if (salts > 0) banners.push('<div class="inventory-effect">Salts ' + salts.toFixed(1) + 's</div>');
