@@ -4,6 +4,7 @@
 // audio is jittered, visual cues are soft edge / environmental, never a ping marker.
 
 import * as THREE from 'three';
+import { familyCue, lookupInherited, parentOf } from './families.js';
 
 const FAR = 20;
 const NEAR = 3.5;
@@ -620,8 +621,23 @@ const TELLS = {
 
 export const TELL_KINDS = Object.keys(TELLS);
 
+export function tellDef(kind) {
+  return lookupInherited(TELLS, kind, null);
+}
+
+function layerFamilyCue({ audio, threat, strength, state, dt }) {
+  if (!tickTimer(state, 'family', dt, 2.4 - strength, 4.8 - strength)) return;
+  const at = fuzzyAt(threat, 3.4);
+  softBurst(audio, at, { duration: 0.09, freq: 680, sweepTo: 420, type: 'bandpass', q: 1.6, gain: 0.35 + strength * 0.4, echo: 0.45 });
+}
+
 export function tellBlurb(kind) {
-  return TELLS[kind]?.blurb ?? null;
+  const own = TELLS[kind]?.blurb;
+  if (own) return own;
+  const inherited = tellDef(kind)?.blurb ?? null;
+  const cue = parentOf(kind) ? familyCue(kind) : null;
+  if (inherited && cue) return inherited + ' ' + cue;
+  return inherited;
 }
 
 // ---------------------------------------------------------------- dust motes (Moth)
@@ -760,7 +776,7 @@ export function updateTells(game, dt) {
   for (const threat of game.threats?.() ?? []) {
     if (!threat || threat.banished) continue;
     const kind = threat.kind;
-    const def = TELLS[kind];
+    const def = tellDef(kind);
     if (!def) continue;
     const dist = typeof threat.distanceTo === 'function'
       ? threat.distanceTo(player)
@@ -771,6 +787,7 @@ export function updateTells(game, dt) {
       dt, game, audio, player, threat, strength, dist, look, fx,
       state: stateFor(threat),
     });
+    if (parentOf(kind)) layerFamilyCue({ audio, threat, strength, state: stateFor(threat), dt, kind });
   }
 
   if (fx.edge > 0) {

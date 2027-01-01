@@ -390,11 +390,12 @@ export class RoomHub {
           const n = cleanInt(msg.mapSeed, 0, 0, 1e9);
           return n >= 1 ? n : null;
         })(),
-        monster: cleanSetting(msg.monster, 'watcher'),
+        monster: cleanSetting(msg.monster, 'hollow'),
         mission: cleanSetting(msg.mission, 'fuses'),
         wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
         campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
+        unknown: !!msg.daily ? false : msg.unknown === true,
         gauntletParty: cleanGauntletParty(msg.gauntletParty),
         gauntlet: gauntletRoomSettings(msg.gauntlet),
         daily: !!msg.daily,
@@ -647,6 +648,7 @@ export class RoomHub {
           wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
           campaignChapter: daily ? 0 : cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
+          unknown: daily ? false : (msg.unknown == null ? room.settings.unknown === true : msg.unknown === true),
           gauntletParty: room.settings.gauntletParty ?? [],
           gauntlet: room.settings.gauntlet ?? null,
           daily,

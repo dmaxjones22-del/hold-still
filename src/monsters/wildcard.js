@@ -2,17 +2,28 @@
 // Player-facing group label: see labels.js (WILDCARD_GROUP_LABEL).
 //
 // Settings: wildcardMax (0–3, default 1) and wildcardChance (0–100%, default 35).
-// Order: home affinity rolls first (each counts toward max), then fill remaining slots
-// with the general chance against a weighted pool. No duplicates; INCOMPATIBLE still applies.
+// Order: each slot rolls the listed spawn chance, then picks from a weighted pool.
+// Home affinity raises pick weight; it does not add extra spawn chance. No duplicates; INCOMPATIBLE still applies.
 //
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
+import { lookupInherited, parentOf } from './families.js';
 
 export const WILDCARD_POOL = [
   'hunger', 'faceless', 'warden', 'collector', 'hostess',
-  'hush', 'shadow', 'puppeteer', 'swarm',
+  'hush', 'puppeteer', 'swarm',
   'caller', 'reflection', 'illusioner',
-  'llorona', 'kuchisake', 'domovoi', 'hungryghost', 'banshee', 'krasue', 'jorogumo', 'kappa',
+  'llorona', 'kuchisake', 'hungryghost', 'banshee', 'krasue', 'jorogumo', 'kappa',
 ];
+
+/** Future Stray variants join the live pool permanently. */
+export function registerStrayVariant(id) {
+  if (id && !WILDCARD_POOL.includes(id)) WILDCARD_POOL.push(id);
+}
+
+export function unregisterStrayVariant(id) {
+  const i = WILDCARD_POOL.indexOf(id);
+  if (i >= 0 && parentOf(id)) WILDCARD_POOL.splice(i, 1);
+}
 
 /** Pairs that are confusing or unfair together. Main id → wildcards to skip. */
 export const INCOMPATIBLE = {
@@ -27,7 +38,7 @@ export const INCOMPATIBLE = {
   puppeteer: new Set(['puppeteer', 'faceless']),
   swarm: new Set(['swarm']),
   moth: new Set(['swarm', 'lantern']),
-  lantern: new Set(['moth', 'shadow', 'hush']),
+  lantern: new Set(['moth', 'hush']),
   twins: new Set(['still', 'mimic', 'echo']),
   understudy: new Set(['mimic']),
   mimic: new Set(['faceless', 'echo', 'caller', 'illusioner', 'understudy', 'twins']),
@@ -38,11 +49,12 @@ export const INCOMPATIBLE = {
   shuck: new Set(['grinner']),
   lullaby: new Set(['llorona']),
   llorona: new Set(['lullaby']),
+  domovoi: new Set(['llorona']),
 };
 
 /**
  * Easy-to-edit affinity table.
- * `homes`: independent spawn chances when the current map/mission matches (rolled before the general pool).
+ * `homes`: map/mission affinity. Matching homes raise pick weight; they do not add spawn chance.
  * `weight`: relative pick weight in the general fill pool.
  * Upcoming maps/modes (forest, warehouse, hospital, farm, subway, lodge, dawn, …) are listed
  * as string ids so they work once those branches merge; unknown ids are simply ignored.
@@ -91,10 +103,8 @@ export const AFFINITY = {
     ],
   },
   shadow: {
-    weight: 1,
-    homes: [
-      { maps: ['mine', 'forest'], chance: 0.4 },
-    ],
+    weight: 0,
+    homes: [],
   },
   puppeteer: {
     weight: 1,
@@ -129,7 +139,7 @@ export const AFFINITY = {
   llorona: {
     weight: 1,
     homes: [
-      { maps: ['flooded'], chance: 0.4 },
+      { maps: ['flooded', 'lodge', 'original'], chance: 0.4 },
     ],
   },
   kuchisake: {
@@ -139,10 +149,8 @@ export const AFFINITY = {
     ],
   },
   domovoi: {
-    weight: 1,
-    homes: [
-      { maps: ['lodge', 'original'], chance: 0.38 },
-    ],
+    weight: 0,
+    homes: [],
   },
   hungryghost: {
     weight: 1,
@@ -188,18 +196,19 @@ export function wildcardScale(id) {
   if (id === 'hostess') return { ...base, undoRate: 0.6 };
   if (id === 'hush') return { ...base, speed: 0.7 };
   if (id === 'shadow') return { ...base, speed: 0.72 };
+  if (id === 'llorona') return { ...base, speed: 0.62 };
   if (id === 'puppeteer') return { ...base, speed: 0.72 };
   if (id === 'swarm') return { ...base, speed: 0.75 };
   return base;
 }
 
 export function compatibleWildcards(mainId, taken = [], allowedPool = null) {
-  const blocked = new Set(INCOMPATIBLE[mainId] ?? []);
+  const blocked = new Set(lookupInherited(INCOMPATIBLE, mainId, []) ?? []);
   for (const id of taken) {
     blocked.add(id);
-    for (const other of INCOMPATIBLE[id] ?? []) blocked.add(other);
+    for (const other of lookupInherited(INCOMPATIBLE, id, []) ?? []) blocked.add(other);
   }
-  const source = Array.isArray(allowedPool) && allowedPool.length ? allowedPool : WILDCARD_POOL;
+  const source = Array.isArray(allowedPool) && allowedPool.length ? allowedPool : WILDCARD_POOL.filter((id) => !parentOf(id));
   return source.filter((id) => WILDCARD_POOL.includes(id) && id !== mainId && !blocked.has(id));
 }
 
@@ -227,7 +236,7 @@ function homeMatches(home, mapId, missionId) {
 
 /** Best matching home chance for this wildcard on the current map/mission, or null. */
 export function homeChance(id, mapId, missionId) {
-  const entry = AFFINITY[id];
+  const entry = lookupInherited(AFFINITY, id, null);
   if (!entry?.homes?.length) return null;
   let best = null;
   for (const home of entry.homes) {
@@ -237,10 +246,11 @@ export function homeChance(id, mapId, missionId) {
   return best;
 }
 
-function pickWeighted(pool, rand) {
+function pickWeighted(pool, rand, mapId, missionId) {
   let total = 0;
   const weights = pool.map((id) => {
-    const w = Math.max(0, AFFINITY[id]?.weight ?? 1);
+    let w = Math.max(0, lookupInherited(AFFINITY, id, null)?.weight ?? 1);
+    if (homeChance(id, mapId, missionId) != null) w *= 2.5;
     total += w;
     return w;
   });
@@ -306,28 +316,12 @@ export function rollWildcards({
   const rand = mulberry32(seed >>> 0);
   const ids = [];
 
-  // 1. Home affinity rolls (independent; each counts toward max).
-  const homeOrder = [...WILDCARD_POOL];
-  for (let i = homeOrder.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [homeOrder[i], homeOrder[j]] = [homeOrder[j], homeOrder[i]];
-  }
-  for (const id of homeOrder) {
-    if (ids.length >= maxSlots) break;
-    if (!compatibleWildcards(mainId, ids, allowedPool).includes(id)) continue;
-    const chanceHome = homeChance(id, mapId, missionId);
-    if (chanceHome == null) continue;
-    const mul = Number(chanceMul);
-    const scaledHome = chanceHome * (Number.isFinite(mul) && mul > 0 ? mul : 1);
-    if (rand() < Math.min(1, scaledHome)) ids.push(id);
-  }
-
-  // 2. Fill remaining slots with the general spawn-chance roll.
+  // Each slot rolls the listed spawn chance. Home affinity only biases which Stray is picked.
   while (ids.length < maxSlots) {
     if (rand() >= generalChance) break;
     const pool = compatibleWildcards(mainId, ids, allowedPool);
     if (!pool.length) break;
-    const pick = pickWeighted(pool, rand);
+    const pick = pickWeighted(pool, rand, mapId, missionId);
     if (!pick) break;
     ids.push(pick);
   }

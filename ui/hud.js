@@ -7,7 +7,7 @@ function initial() {
     flashlightOn: true, burstCooldown: 0, adrenaline: 0,
     stance: 'still', seconds: 0, prompt: '', holdStill: false, fidget: 0,
     warning: '', inventory: { slots: [null, null, null], uses: [], selected: 0, flashlight: true },
-    mission: 'fuses', map: 'original', monster: 'watcher',
+    mission: 'fuses', map: 'original', monster: 'hollow',
     installed: 0, carried: 0, needed: 3, powered: false,
     hasCard: false, notesFound: 0, code: '', carryingRadio: false, radioPlaced: false,
     survivorFollowing: false, survivorDistance: 0, exitUnlocked: false,
@@ -321,7 +321,10 @@ export class GameHud {
       '<div class="eyebrow">' + esc(find(this.ui.catalog.maps, s.map).name) + '</div>' +
       '<h3>' + esc(find(this.ui.catalog.missions, s.mission).name) + '</h3><ul>' +
       mission.lines.map((l) => '<li class="' + (l.done ? 'done' : '') + ' ' + (l.warn ? 'warn' : '') + '"><span class="check">' +
-      (l.done ? '✓' : l.warn ? '!' : '') + '</span><span>' + esc(l.text) + '</span></li>').join('') + '</ul>' : '');
+      (l.done ? '✓' : l.warn ? '!' : '') + '</span><span>' + esc(l.text) + '</span></li>').join('') +
+      (s.canIdentify ? '<li class="warn"><span class="check">?</span><span>Unknown — ' + esc(set.label('identify')) + ' to identify</span></li>' : '') +
+      (s.lootPhase ? '<li class="warn"><span class="check">!</span><span>Extra loot is out. It is hunting harder. Leave when you are ready.</span></li>' : '') +
+      '</ul>' : '');
 
     this.put('top',
       (v.showTimer ? '<div class="hud-time"><span>' + (s.coop ? 'CO-OP' : 'SOLO') + '</span><b>' + clock(s.seconds) + '</b>' +
@@ -345,7 +348,7 @@ export class GameHud {
 
     let warning = '';
     if (s.holdStill) {
-      const stillOne = s.monster === 'still';
+      const stillOne = s.monster === 'still' && !(s.unknownMode && !s.monsterIdentified);
       const title = s.warning || (stillOne ? 'Keep watching' : 'Hold still');
       const sub = stillOne ? 'It moves when nobody is looking.' :
         s.fidget > 0.05 ? 'Let go of the keys and the mouse.' :

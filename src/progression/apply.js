@@ -22,6 +22,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const player = game?.player;
   const profile = store.get();
   summary.playerLevel = store.level;
+  if (result?.identifiedUnknown) summary.identifiedUnknown = true;
   summary.firstEscapeThreat = !!(summary.escaped && summary.monsterKind && !profile.firstEscapes?.[summary.monsterKind]);
   const chapterId = Number(game?.campaignChapter) || 0;
   const chapter = chapterById(chapterId);

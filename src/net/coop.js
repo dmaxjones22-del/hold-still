@@ -39,6 +39,9 @@ import { HAND_RANGE, canShareItem } from '../share.js';
 import { MIC_MAX_RADIUS, micReport } from '../micNoise.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
+import { captureKillContext, recapPayload } from '../deathRecap.js';
+import { identifyGuess, applyWrongIdentifyPenalty, tickUnknownMode } from '../unknownMode.js';
+import { revealUnknownLoot } from '../unknownLoot.js';
 import { resolveAnimatedSurvivorClip } from '../models/animatedClips.js';
 import {
   clipDurationOf, killClipShouldRestart, reviveTargetsFromPlayers, survivorClipCatalog, tickClipClock, writeClipState,
@@ -129,6 +132,7 @@ export class CoopSession {
     this._teamWipeReason = 'chase';
     this.lastDownedId = null;
     this.lastKiller = null; // host: what took them, when it was a Stray with a kill of its own
+    this.deathRecaps = {};
     this._stagedKill = null;
     this.possess = null;
     this.grab = null;
@@ -173,7 +177,10 @@ export class CoopSession {
       // The host already showed the end when it decided the outcome.
       if (this.isHost || this.game.mode === 'over') return;
       this.game.setMode('over');
-      this.onEnded?.({ ...readResult(msg.result), coop: true });
+      const parsed = readResult(msg.result);
+      const key = String(this.playerId);
+      const mine = parsed.recaps?.[key] ?? parsed.recaps?.[this.playerId] ?? null;
+      this.onEnded?.({ ...parsed, recap: mine, coop: true });
     });
     net.on('ended', (msg) => this._closeRoom(msg.reason));
     net.on('playerLeft', (msg) => {
@@ -273,11 +280,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet, daily, dailyDate }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, gauntlet, daily, dailyDate }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet, daily, dailyDate });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, gauntlet, daily, dailyDate });
   }
 
   joinGame({ code, name }) {
@@ -573,6 +580,10 @@ export class CoopSession {
       teamTainted: !!game.runStats?.teamTainted,
       handicap: game.handicap ?? null,
       campaignChapter: game.campaignChapter || 0,
+      unknown: !!game.unknownMode,
+      identified: !!game.monsterIdentified,
+      identifyCorrect: !!game.identifyCorrect,
+      lootPhase: !!game.lootPhase,
     };
     this.cries = [];
     this.hits = [];
@@ -623,6 +634,16 @@ export class CoopSession {
       game.audio.powerUp(game.objectives.active ? game.world.exit : game.world.generator);
     }
     game.objectives.applySnapshot(state.objectives, this.playerId);
+    if (state.unknown) game.unknownMode = true;
+    if (state.identified) game.monsterIdentified = true;
+    if (state.identifyCorrect) game.identifyCorrect = true;
+    if (state.identified && game.unknownMode) {
+      game.noteJournalMeet?.(game.monster?.kind);
+    }
+    if (state.lootPhase && !game.lootPhase) {
+      game.lootPhase = true;
+      revealUnknownLoot(game);
+    }
     game.gates?.applySnapshot(state.gates);
     this._applyPossessSnapshot(state.possess);
     if (state.teamTainted) taintCleanEscape(game);
@@ -943,6 +964,8 @@ export class CoopSession {
       remote.noiseReadyAt = now + NOISE_INTERVAL_MS;
       // Always from where they stand. Thrown gear is handled by the host in _hostUse.
       this.game.makeNoise(remote.at.x, remote.at.z, Math.min(data.radius, LOUDEST_STEP));
+    } else if (action === 'identify') {
+      this._hostIdentify(remote, data);
     } else if (action === 'mic') {
       this._hostMic(remote, data, now);
     } else if (action === 'ping') {
@@ -952,6 +975,28 @@ export class CoopSession {
     } else if (action === 'hand') {
       this._hostHand(remote, data);
     }
+  }
+
+  _hostIdentify(remote, data) {
+    if (!this.game.unknownMode || this.game.monsterIdentified) return;
+    const result = identifyGuess(this.game, data?.guess);
+    if (!result.ok) return;
+    if (result.correct) {
+      this._sayToAll('Someone named it.', 3);
+      this.game.noteJournalMeet?.(this.game.monster?.kind);
+    } else {
+      applyWrongIdentifyPenalty(this.game, remote);
+      this.tell(remote.id, 'Wrong. It heard that.', 3, true);
+    }
+  }
+
+  reportIdentify(guess) {
+    if (!this.active) return;
+    if (this.isHost) {
+      this.game.tryIdentify(guess);
+      return;
+    }
+    this.net.action('identify', { guess });
   }
 
   _hostMic(remote, data, now) {
@@ -1183,6 +1228,7 @@ export class CoopSession {
       this._markDead(this.playerId, reason, by);
       return true;
     }
+    this._recordDeathRecap(this.playerId, reason, by, this.game.player);
     this._beginKillGrab(this.playerId, reason, by);
     return true;
   }
@@ -1219,7 +1265,14 @@ export class CoopSession {
       this.game.lockerNoise(remote.locker);
       remote.setLocker(this.game.level.lockers, -1);
     }
+    this._recordDeathRecap(id, reason, by, remote);
     this._beginKillGrab(id, reason, by);
+  }
+
+  _recordDeathRecap(id, reason, by, victim) {
+    const ctx = captureKillContext(this.game, { reason, by: by ?? this.game.monster, victim });
+    this.deathRecaps[id] = recapPayload(ctx);
+    this.game.noteJournalDeath?.(by?.kind ?? this.game.monster?.kind, reason);
   }
 
   _beginKillGrab(victimId, reason, by = null) {
@@ -1374,6 +1427,10 @@ export class CoopSession {
   _markDead(id, reason, by = null, { possess = true } = {}) {
     this.lastDownedId = id;
     this.lastKiller = by;
+    if (!this.deathRecaps[id]) {
+      const victim = id === this.playerId ? this.game.player : this.remotes.get(id);
+      this._recordDeathRecap(id, reason, by, victim);
+    }
     this.bleed.delete(id);
     if (this.grabs.has(id)) {
       const killer = this.grabs.get(id).killer ?? this.lastKiller;
@@ -1815,11 +1872,22 @@ export class CoopSession {
     if (this.resolved) return;
     this.teamWipeKill = false;
     this.resolved = true;
+    const recaps = {};
+    for (const [id, recap] of Object.entries(this.deathRecaps)) {
+      const n = Number(id);
+      const dead = n === this.playerId ? this.dead : !!this.remotes.get(n)?.dead;
+      if (dead && recap) recaps[id] = recap;
+    }
+    const localRecap = recaps[this.playerId] ?? recaps[String(this.playerId)] ?? null;
     const result = {
       ...outcome,
       seconds: this.game.seconds,
       coop: true,
       teamTainted: !!this.game.runStats?.teamTainted,
+      recap: localRecap,
+      recaps,
+      identifiedUnknown: !!(this.game.unknownMode && this.game.identifyCorrect),
+      unknown: !!this.game.unknownMode,
     };
     this.game.setMode('over');
     this.net.state(this.buildSnapshot()); // so the others' end screens show who got out
@@ -1971,6 +2039,7 @@ export class CoopSession {
       this._tickBleed(dt);
       this._tickRevives(now);
       this._hostCheckExit();
+      tickUnknownMode(this.game, revealUnknownLoot);
       if (this.teamWipeKill) this._tickTeamWipeKill(dt);
       if (this.possess) this._tickPossess(dt);
       this._clearInterrogateVictim();

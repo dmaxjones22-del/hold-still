@@ -36,7 +36,7 @@ const MAKERS = {
  * lantern → flooded, twins → moor, understudy → lodge.
  */
 export const MONSTER_FOR_MAP = {
-  original: 'watcher', garden: 'still', mine: 'hollow', apartments: 'crawler', school: 'mimic',
+  original: 'hollow', garden: 'still', mine: 'hollow', apartments: 'crawler', school: 'mimic',
   flooded: 'lantern', lighthouse: 'moth', orphanage: 'lullaby', museum: 'taxidermist', carnival: 'grinner',
   asylum: 'wraith', cemetery: 'mourner', lodge: 'understudy', warehouse: 'inquisitor', hospital: 'sleeper',
   farm: 'rot', subway: 'echo', forest: 'wendigo', moor: 'twins', village: 'gashadokuro',

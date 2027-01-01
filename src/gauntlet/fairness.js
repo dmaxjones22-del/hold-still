@@ -1,10 +1,11 @@
 import { INCOMPATIBLE } from '../monsters/wildcard.js';
+import { lookupInherited } from '../monsters/families.js';
 
 /** Sight-rule mains that contradict each other if two or more share a match. */
 export const SIGHT_CONFLICT = Object.freeze(['still', 'grinner', 'shuck']);
 
 /** Darkness / sleep hunters that stack unfairly with The Moth (light as bait vs no-light). */
-export const MOTH_DARKNESS = Object.freeze(['sleeper', 'hush', 'shadow']);
+export const MOTH_DARKNESS = Object.freeze(['sleeper', 'hush']);
 
 /** Threats with no reliable remove, or that kill too fast together. */
 export const UNREMOVABLE = Object.freeze(['echo']);
@@ -24,6 +25,7 @@ export const MAIN_SOLE_COUNTER = Object.freeze({
   moth: 'flare',
   wraith: 'salt',
   rot: 'salt',
+  hollow: 'soundgrenade',
   cold: 'handwarmer',
   grinner: 'mirror',
 });
@@ -48,12 +50,12 @@ export function unfairReasons(mains, strays = [], mission = null) {
   if (countIn(all, UNREMOVABLE) >= 1 && countIn(mains, INSTANT_PRESSURE) >= 2) reasons.push('unremovable-instant');
   if (countIn(mains, INSTANT_PRESSURE) >= 3) reasons.push('too-many-instant');
   for (const main of mains) {
-    if (!MAIN_SOLE_COUNTER[main]) continue;
+    if (!lookupInherited(MAIN_SOLE_COUNTER, main, null)) continue;
     if (strays.some((id) => ITEM_STEALING_STRAYS.includes(id))) reasons.push('stray-counters-sole-item');
   }
   const taken = [];
   for (const id of all) {
-    const blocked = INCOMPATIBLE[id];
+    const blocked = lookupInherited(INCOMPATIBLE, id, null);
     const hits = (t) => (blocked?.has ? blocked.has(t) : blocked?.includes?.(t));
     if (blocked && taken.some((t) => hits(t))) reasons.push('incompatible-pair');
     taken.push(id);

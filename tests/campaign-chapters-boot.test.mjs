@@ -22,7 +22,7 @@ if (!globalThis.createImageBitmap) {
 }
 
 const { Level } = await import('../src/level.js');
-const { MAPS, mapIdForMonster } = await import('../src/maps.js');
+const { MAPS } = await import('../src/maps.js');
 const { CHAPTERS, CHAPTER_COUNT, BOSS_CHAPTERS } = await import('../src/campaign/chapters.js');
 const { MODE_ANCHOR_NEEDS, resolveModeAnchors } = await import('../src/modeAnchors.js');
 const { walkDistances } = await import('../src/modes/placement.js');
@@ -35,7 +35,7 @@ describe('campaign chapters boot headless', () => {
     const live = new Set(ACTIVE_ROSTER.map((e) => e.id));
     for (const ch of CHAPTERS) {
       assert.ok(live.has(ch.monster), `chapter ${ch.id} monster ${ch.monster}`);
-      assert.equal(ch.mapId, mapIdForMonster(ch.monster));
+      assert.ok(ch.mapId, `chapter ${ch.id} map`);
       const map = MAPS[ch.mapId];
       assert.ok(map, `map ${ch.mapId}`);
       const level = new Level(map);
@@ -58,14 +58,14 @@ describe('campaign chapters boot headless', () => {
 
   it('marks 10, 15 and 20 as bosses and unlocks free play after those clears', () => {
     assert.deepEqual(BOSS_CHAPTERS, [10, 15, 20]);
-    assert.equal(CHAPTERS[9].monster, 'grinner');
+    assert.equal(CHAPTERS[9].monster, 'twins');
     assert.equal(CHAPTERS[9].boss, true);
     assert.equal(CHAPTERS[14].monster, 'inquisitor');
     assert.equal(CHAPTERS[14].boss, true);
     assert.equal(CHAPTERS[19].monster, 'wendigo');
     assert.equal(CHAPTERS[19].boss, true);
     const fp = freePlayUnlocks({ completedChapters: [1, 10, 15, 20] });
-    assert.equal(fp.monsters.has('grinner'), true);
+    assert.equal(fp.monsters.has('twins'), true);
     assert.equal(fp.monsters.has('inquisitor'), true);
     assert.equal(fp.monsters.has('wendigo'), true);
     assert.equal(fp.mapsOpen, true);

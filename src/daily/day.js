@@ -52,7 +52,7 @@ export function dailyPlan(dateKey = utcDateKey()) {
   const seed = dailySeed(date);
   const rand = mulberry32(seed);
   const mapId = validDailyMap(pick(DAILY_MAP_IDS, rand) ?? 'original');
-  const monster = MONSTER_FOR_MAP[mapId] ?? 'watcher';
+  const monster = MONSTER_FOR_MAP[mapId] ?? 'hollow';
   const mode = pick(DAILY_MISSION_IDS, rand) ?? 'fuses';
   return { date, seed, mapId, monster, mode };
 }

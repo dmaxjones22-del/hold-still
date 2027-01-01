@@ -1,5 +1,105 @@
 import { CHAPTER_COUNT, CHAPTERS, chapterById } from './chapters.js';
 import { maxedProfileEnabled, unlockAllEnabled } from '../progression/config.js';
+import { unlockedVariantIds } from '../monsters/families.js';
+import { mapRetiredId } from '../monsters/disabledRoster.js';
+
+/** Chapter table before the roster trim / reorder. Used once to snapshot Free Play unlocks. */
+export const LEGACY_CHAPTER_UNLOCKS = Object.freeze([
+  { id: 1, monster: 'watcher', mission: 'fuses' },
+  { id: 2, monster: 'still', mission: 'keycard' },
+  { id: 3, monster: 'moth', mission: 'supply' },
+  { id: 4, monster: 'lullaby', mission: 'rescue' },
+  { id: 5, monster: 'crawler', mission: 'evidence' },
+  { id: 6, monster: 'taxidermist', mission: 'lockdown' },
+  { id: 7, monster: 'rot', mission: 'beacons' },
+  { id: 8, monster: 'mourner', mission: 'radio' },
+  { id: 9, monster: 'echo', mission: 'getaway' },
+  { id: 10, monster: 'grinner', mission: 'dawn' },
+  { id: 11, monster: 'sleeper', mission: 'supply' },
+  { id: 12, monster: 'wraith', mission: 'dawn' },
+  { id: 13, monster: 'gashadokuro', mission: 'beacons' },
+  { id: 14, monster: 'mimic', mission: 'rescue' },
+  { id: 15, monster: 'inquisitor', mission: 'lockdown' },
+  { id: 16, monster: 'twins', mission: 'evidence' },
+  { id: 17, monster: 'understudy', mission: 'radio' },
+  { id: 18, monster: 'lantern', mission: 'fuses' },
+  { id: 19, monster: 'hollow', mission: 'keycard' },
+  { id: 20, monster: 'wendigo', mission: 'getaway' },
+]);
+
+export function snapshotLegacyFreePlayUnlocks(profile) {
+  const done = new Set(campaignUnion(profile));
+  const monsters = [];
+  const missions = [];
+  const seenM = new Set();
+  const seenS = new Set();
+  for (const ch of LEGACY_CHAPTER_UNLOCKS) {
+    if (!done.has(ch.id)) continue;
+    const monster = mapRetiredId(ch.monster);
+    if (!seenM.has(monster)) {
+      seenM.add(monster);
+      monsters.push(monster);
+    }
+    if (ch.monster !== monster && !seenM.has(ch.monster)) {
+      seenM.add(ch.monster);
+      monsters.push(ch.monster);
+    }
+    if (!seenS.has(ch.mission)) {
+      seenS.add(ch.mission);
+      missions.push(ch.mission);
+    }
+  }
+  return { monsters, missions };
+}
+
+export function cleanFreePlayUnlockSnapshot(raw) {
+  const monsters = [];
+  const missions = [];
+  const seenM = new Set();
+  const seenS = new Set();
+  for (const id of Array.isArray(raw?.monsters) ? raw.monsters : []) {
+    if (typeof id !== 'string' || seenM.has(id)) continue;
+    seenM.add(id);
+    monsters.push(id);
+  }
+  for (const id of Array.isArray(raw?.missions) ? raw.missions : []) {
+    if (typeof id !== 'string' || seenS.has(id)) continue;
+    seenS.add(id);
+    missions.push(id);
+  }
+  return { monsters, missions };
+}
+
+export function migrateRetiredGauntletRun(run) {
+  if (!run || !Array.isArray(run.levels)) return run;
+  const mapList = (ids) => {
+    const out = [];
+    const seen = new Set();
+    for (const id of ids ?? []) {
+      const mapped = mapRetiredId(id);
+      if (!mapped || seen.has(mapped)) continue;
+      seen.add(mapped);
+      out.push(mapped);
+    }
+    return out;
+  };
+  return {
+    ...run,
+    levels: run.levels.map((level) => {
+      if (!level || typeof level !== 'object') return level;
+      const monster = mapRetiredId(level.monster);
+      const extraMains = mapList(level.extraMains).filter((id) => id !== monster);
+      const strays = mapList(level.strays);
+      return {
+        ...level,
+        monster,
+        extraMains,
+        mains: [monster, ...extraMains],
+        strays,
+      };
+    }),
+  };
+}
 
 export { CHAPTER_COUNT, CHAPTERS, chapterById };
 
@@ -87,7 +187,15 @@ export function freePlayUnlocks(profile, opts = {}) {
       monsters.add(ch.monster);
       missions.add(ch.mission);
     }
+    const snap = cleanFreePlayUnlockSnapshot(profile?.freePlayUnlockSnapshot);
+    for (const id of snap.monsters) {
+      monsters.add(id);
+      monsters.add(mapRetiredId(id));
+    }
+    for (const id of snap.missions) missions.add(id);
   }
+  const parentChapterOf = (parent) => CHAPTERS.find((ch) => ch.monster === parent)?.id ?? null;
+  for (const id of unlockedVariantIds(done, { role: 'main', openAll, parentChapterOf })) monsters.add(id);
   return { monsters, missions, mapsOpen: true };
 }
 

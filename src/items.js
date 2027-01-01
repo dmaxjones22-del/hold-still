@@ -17,12 +17,13 @@ import { applySalts, shatterSalts } from './salts.js';
 import { fillStamina } from './stamina.js';
 import { isNewItem, useNewItem } from './itemUse.js';
 import { dressPlaced, runPlaced } from './worldEffects.js';
+import { lookupInherited } from './monsters/families.js';
 
 /**
  * Special-spot fill order per main monster. Counters for that monster come first (guaranteed on every map),
  * then a mix so every item can still appear. stockSpecials leaves only the matching kind visible per spot.
  */
-const SPECIALS = {
+export const SPECIALS = {
   watcher: ['musicbox', 'soundgrenade', 'bottle', 'salts'],
   hollow: ['soundgrenade', 'musicbox', 'bottle', 'mirror'],
   still: ['flare', 'battery', 'mirror', 'worklamp'],
@@ -63,7 +64,7 @@ const SPECIAL_SPOTS = 4;
 export const STRAY_COUNTERS = {
   warden: 'crowbar',
   caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt',
-  llorona: 'musicbox', kuchisake: 'mirror', domovoi: 'salt', hungryghost: 'soulcandle',
+  llorona: ['musicbox', 'salt'], kuchisake: 'mirror', domovoi: 'salt', hungryghost: 'soulcandle',
   banshee: 'sheet', krasue: 'salt', jorogumo: 'flare', kappa: 'bottle',
 };
 /** A missed or misused grenade is as loud as breaking glass. */
@@ -158,7 +159,7 @@ export function addExtraItems(world, add) {
 
 /** Leaves out only the special items made for this monster. Called at the start of every run. */
 export function stockSpecials(world, monsterKind) {
-  const list = SPECIALS[monsterKind] ?? SPECIALS.watcher;
+  const list = lookupInherited(SPECIALS, monsterKind, SPECIALS.hollow);
   for (const item of world.items) {
     if (item.specialSpot === undefined) continue;
     if (!list.length) {
