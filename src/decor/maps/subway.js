@@ -45,7 +45,7 @@ export function dressSubway(D, scene) {
     const mat = new THREE.MeshBasicMaterial({ map: tex }), k = kit.at(x, y, zz, yaw); k.box(2.7, 0.86, 0.14, C.black, 0, -0.43, 0); for (const s of [-1, 1]) { k.mesh(new THREE.PlaneGeometry(2.5, 0.7), mat, 0, 0, s * 0.08, { ry: s < 0 ? Math.PI : 0, shadow: false }); k.box(0.04, 1, 0.04, C.dark, s, 0.4, 0); }
     boards.push({ x, z: zz, ctx, tex, last: null });
   };
-  const mid = (level.cols * CELL) / 2; for (const x of [mid - 22, mid, mid + 22]) { board(x, 3.7, 12 * CELL + 1, Math.PI / 2); board(x + 6, 3.7, 19 * CELL, Math.PI / 2); } for (const x of [mid - 13, mid + 13]) board(x, 5.7, 27 * CELL);
+  const mid = 55; for (const x of [mid - 22, mid, mid + 22]) { board(x, 3.7, 12 * CELL + 1, Math.PI / 2); board(x + 6, 3.7, 19 * CELL, Math.PI / 2); }
   D.tick((dt, time, m) => { for (const q of boards) { const mins = Math.max(0, Math.round(Math.hypot(m.x - q.x, m.z - q.z) / 5) - 1), text = mins === 0 ? 'ARRIVING' : `${mins} MIN`; if (q.last === text) continue; q.last = text; const { ctx } = q; ctx.fillStyle = '#0c0a06'; ctx.fillRect(0, 0, 256, 72); ctx.fillStyle = mins < 2 ? '#ff4a2a' : '#ffab30'; ctx.font = 'bold 25px "Courier New", monospace'; ctx.textBaseline = 'middle'; ctx.fillText('LINE 4  NOT IN', 10, 20); ctx.fillText('SERVICE', 10, 50); ctx.textAlign = 'right'; ctx.fillText(text, 247, 50); ctx.textAlign = 'left'; q.tex.needsUpdate = true; } });
 
   // Ticket hall.

@@ -378,7 +378,7 @@ check('sleeper: light in its face and items used beside it wake it; then it is f
   monster.onItemUse(player);
   assert.ok(monster.wake > lit, 'item');
   monster.wake = 1;
-  putAt(player, level.floor.find((cell) => between(cell, monster) > 25));
+  putAt(player, level.floor.find((cell) => level.storeyOf(cell.x) === level.storeyOf(monster.x) && between(cell, monster) > 25));
   step(0.1);
   assert.equal(monster.state, 'stirring');
   let top = 0;
@@ -481,7 +481,8 @@ check('caller: calls one person, says it twice, and a walkie-talkie catches it o
   assert.ok(line, 'someone was called');
   assert.match(line, /“(?:.*?)(\b[\w’ ]+), \1|\b(\w[\w’ ]+)\. \2/i);
   for (let i = 0; i < 2; i++) {
-    for (let waited = 0; monster.checkFor <= 0 && waited < 80; waited++) step(1);
+    // The rebuilt start floor is larger, so walking back to a new lair can take longer than the old 80 s wait.
+    for (let waited = 0; monster.checkFor <= 0 && waited < 140; waited++) step(1);
     assert.ok(monster.checkFor > 0);
     give('walkietalkie');
     assert.ok(useNewItem(game, () => {}));
@@ -677,11 +678,12 @@ check('co-op: nothing a host sends as extra state gets through unchecked', () =>
   assert.ok(!('evil' in monster.net));
 });
 
+const { MOST_CELLS } = await import('../src/monsters/rot.js');
 check('co-op: the Rot at its largest on the largest map still fits', () => {
   for (const map of Object.values(MAPS)) {
     const { monster, level } = setup('rot', { map });
     monster.cells.clear();
-    for (const cell of level.floor.slice(0, Math.floor(level.floor.length * 0.45))) monster.cells.set(cell, { age: 1 });
+    for (const cell of level.floor.slice(-Math.min(MOST_CELLS, Math.floor(level.floor.length * 0.45)))) monster.cells.set(cell, { age: 1 });
     const sent = JSON.parse(JSON.stringify({ monster: writeThreatBody(monster, level) }));
     assert.ok(JSON.stringify(sent).length < 5000, `${map.id}: ${JSON.stringify(sent).length}`);
     assert.equal(readSnapshot(sent).monster.net.cells.length, monster.cells.size, map.id);
