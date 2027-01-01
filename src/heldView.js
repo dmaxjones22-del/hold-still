@@ -2,6 +2,13 @@
 // Everything here works from an item's kind, its model and its GRIPS entry, so a new item needs no code of its own.
 import * as THREE from 'three';
 import { GRIPS, ITEM_NAMES, WORLD_SCALE, buildItem } from './itemModels.js';
+import { loadFlashlightSkin, placeholderFlashlightSkin, setFlashlightLens, torchSpec, attachTorchToHand } from './flashlightSkin.js';
+import { Embers } from './flashlightEffects.js';
+
+let heldFlashlightSkin = 'torch_standard';
+export function setHeldFlashlightSkin(id) {
+  heldFlashlightSkin = id || 'torch_standard';
+}
 import { Shape } from './itemKit.js';
 import { buildCamera } from './modes/evidence.js';
 import { buildFuel, buildKeys } from './modes/getaway.js';
@@ -38,6 +45,7 @@ const isTorch = ({ thumb, r }) => r < PALM && thumb.x > 0.7;
 
 function build(kind) {
   const lit = kind in GLOW ? { lit: true } : {};
+  if (kind === 'flashlight') return placeholderFlashlightSkin(heldFlashlightSkin);
   if (kind in ITEM_NAMES) return buildItem(kind, lit);
   const mission = MISSION[kind];
   if (!mission) return null;
@@ -120,6 +128,7 @@ export class HeldView {
     this.holder = new THREE.Group();
     this.scene.add(this.fill, this.key, this.glow, this.holder);
     this.models = new Map();
+    this.embers = null;
     this.around = new THREE.Color();
     this.reset();
     this.show('bottle'); // gives warmUp something to compile
@@ -154,8 +163,10 @@ export class HeldView {
     this.kind = kind;
     this.model = null;
     if (!kind) return;
-    if (!this.models.has(kind)) this.models.set(kind, this.assemble(kind));
-    this.model = this.models.get(kind);
+    const cacheKey = kind === 'flashlight' ? `flashlight:${heldFlashlightSkin}` : kind;
+    if (!this.models.has(cacheKey)) this.models.set(cacheKey, this.assemble(kind));
+    this.model = this.models.get(cacheKey);
+    if (kind === 'flashlight') this.#upgradeFlashlight(cacheKey);
     if (!this.model) {
       this.kind = null;
       return;
@@ -165,8 +176,24 @@ export class HeldView {
     this.glow.color.setHex(GLOW[kind] ?? 0);
   }
 
-  assemble(kind) {
-    const item = build(kind);
+  #upgradeFlashlight(cacheKey) {
+    const skin = heldFlashlightSkin;
+    loadFlashlightSkin(skin).then((item) => {
+      if (heldFlashlightSkin !== skin || !item) return;
+      const assembled = this.assemble('flashlight', item);
+      if (!assembled) return;
+      this.models.set(cacheKey, assembled);
+      if (this.kind === 'flashlight') {
+        this.holder.clear();
+        this.model = assembled;
+        this.holder.add(assembled.root);
+        setFlashlightLens(assembled.item, !!this.game?.player?.flashlightOn);
+      }
+    }).catch(() => {});
+  }
+
+  assemble(kind, ready = null) {
+    const item = ready ?? build(kind);
     if (!item) return null;
     item.traverse((part) => {
       if (!part.isMesh) return;
@@ -175,13 +202,19 @@ export class HeldView {
     });
     const root = new THREE.Group();
     const grip = gripOf(kind);
+    // Reward torches are modelled with the grip at the origin and the beam along +Z.
+    // The held-view camera looks down -Z, so turn the beam away from the eye.
+    const rewardTorch = kind === 'flashlight' && item.name !== 'flashlight-placeholder' && !item.userData.placeholder;
+    if (rewardTorch) root.rotation.y = Math.PI;
     // The wrist points back at the player. The hand mirror instead shows them its glass.
-    if (isTorch(grip)) root.rotation.z = Math.PI / 2;
+    else if (isTorch(grip)) root.rotation.z = Math.PI / 2;
     else if (kind === 'mirror') root.rotation.x = Math.PI / 2;
     else if (grip.wrist.y > 0.3) root.rotation.y = Math.PI;
     root.add(item, buildHand(kind, root.quaternion));
-    const middle = new THREE.Box3().setFromObject(item).getCenter(new THREE.Vector3()).applyEuler(root.rotation);
-    root.position.copy(middle).negate();
+    if (!rewardTorch) {
+      const middle = new THREE.Box3().setFromObject(item).getCenter(new THREE.Vector3()).applyEuler(root.rotation);
+      root.position.copy(middle).negate();
+    }
     if (grip.wrist.y > 0.3) root.position.y -= HANG;
     const flame = item.getObjectByName('flame');
     const light = kind in GLOW ? (flame ? flame.position.clone() : new THREE.Vector3(0, 0.08, 0)) : null;
@@ -216,6 +249,26 @@ export class HeldView {
     if (!this.model) return;
     this.pose(dt);
     this.light();
+    this.#syncEmbers(dt);
+  }
+
+  #syncEmbers(dt) {
+    const spec = torchSpec(heldFlashlightSkin);
+    const on = this.kind === 'flashlight' && !!this.game?.player?.flashlightOn && (spec?.embers ?? 0) > 0;
+    if (!on) {
+      if (this.embers) this.embers.visible = false;
+      return;
+    }
+    if (!this.embers || this.embers.userData.count !== spec.embers) {
+      this.embers?.removeFromParent();
+      this.embers?.dispose?.();
+      this.embers = new Embers({ count: spec.embers, angle: this.game?.player?.light?.angle ?? 0.42 });
+      this.embers.userData.count = spec.embers;
+      this.embers.rotation.y = Math.PI;
+      this.camera.add(this.embers);
+    }
+    this.embers.visible = true;
+    this.embers.update(dt);
   }
 
   pose(dt) {
@@ -297,17 +350,48 @@ export class AvatarHand {
     if (kind !== this.kind) {
       this.item?.removeFromParent();
       this.kind = kind;
-      if (kind && !this.items.has(kind)) this.items.set(kind, this.attach(kind));
-      this.item = kind ? this.items.get(kind) : null;
-      if (this.item) this.bone.add(this.item);
+      const cacheKey = kind === 'flashlight' ? `flashlight:${heldFlashlightSkin}` : kind;
+      if (kind && !this.items.has(cacheKey)) this.items.set(cacheKey, this.attach(kind));
+      this.item = kind ? this.items.get(cacheKey) : null;
+      if (this.item) this.#seat(this.item);
+      if (kind === 'flashlight') this.#upgradeFlashlight(cacheKey);
     }
-    if (this.item) this.raise(this.item.userData.roll);
+    if (this.item && !this.item.userData.skinnedTorch) this.raise(this.item.userData.roll);
   }
 
-  attach(kind) {
-    const item = build(kind);
+  #seat(item) {
+    const spec = this.kind === 'flashlight' ? torchSpec(heldFlashlightSkin) : null;
+    if (spec?.attach) {
+      item.removeFromParent();
+      attachTorchToHand(this.mesh, item, spec);
+      return;
+    }
+    this.bone.add(item);
+  }
+
+  #upgradeFlashlight(cacheKey) {
+    const skin = heldFlashlightSkin;
+    loadFlashlightSkin(skin).then((item) => {
+      if (heldFlashlightSkin !== skin || this.kind !== 'flashlight' || !item) return;
+      const next = this.attach('flashlight', item);
+      if (!next) return;
+      this.item?.removeFromParent();
+      this.items.set(cacheKey, next);
+      this.item = next;
+      this.#seat(next);
+    }).catch(() => {});
+  }
+
+  attach(kind, ready = null) {
+    const item = ready ?? build(kind);
     if (!item) return null;
     item.traverse((part) => { if (part.isMesh) part.castShadow = false; });
+    const spec = kind === 'flashlight' ? torchSpec(heldFlashlightSkin) : null;
+    if (spec?.attach && this.mesh) {
+      item.userData.roll = 0;
+      item.userData.skinnedTorch = true;
+      return item;
+    }
     const { at, thumb, wrist, back, r } = gripOf(kind);
     // In the hand bone, the fingers run along +Y, the palm faces +X and the thumb is on the -Z side.
     const turn = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0))

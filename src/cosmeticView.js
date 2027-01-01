@@ -7,10 +7,12 @@ import {
   loadCosmeticTemplate, cloneCosmeticMeshes, attachSkinnedMeshes, attachRigidMeshes,
   paintNamedMaterial, disposeAttached, findSkin,
 } from './models/cosmeticAssets.js';
+import { attachTorchToHand, loadFlashlightSkin, torchSpec } from './flashlightSkin.js';
+import { Embers } from './flashlightEffects.js';
 import { CHAIN_PLACES, chainOccupied, trophyFileFor, cleanHungTrophies } from './trophies.js';
 
 const HIDEABLE = ['Survivor_Old_Hair', 'Survivor_Old_Jacket', 'Survivor_Old_Pants', 'Survivor_Old_Shoes'];
-const WEAR_SLOTS = COSMETIC_SLOTS.filter((s) => s !== 'head');
+const WEAR_SLOTS = COSMETIC_SLOTS.filter((s) => s !== 'head' && s !== 'torch');
 const BELT_CHARMS = new Set(['rabbitsFoot', 'driedLavender', 'emberStone', 'leadCoin']);
 const TROPHY_LOD_M = 8;
 
@@ -31,6 +33,7 @@ export function clearSurvivorLook(root) {
   if (!root) return;
   disposeAttached(root.userData.attachedCosmetics);
   root.userData.attachedCosmetics = [];
+  root.userData.torchEmbers = null;
   root.userData.duskCloak = null;
   root.userData.trophyMeshes = [];
   resetHides(root);
@@ -52,9 +55,22 @@ function specForSlot(look, slot) {
   return COSMETICS[look[slot]];
 }
 
+async function loadSpecTemplate(spec) {
+  try {
+    return await loadCosmeticTemplate(spec.file);
+  } catch {
+    if (!spec.placeholderFile) return null;
+    try {
+      return await loadCosmeticTemplate(spec.placeholderFile);
+    } catch {
+      return null;
+    }
+  }
+}
+
 async function attachSpec(root, spec, color, skinTone) {
   if (!spec?.file) return [];
-  const tpl = await loadCosmeticTemplate(spec.file);
+  const tpl = await loadSpecTemplate(spec);
   if (!tpl) return [];
   const meshes = cloneCosmeticMeshes(tpl);
   const attached = spec.skinned
@@ -176,11 +192,12 @@ export function trophyLodDistance() {
   return TROPHY_LOD_M;
 }
 
-export async function applySurvivorLook(root, { cosmetics, charmIds, colors, hungTrophies, profile } = {}) {
+export async function applySurvivorLook(root, { cosmetics, charmIds, colors, hungTrophies, profile, holdFlashlight = false } = {}) {
+  const options = { holdFlashlight };
   if (!root) return null;
   const gen = (root.userData.lookGen ?? 0) + 1;
   root.userData.lookGen = gen;
-  const look = cleanEquippedCosmetics(cosmetics ?? DEFAULT_COSMETICS);
+  const look = cleanEquippedCosmetics(cosmetics ?? DEFAULT_COSMETICS, profile);
   const dye = cleanAppearanceColors(colors, look);
   clearSurvivorLook(root);
   applyBodyTints(root, look, dye);
@@ -205,5 +222,34 @@ export async function applySurvivorLook(root, { cosmetics, charmIds, colors, hun
     return look;
   }
   root.userData.attachedCosmetics = attached;
+  if (options.holdFlashlight) {
+    const torch = await attachPrepFlashlight(root, look.torch);
+    if (torch) attached.push(torch);
+  }
   return look;
+}
+
+async function attachPrepFlashlight(root, skinId) {
+  const spec = torchSpec(skinId);
+  const item = await loadFlashlightSkin(skinId);
+  item.name = 'prep-flashlight';
+  const attached = spec?.attach ? attachTorchToHand(root, item, spec) : null;
+  if (!attached) {
+    let bone = null;
+    root.traverse((node) => {
+      if (!bone && (node.name === 'HandR' || /^hand_?\.?R$/i.test(node.name))) bone = node;
+    });
+    if (!bone) return null;
+    bone.add(item);
+  }
+  if ((spec?.embers ?? 0) > 0) {
+    const lens = item.getObjectByName('lens') ?? item;
+    const embers = new Embers({ count: spec.embers });
+    embers.name = 'torch-embers';
+    lens.add(embers);
+    root.userData.torchEmbers = embers;
+  } else {
+    root.userData.torchEmbers = null;
+  }
+  return item;
 }

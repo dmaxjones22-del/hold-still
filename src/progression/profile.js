@@ -20,8 +20,10 @@ import {
   cleanAppearanceColors,
 } from '../cosmetics.js';
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
-import { CHAPTER_COUNT, cleanCompletedChapters } from '../campaign/progress.js';
-import { cleanGauntletStats, emptyGauntletStats, recordGauntletDepth } from '../gauntlet/run.js';
+import { CHAPTER_COUNT, campaignUnion, cleanCampaignProgress, cleanCompletedChapters } from '../campaign/progress.js';
+import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
+import { LEGACY_GAUNTLET_IDS, reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
+import { emptyCampaignRewards, reconcileCampaignRewards, sanitizeCampaignRewards, cleanCampaignRewards } from '../campaign/rewards.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -46,6 +48,8 @@ function defaultProfile() {
     cleanEscapes: {},
     hungTrophies: {},
     completedChapters: [],
+    campaignProgress: { solo: [], coop: [] },
+    campaignRewards: emptyCampaignRewards(),
     gauntlet: emptyGauntletStats(),
     gauntletRun: null,
     weeklyBadges: [],
@@ -98,6 +102,23 @@ export function migrateProfile(raw) {
   if (incomingVersion < 4) {
     perkIds = perkIds.map((id) => (id === 'steadyHands' ? 'sureSwing' : id));
   }
+  perkIds = perkIds.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
+  if (Array.isArray(p.unlockedCharms)) {
+    p.unlockedCharms = p.unlockedCharms.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
+  }
+  if (Array.isArray(p.equippedCharms)) {
+    p.equippedCharms = p.equippedCharms.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
+  }
+  if (Array.isArray(p.unlockedCosmetics)) {
+    p.unlockedCosmetics = p.unlockedCosmetics.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
+  }
+  if (p.equippedCosmetics && typeof p.equippedCosmetics === 'object') {
+    const equipped = { ...p.equippedCosmetics };
+    for (const [slot, id] of Object.entries(equipped)) {
+      if (LEGACY_GAUNTLET_IDS[id]) equipped[slot] = LEGACY_GAUNTLET_IDS[id];
+    }
+    p.equippedCosmetics = equipped;
+  }
   const perks = new Set([...FREE_PERKS, ...cleanIdList(perkIds, PERK_ID_SET)]);
   p.unlockedPerks = [...perks];
   p.unlockedCharms = cleanIdList(p.unlockedCharms, CHARM_ID_SET);
@@ -134,9 +155,17 @@ export function migrateProfile(raw) {
     if (n) p.cleanEscapes[k] = n;
   }
   p.hungTrophies = cleanHungTrophies(p.hungTrophies);
-  p.completedChapters = cleanCompletedChapters(p.completedChapters);
+  p.campaignProgress = cleanCampaignProgress(p.campaignProgress, p.completedChapters);
+  p.completedChapters = campaignUnion(p);
   p.gauntlet = cleanGauntletStats(p.gauntlet);
-  p.gauntletRun = p.gauntletRun && typeof p.gauntletRun === 'object' ? p.gauntletRun : null;
+  p.gauntletRun = persistableGauntletSave(p.gauntletRun);
+  reconcileGauntletUnlocks(p);
+  sanitizeGauntletRewards(p);
+  p.campaignRewards = cleanCampaignRewards(p.campaignRewards);
+  reconcileCampaignRewards(p);
+  sanitizeCampaignRewards(p);
+  p.unlockedCosmetics = cleanUnlockedCosmetics(p.unlockedCosmetics);
+  p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: levelFromTotalXp(p.xp) }, p.equippedCosmetics);
   p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
   p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
@@ -164,6 +193,7 @@ export function applyMaxedProfile(profile) {
   p.completedChallenges = [...CHALLENGE_ID_SET];
   p.cleanEscapes = maxedCleanEscapes();
   p.completedChapters = cleanCompletedChapters(Array.from({ length: CHAPTER_COUNT }, (_, i) => i + 1));
+  p.campaignProgress = { solo: [...p.completedChapters], coop: [...p.completedChapters] };
   p.gauntlet = cleanGauntletStats({ ...p.gauntlet, conqueror: p.gauntlet?.conqueror });
   p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: MAX_LEVEL }, p.equippedCosmetics);
   p.appearanceColors = cleanAppearanceColors(p.appearanceColors, p.equippedCosmetics);
@@ -183,7 +213,10 @@ export function keepStoredProgress(incoming, stored) {
   next.firstEscapes = real.firstEscapes;
   next.cleanEscapes = real.cleanEscapes;
   next.completedChapters = real.completedChapters;
+  next.campaignProgress = real.campaignProgress;
+  next.campaignRewards = real.campaignRewards;
   next.gauntlet = real.gauntlet;
+  next.gauntletRun = real.gauntletRun;
   next.weeklyBadges = real.weeklyBadges;
   next.weeklyTrophies = real.weeklyTrophies;
   return next;
@@ -224,7 +257,20 @@ export function mergeProfiles(local, remote) {
     appearanceColors: Object.keys(a.appearanceColors ?? {}).length ? a.appearanceColors : b.appearanceColors,
     cleanEscapes: mergeCleanEscapes(a.cleanEscapes, b.cleanEscapes),
     hungTrophies: mergeHungTrophies(a.hungTrophies, b.hungTrophies),
-    completedChapters: cleanCompletedChapters([...(a.completedChapters ?? []), ...(b.completedChapters ?? [])]),
+    campaignProgress: {
+      solo: cleanCompletedChapters([...(a.campaignProgress?.solo ?? []), ...(b.campaignProgress?.solo ?? [])]),
+      coop: cleanCompletedChapters([...(a.campaignProgress?.coop ?? []), ...(b.campaignProgress?.coop ?? [])]),
+    },
+    completedChapters: cleanCompletedChapters([
+      ...(a.completedChapters ?? []), ...(b.completedChapters ?? []),
+      ...(a.campaignProgress?.solo ?? []), ...(a.campaignProgress?.coop ?? []),
+      ...(b.campaignProgress?.solo ?? []), ...(b.campaignProgress?.coop ?? []),
+    ]),
+    campaignRewards: {
+      granted: !!(a.campaignRewards?.granted || b.campaignRewards?.granted),
+      title: a.campaignRewards?.title || b.campaignRewards?.title || '',
+      badges: [...new Set([...(a.campaignRewards?.badges ?? []), ...(b.campaignRewards?.badges ?? [])])],
+    },
     gauntlet: cleanGauntletStats({
       bestDepth: {
         solo: Math.max(a.gauntlet?.bestDepth?.solo || 0, b.gauntlet?.bestDepth?.solo || 0),
@@ -237,9 +283,14 @@ export function mergeProfiles(local, remote) {
         squad: Math.max(a.gauntlet?.fullClears?.squad || 0, b.gauntlet?.fullClears?.squad || 0),
       },
       conqueror: !!(a.gauntlet?.conqueror || b.gauntlet?.conqueror),
+      badges: [...new Set([...(a.gauntlet?.badges ?? []), ...(b.gauntlet?.badges ?? [])])],
+      title: a.gauntlet?.title || b.gauntlet?.title || '',
+      rewardedDepth: Math.max(a.gauntlet?.rewardedDepth || 0, b.gauntlet?.rewardedDepth || 0),
+      weeklyCosmetics: [...new Set([...(a.gauntlet?.weeklyCosmetics ?? []), ...(b.gauntlet?.weeklyCosmetics ?? [])])],
     }),
     weeklyBadges: [...new Set([...(a.weeklyBadges ?? []), ...(b.weeklyBadges ?? [])])],
     weeklyTrophies: [...new Set([...(a.weeklyTrophies ?? []), ...(b.weeklyTrophies ?? [])])],
+    gauntletRun: persistableGauntletSave(a.gauntletRun) ?? persistableGauntletSave(b.gauntletRun),
     stats,
   });
 }
@@ -390,9 +441,13 @@ export class ProfileStore {
     return this.get().unlockedCharms.includes(id);
   }
 
-  completeCampaignChapter(id) {
+  completeCampaignChapter(id, { coop = false } = {}) {
     const d = this.stored();
-    d.completedChapters = cleanCompletedChapters([...(d.completedChapters ?? []), id]);
+    const progress = cleanCampaignProgress(d.campaignProgress, d.completedChapters);
+    const track = coop ? 'coop' : 'solo';
+    progress[track] = cleanCompletedChapters([...(progress[track] ?? []), id]);
+    d.campaignProgress = progress;
+    d.completedChapters = campaignUnion({ ...d, campaignProgress: progress });
     this.save(d, { asStored: true });
     return this.get();
   }

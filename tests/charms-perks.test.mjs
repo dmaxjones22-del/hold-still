@@ -18,8 +18,8 @@ import { canUnlockPerk } from '../src/progression/purchases.js';
 import { Level } from '../src/level.js';
 
 describe('perks', () => {
-  it('defines 17 perks each with opposing up/down', () => {
-    assert.equal(Object.keys(PERKS).length, 17);
+  it('defines 18 perks each with opposing up/down', () => {
+    assert.equal(Object.keys(PERKS).length, 18);
     for (const perk of Object.values(PERKS)) {
       assert.ok(perk.upside && perk.downside);
     }
@@ -102,9 +102,10 @@ describe('perks', () => {
 });
 
 describe('charms', () => {
-  it('defines 9 charms with no downsides', () => {
-    assert.equal(Object.keys(CHARMS).length, 9);
-    for (const c of Object.values(CHARMS)) assert.ok(c.blurb && c.weight > 0);
+  it('defines shop and Gauntlet charms with no downsides', () => {
+    assert.equal(Object.keys(CHARMS).length, 12);
+    assert.equal(CHARMS.emberKeeper.gauntletOnly, true);
+    for (const c of Object.values(CHARMS)) assert.ok(c.blurb && (c.gauntletOnly || c.weight > 0));
   });
 
   it('harder spots can roll rarer charms', () => {

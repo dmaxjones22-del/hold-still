@@ -9,6 +9,8 @@ import { chapterById, shouldUnlockChapterOnResult } from '../campaign/progress.j
 import { boardForPlayers, GAUNTLET_CONQUEROR } from '../gauntlet/config.js';
 import { clearGauntletLevel, markGauntletCheckpoint, persistableGauntletSave } from '../gauntlet/run.js';
 import { isFreePlayRun } from '../playFlow.js';
+import { grantGauntletNightRewards } from '../gauntlet/rewards.js';
+import { grantCampaignCompletion } from '../campaign/rewards.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -25,16 +27,29 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const chapterId = Number(game?.campaignChapter) || 0;
   const chapter = chapterById(chapterId);
   const teamWin = shouldUnlockChapterOnResult(result);
-  summary.firstClearChapter = !freePlay && !!(teamWin && chapter && !(profile.completedChapters ?? []).includes(chapter.id));
-  if (!freePlay && teamWin && chapter) store.completeCampaignChapter(chapter.id);
+  const coopClear = !!(game?.coop?.active);
+  const trackDone = coopClear ? (profile.campaignProgress?.coop ?? []) : (profile.campaignProgress?.solo ?? profile.completedChapters ?? []);
+  summary.firstClearChapter = !freePlay && !!(teamWin && chapter && !trackDone.includes(chapter.id));
+  if (!freePlay && teamWin && chapter) store.completeCampaignChapter(chapter.id, { coop: coopClear });
+  if (!freePlay && teamWin && chapter?.id === 20) {
+    summary.campaignRewards = grantCampaignCompletion(store);
+  }
 
   const skipChallengeRewards = freePlay || !!(game?.gauntletRun || game?.weekly);
   if (!freePlay && game?.gauntletRun) {
     const players = game.coop?.roster?.length || game.gauntletRun.players || 1;
     const board = game.gauntletRun.board || boardForPlayers(players);
+    const deadIds = [];
+    if (game.coop?.active) {
+      if (game.coop.dead && game.coop.playerId != null) deadIds.push(game.coop.playerId);
+      for (const remote of game.coop.remotes?.values?.() ?? []) {
+        if (remote?.dead) deadIds.push(remote.id);
+      }
+    }
     const next = clearGauntletLevel(game.gauntletRun, {
       escaped: !!result.escaped,
       clean: isCleanEscape(game, result.escaped),
+      deadIds,
       activeMs: Math.round((result.seconds || 0) * 1000),
     });
     next.board = board;
@@ -50,9 +65,21 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
       next.inventorySlots = game.player.inventory.slots.length;
     }
     if (game.player?.battery != null) next.battery = game.player.battery;
+    let nightRewards = null;
+    next.rewardedDepth = result.escaped ? next.depth : (game.gauntletRun?.rewardedDepth || 0);
     const checkpointed = next.ended ? next : markGauntletCheckpoint(next);
-    store.saveGauntletRun(next.ended ? null : persistableGauntletSave(checkpointed));
     store.recordGauntletDepth(board, next.depth, !!next.won);
+    if (result.escaped) {
+      const selfDead = !!(game.coop?.active && game.coop.dead);
+      nightRewards = grantGauntletNightRewards(store, {
+        depth: next.depth,
+        players: next.players || players,
+        died: selfDead || deadIds.length > 0,
+        won: !!next.won,
+        paidThrough: game.gauntletRun?.rewardedDepth || 0,
+      });
+    }
+    store.saveGauntletRun(next.ended ? null : persistableGauntletSave(checkpointed));
     summary.gauntlet = {
       depth: next.depth,
       ended: next.ended,
@@ -61,6 +88,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
       board,
       modifiers: next.modifiers ?? [],
       conqueror: next.won ? GAUNTLET_CONQUEROR : null,
+      nightRewards,
     };
     game.gauntletRun = next.ended ? null : checkpointed;
   }
