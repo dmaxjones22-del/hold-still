@@ -1594,7 +1594,8 @@ export class HoldStillUI {
         : this._prepStage.mount(canvas, look);
       host.closest('[data-prep-root]')?.classList.add('hpr-full-stage');
       this._prepStage.setCamera?.(this.prepPanel || 'overview');
-      Promise.resolve(run).catch(() => {});
+      this._prepStage.resize?.();
+      Promise.resolve(run).then(() => this._prepStage?.resize?.()).catch(() => {});
       return;
     }
     if (this.screen === 'lobby') {
