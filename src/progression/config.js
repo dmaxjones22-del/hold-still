@@ -34,7 +34,7 @@ export function unlockAllEnabled() {
   return false;
 }
 
-export const PROFILE_VERSION = 6;
+export const PROFILE_VERSION = 7;
 export const PROFILE_STORAGE_KEY = 'holdStill.progression.profile.v1';
 export const MAX_LEVEL = 50;
 export const CHARM_SLOT_LEVEL = 15;

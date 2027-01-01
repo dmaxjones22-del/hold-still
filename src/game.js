@@ -8,6 +8,7 @@ import { ActiveItems, stockSpecials, useSelectedItem } from './items.js';
 import { tickSwings } from './itemUse.js';
 import { WorldEffects } from './worldEffects.js';
 import { ITEMS, isInventoryItem } from './inventory.js';
+import { fillStamina, staminaRatio } from './stamina.js';
 import { HeldView } from './heldView.js';
 import { FUSES_NEEDED, World } from './world.js';
 import { Objectives } from './objectives.js';
@@ -240,6 +241,7 @@ export class Game {
         ?? [])
       : (uiForCharms?.equippedCharms ?? []);
     applyCharmsToPlayer(this.player, this.weekly ? [] : equippedCharms);
+    fillStamina(this.player);
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
@@ -470,6 +472,9 @@ export class Game {
       player.update(dt, keys);
       this.heldView.update(dt);
       tickSalts(player, dt);
+      if (coop?.active && coop.isHost) {
+        for (const remote of coop.remotes?.values() ?? []) tickSalts(remote, dt);
+      }
       if (player.mirrorFor > 0) this.updateMirror(dt);
       if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
     }
@@ -562,7 +567,7 @@ export class Game {
           : 'You are down — wait for a revive';
       this.hud.update(dt, {
         battery: player.battery,
-        stamina: player.stamina,
+        stamina: staminaRatio(player),
         noise: this.loudness,
         installed: this.installed,
         carried: player.fuses,
@@ -604,7 +609,7 @@ export class Game {
     const prompt = this._coopPrompt || (inEarshot ? '' : this.promptFor(this.target));
     this.hud.update(dt, {
       battery: player.battery,
-      stamina: player.stamina,
+      stamina: staminaRatio(player),
       noise: this.loudness,
       installed: this.installed,
       carried: player.fuses,
@@ -895,8 +900,10 @@ export class Game {
       const { selected, current } = player.inventory;
       if (useSelectedItem(this)) {
         this.heldView.use();
-        coop?.reportUse(selected, current);
-        this.noteItemUse(player);
+        if (current !== 'flashlight') {
+          coop?.reportUse(selected, current);
+          this.noteItemUse(player);
+        }
       }
     }
   }
@@ -911,10 +918,11 @@ export class Game {
     const { player } = this;
     if (!player.toggleFlashlight()) {
       this.audio.denied();
-      return;
+      return false;
     }
     this.audio.click();
     this.playerNoise(NOISE.click);
+    return true;
   }
 
   interact() {
