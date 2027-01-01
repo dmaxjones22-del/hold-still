@@ -23,6 +23,7 @@ export const PERK_IDS = [
   'steadyHands',
   'lucky',
   'ironGut',
+  'nightbound',
 ];
 
 export const PERKS = {
@@ -122,6 +123,12 @@ export const PERKS = {
     upside: 'Better container loot',
     downside: 'Fewer containers',
   },
+  nightbound: {
+    id: 'nightbound',
+    name: 'Nightbound',
+    upside: 'Flashlight drains 15% slower',
+    downside: 'Sprint is a little slower',
+  },
   ironGut: {
     id: 'ironGut',
     name: 'Iron Gut',
@@ -160,6 +167,7 @@ const emptyMods = () => ({
   lootQualityMul: 1,
   lootCountMul: 1,
   containerSpawnMul: 1,
+  batteryDrainMul: 1,
   stimDurationMul: 1,
   stimCrashMul: 1,
   soulCandleDurationMul: 1,
@@ -252,6 +260,10 @@ export function buildPerkModifiers(ids) {
         mods.stimDurationMul *= 1.45;
         mods.stimCrashMul *= 1.7;
         break;
+      case 'nightbound':
+        mods.batteryDrainMul *= 0.85;
+        mods.sprintSpeedMul *= 0.94;
+        break;
       default:
         break;
     }
@@ -312,6 +324,7 @@ export function applyPerksToGame(game, perkIds) {
   const { player } = game;
   if (!player) return mods;
   player.perkMods = mods;
+  player.batteryDrainMul = mods.batteryDrainMul ?? 1;
   player.secondWindLeft = mods.secondWind ? 1 : 0;
   player.burstSealed = false;
   player.limp = false;

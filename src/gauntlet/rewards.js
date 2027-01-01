@@ -1,0 +1,259 @@
+// Gauntlet rewards: escalating night pay, milestone charms/cosmetics, Conqueror, badges.
+import { GAUNTLET_LEVELS } from './config.js';
+
+export const GAUNTLET_CHARMS = Object.freeze({
+  5: {
+    id: 'nightwatchBead',
+    name: 'Nightwatch Bead',
+    blurb: 'Sight-hunters and listeners notice you a little later. Same in every mode.',
+  },
+  10: {
+    id: 'saltKnot',
+    name: 'Salt Knot',
+    blurb: 'Spirits and cold have a harder time finding you. Same in every mode.',
+  },
+  15: {
+    id: 'stillwaterToken',
+    name: 'Stillwater Token',
+    blurb: 'Fakes show sooner and scent trails fade faster. Same in every mode.',
+  },
+});
+
+export const GAUNTLET_COSMETICS = Object.freeze({
+  5: { id: 'gauntlet_mask_ward', name: 'Ward Mask', slot: 'face', placeholder: true },
+  10: { id: 'gauntlet_jacket_night', name: 'Nightwatch Jacket', slot: 'jacket', placeholder: true },
+  15: { id: 'gauntlet_lens_ember', name: 'Ember Lens', slot: 'glasses', placeholder: true },
+});
+
+export const CONQUEROR_COSMETICS = Object.freeze([
+  { id: 'gauntlet_conqueror_mask', name: 'Conqueror Mask', slot: 'face', placeholder: true },
+  { id: 'gauntlet_conqueror_jacket', name: 'Conqueror Jacket', slot: 'jacket', placeholder: true },
+  { id: 'gauntlet_conqueror_hat', name: 'Conqueror Hood', slot: 'hat', placeholder: true },
+]);
+
+export const CONQUEROR_PERK = Object.freeze({
+  id: 'nightbound',
+  name: 'Nightbound',
+  upside: 'Flashlight drains 15% slower',
+  downside: 'Sprint is a little slower',
+});
+
+export const GAUNTLET_BADGES = Object.freeze({
+  depth_5: { id: 'depth_5', name: 'Fifth Night' },
+  depth_10: { id: 'depth_10', name: 'Tenth Night' },
+  depth_15: { id: 'depth_15', name: 'Fifteenth Night' },
+  depth_20: { id: 'depth_20', name: 'Gauntlet Conqueror' },
+  deathless_clear: { id: 'deathless_clear', name: 'Deathless Clear' },
+  solo_clear: { id: 'solo_clear', name: 'Solo Clear' },
+  party_conqueror: { id: 'party_conqueror', name: 'Party Conqueror' },
+});
+
+export const WEEKLY_DEPTH_COSMETICS = Object.freeze([
+  { id: 'weekly_depth_pin', name: 'Week Depth Pin', slot: 'neck', placeholder: true },
+  { id: 'weekly_depth_wrap', name: 'Week Depth Wrap', slot: 'arm', placeholder: true },
+  { id: 'weekly_depth_cap', name: 'Week Depth Cap', slot: 'hat', placeholder: true },
+  { id: 'weekly_depth_scarf', name: 'Week Depth Scarf', slot: 'neck', placeholder: true },
+]);
+
+export const GAUNTLET_EXCLUSIVE_CHARM_IDS = Object.freeze(Object.values(GAUNTLET_CHARMS).map((c) => c.id));
+export const GAUNTLET_EXCLUSIVE_COSMETIC_IDS = Object.freeze([
+  ...Object.values(GAUNTLET_COSMETICS).map((c) => c.id),
+  ...CONQUEROR_COSMETICS.map((c) => c.id),
+  ...WEEKLY_DEPTH_COSMETICS.map((c) => c.id),
+]);
+
+export function nightClearPayout(night) {
+  const n = Math.max(1, Math.min(GAUNTLET_LEVELS, Math.floor(Number(night) || 1)));
+  return {
+    night: n,
+    xp: 40 + n * 18 + n * n * 2,
+    marks: 12 + n * 6 + Math.floor(n * n * 0.6),
+  };
+}
+
+export function bestGauntletDepth(stats) {
+  return Math.max(
+    stats?.bestDepth?.solo || 0,
+    stats?.bestDepth?.duo || 0,
+    stats?.bestDepth?.squad || 0,
+  );
+}
+
+export function weeklyDepthCosmetic(week) {
+  const n = Math.max(1, Math.floor(Number(week) || 1));
+  return WEEKLY_DEPTH_COSMETICS[(n - 1) % WEEKLY_DEPTH_COSMETICS.length];
+}
+
+export function emptyGauntletRewardState() {
+  return {
+    badges: [],
+    title: '',
+    rewardedDepth: 0,
+    weeklyCosmetics: [],
+  };
+}
+
+export function cleanGauntletRewardState(raw) {
+  const base = emptyGauntletRewardState();
+  const allowed = new Set(Object.keys(GAUNTLET_BADGES));
+  const badges = [];
+  for (const id of Array.isArray(raw?.badges) ? raw.badges : []) {
+    if (allowed.has(id) && !badges.includes(id)) badges.push(id);
+  }
+  base.badges = badges;
+  base.title = raw?.title === 'Conqueror' || raw?.title === 'Gauntlet Conqueror' ? 'Conqueror' : '';
+  base.rewardedDepth = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(raw?.rewardedDepth) || 0)));
+  const weekly = [];
+  const weeklyIds = new Set(WEEKLY_DEPTH_COSMETICS.map((c) => c.id));
+  for (const id of Array.isArray(raw?.weeklyCosmetics) ? raw.weeklyCosmetics : []) {
+    if (weeklyIds.has(id) && !weekly.includes(id)) weekly.push(id);
+  }
+  base.weeklyCosmetics = weekly;
+  return base;
+}
+
+function addUnique(list, id) {
+  if (!id || list.includes(id)) return false;
+  list.push(id);
+  return true;
+}
+
+/** Unlock milestone charms, cosmetics, perk, title and badges from best depth. Does not pay XP. */
+export function reconcileGauntletUnlocks(profile) {
+  const stats = profile.gauntlet ?? {};
+  const rewards = cleanGauntletRewardState(stats);
+  const depth = bestGauntletDepth(stats);
+  const charms = [...(profile.unlockedCharms ?? [])];
+  const cosmetics = [...(profile.unlockedCosmetics ?? [])];
+  const perks = [...(profile.unlockedPerks ?? [])];
+  for (const mark of [5, 10, 15]) {
+    if (depth < mark) continue;
+    addUnique(rewards.badges, `depth_${mark}`);
+    addUnique(charms, GAUNTLET_CHARMS[mark].id);
+    addUnique(cosmetics, GAUNTLET_COSMETICS[mark].id);
+  }
+  if (depth >= 20 || stats.conqueror) {
+    addUnique(rewards.badges, 'depth_20');
+    for (const piece of CONQUEROR_COSMETICS) addUnique(cosmetics, piece.id);
+    addUnique(perks, CONQUEROR_PERK.id);
+    rewards.title = 'Conqueror';
+    if ((stats.fullClears?.solo || 0) > 0 || (stats.bestDepth?.solo || 0) >= 20) {
+      addUnique(rewards.badges, 'solo_clear');
+    }
+  }
+  profile.unlockedCharms = charms;
+  profile.unlockedCosmetics = cosmetics;
+  profile.unlockedPerks = perks;
+  profile.gauntlet = { ...stats, ...rewards };
+  return profile;
+}
+
+/**
+ * Grant one cleared night. Safe to call again for the same depth: currency pays once.
+ * Death does not claw back nights already banked.
+ */
+export function grantGauntletNightRewards(store, {
+  depth, players = 1, died = false, won = false, paidThrough = 0,
+} = {}) {
+  const night = Math.max(0, Math.floor(Number(depth) || 0));
+  if (!store || night < 1) return { paid: null, unlocks: [] };
+  const d = store.stored();
+  const rewards = cleanGauntletRewardState(d.gauntlet);
+  const unlocks = [];
+  let paid = null;
+  paidThrough = Math.max(0, Math.floor(Number(paidThrough) || 0));
+  if (night > paidThrough) {
+    paid = nightClearPayout(night);
+    d.xp += paid.xp;
+    d.marks += paid.marks;
+    rewards.rewardedDepth = Math.max(rewards.rewardedDepth, night);
+  }
+  const beforeCharms = new Set(d.unlockedCharms ?? []);
+  const beforeCosmetics = new Set(d.unlockedCosmetics ?? []);
+  d.gauntlet = { ...(d.gauntlet ?? {}), ...rewards };
+  reconcileGauntletUnlocks(d);
+  if (won) {
+    const badges = [...(d.gauntlet.badges ?? [])];
+    if (!died) addUnique(badges, 'deathless_clear');
+    if ((players || 1) <= 1) addUnique(badges, 'solo_clear');
+    if ((players || 1) > 1) addUnique(badges, 'party_conqueror');
+    d.gauntlet.badges = badges;
+    d.gauntlet.title = 'Conqueror';
+  }
+  for (const id of d.unlockedCharms ?? []) {
+    if (!beforeCharms.has(id)) unlocks.push({ kind: 'charm', id });
+  }
+  for (const id of d.unlockedCosmetics ?? []) {
+    if (!beforeCosmetics.has(id)) unlocks.push({ kind: 'cosmetic', id });
+  }
+  store.save(d, { asStored: true });
+  return { paid, unlocks, badges: d.gauntlet.badges, title: d.gauntlet.title };
+}
+
+export function grantWeeklyDepthCosmetic(profile, week) {
+  const piece = weeklyDepthCosmetic(week);
+  const cosmetics = [...(profile.unlockedCosmetics ?? [])];
+  addUnique(cosmetics, piece.id);
+  const rewards = cleanGauntletRewardState(profile.gauntlet);
+  addUnique(rewards.weeklyCosmetics, piece.id);
+  profile.unlockedCosmetics = cosmetics;
+  profile.gauntlet = { ...(profile.gauntlet ?? {}), ...rewards };
+  return piece;
+}
+
+/** Drop exclusive unlocks the stored depth cannot justify, unless the cloud save already had them. */
+export function sanitizeGauntletRewards(incoming, existing = null) {
+  const next = incoming;
+  const had = existing ?? { unlockedCharms: [], unlockedCosmetics: [], unlockedPerks: [], gauntlet: {} };
+  const depth = Math.max(bestGauntletDepth(next.gauntlet), bestGauntletDepth(had.gauntlet));
+  const conquered = !!(next.gauntlet?.conqueror || had.gauntlet?.conqueror || depth >= 20);
+  const keepCharm = (id) => {
+    if (!GAUNTLET_EXCLUSIVE_CHARM_IDS.includes(id)) return true;
+    if ((had.unlockedCharms ?? []).includes(id)) return true;
+    if (id === GAUNTLET_CHARMS[5].id) return depth >= 5;
+    if (id === GAUNTLET_CHARMS[10].id) return depth >= 10;
+    if (id === GAUNTLET_CHARMS[15].id) return depth >= 15;
+    return false;
+  };
+  const weeklyOwned = new Set([
+    ...(had.gauntlet?.weeklyCosmetics ?? []),
+    ...(had.unlockedCosmetics ?? []).filter((id) => WEEKLY_DEPTH_COSMETICS.some((c) => c.id === id)),
+  ]);
+  const keepCosmetic = (id) => {
+    if (!GAUNTLET_EXCLUSIVE_COSMETIC_IDS.includes(id)) return true;
+    if ((had.unlockedCosmetics ?? []).includes(id)) return true;
+    if (WEEKLY_DEPTH_COSMETICS.some((c) => c.id === id)) {
+      return existing ? weeklyOwned.has(id) : true;
+    }
+    if (id === GAUNTLET_COSMETICS[5].id) return depth >= 5;
+    if (id === GAUNTLET_COSMETICS[10].id) return depth >= 10;
+    if (id === GAUNTLET_COSMETICS[15].id) return depth >= 15;
+    if (CONQUEROR_COSMETICS.some((c) => c.id === id)) return conquered;
+    return false;
+  };
+  next.unlockedCharms = (next.unlockedCharms ?? []).filter(keepCharm);
+  next.unlockedCosmetics = (next.unlockedCosmetics ?? []).filter(keepCosmetic);
+  if (!conquered && !(had.unlockedPerks ?? []).includes(CONQUEROR_PERK.id)) {
+    next.unlockedPerks = (next.unlockedPerks ?? []).filter((id) => id !== CONQUEROR_PERK.id);
+  }
+  const rewards = cleanGauntletRewardState(next.gauntlet);
+  if (!conquered && had.gauntlet?.title !== 'Conqueror') rewards.title = '';
+  next.gauntlet = { ...(next.gauntlet ?? {}), ...rewards };
+  return next;
+}
+
+export function listGauntletRewardCatalog() {
+  return {
+    nights: Array.from({ length: GAUNTLET_LEVELS }, (_, i) => nightClearPayout(i + 1)),
+    charms: GAUNTLET_CHARMS,
+    cosmetics: GAUNTLET_COSMETICS,
+    conqueror: {
+      cosmetics: CONQUEROR_COSMETICS,
+      perk: CONQUEROR_PERK,
+      title: 'Conqueror',
+      partyBadge: GAUNTLET_BADGES.party_conqueror,
+    },
+    badges: GAUNTLET_BADGES,
+    weekly: WEEKLY_DEPTH_COSMETICS,
+  };
+}

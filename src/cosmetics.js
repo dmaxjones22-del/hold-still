@@ -124,6 +124,30 @@ for (const item of catalog.items) {
   COSMETICS[spec.id] = spec;
 }
 
+function placeholderCosmetic(id, slot, name, baseId) {
+  const base = COSMETICS[baseId];
+  if (!base) return;
+  COSMETICS[id] = {
+    ...base,
+    id,
+    slot,
+    name: `${name} (placeholder)`,
+    placeholder: true,
+    unlock: { type: 'gauntlet' },
+  };
+}
+
+placeholderCosmetic('gauntlet_mask_ward', 'face', 'Ward Mask', 'face_dust_mask');
+placeholderCosmetic('gauntlet_jacket_night', 'jacket', 'Nightwatch Jacket', 'jacket_survivor');
+placeholderCosmetic('gauntlet_lens_ember', 'glasses', 'Ember Lens', 'glasses_round');
+placeholderCosmetic('gauntlet_conqueror_mask', 'face', 'Conqueror Mask', 'face_gas_mask');
+placeholderCosmetic('gauntlet_conqueror_jacket', 'jacket', 'Conqueror Jacket', 'jacket_survivor');
+placeholderCosmetic('gauntlet_conqueror_hat', 'hat', 'Conqueror Hood', 'hat_beanie');
+placeholderCosmetic('weekly_depth_pin', 'neck', 'Week Depth Pin', 'neck_none');
+placeholderCosmetic('weekly_depth_wrap', 'arm', 'Week Depth Wrap', 'arm_none');
+placeholderCosmetic('weekly_depth_cap', 'hat', 'Week Depth Cap', 'hat_beanie');
+placeholderCosmetic('weekly_depth_scarf', 'neck', 'Week Depth Scarf', 'neck_none');
+
 for (const [id, dye] of Object.entries(JACKET_DYE)) {
   const base = COSMETICS.jacket_survivor;
   COSMETICS[id] = {
@@ -217,6 +241,9 @@ export function cosmeticUnlockOk(profile, id, { unlockAll = false } = {}) {
     if (level < (u.level ?? 1)) return { ok: false, reason: 'level', need: u.level };
     if ((profile?.marks ?? 0) < u.marks) return { ok: false, reason: 'marks', need: u.marks };
     return { ok: true, cost: u.marks };
+  }
+  if (u.type === 'gauntlet') {
+    return { ok: false, reason: 'gauntlet' };
   }
   if (u.type === 'conquer') {
     const trophy = Object.values(TROPHY_DEFS).find((t) => t.unlocks === id);

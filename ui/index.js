@@ -709,7 +709,9 @@ export class HoldStillUI {
         ? '<p class="lede">Reach and escape night ' + GAUNTLET_LEVELS + '. Full missions. Items carry. Dead co-op players are out until the run ends. Challenges grant no extra items.</p>'
         : '<p class="lede">Unlocks after you clear campaign chapter 20.</p>') +
       '<section class="panel coop-card"><div class="eyebrow">Best depth</div><p>Solo ' + depth +
-      ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p></section>' +
+      ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p>' +
+      (snap.gauntlet?.title ? '<p><b>Title:</b> ' + esc(snap.gauntlet.title) + '</p>' : '') +
+      '<p class="muted">Badges: ' + ((snap.gauntlet?.badges ?? []).length ? esc((snap.gauntlet.badges ?? []).join(', ')) : 'none yet') + '</p></section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
       (open ? (
         (resume ? btn('resume-gauntlet', 'Continue Gauntlet · night ' + ((snap.gauntletRun.index || 0) + 1), 'primary large', 'data-autofocus') : '') +

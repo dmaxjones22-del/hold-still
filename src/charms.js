@@ -14,6 +14,9 @@ export const CHARM_IDS = [
   'veiledLocket',
   'duskCloak',
   'lastBreath',
+  'nightwatchBead',
+  'saltKnot',
+  'stillwaterToken',
 ];
 
 export const CHARMS = {
@@ -90,6 +93,33 @@ export const CHARMS = {
     weight: 6,
     depth: 0.92,
   },
+  nightwatchBead: {
+    id: 'nightwatchBead',
+    name: 'Nightwatch Bead',
+    idea: 'gauntlet',
+    blurb: 'Sight-hunters and listeners notice you a little later. Same in every mode.',
+    weight: 0,
+    depth: 1,
+    gauntletOnly: true,
+  },
+  saltKnot: {
+    id: 'saltKnot',
+    name: 'Salt Knot',
+    idea: 'gauntlet',
+    blurb: 'Spirits and cold have a harder time finding you. Same in every mode.',
+    weight: 0,
+    depth: 1,
+    gauntletOnly: true,
+  },
+  stillwaterToken: {
+    id: 'stillwaterToken',
+    name: 'Stillwater Token',
+    idea: 'gauntlet',
+    blurb: 'Fakes show sooner and scent trails fade faster. Same in every mode.',
+    weight: 0,
+    depth: 1,
+    gauntletOnly: true,
+  },
 };
 
 export function cleanCharmId(value) {
@@ -147,6 +177,19 @@ export function buildCharmModifiers(ids) {
       case 'lastBreath':
         mods.lastBreath = true;
         break;
+      case 'nightwatchBead':
+        mods.sense.sight *= 0.94;
+        mods.sense.hearing *= 0.9;
+        break;
+      case 'saltKnot':
+        mods.sense.soul *= 0.78;
+        mods.sense.cold *= 0.82;
+        break;
+      case 'stillwaterToken':
+        mods.sense.deception *= 0.78;
+        mods.sense.scent *= 0.85;
+        mods.trailFadeMul *= 1.25;
+        break;
       default:
         break;
     }
@@ -188,13 +231,14 @@ export function pickCharmForSpot({ difficulty = 0.4, risk = 0.3, rng = Math.rand
   const depth = Math.max(0, Math.min(1, difficulty));
   const pool = [];
   for (const charm of Object.values(CHARMS)) {
+    if (charm.gauntletOnly) continue;
     const depthOk = depth + 0.08 >= charm.depth || charm.depth < 0.25;
     const riskOk = risk + 0.15 >= charm.depth * 0.7 || charm.weight >= 50;
     if (!depthOk && !riskOk) continue;
     const boost = depth >= charm.depth ? 1 + (depth - charm.depth) : 0.28;
     pool.push({ id: charm.id, w: charm.weight * boost });
   }
-  const list = pool.length ? pool : Object.values(CHARMS).map((c) => ({ id: c.id, w: c.weight }));
+  const list = pool.length ? pool : Object.values(CHARMS).filter((c) => !c.gauntletOnly).map((c) => ({ id: c.id, w: c.weight }));
   const total = list.reduce((s, x) => s + x.w, 0);
   let n = rng() * total;
   for (const row of list) {

@@ -10,10 +10,10 @@ export const MAP_IDS = [...new Set(CHAPTERS.map((ch) => ch.mapId))];
 
 export const GAUNTLET_CONQUEROR = {
   badgeId: 'gauntlet_conqueror',
-  // TODO: owner picks the real exclusive cosmetic and charm slot.
-  cosmeticSlot: 'gauntlet_exclusive',
-  charmSlot: 'gauntlet_charm',
-  title: 'Gauntlet Conqueror',
+  title: 'Conqueror',
+  perkId: 'nightbound',
+  cosmetics: ['gauntlet_conqueror_mask', 'gauntlet_conqueror_jacket', 'gauntlet_conqueror_hat'],
+  partyBadge: 'party_conqueror',
 };
 
 /** 1–5: no Strays. Cap then rises toward the end. */

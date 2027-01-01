@@ -22,6 +22,7 @@ import {
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
 import { CHAPTER_COUNT, cleanCompletedChapters } from '../campaign/progress.js';
 import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
+import { reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -137,6 +138,8 @@ export function migrateProfile(raw) {
   p.completedChapters = cleanCompletedChapters(p.completedChapters);
   p.gauntlet = cleanGauntletStats(p.gauntlet);
   p.gauntletRun = persistableGauntletSave(p.gauntletRun);
+  reconcileGauntletUnlocks(p);
+  sanitizeGauntletRewards(p);
   p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
   p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
@@ -238,6 +241,10 @@ export function mergeProfiles(local, remote) {
         squad: Math.max(a.gauntlet?.fullClears?.squad || 0, b.gauntlet?.fullClears?.squad || 0),
       },
       conqueror: !!(a.gauntlet?.conqueror || b.gauntlet?.conqueror),
+      badges: [...new Set([...(a.gauntlet?.badges ?? []), ...(b.gauntlet?.badges ?? [])])],
+      title: a.gauntlet?.title || b.gauntlet?.title || '',
+      rewardedDepth: Math.max(a.gauntlet?.rewardedDepth || 0, b.gauntlet?.rewardedDepth || 0),
+      weeklyCosmetics: [...new Set([...(a.gauntlet?.weeklyCosmetics ?? []), ...(b.gauntlet?.weeklyCosmetics ?? [])])],
     }),
     weeklyBadges: [...new Set([...(a.weeklyBadges ?? []), ...(b.weeklyBadges ?? [])])],
     weeklyTrophies: [...new Set([...(a.weeklyTrophies ?? []), ...(b.weeklyTrophies ?? [])])],

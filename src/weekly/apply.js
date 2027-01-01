@@ -32,7 +32,7 @@ export function applyWeeklyPlayerMods(game) {
     perk.footstepNoiseMul = (Number(perk.footstepNoiseMul) > 0 ? perk.footstepNoiseMul : 1) * 1.2;
   }
   if (!game.player) return;
-  if (mods.has('fadingLight')) game.player.batteryDrainMul = 1.3;
+  if (mods.has('fadingLight')) game.player.batteryDrainMul = (game.player.batteryDrainMul ?? 1) * 1.3;
   if (mods.has('blackout')) {
     game.player.flashlightLocked = true;
     game.player.flashlightOn = false;

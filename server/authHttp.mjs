@@ -3,6 +3,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { SlidingWindow } from './limits.mjs';
 import { cleanUsername, hashPassword, verifyPassword } from './accounts.mjs';
 import { mergeProfiles, migrateProfile } from '../src/progression/profile.js';
+import { grantWeeklyDepthCosmetic, sanitizeGauntletRewards } from '../src/gauntlet/rewards.js';
+import { rankWeeklyEntries } from '../src/weekly/leaderboard.js';
 import { scoreStoreFromAccounts } from './scores.mjs';
 import { weekNumber, weeklyRunPlan, modifiersForWeek } from '../src/weekly/week.js';
 import { awardTop10 } from '../src/weekly/leaderboard.js';
@@ -172,6 +174,7 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
           let profile = migrateProfile(body.profile ?? body);
           // Never let a buggy or stale client wipe a better cloud save (XP only goes up).
           if (profile.xp < existing.xp) profile = mergeProfiles(existing, profile);
+          profile = sanitizeGauntletRewards(profile, existing);
           const ok = await accountStore.saveProfile(accountId, profile);
           if (!ok) return sendJson(res, 500, { error: 'Could not save' }, origin);
           return sendJson(res, 200, { username: user.username, profile }, origin);
@@ -211,6 +214,12 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
           week: body.week || weekNumber(),
         });
         const rows = await scores.listWeekly(result.kept.week, result.kept.board);
+        const ranked = rankWeeklyEntries(rows);
+        if (ranked[0] && Number(ranked[0].accountId) === Number(accountId)) {
+          const profile = migrateProfile(user.profile);
+          grantWeeklyDepthCosmetic(profile, result.kept.week);
+          await accountStore.saveProfile(accountId, profile);
+        }
         return sendJson(res, 200, { ...result, top10: awardTop10(result.kept.week, rows) }, origin);
       }
 

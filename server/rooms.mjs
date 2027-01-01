@@ -35,10 +35,12 @@ const cleanSetting = (value, fallback) => (typeof value === 'string' && /^[a-z0-
 const PERK_IDS = new Set([
   'lightFeet', 'deepLungs', 'strongArm', 'nightEyes', 'quickHands', 'fieldMedic', 'keenEars', 'secondWind',
   'packRat', 'featherweight', 'faintSoul', 'coldBlooded', 'scentless', 'sureSwing', 'steadyHands', 'lucky', 'ironGut',
+  'nightbound',
 ]);
 const CHARM_IDS = new Set([
   'rabbitsFoot', 'owlFeather', 'driedLavender', 'crackedLens', 'emberStone',
   'leadCoin', 'veiledLocket', 'duskCloak', 'lastBreath',
+  'nightwatchBead', 'saltKnot', 'stillwaterToken',
 ]);
 // Valid ids only — no owned/level lock (TEST_MAXED_PROFILE is a client read overlay).
 const cleanPerk = (value) => (typeof value === 'string' && PERK_IDS.has(value) ? value : null);

@@ -8,6 +8,7 @@ import { applyCleanEscapes, isCleanEscape, matchThreatKinds } from '../trophies.
 import { chapterById, shouldUnlockChapterOnResult } from '../campaign/progress.js';
 import { boardForPlayers, GAUNTLET_CONQUEROR } from '../gauntlet/config.js';
 import { clearGauntletLevel, markGauntletCheckpoint, persistableGauntletSave } from '../gauntlet/run.js';
+import { grantGauntletNightRewards } from '../gauntlet/rewards.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -54,9 +55,21 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
       next.inventory = stripFlashlightFromList(game.player.inventory.slots.filter(Boolean));
     }
     if (game.player?.battery != null) next.battery = game.player.battery;
+    let nightRewards = null;
+    next.rewardedDepth = result.escaped ? next.depth : (game.gauntletRun?.rewardedDepth || 0);
     const checkpointed = next.ended ? next : markGauntletCheckpoint(next);
-    store.saveGauntletRun(next.ended ? null : persistableGauntletSave(checkpointed));
     store.recordGauntletDepth(board, next.depth, !!next.won);
+    if (result.escaped) {
+      const selfDead = !!(game.coop?.active && game.coop.dead);
+      nightRewards = grantGauntletNightRewards(store, {
+        depth: next.depth,
+        players: next.players || players,
+        died: selfDead || deadIds.length > 0,
+        won: !!next.won,
+        paidThrough: game.gauntletRun?.rewardedDepth || 0,
+      });
+    }
+    store.saveGauntletRun(next.ended ? null : persistableGauntletSave(checkpointed));
     summary.gauntlet = {
       depth: next.depth,
       ended: next.ended,
@@ -65,6 +78,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
       board,
       modifiers: next.modifiers ?? [],
       conqueror: next.won ? GAUNTLET_CONQUEROR : null,
+      nightRewards,
     };
     game.gauntletRun = next.ended ? null : checkpointed;
   }

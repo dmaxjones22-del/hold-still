@@ -22,7 +22,7 @@ export function emptyGauntletStats() {
 
 export function cleanGauntletStats(raw) {
   const base = emptyGauntletStats();
-  if (!raw || typeof raw !== 'object') return base;
+  if (!raw || typeof raw !== 'object') return { ...base, badges: [], title: '', rewardedDepth: 0, weeklyCosmetics: [] };
   for (const board of ['solo', 'duo', 'squad']) {
     const d = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(raw.bestDepth?.[board]) || 0)));
     const c = Math.max(0, Math.floor(Number(raw.fullClears?.[board]) || 0));
@@ -30,6 +30,14 @@ export function cleanGauntletStats(raw) {
     base.fullClears[board] = c;
   }
   base.conqueror = raw.conqueror === true;
+  const badges = [];
+  for (const id of Array.isArray(raw.badges) ? raw.badges : []) {
+    if (typeof id === 'string' && id.length <= 32 && !badges.includes(id)) badges.push(id);
+  }
+  base.badges = badges;
+  base.title = raw.title === 'Conqueror' || raw.title === 'Gauntlet Conqueror' ? 'Conqueror' : '';
+  base.rewardedDepth = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(raw.rewardedDepth) || 0)));
+  base.weeklyCosmetics = Array.isArray(raw.weeklyCosmetics) ? raw.weeklyCosmetics.map(String).slice(0, 40) : [];
   return base;
 }
 
@@ -42,6 +50,10 @@ export function recordGauntletDepth(stats, { board, depth, escapedLevel100 }) {
     next.fullClears[b] += 1;
     next.conqueror = true;
   }
+  next.badges = [...(stats?.badges ?? next.badges ?? [])];
+  next.title = stats?.title || next.title || '';
+  next.rewardedDepth = stats?.rewardedDepth || next.rewardedDepth || 0;
+  next.weeklyCosmetics = [...(stats?.weeklyCosmetics ?? next.weeklyCosmetics ?? [])];
   return next;
 }
 
@@ -127,6 +139,7 @@ export function persistableGauntletSave(run) {
     activeMs: run.activeMs || 0,
     alive: [...(run.alive ?? [])],
     inventory: [...(run.inventory ?? [])].filter((kind) => kind && kind !== 'flashlight'),
+    rewardedDepth: Math.max(0, Math.floor(Number(run.rewardedDepth) || 0)),
     battery: Number.isFinite(run.battery) ? run.battery : 1,
     ended: false,
     won: false,

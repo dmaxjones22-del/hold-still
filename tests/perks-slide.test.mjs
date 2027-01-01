@@ -11,8 +11,8 @@ const SPRINT_STEP_NOISE = 35;
 const LUNG_DRAIN = 0.22;
 
 describe('perks', () => {
-  it('defines seventeen perks with upsides and downsides', () => {
-    assert.equal(Object.keys(PERKS).length, 17);
+  it('defines eighteen perks with upsides and downsides', () => {
+    assert.equal(Object.keys(PERKS).length, 18);
     for (const perk of Object.values(PERKS)) {
       assert.ok(perk.name && perk.upside && perk.downside);
     }
