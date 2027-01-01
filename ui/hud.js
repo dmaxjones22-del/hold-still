@@ -168,7 +168,7 @@ export class GameHud {
       '<form class="hud-chat-form" data-chat-form hidden><label class="sr-only" for="hs-chat-game">Team message</label>' +
       '<input id="hs-chat-game" maxlength="80" autocomplete="off" placeholder="Ping the team…"><button class="btn small" type="submit">Send</button></form></div>' +
       '<div class="hud-bottom-center hud-zone"><div class="hud-captions" data-h="captions" aria-live="polite"></div>' +
-      '<div class="hud-message" data-h="message" role="status"></div><div data-h="inventory"></div></div>' +
+      '<div class="hud-message" data-h="message" role="status"></div><div class="hud-inventory" data-h="inventory"></div></div>' +
       '<section class="hud-meters hud-zone" aria-label="Player status"><div data-h="stance" class="stance"></div>' +
       [['battery','Light','light'],['stamina','Breath','breath'],['lungs','Lungs','breath'],['noise','Noise','noise']].map(([id,label,icon]) =>
         '<div class="meter meter-' + id + '" data-meter="' + id + '">' + ico(icon) + '<span class="meter-name">' + label + '</span>' +
@@ -388,7 +388,7 @@ export class GameHud {
       hiding: ['Hidden in locker', 'Stay still'], adrenaline: ['Adrenaline', 'Fast and loud'],
       downed: ['Down', 'Waiting for revive'],
     }[s.localStatus === 'downed' ? 'downed' : s.stance] ?? ['Still', ''];
-    this.put('stance', '<span class="stance-dot"></span><b>' + stance[0] + '</b><span>' + (s.exhausted ? 'Out of breath' : stance[1]) + '</span>');
+    this.put('stance', '<span class="stance-dot"></span><b>' + stance[0] + '</b><span class="stance-note">' + (s.exhausted ? 'Out of breath' : stance[1]) + '</span>');
 
     for (const id of ['battery','stamina','lungs','noise']) {
       const m = this.root.querySelector('[data-meter="' + id + '"]');
@@ -424,12 +424,12 @@ export class GameHud {
       (s.adrenaline > 0 ? '<div class="adrenaline">' + ico('adrenaline') + ' Adrenaline <b>' + (Math.ceil(s.adrenaline * 10) / 10).toFixed(1) + 's</b></div>' : '') +
       '<div class="inventory" aria-label="Inventory">' + Array.from({length:flashlightIndex}, (_,i) => {
         const item = known(slots[i]);
-        return '<div class="slot ' + (i === selected ? 'selected' : '') + ' ' + (item ? '' : 'empty') + '" data-item="' + (item ? slots[i] : '') + '" aria-label="Slot ' + (i+1) + ': ' + (item ? item.label + (uses(i) ? ', ' + uses(i) + ' left' : '') : 'Empty') + '">' +
-          '<span class="slot-key">' + esc(set.label('slot' + i)) + '</span>' + (item ? ico(slots[i]) : '<span class="empty-mark">—</span>') +
+        return '<div class="slot slot-item ' + (i === selected ? 'selected' : '') + ' ' + (item ? '' : 'empty') + '" data-item="' + (item ? slots[i] : '') + '" aria-label="Slot ' + (i+1) + ': ' + (item ? item.label + (uses(i) ? ', ' + uses(i) + ' left' : '') : 'Empty') + '">' +
+          '<span class="slot-key">' + esc(set.label('slot' + i)) + '</span>' + (item ? ico(slots[i]) : '<span class="empty-mark" aria-hidden="true"></span>') +
           (item && uses(i) ? '<span class="slot-uses">×' + uses(i) + '</span>' : '') +
           '<span class="slot-label">' + (item ? item.label : 'Empty') + '</span></div>';
       }).join('') +
-      '<div class="slot slot-flashlight ' + (holdingFlashlight ? 'selected' : '') + '" data-item="flashlight" aria-label="Flashlight slot: ' + (s.flashlightOn ? 'On' : 'Off') + '">' +
+      '<div class="slot slot-flashlight ' + (holdingFlashlight ? 'selected' : '') + (s.flashlightOn ? ' is-on' : ' is-off') + '" data-item="flashlight" aria-label="Flashlight slot: ' + (s.flashlightOn ? 'On' : 'Off') + '">' +
         '<span class="slot-key">' + esc(set.label('slotFlashlight')) + '</span>' + ico('light') +
         '<span class="slot-label">Flashlight</span></div></div>' +
       (v.showHints ? '<div class="inventory-help">' + (current ? esc(current.description) + ' <span>·</span> ' + useKeys + (holdingFlashlight ? ' toggle' : ' use') : 'Pick up items with ' + k('interact')) + '</div>' : ''));
