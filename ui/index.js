@@ -150,6 +150,16 @@ export class HoldStillUI {
       this.applySettings();
       if (changed === 'fullscreen') this.applyFullscreen(values.fullscreen);
       this.emit('settings', { values, changed });
+      // A setting can be forced back off after the click, for example when mic permission is refused.
+      if (this.screen === 'settings' && changed) {
+        const sw = this.view.querySelector(`[data-setting="${changed}"][role="switch"]`);
+        if (sw) {
+          const on = values[changed] === true;
+          sw.setAttribute('aria-checked', String(on));
+          const text = sw.querySelector('.switch-text');
+          if (text) text.textContent = on ? 'On' : 'Off';
+        }
+      }
       const saved = this.view.querySelector('[data-saved]');
       if (saved) saved.textContent = this.settings.persisted ? 'Changes saved automatically' : 'Storage unavailable — changes last for this session';
     });
