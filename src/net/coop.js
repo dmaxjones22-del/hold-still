@@ -34,6 +34,9 @@ import {
   BLEED_SECONDS, SAVE_STUN_SECONDS, contactTime, downedNoiseRadius, killClipDuration,
   knockKillerBack, reviveDuration, rollKillSave,
 } from '../killSave.js';
+import { isSignalKind } from '../signals.js';
+import { HAND_RANGE, canShareItem } from '../share.js';
+import { MIC_MAX_RADIUS, micReport } from '../micNoise.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
 import { resolveAnimatedSurvivorClip } from '../models/animatedClips.js';
@@ -236,6 +239,11 @@ export class CoopSession {
           hungTrophies: info?.hungTrophies, profile: { cleanEscapes: info?.cleanEscapes ?? {} },
         });
         applyRemoteLoadout(remote, loadouts[id] ?? rosterLoadout ?? []);
+        const slots = this.game.perkMods?.inventorySlots ?? remote.inventory.length;
+        while (remote.inventory.length < slots) {
+          remote.inventory.push(null);
+          remote.charges.push(null);
+        }
         const extra = chapterById(this.game.campaignChapter)?.extraItem;
         if (extra) applyRemoteLoadout(remote, [extra]);
         remote.handicapSenseMul = this.game.handicap?.senseMul ?? 1;
@@ -558,6 +566,8 @@ export class CoopSession {
       } : null,
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
+      signals: game.signals.snapshot(),
+      drops: game.drops.snapshot(),
       mapId: game.level.map?.id ?? 'original',
       mapSeed: game.level.map?.seed ?? this.settings?.mapSeed ?? null,
       teamTainted: !!game.runStats?.teamTainted,
@@ -601,6 +611,8 @@ export class CoopSession {
     });
     applyContainerSnapshot(game.world, state.containers);
     game.activeItems.mirror(state.activeItems);
+    game.signals.apply(state.signals, game.level);
+    game.drops.apply(state.drops);
     if (state.installed !== game.installed) {
       game.installed = state.installed;
       game.world.setInstalledFuses(state.installed);
@@ -866,6 +878,7 @@ export class CoopSession {
     const { world, level } = this.game;
     const item = world.items.indexOf(target);
     if (item >= 0) this._request('interact', { what: 'item', index: item });
+    else if (target.kind === 'drop') this._request('interact', { what: 'drop', index: target.id });
     else if (target.kind === 'container') return false;
     else if (target.kind === 'locker') this._request('interact', { what: 'locker', index: level.lockers.indexOf(target.locker) });
     else this._request('interact', { what: target.kind, index: target.index ?? 0 });
@@ -888,11 +901,30 @@ export class CoopSession {
     return true;
   }
 
+  reportPing(kind) {
+    if (this.active && !this.isHost && isSignalKind(kind)) this._request('ping', { kind });
+  }
+
+  reportDrop(slot, kind) {
+    if (this.active && !this.isHost) this._request('drop', { slot, kind });
+  }
+
+  reportHand(to, slot, kind) {
+    if (this.active && !this.isHost) this._request('hand', { to, slot, kind });
+  }
+
+  reportMic(level) {
+    if (!this.active || this.isHost) return;
+    const report = micReport(level);
+    if (report) this.net.action('mic', report);
+  }
+
   // ---------------------------------------------------------------- host: requests from clients
 
   _hostHandleAction(fromId, action, data) {
     const remote = this.remotes.get(fromId);
     if (!remote || this.game.mode !== 'playing') return;
+    data = data && typeof data === 'object' ? data : {};
     if (Number.isInteger(data.seq)) remote.ack = Math.max(remote.ack, data.seq);
     if (!remote.living || this.grabs.has(fromId)) return;
     const now = performance.now();
@@ -911,7 +943,60 @@ export class CoopSession {
       remote.noiseReadyAt = now + NOISE_INTERVAL_MS;
       // Always from where they stand. Thrown gear is handled by the host in _hostUse.
       this.game.makeNoise(remote.at.x, remote.at.z, Math.min(data.radius, LOUDEST_STEP));
+    } else if (action === 'mic') {
+      this._hostMic(remote, data, now);
+    } else if (action === 'ping') {
+      this._hostPing(remote, data, now);
+    } else if (action === 'drop') {
+      this._hostDrop(remote, data);
+    } else if (action === 'hand') {
+      this._hostHand(remote, data);
     }
+  }
+
+  _hostMic(remote, data, now) {
+    const report = micReport(data.level);
+    if (!report || now < (remote.micReadyAt ?? 0)) return;
+    remote.micReadyAt = now + 100;
+    if (!(report.level > 0)) return;
+    const radius = report.level * MIC_MAX_RADIUS;
+    const mul = remote.perkMods?.outgoingNoiseMul ?? 1;
+    this.game.makeNoise(remote.at.x, remote.at.z, Math.min(MIC_MAX_RADIUS, radius * mul));
+  }
+
+  _hostPing(remote, data, now) {
+    if (!isSignalKind(data.kind) || remote.hidden) return;
+    if (!this.game.signals.canSend(remote.id, now)) return;
+    this.game.signals.markSent(remote.id, now);
+    this.game._placeSignal(remote.id, data.kind, {
+      x: remote.at.x, z: remote.at.z, yaw: remote.yaw, pitch: remote.pitch, eye: remote.eye,
+    }, remote.name);
+  }
+
+  _hostDrop(remote, data) {
+    if (remote.hidden) return;
+    const slot = data.slot;
+    if (!Number.isInteger(slot) || remote.inventory[slot] !== data.kind || !canShareItem(data.kind)) return;
+    this.game._dropFrom(
+      { x: remote.at.x, z: remote.at.z, yaw: remote.yaw, id: remote.id },
+      remote,
+      slot,
+    );
+  }
+
+  _hostHand(remote, data) {
+    if (remote.hidden) return;
+    const slot = data.slot;
+    if (!Number.isInteger(slot) || remote.inventory[slot] !== data.kind || !canShareItem(data.kind)) return;
+    const targetId = data.to;
+    let receiver = null;
+    if (targetId === this.playerId) receiver = this.game.player;
+    else receiver = this.remotes.get(targetId);
+    if (!receiver || receiver.dead || receiver.escaped || receiver.downed) return;
+    const at = receiver.at ?? receiver;
+    const reach = this.game.level?.gap ? this.game.level.gap(remote.at, at) : between(remote.at, at);
+    if (reach > HAND_RANGE + 1) return;
+    this.game._handFrom(remote, remote, slot, receiver);
   }
 
   /** Host queues a compact hit (thrown item / salts cloud) for guests. */
@@ -923,6 +1008,7 @@ export class CoopSession {
     const { world, level, objectives } = this.game;
     if (!Number.isInteger(index)) return null;
     if (what === 'item') return world.items[index] ?? null;
+    if (what === 'drop') return this.game.drops.get(index);
     if (what === 'locker') {
       const locker = level.lockers[index];
       return locker ? { kind: 'locker', locker, x: locker.x, z: locker.z } : null;
@@ -942,7 +1028,8 @@ export class CoopSession {
     if (!target || target.taken || game.objectives.hidesFuseThings(target.kind)) return;
     if (target.kind === 'collectorNest' || target.kind === 'puppetPerch' || (target.kind === 'locker' && target.locker?.locked)) return;
     const { at } = remote;
-    if (between(at, target) > (target.reach ?? REACH) + REACH_SLACK) return;
+    const gap = target.kind === 'drop' && game.level.gap ? game.level.gap(at, target) : between(at, target);
+    if (gap > (target.reach ?? REACH) + REACH_SLACK) return;
     if (target.kind !== 'generator' && !game.level.canSee(at.x, at.z, target.x, target.z)) return;
 
     // Mission items look like ordinary ones, but the mission decides what taking them means.
@@ -955,6 +1042,18 @@ export class CoopSession {
       remote.inventory[free] = target.kind;
       remote.charges[free] = null;
       game.take(target, at);
+    } else if (target.kind === 'drop') {
+      const drop = game.drops.get(target.id);
+      if (!drop || drop.taken) return;
+      const free = remote.inventory.indexOf(null);
+      if (free < 0) {
+        this.tell(remote.id, 'Inventory full. Use an item to free a slot.', 2.5, true);
+        return;
+      }
+      remote.inventory[free] = drop.itemKind;
+      remote.charges[free] = drop.charges;
+      game.drops.take(drop.id);
+      game.makeNoise(at.x, at.z, 6);
     } else if (target.kind === 'fuse') {
       remote.fuses++;
       game.take(target, at);

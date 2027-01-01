@@ -463,3 +463,35 @@ test('websocket ping receives pong', async (t) => {
   const pong = await client.next('pong');
   assert.equal(pong.id, 42);
 });
+
+test('co-op pings and mic reports are rate-limited and stripped of extra fields', async (t) => {
+  const server = await startServer(t);
+  const { host, guest } = await startedPair(server);
+  for (let i = 0; i < 8; i++) guest.send({ type: 'action', action: 'ping', data: { kind: 'monster', x: 99, z: 99, samples: [1, 2, 3] } });
+  const seen = [];
+  const deadline = Date.now() + 400;
+  while (Date.now() < deadline) {
+    const next = host.inbox.find((msg) => msg.type === 'action' && msg.action === 'ping');
+    if (!next) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      continue;
+    }
+    host.inbox.splice(host.inbox.indexOf(next), 1);
+    seen.push(next);
+  }
+  assert.ok(seen.length >= 1 && seen.length <= 4, `ping flood relayed ${seen.length}`);
+  assert.equal(seen[0].data.kind, 'monster');
+  assert.equal(seen[0].data.x, undefined);
+  assert.equal(seen[0].data.samples, undefined);
+
+  guest.send({ type: 'action', action: 'mic', data: { level: 4, samples: [0.2, 0.3], pcm: 'nope' } });
+  const mic = await host.next('action', (msg) => msg.action === 'mic');
+  assert.equal(mic.data.level, 1);
+  assert.equal(mic.data.samples, undefined);
+  assert.equal(mic.data.pcm, undefined);
+
+  guest.send({ type: 'action', action: 'drop', data: { slot: 0, kind: 'bottle', inventory: ['flare'] } });
+  const drop = await host.next('action', (msg) => msg.action === 'drop');
+  assert.equal(drop.data.kind, 'bottle');
+  assert.equal(drop.data.inventory, undefined);
+});
