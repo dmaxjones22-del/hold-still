@@ -142,17 +142,17 @@ function placeholderCosmetic(id, slot, name, baseId) {
 placeholderCosmetic('gauntlet_mask_ward', 'face', 'Ward Mask', 'face_dust_mask');
 placeholderCosmetic('gauntlet_jacket_night', 'jacket', 'Nightwatch Jacket', 'jacket_survivor');
 placeholderCosmetic('gauntlet_lens_ember', 'glasses', 'Ember Lens', 'glasses_round');
-placeholderCosmetic('lastLightMask', 'face', 'The Last Light half mask', 'face_gas_mask');
-placeholderCosmetic('lastLightCoat', 'jacket', 'The Last Light field coat', 'jacket_survivor');
-placeholderCosmetic('lastLightGloves', 'gloves', 'The Last Light gloves', 'gloves_fingerless');
-placeholderCosmetic('lastLightTrousers', 'pants', 'The Last Light trousers', 'pants_work');
-placeholderCosmetic('lastLightBoots', 'shoes', 'The Last Light boots', 'boots_work');
-COSMETICS.lastLightTorch = {
-  id: 'lastLightTorch',
+placeholderCosmetic('unbrokenMask', 'face', 'Unbroken half mask', 'face_gas_mask');
+placeholderCosmetic('unbrokenCoat', 'jacket', 'Unbroken field coat', 'jacket_survivor');
+placeholderCosmetic('unbrokenGloves', 'gloves', 'Unbroken gloves', 'gloves_fingerless');
+placeholderCosmetic('unbrokenTrousers', 'pants', 'Unbroken trousers', 'pants_work');
+placeholderCosmetic('unbrokenBoots', 'shoes', 'Unbroken boots', 'boots_work');
+COSMETICS.unbrokenTorch = {
+  id: 'unbrokenTorch',
   slot: 'flashlight',
-  name: 'The Last Light lantern torch (placeholder)',
+  name: 'Unbroken lantern torch (placeholder)',
   placeholder: true,
-  expectedFile: 'flashlight/last_light_torch.glb',
+  expectedFile: 'flashlight/unbroken_torch.glb',
   beamColor: 0xffc56a,
   unlock: { type: 'gauntlet' },
 };

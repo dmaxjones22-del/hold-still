@@ -35,7 +35,8 @@ export function cleanGauntletStats(raw) {
     if (typeof id === 'string' && id.length <= 32 && !badges.includes(id)) badges.push(id);
   }
   base.badges = badges;
-  base.title = raw.title === 'Conqueror' || raw.title === 'Gauntlet Conqueror' ? 'Conqueror' : '';
+  base.title = raw.title === 'Unbroken' || raw.title === 'Conqueror' || raw.title === 'Gauntlet Conqueror' ? 'Unbroken' : '';
+  base.badges = base.badges.map((id) => (id === 'party_conqueror' ? 'unbrokenParty' : id));
   base.rewardedDepth = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(raw.rewardedDepth) || 0)));
   base.weeklyCosmetics = Array.isArray(raw.weeklyCosmetics) ? raw.weeklyCosmetics.map(String).slice(0, 40) : [];
   return base;

@@ -129,7 +129,7 @@ describe('gauntlet conqueror', () => {
       assert.ok(p.unlockedCosmetics.includes(piece.id), piece.id);
       assert.equal(COSMETICS[piece.id].placeholder, true);
     }
-    assert.equal(p.gauntlet.title, 'Conqueror');
+    assert.equal(p.gauntlet.title, 'Unbroken');
     assert.ok(p.unlockedPerks.includes(CONQUEROR_PERK.id));
     assert.ok(p.gauntlet.badges.includes('depth_20'));
     assert.ok(p.gauntlet.badges.includes('solo_clear'));
@@ -138,22 +138,22 @@ describe('gauntlet conqueror', () => {
     const coop = store();
     coop.recordGauntletDepth('duo', 20, true);
     grantGauntletNightRewards(coop, { depth: 20, players: 2, won: true, died: false, paidThrough: 19 });
-    assert.ok(coop.stored().gauntlet.badges.includes('party_conqueror'));
+    assert.ok(coop.stored().gauntlet.badges.includes('unbrokenParty'));
   });
 
   it('strips conqueror unlocks a cloud save cannot justify', () => {
     const incoming = {
       unlockedCharms: ['emberKeeper'],
-      unlockedCosmetics: ['lastLightMask'],
+      unlockedCosmetics: ['unbrokenMask'],
       unlockedPerks: ['unbroken'],
-      gauntlet: { bestDepth: { solo: 1, duo: 0, squad: 0 }, conqueror: false, badges: [], title: 'Conqueror' },
+      gauntlet: { bestDepth: { solo: 1, duo: 0, squad: 0 }, conqueror: false, badges: [], title: 'Unbroken' },
     };
     const clean = sanitizeGauntletRewards(incoming, {
       unlockedCharms: [], unlockedCosmetics: [], unlockedPerks: [],
       gauntlet: { bestDepth: { solo: 1, duo: 0, squad: 0 } },
     });
     assert.equal(clean.unlockedCharms.includes('emberKeeper'), false);
-    assert.equal(clean.unlockedCosmetics.includes('lastLightMask'), false);
+    assert.equal(clean.unlockedCosmetics.includes('unbrokenMask'), false);
     assert.equal(clean.unlockedPerks.includes('unbroken'), false);
   });
 
@@ -161,14 +161,15 @@ describe('gauntlet conqueror', () => {
     const migrated = migrateProfile({
       unlockedCharms: ['nightwatchBead', 'saltKnot', 'stillwaterToken'],
       unlockedPerks: ['nightbound'],
-      unlockedCosmetics: ['gauntlet_conqueror_mask', 'gauntlet_conqueror_jacket'],
+      unlockedCosmetics: ['gauntlet_conqueror_mask', 'gauntlet_conqueror_jacket', 'lastLightCoat'],
       gauntlet: { bestDepth: { solo: 20, duo: 0, squad: 0 }, conqueror: true },
     });
     assert.ok(migrated.unlockedCharms.includes('emberKeeper'));
     assert.ok(migrated.unlockedCharms.includes('slipFree'));
     assert.ok(migrated.unlockedCharms.includes('ghostTread'));
     assert.ok(migrated.unlockedPerks.includes('unbroken'));
-    assert.ok(migrated.unlockedCosmetics.includes('lastLightMask'));
-    assert.ok(migrated.unlockedCosmetics.includes('lastLightCoat'));
+    assert.ok(migrated.unlockedCosmetics.includes('unbrokenMask'));
+    assert.ok(migrated.unlockedCosmetics.includes('unbrokenCoat'));
+    assert.equal(migrated.gauntlet.title, 'Unbroken');
   });
 });

@@ -10,11 +10,11 @@ export const MAP_IDS = [...new Set(CHAPTERS.map((ch) => ch.mapId))];
 
 export const GAUNTLET_CONQUEROR = {
   badgeId: 'gauntlet_conqueror',
-  title: 'Conqueror',
+  title: 'Unbroken',
   perkId: 'unbroken',
-  setId: 'lastLight',
-  cosmetics: ['lastLightMask', 'lastLightCoat', 'lastLightGloves', 'lastLightTrousers', 'lastLightBoots', 'lastLightTorch'],
-  partyBadge: 'party_conqueror',
+  setId: 'unbrokenSet',
+  cosmetics: ['unbrokenMask', 'unbrokenCoat', 'unbrokenGloves', 'unbrokenTrousers', 'unbrokenBoots', 'unbrokenTorch'],
+  partyBadge: 'unbrokenParty',
 };
 
 /** 1–5: no Strays. Cap then rises toward the end. */

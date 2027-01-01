@@ -128,7 +128,7 @@ export const PERKS = {
     id: 'unbroken',
     name: 'Unbroken',
     upside: '+20% max stamina. Stamina regenerates 30% faster, and 50% faster while hidden. Fear builds 30% slower. Breath-holding lasts 50% longer.',
-    downside: 'Gauntlet Conqueror only',
+    downside: 'Gauntlet night 20 only',
   },
   ironGut: {
     id: 'ironGut',

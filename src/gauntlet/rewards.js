@@ -25,22 +25,22 @@ export const GAUNTLET_COSMETICS = Object.freeze({
   15: { id: 'gauntlet_lens_ember', name: 'Ember Lens', slot: 'glasses', placeholder: true },
 });
 
-export const CONQUEROR_SET_ID = 'lastLight';
+export const UNBROKEN_SET_ID = 'unbrokenSet';
 
 export const CONQUEROR_COSMETICS = Object.freeze([
-  { id: 'lastLightMask', name: 'The Last Light — Half Mask', slot: 'face', placeholder: true, file: 'face/last_light_mask.glb' },
-  { id: 'lastLightCoat', name: 'The Last Light — Field Coat', slot: 'jacket', placeholder: true, file: 'clothes/last_light_coat.glb' },
-  { id: 'lastLightGloves', name: 'The Last Light — Gloves', slot: 'gloves', placeholder: true, file: 'gloves/last_light_gloves.glb' },
-  { id: 'lastLightTrousers', name: 'The Last Light — Trousers', slot: 'pants', placeholder: true, file: 'clothes/last_light_trousers.glb' },
-  { id: 'lastLightBoots', name: 'The Last Light — Boots', slot: 'shoes', placeholder: true, file: 'clothes/last_light_boots.glb' },
-  { id: 'lastLightTorch', name: 'The Last Light — Lantern Torch', slot: 'flashlight', placeholder: true, file: 'flashlight/last_light_torch.glb' },
+  { id: 'unbrokenMask', name: 'Unbroken — Half Mask', slot: 'face', placeholder: true, file: 'face/unbroken_mask.glb' },
+  { id: 'unbrokenCoat', name: 'Unbroken — Field Coat', slot: 'jacket', placeholder: true, file: 'clothes/unbroken_coat.glb' },
+  { id: 'unbrokenGloves', name: 'Unbroken — Gloves', slot: 'gloves', placeholder: true, file: 'gloves/unbroken_gloves.glb' },
+  { id: 'unbrokenTrousers', name: 'Unbroken — Trousers', slot: 'pants', placeholder: true, file: 'clothes/unbroken_trousers.glb' },
+  { id: 'unbrokenBoots', name: 'Unbroken — Boots', slot: 'shoes', placeholder: true, file: 'clothes/unbroken_boots.glb' },
+  { id: 'unbrokenTorch', name: 'Unbroken — Lantern Torch', slot: 'flashlight', placeholder: true, file: 'flashlight/unbroken_torch.glb' },
 ]);
 
 export const CONQUEROR_PERK = Object.freeze({
   id: 'unbroken',
   name: 'Unbroken',
   upside: '+20% max stamina, faster stamina regen, slower fear, and longer breath-holding',
-  downside: 'Gauntlet Conqueror only',
+  downside: 'Gauntlet night 20 only',
 });
 
 /** Old branch ids from the first reward pass. Migrated on profile load. */
@@ -49,19 +49,26 @@ export const LEGACY_GAUNTLET_IDS = Object.freeze({
   saltKnot: 'slipFree',
   stillwaterToken: 'ghostTread',
   nightbound: 'unbroken',
-  gauntlet_conqueror_mask: 'lastLightMask',
-  gauntlet_conqueror_jacket: 'lastLightCoat',
-  gauntlet_conqueror_hat: 'lastLightMask',
+  gauntlet_conqueror_mask: 'unbrokenMask',
+  gauntlet_conqueror_jacket: 'unbrokenCoat',
+  gauntlet_conqueror_hat: 'unbrokenMask',
+  lastLightMask: 'unbrokenMask',
+  lastLightCoat: 'unbrokenCoat',
+  lastLightGloves: 'unbrokenGloves',
+  lastLightTrousers: 'unbrokenTrousers',
+  lastLightBoots: 'unbrokenBoots',
+  lastLightTorch: 'unbrokenTorch',
+  party_conqueror: 'unbrokenParty',
 });
 
 export const GAUNTLET_BADGES = Object.freeze({
   depth_5: { id: 'depth_5', name: 'Fifth Night' },
   depth_10: { id: 'depth_10', name: 'Tenth Night' },
   depth_15: { id: 'depth_15', name: 'Fifteenth Night' },
-  depth_20: { id: 'depth_20', name: 'Gauntlet Conqueror' },
+  depth_20: { id: 'depth_20', name: 'Twentieth Night' },
   deathless_clear: { id: 'deathless_clear', name: 'Deathless Clear' },
   solo_clear: { id: 'solo_clear', name: 'Solo Clear' },
-  party_conqueror: { id: 'party_conqueror', name: 'Party Conqueror' },
+  unbrokenParty: { id: 'unbrokenParty', name: 'Unbroken Party' },
 });
 
 export const WEEKLY_DEPTH_COSMETICS = Object.freeze([
@@ -113,11 +120,12 @@ export function cleanGauntletRewardState(raw) {
   const base = emptyGauntletRewardState();
   const allowed = new Set(Object.keys(GAUNTLET_BADGES));
   const badges = [];
-  for (const id of Array.isArray(raw?.badges) ? raw.badges : []) {
+  for (const rawId of Array.isArray(raw?.badges) ? raw.badges : []) {
+    const id = LEGACY_GAUNTLET_IDS[rawId] ?? rawId;
     if (allowed.has(id) && !badges.includes(id)) badges.push(id);
   }
   base.badges = badges;
-  base.title = raw?.title === 'Conqueror' || raw?.title === 'Gauntlet Conqueror' ? 'Conqueror' : '';
+  base.title = raw?.title === 'Unbroken' || raw?.title === 'Conqueror' || raw?.title === 'Gauntlet Conqueror' ? 'Unbroken' : '';
   base.rewardedDepth = Math.max(0, Math.min(GAUNTLET_LEVELS, Math.floor(Number(raw?.rewardedDepth) || 0)));
   const weekly = [];
   const weeklyIds = new Set(WEEKLY_DEPTH_COSMETICS.map((c) => c.id));
@@ -152,7 +160,7 @@ export function reconcileGauntletUnlocks(profile) {
     addUnique(rewards.badges, 'depth_20');
     for (const piece of CONQUEROR_COSMETICS) addUnique(cosmetics, piece.id);
     addUnique(perks, CONQUEROR_PERK.id);
-    rewards.title = 'Conqueror';
+    rewards.title = 'Unbroken';
     if ((stats.fullClears?.solo || 0) > 0 || (stats.bestDepth?.solo || 0) >= 20) {
       addUnique(rewards.badges, 'solo_clear');
     }
@@ -192,9 +200,9 @@ export function grantGauntletNightRewards(store, {
     const badges = [...(d.gauntlet.badges ?? [])];
     if (!died) addUnique(badges, 'deathless_clear');
     if ((players || 1) <= 1) addUnique(badges, 'solo_clear');
-    if ((players || 1) > 1) addUnique(badges, 'party_conqueror');
+    if ((players || 1) > 1) addUnique(badges, 'unbrokenParty');
     d.gauntlet.badges = badges;
-    d.gauntlet.title = 'Conqueror';
+    d.gauntlet.title = 'Unbroken';
   }
   for (const id of d.unlockedCharms ?? []) {
     if (!beforeCharms.has(id)) unlocks.push({ kind: 'charm', id });
@@ -253,7 +261,7 @@ export function sanitizeGauntletRewards(incoming, existing = null) {
     next.unlockedPerks = (next.unlockedPerks ?? []).filter((id) => id !== CONQUEROR_PERK.id);
   }
   const rewards = cleanGauntletRewardState(next.gauntlet);
-  if (!conquered && had.gauntlet?.title !== 'Conqueror') rewards.title = '';
+  if (!conquered && had.gauntlet?.title !== 'Unbroken' && had.gauntlet?.title !== 'Conqueror') rewards.title = '';
   next.gauntlet = { ...(next.gauntlet ?? {}), ...rewards };
   return next;
 }
@@ -266,8 +274,9 @@ export function listGauntletRewardCatalog() {
     conqueror: {
       cosmetics: CONQUEROR_COSMETICS,
       perk: CONQUEROR_PERK,
-      title: 'Conqueror',
-      partyBadge: GAUNTLET_BADGES.party_conqueror,
+      title: 'Unbroken',
+      setId: UNBROKEN_SET_ID,
+      partyBadge: GAUNTLET_BADGES.unbrokenParty,
     },
     badges: GAUNTLET_BADGES,
     weekly: WEEKLY_DEPTH_COSMETICS,

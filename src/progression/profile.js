@@ -109,6 +109,13 @@ export function migrateProfile(raw) {
   if (Array.isArray(p.unlockedCosmetics)) {
     p.unlockedCosmetics = p.unlockedCosmetics.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
   }
+  if (p.equippedCosmetics && typeof p.equippedCosmetics === 'object') {
+    const equipped = { ...p.equippedCosmetics };
+    for (const [slot, id] of Object.entries(equipped)) {
+      if (LEGACY_GAUNTLET_IDS[id]) equipped[slot] = LEGACY_GAUNTLET_IDS[id];
+    }
+    p.equippedCosmetics = equipped;
+  }
   const perks = new Set([...FREE_PERKS, ...cleanIdList(perkIds, PERK_ID_SET)]);
   p.unlockedPerks = [...perks];
   p.unlockedCharms = cleanIdList(p.unlockedCharms, CHARM_ID_SET);

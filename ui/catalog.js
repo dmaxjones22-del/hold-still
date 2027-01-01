@@ -146,7 +146,7 @@ export const PERKS = [
   { id: 'steadyHands', name: 'Steady Hands', upside: 'Hold-[E] interactions are much quieter', downside: 'Those interactions take longer' },
   { id: 'lucky', name: 'Lucky', upside: 'Better container loot', downside: 'Fewer containers' },
   { id: 'ironGut', name: 'Iron Gut', upside: 'Adrenaline and Smelling Salts last longer', downside: 'Harder crash after' },
-  { id: 'unbroken', name: 'Unbroken', upside: '+20% max stamina, faster regen, slower fear, longer breath', downside: 'Gauntlet Conqueror only' },
+  { id: 'unbroken', name: 'Unbroken', upside: '+20% max stamina, faster regen, slower fear, longer breath', downside: 'Gauntlet night 20 only' },
 ];
 
 export const CHARMS = [
