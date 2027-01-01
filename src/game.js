@@ -553,6 +553,7 @@ export class Game {
     if (this.mode !== 'playing') return;
     look.fade = damp(look.fade, 0, 1.6, dt);
     if (coop) this.player.downed = !!coop.downed;
+    this._applyCoopVictimKillCamera();
     if (coop?.out) {
       const waiting = coop.escaped
         ? 'You are out — waiting for the team'
@@ -627,6 +628,59 @@ export class Game {
     updateTells(this, dt);
     if (this.objectives.active) this.objectives.drawCarrying();
     if (this.level.cellAt(player.x, player.z).char === 'X' && this.objectives.canEscape()) this.escape();
+  }
+
+  /** Host stores the victim on the threat. Guests already receive it on the snapshot. */
+  _coopKillVictimId(threat) {
+    if (threat?._killVictimId != null) return threat._killVictimId;
+    const state = threat === this.monster
+      ? this.coop?.latestState?.monster
+      : (this.coop?.latestState?.wildcardBodies ?? []).find((body) => body.kind === threat?.kind);
+    return state?.killVictim ?? null;
+  }
+
+  /** Co-op victim stays in play mode, so the kill view has to follow PlayerCamera here. */
+  _applyCoopVictimKillCamera() {
+    const coop = this.coop;
+    if (!coop?.active || coop.out || coop.playerId == null) {
+      this._endCoopVictimKillCamera();
+      return;
+    }
+    const killer = this.threats().find((threat) => (
+      threat?._playKill
+      && this._coopKillVictimId(threat) === coop.playerId
+      && threat.model?.usesAnimated
+      && threat.model._playerCamera
+    ));
+    if (!killer) {
+      this._endCoopVictimKillCamera();
+      return;
+    }
+    if (!this._coopVictimCam) {
+      this._cameraNearBefore = this.camera.near;
+      this.camera.near = 0.03;
+      this._coopVictimCam = true;
+      this._fpKill = true;
+    }
+    killer.model.root.rotation.y = killer.heading;
+    killer.model.mesh?.updateMatrixWorld?.(true);
+    killer.model.applyKillCamera(this.camera);
+    if ((killer.kind ?? '') === 'watcher') {
+      this.camera.translateZ(-0.12);
+      this.camera.translateY(0.07);
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  _endCoopVictimKillCamera() {
+    if (!this._coopVictimCam) return;
+    this._coopVictimCam = false;
+    this._fpKill = false;
+    if (this._cameraNearBefore != null) {
+      this.camera.near = this._cameraNearBefore;
+      this._cameraNearBefore = null;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   _lockerTaken(locker) {
