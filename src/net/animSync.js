@@ -44,6 +44,39 @@ export function survivorClipCatalog() {
   return [...SURVIVOR_BODY_CLIPS, ...POSSESSED_CLIP_NAMES, ...extras];
 }
 
+/**
+ * Who is being revived, from the authority's revive claims.
+ * Each helper carries `reviving: { id, p }`; `id` is the downed target.
+ * A later claim for the same target wins only when no earlier helper is already listed.
+ */
+export function reviveTargetsFromPlayers(players) {
+  const targets = new Map();
+  for (const player of players ?? []) {
+    const helperId = player?.id;
+    const targetId = player?.reviving?.id;
+    const progress = player?.reviving?.p ?? 0;
+    if (!Number.isInteger(helperId) || !Number.isInteger(targetId)) continue;
+    if (targetId === helperId || !(progress >= 0)) continue;
+    if (!targets.has(targetId)) targets.set(targetId, helperId);
+  }
+  return targets;
+}
+
+/** Clip to play for a revive. Playback falls back when the body has not loaded that action yet. */
+export function reviveClipName({ downed = false, helped = false, reviveProgress = 0 } = {}) {
+  if (downed && helped) return 'Revive Helped Up';
+  if (reviveProgress > 0) return 'Revive Tend';
+  return null;
+}
+
+/** If the body has no action for a revive clip, keep the previous locomotion clip. */
+export function survivorClipFallback(name, actions) {
+  if (!name || actions?.[name]) return name;
+  if (name === 'Revive Helped Up') return actions?.Hurt ? 'Hurt' : name;
+  if (name === 'Revive Tend' || name === 'Revive Get Up') return actions?.Use ? 'Use' : name;
+  return name;
+}
+
 export function threatClipCatalog(model) {
   const names = Object.keys(model?.actions ?? {});
   return names.sort();

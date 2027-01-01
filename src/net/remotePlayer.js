@@ -126,6 +126,7 @@ export class RemotePlayer {
     this.revivingId = null;
     this.holding = null; // the mission thing they are holding [E] on, as { what, index }
     this.reviveProgress = 0;
+    this.helped = false;
     this.poseAt = 0;
     this.travel = 0; // metres they may still move, which refills with time
     this.sliding = false;
@@ -227,6 +228,7 @@ export class RemotePlayer {
     this.sliding = !!state.sliding;
     this.sprinting = !!state.sprinting;
     this.reviveProgress = state.reviving?.p ?? 0;
+    this.helped = state.helped === true;
     this.inventory = state.inventory;
     this.selected = state.selected;
     this.setLocker(lockers, state.locker);
