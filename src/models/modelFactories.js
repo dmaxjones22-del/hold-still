@@ -12,7 +12,8 @@ import { playPairedKillOnAvatar } from './coopPairedKills.js';
 import { playGoreKillOnAvatar } from './coopGoreKills.js';
 import { playPossessedOnAvatar } from './coopPossessed.js';
 import {
-  applyActionTime, clipNameOf, dequantiseClipTime, survivorClipCatalog,
+  applyActionTime, clipNameOf, dequantiseClipTime, reviveClipName, survivorClipCatalog,
+  survivorClipFallback,
 } from '../net/animSync.js';
 
 const CROSSFADE = 0.2;
@@ -50,6 +51,8 @@ function playSurvivorClip(avatar, clip) {
     return;
   }
   if (!avatar?.actions) return;
+  const resolvedName = survivorClipFallback(clip.name, avatar.actions);
+  if (resolvedName !== clip.name) clip = { ...clip, name: resolvedName, netTime: undefined };
   if (avatar._clipName === clip.name) {
     if (clip.netTime != null && avatar._current) {
       applyActionTime(avatar._current, clip.netTime, { loop: !clip.once, baseRate: clip.speed ?? 1 });
@@ -85,8 +88,13 @@ function networkedSurvivorClip(remote) {
     || name === 'Possessed Attack';
   // Revive and sprint flags arrive with the pose. Use them for the first samples,
   // before the authority clip index has caught up.
-  if (!once && remote.reviveProgress > 0 && name !== 'Use') {
-    return { name: 'Use', once: false, speed: 0.9 };
+  if (!once && remote.downed && remote.helped) {
+    const helped = reviveClipName({ downed: true, helped: true });
+    if (helped && name !== helped) return { name: helped, once: false, speed: 0.2 };
+  }
+  if (!once && remote.reviveProgress > 0) {
+    const tend = reviveClipName({ reviveProgress: remote.reviveProgress }) ?? 'Use';
+    if (name !== tend) return { name: tend, once: false, speed: 0.9 };
   }
   if (!once && remote.sprinting && !remote.sliding && (name === 'Walk' || name === 'Idle')) {
     return { name: 'Run', once: false, speed: 1 };

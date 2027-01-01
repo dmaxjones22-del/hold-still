@@ -5,7 +5,8 @@ import { register } from 'node:module';
 import { describe, it } from 'node:test';
 import {
   CLIP_SNAP_SECONDS, clipDurationOf, clipIndexOf, clipNameOf, dequantiseClipTime, killClipShouldRestart,
-  quantiseClipTime, readClipState, registerClipDurations, smoothClipTime, survivorClipCatalog, threatClipCatalog,
+  quantiseClipTime, readClipState, registerClipDurations,
+  reviveTargetsFromPlayers, smoothClipTime, survivorClipCatalog, survivorClipFallback, threatClipCatalog,
   tickClipClock, writeClipState,
 } from '../src/net/animSync.js';
 import { cleanPose, cleanSnapshot } from '../server/animRelay.mjs';
@@ -32,6 +33,7 @@ describe('co-op snapshot animation fields', () => {
     assert.equal(snap.players[0].sliding, true);
     assert.equal(snap.players[0].sprinting, true);
     assert.equal(snap.players[0].reviving.p, 0.4);
+    assert.equal(snap.players[0].reviving.id, 1);
     assert.equal(snap.players[0].clipI, clip.clipI);
     assert.equal(snap.players[0].clipT, quantiseClipTime(1.25));
   });
@@ -63,8 +65,19 @@ describe('co-op snapshot animation fields', () => {
 });
 
 describe('remote survivor clip choice', () => {
-  it('plays Use while revive progress is set', () => {
-    assert.equal(resolveAnimatedSurvivorClip({ reviveProgress: 0.4, eye: 1.65, x: 0, z: 0 }).name, 'Use');
+  it('plays Revive Tend while revive progress is set', () => {
+    assert.equal(resolveAnimatedSurvivorClip({ reviveProgress: 0.4, eye: 1.65, x: 0, z: 0 }).name, 'Revive Tend');
+  });
+
+  it('plays Revive Helped Up on the downed revive target', () => {
+    assert.equal(resolveAnimatedSurvivorClip({ downed: true, helped: true, eye: 0.4, x: 0, z: 0 }).name, 'Revive Helped Up');
+    assert.equal(resolveAnimatedSurvivorClip({ downed: true, helped: false, eye: 0.4, x: 0, z: 0 }).name, 'Hurt');
+  });
+
+  it('falls back when the revive clips are not on the body yet', () => {
+    assert.equal(survivorClipFallback('Revive Helped Up', { Hurt: {} }), 'Hurt');
+    assert.equal(survivorClipFallback('Revive Tend', { Use: {} }), 'Use');
+    assert.equal(survivorClipFallback('Revive Helped Up', { 'Revive Helped Up': {}, Hurt: {} }), 'Revive Helped Up');
   });
 
   it('plays Hurt while sliding', () => {
@@ -154,6 +167,55 @@ describe('clip time smoothing', () => {
     assert.equal(soft.snapped, false);
     assert.ok(soft.rate > 1);
     assert.ok(Math.abs(0.1) < CLIP_SNAP_SECONDS);
+  });
+});
+
+describe('revive target sync', () => {
+  it('reads the revive target from the helper and from a helped flag for late join', () => {
+    const snap = readSnapshot({
+      players: [
+        { id: 1, x: 0, z: 0, reviving: { id: 2, p: 0.35 } },
+        { id: 2, x: 1, z: 0, downed: true, helped: true },
+      ],
+    });
+    assert.equal(snap.players[0].reviving.id, 2);
+    assert.equal(snap.players[1].helped, true);
+    assert.equal(reviveTargetsFromPlayers(snap.players).get(2), 1);
+
+    const legacy = readSnapshot({
+      players: [
+        { id: 1, x: 0, z: 0, reviving: { id: 2, p: 0.2 } },
+        { id: 2, x: 1, z: 0, downed: true },
+      ],
+    });
+    assert.equal(legacy.players[1].helped, false);
+    assert.equal(reviveTargetsFromPlayers(legacy.players).get(2), 1);
+  });
+
+  it('drops a revive target that is missing, self, or not in the snapshot', () => {
+    const pose = cleanPose({ revivingId: '2', x: 0 });
+    assert.equal(pose.revivingId, null);
+    const state = cleanSnapshot({
+      players: [
+        { id: 1, downed: false, reviving: { id: 1, p: 0.5 }, helped: true },
+        { id: 2, downed: true, reviving: { id: 99, p: 0.4 }, helped: true },
+        { id: 3, downed: true, helped: true },
+      ],
+    });
+    assert.equal(state.players[0].reviving, null);
+    assert.equal(state.players[0].helped, false);
+    assert.equal(state.players[1].reviving, null);
+    assert.equal(state.players[1].helped, false);
+    assert.equal(state.players[2].helped, false);
+
+    const kept = cleanSnapshot({
+      players: [
+        { id: 1, reviving: { id: 2, p: 0.6 } },
+        { id: 2, downed: true, helped: true },
+      ],
+    });
+    assert.equal(kept.players[0].reviving.id, 2);
+    assert.equal(kept.players[1].helped, true);
   });
 });
 

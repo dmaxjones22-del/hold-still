@@ -1,4 +1,6 @@
 // Game threat state → human-readable animated GLB clip names.
+import { reviveClipName } from '../net/animSync.js';
+
 const WALK_AT = 0.45;
 const RUN_AT = 3.2;
 const IDLE = 'Idle';
@@ -357,10 +359,12 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
     ? remote.moveSpeed
     : Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
   if (remote.downed) {
+    const helped = reviveClipName({ downed: true, helped: remote.helped === true });
+    if (helped) return { name: helped, speed: 0.2 };
     if (spd > 0.2) return { name: 'Crouch walk', speed: 0.45 };
     return { name: 'Hurt', speed: 0.2 };
   }
-  if (remote.reviveProgress > 0) return { name: 'Use', speed: 0.9 };
+  if (remote.reviveProgress > 0) return { name: 'Revive Tend' };
   if (remote.hidden) return { name: 'Hide in locker' };
   if (remote.holdingBreath) return { name: 'Hold still' };
   const holdingTorch = remote.selected === (remote.inventory?.length ?? 3);
