@@ -8,13 +8,25 @@ const STUNNED = 'Stunned';
 const NOTICE = 'Notice';
 const ATTACK = 'Attack';
 
+function stunClip(threat) {
+  const actions = threat.model?.actions;
+  if (actions?.[STUNNED]) return STUNNED;
+  if (actions?.Stun) return 'Stun';
+  return STUNNED;
+}
+
 function stunned(threat) {
-  if (threat.state === 'stunned' || (threat.pinned ?? 0) > 0) return { name: STUNNED };
+  if (threat.state === 'stunned' || (threat.pinned ?? 0) > 0) {
+    return { name: stunClip(threat) };
+  }
   return null;
 }
 
 function snared(threat) {
-  if ((threat.snareHold ?? 0) > 0) return { name: STUNNED };
+  if ((threat.snareHold ?? 0) > 0) {
+    const name = stunClip(threat);
+    return { name };
+  }
   return null;
 }
 
@@ -69,6 +81,7 @@ function resolveBasicClip(kind, threat) {
   if (st === 'stunned' || (threat.snareHold ?? 0) > 0) {
     if (kind === 'lantern') return { name: 'Flinch Light', once: true };
     if (kind === 'twins') return { name: 'Crawl', speed: 0.3 };
+    if (threat.model?.actions?.Stun) return { name: 'Stun' };
     return { name: IDLE, speed: 0.35 };
   }
   switch (kind) {
@@ -125,7 +138,7 @@ function resolveBasicClip(kind, threat) {
       break;
     case 'illusioner':
       if (st === 'windup') return { name: attack, once: true };
-      if (st === 'haze') return { name: 'Haze drops', once: true };
+      if (st === 'haze') return threat.model?.exposed ? { name: IDLE } : { name: 'Haze drops', once: true };
       if (st === 'stalk') return speed > 0.3 ? { name: 'Rush' } : { name: IDLE };
       if (st === 'wander') return speed > 0.2 ? { name: 'Glide' } : { name: IDLE };
       break;
@@ -347,7 +360,7 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
     if (spd > 0.2) return { name: 'Crouch walk', speed: 0.45 };
     return { name: 'Hurt', speed: 0.2 };
   }
-  if (remote.reviveProgress > 0) return { name: 'Use', speed: 0.9 };
+  if (remote.reviveProgress > 0) return { name: 'Revive Tend' };
   if (remote.hidden) return { name: 'Hide in locker' };
   if (remote.holdingBreath) return { name: 'Hold still' };
   const holdingTorch = remote.selected === (remote.inventory?.length ?? 3);
