@@ -32,7 +32,7 @@ const choice = (id, label, def, options, description = '') => ({ id, type: 'choi
 const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const TABS = [
-  { id: 'graphics', label: 'Graphics / Display', icon: 'display', groups: [
+  { id: 'graphics', label: 'Display', icon: 'display', groups: [
     { title: 'Display', items: [
       toggle('fullscreen', 'Fullscreen', false, 'Fill the whole screen. Requires a click or key press.'),
       range('fov', 'Field of view', 74, 60, 100, 1, '°', 'How much of the world the camera shows.'),
