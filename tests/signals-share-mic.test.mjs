@@ -42,6 +42,17 @@ describe('silent co-op signals', () => {
     assert.equal(board.signals.length, 0);
   });
 
+  it('keeps a ping on the board for sync and hides the sender\'s own marker', () => {
+    const board = new SignalBoard(null);
+    const ping = board.add({ from: 2, kind: 'come', x: 3, z: 4, name: 'Ash' });
+    ping.mesh = { visible: true };
+    board.setViewer(2);
+    assert.equal(board.snapshot().length, 1);
+    assert.equal(ping.mesh.visible, false);
+    board.setViewer(1);
+    assert.equal(ping.mesh.visible, true);
+  });
+
   it('aims from the look ray and clamps a planted point back toward the sender', () => {
     const level = fakeLevel();
     const aimed = aimPoint({ x: 4, z: 4, yaw: 0, pitch: -0.4, eye: 1.65 }, level, 10);

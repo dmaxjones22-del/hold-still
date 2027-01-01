@@ -521,6 +521,7 @@ export class Game {
       if (player.mirrorFor > 0) this.updateMirror(dt);
       if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
     }
+    this.signals.setViewer(this.coop?.playerId ?? null);
     this.signals.tick(dt, this.level);
     this._tickMic(dt);
 

@@ -70,7 +70,7 @@ export function readGameState(game, run) {
     localStatus:'active', spectating:'', team:[], revive:null, monsterCue:'',
     lungs: p.lungs ?? 1, showLungs: game.monster?.kind === 'tally',
     teamPerks: game.teamPerks ?? [],
-    signals: game.signals?.snapshot?.() ?? [],
+    signals: (game.signals?.snapshot?.() ?? []).filter((row) => row.from !== game.coop?.playerId),
   };
   if (o.mission === 'keycard') {
     state.hasCard = !!o.hasCard;

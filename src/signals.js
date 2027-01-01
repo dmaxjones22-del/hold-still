@@ -101,6 +101,7 @@ export class SignalBoard {
     this.signals = [];
     this.nextId = 1;
     this.readyAt = new Map();
+    this.viewerId = null;
     this.group = new THREE.Group();
     this.group.name = 'coop-signals';
     scene?.add(this.group);
@@ -110,6 +111,12 @@ export class SignalBoard {
     for (const signal of this.signals) this.#dispose(signal);
     this.signals = [];
     this.readyAt.clear();
+  }
+
+  /** Markers stay on the board for sync, and only teammates see them. */
+  setViewer(id) {
+    this.viewerId = id ?? null;
+    for (const signal of this.signals) this.#showForViewer(signal);
   }
 
   canSend(fromId, now = performance.now()) {
@@ -139,6 +146,7 @@ export class SignalBoard {
     this.signals.push(signal);
     while (this.signals.length > MAX_SIGNALS) this.#dispose(this.signals.shift());
     this.#place(signal);
+    this.#showForViewer(signal);
     return signal;
   }
 
@@ -202,7 +210,12 @@ export class SignalBoard {
         signal.name = row.name ?? signal.name;
       }
       this.#place(signal, level);
+      this.#showForViewer(signal);
     }
+  }
+
+  #showForViewer(signal) {
+    if (signal.mesh) signal.mesh.visible = this.viewerId == null || signal.from !== this.viewerId;
   }
 
   #place(signal, level) {
