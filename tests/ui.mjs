@@ -795,7 +795,7 @@ const tests = {
     await page.click('[data-loadout-item="bottle"]');
     await press(page, 'back');
     await onScreen(page, 'menu');
-    await goIn(page, { monster: 'watcher' });
+    await goIn(page, { monster: 'hollow' });
     const inv = await slots(page);
     check('progression: loadout in run', inv.includes('bottle'), inv);
     await page.context().close();

@@ -387,7 +387,7 @@ export class RoomHub {
           const n = cleanInt(msg.mapSeed, 0, 0, 1e9);
           return n >= 1 ? n : null;
         })(),
-        monster: cleanSetting(msg.monster, 'watcher'),
+        monster: cleanSetting(msg.monster, 'hollow'),
         mission: cleanSetting(msg.mission, 'fuses'),
         wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),

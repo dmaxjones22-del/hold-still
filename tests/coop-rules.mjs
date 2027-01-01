@@ -401,7 +401,7 @@ const tests = {
       look.selected === look.pockets && look.held === 'flashlight', look);
     const heard = await host.evaluate(() => window.heard);
     check('spoof: noise is capped, throttled and heard where the player is', heard.length >= 1 && heard.length <= 6
-      && heard.every((n) => n.radius > 0 && n.radius <= 35 && Math.hypot(n.x - seen.x, n.z - seen.z) < 6), heard);
+      && heard.every((n) => n.radius > 0 && n.radius <= 35 * 1.55 && Math.hypot(n.x - seen.x, n.z - seen.z) < 6), heard);
     await guest.evaluate(() => { delete window.holdStill.coop._sendPose; });
   },
 

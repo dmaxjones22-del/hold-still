@@ -43,7 +43,7 @@ export const INCOMPATIBLE = {
 
 /**
  * Easy-to-edit affinity table.
- * `homes`: independent spawn chances when the current map/mission matches (rolled before the general pool).
+ * `homes`: map/mission affinity. Matching homes raise pick weight; they do not add spawn chance.
  * `weight`: relative pick weight in the general fill pool.
  * Upcoming maps/modes (forest, warehouse, hospital, farm, subway, lodge, dawn, …) are listed
  * as string ids so they work once those branches merge; unknown ids are simply ignored.

@@ -26,7 +26,7 @@ const { Level, SIDES } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
 const { Watcher, FIDGET_LIMIT, GRACE_SECONDS } = await import('../src/monsters/watcher.js');
 const { watcherSeesPlayer, WATCHER_SIGHT_RANGE } = await import('../src/monsters/watcherSight.js');
-const { Hollow } = await import('../src/monsters/hollow.js');
+const { Hollow, HOLLOW_EARLY_HEARING, HOLLOW_EARLY_FIDGET, HOLLOW_EARLY_HUNT } = await import('../src/monsters/hollow.js');
 const { StillOne } = await import('../src/monsters/stillOne.js');
 const { Crawler } = await import('../src/monsters/crawler.js');
 const { Mimic } = await import('../src/monsters/mimic.js');
@@ -439,6 +439,23 @@ check('hollow: flashlight squeal still alerts instead of stunning', () => {
   monster.lastPlayer = player;
   monster.stun();
   assert.equal(monster.state, 'alert');
+});
+
+check('hollow: campaign chapters 1-3 soften hearing, fidget and chase; later chapters and Free Play stay full', () => {
+  const { monster } = setup('hollow');
+  monster.applyCampaignSoftening(1);
+  assert.equal(monster.hearingMul, HOLLOW_EARLY_HEARING);
+  assert.equal(monster.fidgetLimit, HOLLOW_EARLY_FIDGET);
+  assert.equal(monster.huntSpeed, HOLLOW_EARLY_HUNT);
+  monster.applyCampaignSoftening(3);
+  assert.equal(monster.hearingMul, HOLLOW_EARLY_HEARING);
+  monster.applyCampaignSoftening(4);
+  assert.equal(monster.hearingMul, 1);
+  assert.equal(monster.fidgetLimit, FIDGET_LIMIT);
+  assert.equal(monster.huntSpeed, 4.6);
+  monster.applyCampaignSoftening(0);
+  assert.equal(monster.hearingMul, 1);
+  assert.equal(monster.fidgetLimit, FIDGET_LIMIT);
 });
 
 check('item stun: a thrown bottle stuns every main monster', () => {

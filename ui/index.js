@@ -17,7 +17,6 @@ import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
 import { CHAPTERS, chapterById, campaignCompletion, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
-import { mapRetiredId } from '../src/monsters/disabledRoster.js';
 import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import {
@@ -49,7 +48,6 @@ export class HoldStillUI {
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
     this.selection = { map:'original', monster:'hollow', mission:'fuses', soloPerks:[], campaignChapter:0, ...(options.selection ?? {}) };
-    if (this.selection.monster) this.selection.monster = mapRetiredId(this.selection.monster);
     this.briefingChapter = 1;
     this.setupMode = 'solo';
     this.joinCode = options.room ?? '';
@@ -274,7 +272,6 @@ export class HoldStillUI {
 
   setSelection(patch) {
     Object.assign(this.selection, patch);
-    if (this.selection.monster) this.selection.monster = mapRetiredId(this.selection.monster);
     if (['menu','setup'].includes(this.screen)) this.render();
   }
 

@@ -8,7 +8,8 @@ register('data:text/javascript,' + encodeURIComponent(
 ));
 
 const { ACTIVE_ROSTER, ROSTER, WILDCARD_ROSTER, resolveMonsterId } = await import('../src/monsters/index.js');
-const { DISABLED_MAINS, DISABLED_STRAYS, CHAPTER_MONSTER_SWAP } = await import('../src/monsters/disabledRoster.js');
+const { DISABLED_MAINS, DISABLED_STRAYS, CHAPTER_MONSTER_SWAP, mapRetiredId } = await import('../src/monsters/disabledRoster.js');
+const { migrateRetiredGauntletRun } = await import('../src/campaign/progress.js');
 const { WILDCARD_POOL, compatibleWildcards, INCOMPATIBLE, rollWildcards } = await import('../src/monsters/wildcard.js');
 const { KIND_TO_TROPHY, TROPHY_KIND } = await import('../src/cosmetics.js');
 const { CLEAN_KILL_CLIPS } = await import('../src/models/killClips.js');
@@ -71,5 +72,19 @@ describe('roster swap', () => {
     assert.ok(INCOMPATIBLE.mimic.has('understudy'));
     assert.deepEqual(CHAPTER_MONSTER_SWAP, { cold: 'lantern', tally: 'twins', shuck: 'understudy', watcher: 'hollow' });
     assert.deepEqual(DISABLED_STRAYS, ['tenant', 'domovoi', 'shadow']);
+  });
+
+  it('maps retired picker and Gauntlet ids onto the live replacements', () => {
+    assert.equal(mapRetiredId('watcher'), 'hollow');
+    assert.equal(mapRetiredId('listener'), 'hollow');
+    assert.equal(mapRetiredId('domovoi'), 'llorona');
+    assert.equal(mapRetiredId('shadow'), 'hungryghost');
+    assert.equal(mapRetiredId('secondShadow'), 'hungryghost');
+    assert.equal(mapRetiredId('hollow'), 'hollow');
+    const run = migrateRetiredGauntletRun({
+      levels: [{ monster: 'watcher', extraMains: ['still'], mains: ['watcher', 'still'], strays: ['domovoi', 'shadow'] }],
+    });
+    assert.equal(run.levels[0].monster, 'hollow');
+    assert.deepEqual(run.levels[0].strays, ['llorona', 'hungryghost']);
   });
 });

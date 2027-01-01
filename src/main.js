@@ -315,7 +315,7 @@ function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter }) 
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
   const seed = layoutSeedFor(map || HERE, mapSeed);
   if (seed) url.searchParams.set('seed', String(seed));
-  if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
+  if (monster && monster !== 'hollow') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
   if (campaignChapter) url.searchParams.set('campaign', String(campaignChapter));
   if (room) url.searchParams.set('room', room);
