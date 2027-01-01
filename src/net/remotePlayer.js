@@ -225,6 +225,7 @@ export class RemotePlayer {
     this.dead = !!state.dead;
     this.escaped = !!state.escaped;
     this.sliding = !!state.sliding;
+    this.sprinting = !!state.sprinting;
     this.reviveProgress = state.reviving?.p ?? 0;
     this.inventory = state.inventory;
     this.selected = state.selected;

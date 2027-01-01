@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { describe, it } from 'node:test';
 import {
-  CLIP_SNAP_SECONDS, clipIndexOf, clipNameOf, dequantiseClipTime, quantiseClipTime,
-  readClipState, smoothClipTime, survivorClipCatalog, tickClipClock, writeClipState,
+  CLIP_SNAP_SECONDS, clipDurationOf, clipIndexOf, clipNameOf, dequantiseClipTime, quantiseClipTime,
+  readClipState, registerClipDurations, smoothClipTime, survivorClipCatalog, tickClipClock, writeClipState,
 } from '../src/net/animSync.js';
 import { cleanPose, cleanSnapshot } from '../server/animRelay.mjs';
 
@@ -24,10 +24,11 @@ describe('co-op snapshot animation fields', () => {
     assert.equal(clipNameOf(catalog, clip.clipI), 'Run');
     const snap = readSnapshot({
       players: [{
-        id: 2, x: 1, z: 2, sliding: true, reviving: { id: 1, p: 0.4 }, ...clip,
+        id: 2, x: 1, z: 2, sliding: true, sprinting: true, reviving: { id: 1, p: 0.4 }, ...clip,
       }],
     });
     assert.equal(snap.players[0].sliding, true);
+    assert.equal(snap.players[0].sprinting, true);
     assert.equal(snap.players[0].reviving.p, 0.4);
     assert.equal(snap.players[0].clipI, clip.clipI);
     assert.equal(snap.players[0].clipT, quantiseClipTime(1.25));
@@ -73,6 +74,16 @@ describe('remote survivor clip choice', () => {
       eye: 1.65, moveSpeed: 5.2, sprinting: true, x: 0, z: 0, _tx: 0.01, _tz: 0,
     });
     assert.equal(clip.name, 'Run');
+  });
+});
+
+describe('authority clip clock', () => {
+  it('wraps looping clips once the duration is known', () => {
+    registerClipDurations([{ name: 'Walk', duration: 1.2 }]);
+    assert.equal(clipDurationOf('Walk'), 1.2);
+    let clock = { name: 'Walk', time: 1.1, once: false, speed: 1 };
+    clock = tickClipClock(clock, { name: 'Walk', speed: 1 }, 0.2, clipDurationOf('Walk'));
+    assert.ok(clock.time < 0.2);
   });
 });
 

@@ -215,6 +215,7 @@ function readPlayer(raw) {
     dead: raw.dead === true,
     escaped: raw.escaped === true,
     sliding: raw.sliding === true,
+    sprinting: raw.sprinting === true,
     locker: whole(raw.locker, -1, FAR, -1),
     fuses: whole(raw.fuses, 0, 20),
     inventory: (() => {

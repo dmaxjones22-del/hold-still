@@ -44,7 +44,13 @@ export function cleanSnapshot(state) {
   if (!isObject(state)) return state;
   const next = { ...state };
   if (Array.isArray(next.players)) {
-    next.players = next.players.map((player) => (isObject(player) ? cleanClip({ ...player }) : player));
+    next.players = next.players.map((player) => {
+      if (!isObject(player)) return player;
+      const cleaned = cleanClip({ ...player });
+      if ('sliding' in cleaned) cleaned.sliding = cleaned.sliding === true;
+      if ('sprinting' in cleaned) cleaned.sprinting = cleaned.sprinting === true;
+      return cleaned;
+    });
   }
   if (isObject(next.monster)) next.monster = cleanClip({ ...next.monster });
   if (Array.isArray(next.wildcardBodies)) {

@@ -19,11 +19,22 @@ export const POSSESSED_CLIP_NAMES = [
 ];
 
 const extraSurvivorClips = new Set();
+const clipDurations = new Map();
 
 export function registerSurvivorClipNames(names) {
   for (const name of names ?? []) {
     if (typeof name === 'string' && name && name.length <= 80) extraSurvivorClips.add(name);
   }
+}
+
+export function registerClipDurations(clips) {
+  for (const clip of clips ?? []) {
+    if (clip?.name && clip.duration > 0) clipDurations.set(clip.name, clip.duration);
+  }
+}
+
+export function clipDurationOf(name) {
+  return clipDurations.get(name) ?? 0;
 }
 
 export function survivorClipCatalog() {

@@ -1,7 +1,7 @@
 // Co-op third-person victim clips (paired kills played on survivor variants).
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
-import { registerSurvivorClipNames } from '../net/animSync.js';
+import { registerClipDurations, registerSurvivorClipNames } from '../net/animSync.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 const loader = new GLTFLoader();
@@ -100,6 +100,7 @@ export async function loadCoopPairedKills() {
     pairedClips.set(clip.name, clip);
   }
   registerSurvivorClipNames([...pairedClips.keys()]);
+  registerClipDurations(gltf.animations);
 }
 
 export function isCoopPairedKillsLoaded() {

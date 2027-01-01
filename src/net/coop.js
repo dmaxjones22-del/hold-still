@@ -38,7 +38,7 @@ import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
 import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
 import { resolveAnimatedSurvivorClip } from '../models/animatedClips.js';
 import {
-  survivorClipCatalog, tickClipClock, writeClipState,
+  clipDurationOf, survivorClipCatalog, tickClipClock, writeClipState,
 } from './animSync.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -428,6 +428,7 @@ export class CoopSession {
         dead: this.dead,
         escaped: this.escaped,
         sliding: player.slideFor > 0,
+        sprinting: Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 3.8 || player.adrenaline > 0,
         reviving: reviving(this.playerId),
         checkpointWake: this._checkpointWake?.has(this.playerId) === true,
         ...this._clipFields(this._localClip),
@@ -444,6 +445,7 @@ export class CoopSession {
         dead: remote.dead,
         escaped: remote.escaped,
         sliding: remote.sliding,
+        sprinting: remote.sprinting,
         ack: remote.ack,
         reviving: reviving(remote.id),
         checkpointWake: this._checkpointWake?.has(remote.id) === true,
@@ -483,6 +485,8 @@ export class CoopSession {
   }
 
   _clipDuration(name) {
+    const fromTemplate = clipDurationOf(name);
+    if (fromTemplate > 0) return fromTemplate;
     for (const remote of this.remotes.values()) {
       const action = remote.avatar?.actions?.[name];
       const duration = action?.getClip?.()?.duration;
