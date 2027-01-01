@@ -67,6 +67,81 @@ test('a gated connector stays shut until its station is solved, then opens', () 
   assert.equal(game.level.blocksMovement(shut[0]), false);
 });
 
+function started(mapId, seed) {
+  const map = GENERATORS[mapId](seed);
+  const game = fakeGame(map);
+  game.gates.start(seed);
+  return game;
+}
+
+function runOf(id) {
+  for (let seed = 1; seed <= 48; seed++) {
+    const game = started('hospital', seed);
+    const run = game.gates.runs.find((row) => row.id === id);
+    if (run) return { game, run, seed };
+  }
+  assert.fail(`no ${id} station in 48 hospital seeds`);
+}
+
+test('red light catches a mover and opens when a still player walks the lane', () => {
+  const { game, run } = runOf('redLight');
+  const { start, end } = run.state;
+  assert.equal(Number.isFinite(start.x) && Number.isFinite(start.z), true);
+  assert.equal(Number.isFinite(end.x) && Number.isFinite(end.z), true);
+  assert.ok(Math.hypot(end.x - start.x, end.z - start.z) > 1, 'the lane has length');
+  const ctx = { gates: game.gates, station: run.station, game };
+
+  game.player.x = (start.x + end.x) / 2;
+  game.player.z = (start.z + end.z) / 2;
+  game.player.isStill = false;
+  run.state.facing = true;
+  run.state.tell = 1;
+  run.state.nextTurn = 9;
+  run.spec.update(run.state, 0.05, ctx);
+  assert.ok(Math.hypot(game.player.x - start.x, game.player.z - start.z) < 0.2, 'moving while it looks sends you back');
+
+  game.player.isStill = true;
+  run.state.facing = false;
+  run.state.crossed = false;
+  const steps = 24;
+  for (let i = 1; i <= steps; i++) {
+    const t = 0.12 + (0.84 * i) / steps;
+    game.player.x = start.x + (end.x - start.x) * t;
+    game.player.z = start.z + (end.z - start.z) * t;
+    run.state.facing = false;
+    run.state.tell = 1;
+    game.gates.update(0.05);
+  }
+  assert.equal(run.state.crossed, true);
+  assert.equal(run.solved, true);
+});
+
+test('every wall code can be entered by cycling each digit', () => {
+  const { game, run } = runOf('wallCode');
+  const ctx = { gates: game.gates, station: run.station, game };
+  for (const mark of run.state.marks) mark.seen = true;
+  for (let a = 1; a <= 9; a++) {
+    for (let b = 1; b <= 9; b++) {
+      for (let c = 1; c <= 9; c++) {
+        run.solved = false;
+        run.state.code = [a, b, c];
+        run.state.entered = [1, 1, 1];
+        run.state.turns = 0;
+        let solved = false;
+        for (let slot = 0; slot < 3; slot++) {
+          let guard = 0;
+          while (run.state.entered[slot] !== run.state.code[slot] && guard++ < 9) {
+            game.gates.interact({ ...game.gates.interactables().find((thing) => thing.role === 'digit' && thing.slot === slot), run });
+          }
+        }
+        solved = run.solved || run.state.entered.join('') === run.state.code.join('');
+        assert.equal(solved, true, `${a}${b}${c}`);
+      }
+    }
+  }
+  void ctx;
+});
+
 test('each mini game can be finished', () => {
   const map = GENERATORS.hospital(5);
   const game = fakeGame(map);
@@ -74,12 +149,30 @@ test('each mini game can be finished', () => {
   for (const run of game.gates.runs) {
     const ctx = { gates: game.gates, station: run.station, game };
     if (run.id === 'redLight') {
-      run.state.crossed = true;
-      assert.equal(run.spec.update(run.state, 0.1, ctx), true);
+      const { start, end } = run.state;
+      game.player.isStill = true;
+      for (let i = 1; i <= 20; i++) {
+        const t = 0.12 + (0.84 * i) / 20;
+        game.player.x = start.x + (end.x - start.x) * t;
+        game.player.z = start.z + (end.z - start.z) * t;
+        run.state.facing = false;
+        run.state.tell = 1;
+        run.spec.update(run.state, 0.05, ctx);
+      }
+      assert.equal(run.state.crossed, true);
     } else if (run.id === 'crankLift') {
       assert.equal(run.spec.hold(run.state, 8, ctx, game.player), true);
     } else if (run.id === 'wallCode') {
-      assert.equal(run.spec.solve(run.state), true);
+      for (const mark of run.state.marks) mark.seen = true;
+      run.state.entered = [1, 1, 1];
+      let done = false;
+      for (let slot = 0; slot < 3 && !done; slot++) {
+        let guard = 0;
+        while (run.state.entered[slot] !== run.state.code[slot] && guard++ < 9) {
+          done = run.spec.interact(run.state, ctx, { role: 'digit', slot });
+        }
+      }
+      assert.equal(done || run.state.entered.join('') === run.state.code.join(''), true);
     } else if (run.id === 'chimes') {
       let done = false;
       for (const index of run.state.order) done = run.spec.ring(run.state, index, ctx);

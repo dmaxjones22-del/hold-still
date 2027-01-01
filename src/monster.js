@@ -172,7 +172,8 @@ export class Monster {
 
   /** `radius` is how far this kind hears the sound after occlusion (see monsters/hearing.js). */
   hear(x, z, radius) {
-    const distance = this.distanceTo({ x, z });
+    const otherFloor = this.level.storeys && this.level.storeyOf(x) !== this.level.storeyOf(this.x);
+    const distance = otherFloor && this.level.reach ? this.level.reach(this, { x, z }) : this.distanceTo({ x, z });
     if (this.state === 'stunned' || distance > radius * (1 + this.anger * 0.25)) return;
 
     const reachable = !this.level.blocksMovement(this.level.cellAt(x, z));
@@ -257,21 +258,22 @@ export class Monster {
   wander(player, leaveThemAlone = false) {
     const { floor } = this.level;
     const here = floor.filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
+    const reach = (cell, place) => (this.level.reach ? this.level.reach(cell, place) : between(cell, place));
     const pool = here.length ? here : floor;
     if (this.lure) {
       const nearLure = pool.filter((cell) => between(cell, this.lure) < 9);
       this.goal = pick(nearLure.length ? nearLure : pool);
     } else if (leaveThemAlone) {
       // Of a few distant places, takes the one whose route keeps furthest from the player.
-      const distant = pool.filter((cell) => between(cell, player) > 22);
-      const closestPass = (cell) => Math.min(...this.level.findPath(this.x, this.z, cell.x, cell.z).slice(4).map((step) => between(step, player)));
+      const distant = pool.filter((cell) => reach(cell, player) > 22);
+      const closestPass = (cell) => Math.min(...this.level.findPath(this.x, this.z, cell.x, cell.z).slice(4).map((step) => reach(step, player)));
       this.goal = Array.from({ length: 8 }, () => pick(distant.length ? distant : pool))
         .map((cell) => ({ cell, pass: closestPass(cell) }))
         .reduce((best, option) => (option.pass > best.pass ? option : best)).cell;
     } else {
       const near = Math.random() < 0.35 + this.anger * 0.35;
-      const prowled = this.level.prowl(player).filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
-      const choices = (near ? pool : (prowled.length ? prowled : pool)).filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15));
+      const prowled = this.level.prowl(player);
+      const choices = (near ? prowled : (prowled.length ? prowled : pool)).filter((cell) => !near || (reach(cell, player) > 5 && reach(cell, player) < 15));
       this.goal = pick(choices.length ? choices : pool);
     }
     this.enter('patrol');

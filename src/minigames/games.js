@@ -67,13 +67,14 @@ export const GAMES = {
     setup(ctx) {
       const rand = dice(ctx.gates.seed + ctx.station.floor * 17);
       const lane = ctx.station.lane;
+      const point = (spot) => ({ ...spot, ...cellPoint(ctx.level, ctx.map, spot) });
       return {
         id: 'redLight',
         facing: false,
         tell: 0,
         nextTurn: 1.6 + rand() * 1.4,
-        start: lane.start,
-        end: lane.end,
+        start: point(lane.start),
+        end: point(lane.end),
         crossed: false,
         props: [],
       };
@@ -143,11 +144,13 @@ export const GAMES = {
       const at = cellPoint(ctx.level, ctx.map, ctx.station);
       const mesh = prop('keypad', 0x2c3330, at.x, at.y, at.z);
       ctx.gates.place(mesh);
-      return { id: 'wallCode', code, marks, entered: [], at, props: [mesh] };
+      return { id: 'wallCode', code, marks, entered: [1, 1, 1], pick: 0, at, props: [mesh] };
     },
     prompt(state) {
       const found = state.marks.filter((m) => m.seen).length;
-      return found < 3 ? `Find the three digits (${found}/3). They show in the flashlight.` : `[E] Enter code ${state.entered.join('') || '—'}`;
+      if (found < 3) return `Find the three digits (${found}/3). They show in the flashlight.`;
+      const shown = state.entered.map((digit, i) => (i === (state.pick ?? 0) ? `[${digit}]` : `${digit}`)).join(' ');
+      return `[E] Cycle digit ${(state.pick ?? 0) + 1} · ${shown}`;
     },
     update(state, dt, ctx) {
       const player = ctx.game?.player;
@@ -158,20 +161,19 @@ export const GAMES = {
       if (player.flashlightOn) player.battery = Math.max(0, player.battery - dt * 0.01);
       return false;
     },
-    interact(state, ctx) {
+    interact(state, ctx, target) {
       if (state.marks.some((m) => !m.seen)) {
         ctx.game?.hud?.say('The digits only show in the flashlight.', 2);
         return false;
       }
-      // Each press raises the current digit. A fourth press checks the three digits.
-      if (state.entered.length < 3) state.entered.push(1);
-      else {
-        const i = (state.turns ?? 0) % 3;
-        state.entered[i] = state.entered[i] % 9 + 1;
-        state.turns = (state.turns ?? 0) + 1;
-      }
-      if (state.entered.length === 3 && state.entered.join('') === state.code.join('')) return true;
-      if ((state.turns ?? 0) > 0 && state.turns % 3 === 0 && state.entered.join('') !== state.code.join('')) {
+      if (state.entered.length < 3) state.entered = [1, 1, 1];
+      // Look at a wall digit to choose it. The keypad cycles whichever digit is selected.
+      const slot = target?.role === 'digit' ? (target.slot ?? 0) : (state.pick ?? 0);
+      state.pick = slot;
+      state.entered[slot] = state.entered[slot] % 9 + 1;
+      state.turns = (state.turns ?? 0) + 1;
+      if (state.entered.join('') === state.code.join('')) return true;
+      if (state.turns % 9 === 0) {
         ctx.game?.makeNoise(state.at.x, state.at.z, 30);
         ctx.game?.hud?.say('Wrong code. The alarm carries.', 2.2);
       }
@@ -182,6 +184,18 @@ export const GAMES = {
       for (const mark of state.marks) mark.seen = true;
       state.entered = [...state.code];
       return true;
+    },
+    /** Cycle each digit through interact() until the code matches. */
+    enter(state, ctx, press) {
+      for (const mark of state.marks) mark.seen = true;
+      if (state.entered.length < 3) state.entered = [1, 1, 1];
+      for (let slot = 0; slot < 3; slot++) {
+        let guard = 0;
+        while (state.entered[slot] !== state.code[slot] && guard++ < 9) {
+          if (press(state, { role: 'digit', slot })) return true;
+        }
+      }
+      return state.entered.join('') === state.code.join('');
     },
   },
 
@@ -257,7 +271,7 @@ export const GAMES = {
         state.carrying = true;
         return false;
       }
-      const brazier = state.braziers[target.index];
+      const brazier = state.braziers[target.slot ?? target.index];
       if (!brazier || brazier.lit) return false;
       if (!state.carrying) {
         ctx.game?.hud?.say('Take a flame from the first brazier.', 2);

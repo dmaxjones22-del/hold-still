@@ -762,7 +762,7 @@ export class CoopSession {
     const { root } = monster.model;
     root.position.x = monster.x;
     root.position.z = monster.z;
-    if (monster.wildcard) root.position.y = this.game.level.heightAt(monster.x, monster.z);
+    if (monster.wildcard || monster.extraMain) root.position.y = this.game.level.heightAt(monster.x, monster.z);
     root.rotation.y = monster.heading;
     monster.model.update(dt, { threat: monster, jaw: 1, reach: 1 });
     const killTime = monster.model._current?.time ?? 0;
@@ -1060,6 +1060,7 @@ export class CoopSession {
     }
     if (what === 'generator') return { kind: 'generator', x: world.generator.x, z: world.generator.z, reach: 2.5 };
     if (what === 'illusion') return this.game.allInteractables().find((thing) => thing.kind === what && thing.index === index) ?? null;
+    if (what === 'minigame') return this.game.gates?.interactables().find((thing) => thing.index === index) ?? null;
     return objectives.interactables().find((thing) => thing.kind === what && (thing.index ?? 0) === index) ?? null;
   }
 
@@ -1107,6 +1108,10 @@ export class CoopSession {
     else if (target.kind === 'illusion') target.threat.grabFake(target.index, remote);
     else if (target.kind === 'tenantKeys' && target.threat?.takeKeys()) game.hud.say('Keys. Find the marked door.', 3);
     else if (target.kind === 'tenantDoor' && target.threat?.useKeysOnPrison()) game.hud.say('Locked in. The latches open.', 3.5);
+    else if (target.kind === 'minigame') {
+      if (game.gates.holding(target)) return;
+      game.gates.interact(target, { x: at.x, z: at.z, id: remote.id });
+    }
     else game.objectives.interact(target, { x: at.x, z: at.z, id: remote.id });
   }
 

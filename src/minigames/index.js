@@ -1,4 +1,5 @@
 // Floor-gate mini games. Separate from the mission list. The host owns progress; guests copy the snapshot.
+import { CELL } from '../level.js';
 import { fromFloor } from '../maps/gen/floors.js';
 import { GAMES } from './games.js';
 
@@ -16,7 +17,7 @@ function dice(seed) {
 
 function gridOf(map, floor, cell) {
   const [row, col] = fromFloor(map, { floor, cell });
-  return { floor, cell, grid: [row, col] };
+  return { floor, cell, grid: [row, col], x: (col + 0.5) * CELL, z: (row + 0.5) * CELL };
 }
 
 function fits(id, map, floor) {
@@ -59,6 +60,10 @@ function prepareStation(map, station) {
   // A lane needs length. If the spare station is close, walk the end out along the floor anchors.
   const endCell = (areas[0] ?? pickups[0] ?? spots[0])?.cell ?? station.cell;
   station.lane.end = gridOf(map, station.floor, endCell);
+  if (station.lane.start.grid[0] === station.lane.end.grid[0] && station.lane.start.grid[1] === station.lane.end.grid[1]) {
+    const spare = [...areas, ...pickups, ...spots].map((a) => gridOf(map, a.floor ?? station.floor, a.cell)).find((spot) => spot.grid[0] !== station.lane.start.grid[0] || spot.grid[1] !== station.lane.start.grid[1]);
+    if (spare) station.lane.end = spare;
+  }
   station.marks = pickups.slice(0, 3).map((a) => gridOf(map, a.floor, a.cell));
   while (station.marks.length < 3) station.marks.push(here);
   station.bells = [...pickups, ...spots].slice(0, 5).map((a) => gridOf(map, a.floor, a.cell));
@@ -168,21 +173,26 @@ export class FloorGates {
 
   interactables() {
     const out = [];
+    let index = 0;
+    const add = (thing) => {
+      thing.index = index++;
+      out.push(thing);
+    };
     for (const run of this.runs) {
       if (run.solved) continue;
       const at = run.station;
       const cell = this.level.at(...fromFloor(this.map, { floor: at.floor, cell: at.cell }));
-      out.push({ kind: 'minigame', role: 'station', run, x: cell.x, z: cell.z, reach: 2.2 });
+      add({ kind: 'minigame', role: 'station', run, x: cell.x, z: cell.z, reach: 2.2 });
       if (run.id === 'chimes') {
-        run.state.bells.forEach((bell, index) => out.push({ kind: 'minigame', role: 'bell', index, run, x: bell.x, z: bell.z, reach: 2 }));
+        run.state.bells.forEach((bell, slot) => add({ kind: 'minigame', role: 'bell', slot, run, x: bell.x, z: bell.z, reach: 2 }));
       }
       if (run.id === 'carryFlame') {
-        out.push({ kind: 'minigame', role: 'source', run, x: run.state.source.x, z: run.state.source.z, reach: 2 });
-        run.state.braziers.forEach((b, index) => out.push({ kind: 'minigame', role: 'brazier', index, run, x: b.x, z: b.z, reach: 2 }));
+        add({ kind: 'minigame', role: 'source', run, x: run.state.source.x, z: run.state.source.z, reach: 2 });
+        run.state.braziers.forEach((b, slot) => add({ kind: 'minigame', role: 'brazier', slot, run, x: b.x, z: b.z, reach: 2 }));
       }
-      if (run.id === 'twoPlates') out.push({ kind: 'minigame', role: 'crate', run, x: run.state.crate.x, z: run.state.crate.z, reach: 2 });
+      if (run.id === 'twoPlates') add({ kind: 'minigame', role: 'crate', run, x: run.state.crate.x, z: run.state.crate.z, reach: 2 });
       if (run.id === 'wallCode') {
-        run.state.marks.forEach((mark, index) => out.push({ kind: 'minigame', role: 'digit', index, run, x: mark.x, z: mark.z, reach: 2.2 }));
+        run.state.marks.forEach((mark, slot) => add({ kind: 'minigame', role: 'digit', slot, run, x: mark.x, z: mark.z, reach: 2.2 }));
       }
     }
     return out;
@@ -193,7 +203,10 @@ export class FloorGates {
     const run = target.run;
     if (run.solved) return '';
     if (target.role === 'bell') return '[E] Ring the bell';
-    if (target.role === 'digit') return run.state.marks[target.index]?.seen ? `Digit ${run.state.marks[target.index].digit}` : 'Something is written here';
+    if (target.role === 'digit') {
+      const slot = target.slot ?? target.index;
+      return run.state.marks[slot]?.seen ? `[E] Digit ${slot + 1}: ${run.state.entered[slot] ?? 1}` : 'Something is written here';
+    }
     return run.spec.prompt(run.state, run);
   }
 
@@ -207,12 +220,12 @@ export class FloorGates {
     if (run.spec.hold(run.state, dt, { gates: this, station: run.station, game: this.game }, holder)) this.solve(run);
   }
 
-  interact(target) {
+  interact(target, holder = this.game?.player) {
     const run = target.run;
     if (!run || run.solved) return;
     let done = false;
-    if (run.id === 'chimes' && target.role === 'bell') done = run.spec.ring(run.state, target.index, { gates: this, game: this.game });
-    else if (run.spec.interact) done = run.spec.interact(run.state, { gates: this, station: run.station, game: this.game }, target, this.game?.player);
+    if (run.id === 'chimes' && target.role === 'bell') done = run.spec.ring(run.state, target.slot ?? target.index, { gates: this, game: this.game });
+    else if (run.spec.interact) done = run.spec.interact(run.state, { gates: this, station: run.station, game: this.game }, target, holder);
     else if (run.id === 'redLight') done = run.state.crossed;
     if (done) this.solve(run);
   }
