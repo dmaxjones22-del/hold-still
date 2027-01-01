@@ -1,6 +1,7 @@
 /** One-time Marks bonuses. Completed ids live on the profile forever. */
 export const CHALLENGES = {
-  escapeWatcher: { id: 'escapeWatcher', label: 'Escape the Watcher', marks: 40, kind: 'escapeMain', monster: 'watcher' },
+  // Id stays escapeWatcher so saved completions and the shoes/boots unlocks still apply.
+  escapeWatcher: { id: 'escapeWatcher', label: 'Escape the Hollow', marks: 40, kind: 'escapeMain', monster: 'hollow' },
   escapeStill: { id: 'escapeStill', label: 'Escape the Still One', marks: 45, kind: 'escapeMain', monster: 'still' },
   escapeHollow: { id: 'escapeHollow', label: 'Escape the Hollow', marks: 50, kind: 'escapeMain', monster: 'hollow' },
   escapeCrawler: { id: 'escapeCrawler', label: 'Escape the Crawler', marks: 45, kind: 'escapeMain', monster: 'crawler' },
