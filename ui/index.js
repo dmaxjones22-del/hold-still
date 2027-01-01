@@ -1027,6 +1027,7 @@ export class HoldStillUI {
       mods.map((m) => '<p><b>' + esc(m.name) + '</b> — ' + esc(m.effect) + '</p>').join('') + '</section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
       btn('start-weekly', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('daily', 'Daily run', 'ghost large') +
       btn('boards', 'Leaderboards', 'ghost large') +
       '</div></div>' + this.footer('Top 10: week badge + trophy. No charm rewards.');
   }
@@ -1329,7 +1330,8 @@ export class HoldStillUI {
     };
     return this.header(hosting ? 'Co-op / Host a room' : 'Solo / Prepare to go in') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">' + (hosting ? 'Online co-op · 2–4 survivors' : 'Single player') + '</div>' +
-      '<h2>' + (dailyRun ? (hosting ? 'Host today’s daily run' : 'Today’s daily run') : (hosting ? 'Host a room' : 'Choose your descent')) + '</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<h2>' + (dailyRun ? (hosting ? 'Host today’s daily run' : 'Today’s daily run') : (hosting ? 'Host a room' : 'Choose your descent')) + '</h2></div><div class="row">' +
+      (dailyRun ? '' : btn('daily', 'Daily run', 'ghost')) + btn('back', ico('back') + ' Back','ghost') + '</div></div>' +
       (dailyRun ? '<p class="lede">Same map, monster, mission and seed for everyone today.</p>' : '') +
       '<div class="setup-grid"><section class="setup-maps"><h3 class="section-title"><span>01</span> Map</h3><div class="map-grid">' +
       this.catalog.maps.map((m) => '<button type="button" class="map-card ' + (m.id === s.map ? 'chosen' : '') + (dailyRun ? ' locked' : '') + '" data-pick="map" data-value="' + esc(m.id) + '" aria-pressed="' + (m.id === s.map) + '"' + (dailyRun ? ' disabled' : '') + '>' +
