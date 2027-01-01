@@ -131,7 +131,6 @@ export function markGauntletCheckpoint(run) {
 export function persistableGauntletSave(run) {
   if (!run || run.ended || !run.savedBetweenLevels) return null;
   if ((run.index || 0) <= 0 || (run.depth || 0) <= 0) return null;
-  if (!Array.isArray(run.levels) || !run.levels.length) return null;
   return {
     seed: run.seed,
     weekly: !!run.weekly,
