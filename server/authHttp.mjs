@@ -241,6 +241,28 @@ export function createAuthHandler({ accountStore, allowedOrigins = null, getClie
         return sendJson(res, 200, { board, rows }, origin);
       }
 
+      if (pathname === '/api/campaign/board' && req.method === 'GET') {
+        const url = new URL(req.url || '/', 'http://localhost');
+        const board = url.searchParams.get('board') || 'solo';
+        const rows = await scores.listCampaign(board);
+        return sendJson(res, 200, { board, rows }, origin);
+      }
+
+      if (pathname === '/api/campaign/score' && req.method === 'POST') {
+        const token = bearerToken(req);
+        const accountId = verifySessionToken(token);
+        if (!accountId) return sendJson(res, 401, { error: 'Unauthorized' }, origin);
+        const user = await accountStore.findById(accountId);
+        if (!user) return sendJson(res, 401, { error: 'Unauthorized' }, origin);
+        const body = await readJson(req);
+        const result = await scores.submitCampaignScore({
+          ...body,
+          accountId,
+          username: user.username,
+        });
+        return sendJson(res, 200, result, origin);
+      }
+
       if (pathname === '/api/gauntlet/depth' && req.method === 'POST') {
         const token = bearerToken(req);
         const accountId = verifySessionToken(token);

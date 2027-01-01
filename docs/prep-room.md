@@ -47,5 +47,6 @@ View-model fields for `renderPrepRoom`: `panel`, `snap` (level, xp, marks, stash
 
 ## Tabs
 
-- Main menu **Sign in** → **Prep Room** (`data-action="prep"`).
-- Main menu **Credits** → **Profile** (`data-action="credits"`). Account sign-in/out (guest merge unchanged) lives here; credits copy is a section at the bottom.
+- Main menu **Prep Room** (`data-action="prep"`).
+- Main menu **Profile** (`data-action="credits"`). Account sign-in/out (guest merge unchanged) lives here; credits copy is a section at the bottom.
+- Main menu **Play** opens the mode list (campaign, Gauntlet, weekly, solo, co-op). **How to survive** lives under Settings.

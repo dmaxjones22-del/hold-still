@@ -37,14 +37,15 @@ try {
     window.holdStill.renderer.setAnimationLoop(null);
   });
 
+  await page.click('[data-action="play"]');
   await page.click('[data-action="gauntlet"]');
-  if (!await until(page, () => window.holdStill.ui.screen === 'gauntlet')) throw new Error('gauntlet');
+  if (!await until(page, () => window.holdStill.ui.screen === 'mode')) throw new Error('gauntlet');
   await wait(200);
   await page.screenshot({ path: `${SHOTS}/gauntlet-menu.png` });
 
   await page.click('[data-action="back"]');
-  await page.click('[data-action="weekly"]');
-  if (!await until(page, () => window.holdStill.ui.screen === 'weekly')) throw new Error('weekly');
+  await page.click('[data-action="challenges"]');
+  if (!await until(page, () => window.holdStill.ui.screen === 'challenges')) throw new Error('weekly');
   await wait(200);
   await page.screenshot({ path: `${SHOTS}/weekly-challenge.png` });
 

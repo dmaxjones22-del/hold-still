@@ -280,11 +280,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, gauntlet }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, gauntlet });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet });
   }
 
   joinGame({ code, name }) {
@@ -580,6 +580,8 @@ export class CoopSession {
       teamTainted: !!game.runStats?.teamTainted,
       handicap: game.handicap ?? null,
       campaignChapter: game.campaignChapter || 0,
+      playMode: game.playMode || '',
+      freePlay: !!game.freePlay,
       unknown: !!game.unknownMode,
       identified: !!game.monsterIdentified,
       identifyCorrect: !!game.identifyCorrect,
@@ -596,6 +598,8 @@ export class CoopSession {
     const { game } = this;
     game.seconds = state.seconds;
     if (state.campaignChapter) game.campaignChapter = state.campaignChapter;
+    if (state.playMode) game.playMode = state.playMode;
+    if (state.freePlay) game.freePlay = true;
     if (state.handicap) {
       game.handicap = state.handicap;
       if (game.player) game.player.handicapSenseMul = state.handicap.senseMul;

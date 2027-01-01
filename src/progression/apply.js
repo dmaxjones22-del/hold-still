@@ -8,6 +8,7 @@ import { applyCleanEscapes, isCleanEscape, matchThreatKinds } from '../trophies.
 import { chapterById, shouldUnlockChapterOnResult } from '../campaign/progress.js';
 import { boardForPlayers, GAUNTLET_CONQUEROR } from '../gauntlet/config.js';
 import { clearGauntletLevel, markGauntletCheckpoint, persistableGauntletSave } from '../gauntlet/run.js';
+import { isFreePlayRun } from '../playFlow.js';
 import { grantGauntletNightRewards } from '../gauntlet/rewards.js';
 import { grantCampaignCompletion } from '../campaign/rewards.js';
 
@@ -19,22 +20,24 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   });
   const player = game?.player;
   const profile = store.get();
+  const freePlay = isFreePlayRun(game);
   summary.playerLevel = store.level;
+  summary.freePlay = freePlay;
   if (result?.identifiedUnknown) summary.identifiedUnknown = true;
-  summary.firstEscapeThreat = !!(summary.escaped && summary.monsterKind && !profile.firstEscapes?.[summary.monsterKind]);
+  summary.firstEscapeThreat = !freePlay && !!(summary.escaped && summary.monsterKind && !profile.firstEscapes?.[summary.monsterKind]);
   const chapterId = Number(game?.campaignChapter) || 0;
   const chapter = chapterById(chapterId);
   const teamWin = shouldUnlockChapterOnResult(result);
   const coopClear = !!(game?.coop?.active);
   const trackDone = coopClear ? (profile.campaignProgress?.coop ?? []) : (profile.campaignProgress?.solo ?? profile.completedChapters ?? []);
-  summary.firstClearChapter = !!(teamWin && chapter && !trackDone.includes(chapter.id));
-  if (teamWin && chapter) store.completeCampaignChapter(chapter.id, { coop: coopClear });
-  if (teamWin && chapter?.id === 20) {
+  summary.firstClearChapter = !freePlay && !!(teamWin && chapter && !trackDone.includes(chapter.id));
+  if (!freePlay && teamWin && chapter) store.completeCampaignChapter(chapter.id, { coop: coopClear });
+  if (!freePlay && teamWin && chapter?.id === 20) {
     summary.campaignRewards = grantCampaignCompletion(store);
   }
 
-  const skipChallengeRewards = !!(game?.gauntletRun || game?.weekly);
-  if (game?.gauntletRun) {
+  const skipChallengeRewards = freePlay || !!(game?.gauntletRun || game?.weekly);
+  if (!freePlay && game?.gauntletRun) {
     const players = game.coop?.roster?.length || game.gauntletRun.players || 1;
     const board = game.gauntletRun.board || boardForPlayers(players);
     const deadIds = [];
@@ -91,14 +94,14 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
     game.gauntletRun = next.ended ? null : checkpointed;
   }
 
-  if (summary.escaped) {
+  if (!freePlay && summary.escaped) {
     store.unlockCharms(charmsKeptOnEscape(player));
-  } else {
+  } else if (!summary.escaped) {
     charmsLostOnDeath(player);
   }
 
   const payout = computePayout(summary);
-  if (isCleanEscape(game, summary.escaped, result)) {
+  if (!freePlay && isCleanEscape(game, summary.escaped, result)) {
     const awarded = applyCleanEscapes(store.stored(), matchThreatKinds(game));
     const d = store.stored();
     d.cleanEscapes = awarded.cleanEscapes;
@@ -126,11 +129,12 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
     straysRemoved: summary.straysRemoved,
     straysPleased: summary.straysPleased,
     monsterKind: summary.monsterKind,
+    skipFirstEscape: freePlay,
   });
   const unlocks = levelMeta.leveledUp
     ? unlocksBetweenLevels(levelMeta.beforeLevel, levelMeta.afterLevel)
     : [];
-  const kept = summary.escaped ? charmsKeptOnEscape(player) : [];
+  const kept = !freePlay && summary.escaped ? charmsKeptOnEscape(player) : [];
   return { summary, payout, levelMeta, unlocks, challenges: challengeReward.newly, charmsKept: kept };
 }
 

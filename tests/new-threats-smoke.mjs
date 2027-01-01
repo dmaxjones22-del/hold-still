@@ -58,7 +58,8 @@ async function openGame(query, name) {
   page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) errors.push(message.text()); });
   await page.goto(`${BASE}/play/?debug&${query}`);
   await page.waitForFunction(() => window.holdStill?.ui.screen === 'menu', null, { timeout: 90_000 });
-  await page.click('[data-action="solo"]');
+  await page.click('[data-action="play"]');
+  await page.click('[data-action="freeplay"]');
   await page.click('[data-action="start-solo"]');
   await page.waitForFunction(() => window.holdStill.ui.screen === 'hud' && window.holdStill.game.mode === 'playing', null, { timeout: 180_000 });
   await page.evaluate(install);

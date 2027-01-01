@@ -81,15 +81,17 @@ try {
 
   // The co-op server is asleep at first.
   const host = await openPage(`${SITE}/?debug&map=school`, COOP);
-  await host.click('[data-action="coop"]');
-  await host.click('[data-action="host"]');
+  await host.click('[data-action="play"]');
+  await host.click('[data-action="freeplay"]');
   await host.click('[data-action="create-room"]');
   check('asleep: hosting says it is waiting for the server', await until(host, () => /Waking/.test(window.holdStill.ui.root.querySelector('.toast')?.textContent)));
   await host.keyboard.press('Escape');
+  await host.keyboard.press('Escape');
+  await host.keyboard.press('Escape');
   await onScreen(host, 'menu');
   check('asleep: going back stops the wait', /Stopped/.test(await toast(host)), await toast(host));
-  await host.click('[data-action="coop"]');
-  await host.click('[data-action="host"]');
+  await host.click('[data-action="play"]');
+  await host.click('[data-action="freeplay"]');
   await host.click('[data-action="create-room"]');
   start('server/coop.mjs', { PORT: String(COOP_PORT), ALLOWED_ORIGINS: SITE });
   check('asleep: and gets a room once it is up', await onScreen(host, 'lobby', 15000), await toast(host));
@@ -161,8 +163,9 @@ try {
   check('origins: a page on another site is refused', refused);
 
   const plain = await openPage(`${LOCAL}/?debug&server=javascript:alert(1)`, COOP);
-  await plain.click('[data-action="coop"]');
-  await plain.click('[data-action="host"]');
+  await plain.click('[data-action="play"]');
+  await plain.click('[data-action="play"]');
+  await plain.click('[data-action="freeplay"]');
   await plain.click('[data-action="create-room"]');
   check('local: the setting is ignored on localhost, and so is an unusable ?server=', await onScreen(plain, 'lobby') && await socket(plain) === `ws://127.0.0.1:${PORT}/ws`, await socket(plain));
   check('no page errors', errors.length === 0, errors.slice(0, 5));

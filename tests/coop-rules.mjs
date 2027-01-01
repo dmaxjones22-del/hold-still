@@ -60,8 +60,8 @@ const inLobby = () => window.holdStill.coop.active && window.holdStill.ui.screen
 async function hostRoom(query = '', name = 'Host') {
   const page = await openPage(`/?debug${query}`);
   await ready(page);
-  await page.click('[data-action="coop"]');
-  await page.click('[data-action="host"]');
+  await page.click('[data-action="play"]');
+  await page.click('[data-action="freeplay"]');
   await page.fill('#hs-host-name', name);
   await page.click('[data-action="create-room"]');
   await until(page, inLobby);

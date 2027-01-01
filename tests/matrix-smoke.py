@@ -47,7 +47,8 @@ def goto_game(page, map_id="original", monster_id="watcher", mode_id="fuses", wi
     page.wait_for_function("window.holdStill !== undefined", timeout=15000)
 
 def start_solo(page):
-    page.click('[data-action="solo"]')
+    page.click('[data-action="play"]')
+    page.click('[data-action="freeplay"]')
     page.click('[data-action="start-solo"]')
     page.wait_for_function("window.holdStill?.game?.mode === 'playing'", timeout=90000)
 
@@ -74,21 +75,22 @@ with sync_playwright() as pw:
                   return r.top < 0 || r.left < 0 || r.bottom > innerHeight + 2 || r.right > innerWidth + 2;
                 });
               })""", selectors)
-          menu_out = outside([".nav-item", ".menu-run", ".warning"])
+          menu_out = outside([".menu-btn", ".menu-run", ".warning"])
           page.screenshot(path=str(SCREENS / fname))
-          page.click('[data-action="solo"]')
+          page.click('[data-action="play"]')
+          page.click('[data-action="freeplay"]')
           page.wait_for_timeout(250)
           # Solo setup scrolls inside .content — require map pick + Go in reachable, not every card at once.
           setup_ok = page.evaluate("""() => {
             const root = window.holdStill.ui.root;
-            const content = root.querySelector('.page-setup > .content');
+            const content = root.querySelector('.page-mode > .content');
             const fits = (el) => {
               if (!el) return false;
               const r = el.getBoundingClientRect();
               return r.bottom <= innerHeight + 2 && r.top >= -2 && r.right <= innerWidth + 2 && r.left >= -2;
             };
             if (content) content.scrollTop = 0;
-            const mapOk = fits(root.querySelector('.map-card'));
+            const mapOk = fits(root.querySelector('[data-pick="map"]'));
             if (content) content.scrollTop = content.scrollHeight;
             root.querySelector('[data-action="start-solo"]')?.scrollIntoView({ block: 'end', inline: 'nearest' });
             const startOk = fits(root.querySelector('[data-action="start-solo"]'));

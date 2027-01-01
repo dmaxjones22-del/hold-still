@@ -55,7 +55,13 @@ async function openPage(path, options = {}) {
 }
 
 const press = (page, action) => page.click(`[data-action="${action}"]`);
-const pick = (page, field, value) => page.click(`[data-pick="${field}"][data-value="${value}"]`);
+const pick = async (page, field, value) => {
+  const option = page.locator(`.mode-picker-list [data-pick="${field}"][data-value="${value}"], [data-pick="${field}"][data-value="${value}"]`).last();
+  if (!(await option.isVisible().catch(() => false))) {
+    await page.click(`[data-picker-toggle="${field}"]`);
+  }
+  await option.click();
+};
 const screen = (page) => page.evaluate(() => window.holdStill.ui.screen);
 const onScreen = (page, name, ms) => until(page, (n) => window.holdStill?.ui.screen === n, name, ms);
 const hud = (page, part) => page.evaluate((name) => window.holdStill.ui.root.querySelector(`[data-h="${name}"]`).textContent, part);
@@ -72,7 +78,8 @@ const park = (page) => page.evaluate(() => { const { monster } = window.holdStil
 
 /** From the main menu into a solo run. */
 async function goIn(page, picks = {}) {
-  await press(page, 'solo');
+  await press(page, 'play');
+  await press(page, 'freeplay');
   for (const [field, value] of Object.entries(picks)) await pick(page, field, value);
   await press(page, 'start-solo');
   await onScreen(page, 'hud');
@@ -119,17 +126,17 @@ const difference = (page, ...shots) => page.evaluate(async (sources) => {
 const tests = {
   async highlight() {
     const page = await openPage('/?debug', { reducedMotion: 'reduce' });
-    check('highlight: Campaign has it at first, for the keyboard', (await lit(page)).join() === '0', await lit(page));
+    check('highlight: Play has it at first, for the keyboard', (await lit(page)).join() === '0', await lit(page));
     const settingsIdx = String(await page.evaluate(() => {
       const { root } = window.holdStill.ui;
       const buttons = [...root.querySelectorAll('.modal .btn, .screen-view button')].filter((b) => b.offsetParent && !b.closest('[inert]'));
       return buttons.findIndex((b) => b.dataset.action === 'settings');
     }));
     await page.hover('[data-action="settings"]');
-    check('highlight: hovering another item takes it from Play solo', (await lit(page)).join() === settingsIdx, { lit: await lit(page), settingsIdx });
+    check('highlight: hovering another item takes it from Play', (await lit(page)).join() === settingsIdx, { lit: await lit(page), settingsIdx });
     await page.mouse.move(700, 100);
-    check('highlight: Play solo does not get it back when the mouse leaves', (await lit(page)).length === 0, await lit(page));
-    await page.hover('[data-action="howto"]');
+    check('highlight: Play does not get it back when the mouse leaves', (await lit(page)).length === 0, await lit(page));
+    await page.hover('[data-action="credits"]');
     await page.keyboard.press('ArrowDown');
     check('highlight: the arrow keys carry on from the hovered item, and only one is lit', (await lit(page)).join() === settingsIdx, { lit: await lit(page), settingsIdx });
     await page.keyboard.press('Enter');
@@ -163,11 +170,22 @@ const tests = {
       check(`highlight: one at a time in ${name}`, total > 0 && wrong.length === 0, wrong.slice(0, 4));
     };
     await sweep('the main menu');
-    for (const [action, name] of [['coop', 'co-op'], ['howto', 'how to survive'], ['credits', 'credits'], ['solo', 'solo setup']]) {
+    await press(page, 'play');
+    await sweep('play');
+    await press(page, 'freeplay');
+    await sweep('free play mode');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    for (const [action, name] of [['credits', 'credits'], ['prep', 'prep room']]) {
       await press(page, action);
       await sweep(name);
       await page.keyboard.press('Escape');
     }
+    await press(page, 'settings');
+    await press(page, 'howto');
+    await sweep('how to survive');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await press(page, 'settings');
     for (const tab of ['graphics', 'audio', 'controls', 'gameplay', 'accessibility']) {
       await page.click(`[data-tab="${tab}"]`);
@@ -244,7 +262,7 @@ const tests = {
             ui.hs.style.setProperty('--ui-scale', scale / 100);
             ui.show(name);
             const box = (selector) => ui.root.querySelector(selector).getBoundingClientRect();
-            const [left, right] = name === 'menu' ? ['.main-nav', '.menu-run'] : ['.pause-actions', '.pause-summary'];
+            const [left, right] = name === 'menu' ? ['.menu-actions', '.menu-run'] : ['.pause-actions', '.pause-summary'];
             const boxes = [...ui.root.querySelectorAll(`.title-kicker, .main-title, .pause-main > *, ${left}, ${right}`)].map((el) => el.getBoundingClientRect());
             const above = Math.min(...boxes.map((b) => b.top)) - box('.topbar').bottom;
             const below = box('.bottombar').top - Math.max(...boxes.map((b) => b.bottom));
@@ -265,24 +283,54 @@ const tests = {
     const old = await page.evaluate(() => [...document.querySelectorAll('#hud, .screen')].filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none').map((el) => el.id));
     check('menu: the old screens are hidden, and what the missions write to is still there', old.length === 0
       && await page.evaluate(() => !!document.querySelector('#objective') && !!document.querySelector('#fuses')), old);
+    const labels = await page.evaluate(() => [...window.holdStill.ui.root.querySelectorAll('.menu-actions .menu-btn-label')].map((el) => el.textContent));
+    check('menu: the four primary buttons are Play, Prep Room, Profile, Settings', labels.join('|') === 'Play|Prep Room|Profile|Settings', labels);
     for (const [action, name, heading] of [
-      ['howto', 'howto', 'How to survive'], ['settings', 'settings', 'Settings'], ['credits', 'credits', 'Profile'],
+      ['settings', 'settings', 'Settings'], ['credits', 'credits', 'Profile'],
       ['prep', 'prep', 'Prep Room'],
-      ['coop', 'coop', 'Go in together'], ['solo', 'setup', 'Choose your descent'],
     ]) {
       await press(page, action);
       const shown = await screen(page) === name && (await page.textContent(`.page-${name}`)).includes(heading);
       await page.keyboard.press('Escape');
       check(`menu: ${action} opens, and Esc goes back`, shown && await screen(page) === 'menu');
     }
+    await press(page, 'play');
+    check('menu: Play opens the mode list', await screen(page) === 'play' && (await page.textContent('.page-play')).includes('Free Play'));
+    await press(page, 'campaign');
+    check('play: campaign opens level select', await screen(page) === 'campaign' && (await page.textContent('.page-campaign')).includes('Find Nell'));
+    await page.keyboard.press('Escape');
+    await press(page, 'gauntlet');
+    check('play: gauntlet opens the mode page', await screen(page) === 'mode' && (await page.textContent('.page-mode')).includes('Gauntlet'));
+    await page.keyboard.press('Escape');
+    await press(page, 'challenges');
+    check('play: challenges opens level select', await screen(page) === 'challenges' && (await page.textContent('.page-challenges')).includes('Week'));
+    await press(page, 'challenge-level');
+    check('challenges: level opens the mode page', await screen(page) === 'mode' && (await page.textContent('.page-mode')).includes('Challenges'));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await press(page, 'freeplay');
+    check('play: free play opens the mode page', await screen(page) === 'mode' && (await page.textContent('.page-mode')).includes('Free Play rewards only Marks and XP'));
+    const freeStrays = await page.evaluate(() => ({
+      on: [...window.holdStill.ui.root.querySelectorAll('[data-strays]')].map((b) => b.textContent + ':' + b.className),
+      settingsOn: window.holdStill.ui.settings.values.wildcardOn,
+    }));
+    check('free play: Strays toggle follows the Settings switch', freeStrays.settingsOn !== false
+      && freeStrays.on.some((s) => s.startsWith('On:') && s.includes('primary')), freeStrays);
+    await page.keyboard.press('Escape');
+    check('play: free play Esc goes back', await screen(page) === 'play');
+    await page.keyboard.press('Escape');
+    check('play: Esc returns to the main menu', await screen(page) === 'menu');
+    await press(page, 'settings');
     await press(page, 'howto');
     const guide = await page.textContent('.item-guide');
     check('how to: lists the ten carryables', ['Glass Bottle', 'Battery', 'Adrenaline', 'Sound Grenade', 'Music Box', 'Flare', 'Snare', 'Smelling Salts', 'Hand Mirror', 'Work Lamp'].every((item) => guide.includes(item)) && !guide.includes('Noisemaker'), guide);
     const journalText = await page.textContent('.page-howto');
     check('how to: journal starts locked', journalText.includes('Monster journal') && journalText.includes('Meet it in a run to fill this page.') && !journalText.includes('The Watcher'), journalText.slice(0, 400));
     await press(page, 'back');
-    await press(page, 'coop');
-    await press(page, 'host');
+    check('how to: returns to settings', await screen(page) === 'settings');
+    await press(page, 'back');
+    await press(page, 'play');
+    await press(page, 'freeplay');
     const pickerCounts = {
       maps: await page.locator('[data-pick="map"]').count(),
       monsters: await page.locator('[data-pick="monster"]').count(),
@@ -290,9 +338,10 @@ const tests = {
       name: await page.locator('#hs-host-name').count(),
     };
     console.log('host setup picker counts', pickerCounts);
-    check('menu: host setup has all three pickers and a name',
+    check('menu: free play mode page has pickers and a name',
       pickerCounts.maps >= 8 && pickerCounts.monsters >= 10 && pickerCounts.missions >= 7 && pickerCounts.name === 1,
       pickerCounts);
+    await press(page, 'back');
     await press(page, 'back');
     check('menu: nothing leads to a website any more', await page.locator('[data-action="exit"]').count() === 0);
     await press(page, 'credits');
@@ -406,6 +455,49 @@ const tests = {
     const swapped = await page.textContent('[data-bind="crouch"][data-index="0"]');
     check('settings: taking a used key swaps the two', swapped === 'F', swapped);
 
+    await page.click('[data-tab="gameplay"]');
+    await slide('wildcardMax', 2);
+    await slide('wildcardChance', 60);
+    const straysOn = await page.evaluate(() => {
+      const root = window.holdStill.ui.root;
+      return {
+        on: root.querySelector('#hs-set-wildcardOn')?.getAttribute('aria-checked'),
+        maxDisabled: root.querySelector('#hs-set-wildcardMax')?.disabled,
+        chanceDisabled: root.querySelector('#hs-set-wildcardChance')?.disabled,
+        max: root.querySelector('#hs-set-wildcardMax')?.value,
+        chance: root.querySelector('#hs-set-wildcardChance')?.value,
+      };
+    });
+    check('settings: Strays start on, with the sliders usable', straysOn.on === 'true' && !straysOn.maxDisabled && !straysOn.chanceDisabled
+      && straysOn.max === '2' && straysOn.chance === '60', straysOn);
+    await page.click('#hs-set-wildcardOn');
+    const straysOff = await page.evaluate(() => {
+      const root = window.holdStill.ui.root;
+      const maxRow = root.querySelector('#hs-set-wildcardMax')?.closest('.setting-row');
+      return {
+        on: root.querySelector('#hs-set-wildcardOn')?.getAttribute('aria-checked'),
+        maxDisabled: root.querySelector('#hs-set-wildcardMax')?.disabled,
+        chanceDisabled: root.querySelector('#hs-set-wildcardChance')?.disabled,
+        grey: maxRow?.classList.contains('is-disabled'),
+        max: window.holdStill.ui.settings.values.wildcardMax,
+        chance: window.holdStill.ui.settings.values.wildcardChance,
+        saved: JSON.parse(localStorage.getItem('holdStill.ui.settings.v1') || '{}'),
+      };
+    });
+    check('settings: Strays off greys the sliders and keeps their values', straysOff.on === 'false' && straysOff.maxDisabled && straysOff.chanceDisabled
+      && straysOff.grey && straysOff.max === 2 && straysOff.chance === 60 && straysOff.saved.wildcardOn === false
+      && straysOff.saved.wildcardMax === 2 && straysOff.saved.wildcardChance === 60, straysOff);
+    await page.click('#hs-set-wildcardOn');
+    const straysBack = await page.evaluate(() => ({
+      on: window.holdStill.ui.root.querySelector('#hs-set-wildcardOn')?.getAttribute('aria-checked'),
+      maxDisabled: window.holdStill.ui.root.querySelector('#hs-set-wildcardMax')?.disabled,
+      max: window.holdStill.ui.settings.values.wildcardMax,
+      chance: window.holdStill.ui.settings.values.wildcardChance,
+    }));
+    check('settings: turning Strays back on restores the sliders', straysBack.on === 'true' && !straysBack.maxDisabled
+      && straysBack.max === 2 && straysBack.chance === 60, straysBack);
+    await page.click('#hs-set-wildcardOn');
+
     await page.reload();
     await until(page, () => window.isReady, null, 30000);
     await goIn(page);
@@ -420,6 +512,14 @@ const tests = {
     });
     check('settings: survive a reload and reach the game', applied.fov === 90 && !applied.shadows && Math.abs(applied.master - 0.425) < 0.01
       && Math.abs(applied.music - 0.1) < 0.02 && applied.motion === 0.2 && applied.calm && applied.scale === '0.9' && !applied.grain, applied);
+    const straysSaved = await page.evaluate(() => ({
+      on: window.holdStill.ui.settings.values.wildcardOn,
+      max: window.holdStill.ui.settings.values.wildcardMax,
+      chance: window.holdStill.ui.settings.values.wildcardChance,
+      spawnMax: window.holdStill.game.wildcardMax,
+    }));
+    check('settings: Strays off survives a reload and keeps the slider values', straysSaved.on === false && straysSaved.max === 2
+      && straysSaved.chance === 60 && straysSaved.spawnMax === 0, straysSaved);
 
     const place = () => page.evaluate(() => { const { x, z } = window.holdStill.game.player; return { x, z }; });
     const walked = async (key) => {
@@ -515,7 +615,8 @@ const tests = {
       });
       await page.goto(`${BASE}/?debug&force`);
       await until(page, () => window.isReady, null, 30000);
-      await press(page, 'solo');
+      await press(page, 'play');
+      await press(page, 'freeplay');
       await press(page, 'start-solo');
       await onScreen(page, 'hud');
       const hit = await overlap(page);
@@ -609,9 +710,10 @@ const tests = {
     const text = await page.textContent('.page-results');
     check('results: getting out, with a best time', out && text.includes('You got out') && text.includes('New best time'), text);
     await press(page, 'change-run');
-    check('results: choosing another run', await screen(page) === 'setup');
+    check('results: choosing another run', await screen(page) === 'mode');
     await press(page, 'back');
-    check('menu: shows the best time', /\d:\d\d/.test(await page.textContent('.menu-run')));
+    await press(page, 'back');
+    check('menu: shows the best time', await screen(page) === 'menu' && /\d:\d\d/.test(await page.textContent('.menu-run')));
 
     await goIn(page);
     await page.keyboard.press('Escape');
@@ -651,14 +753,15 @@ const tests = {
 
   async links() {
     const page = await openPage('/?debug');
-    await press(page, 'solo');
+    await press(page, 'play');
+    await press(page, 'freeplay');
     await pick(page, 'monster', 'crawler');
     await pick(page, 'mission', 'radio');
     await pick(page, 'map', 'mine');
     await press(page, 'start-solo');
     await page.waitForURL(/map=mine/);
     await until(page, () => window.isReady, null, 30000);
-    check('map: another map loads, and setup is waiting there', await onScreen(page, 'setup'));
+    check('map: another map loads, and the mode page is waiting there', await onScreen(page, 'mode'));
     await press(page, 'start-solo');
     await onScreen(page, 'hud');
     check('map: with everything as picked', await run(page) === 'mine,crawler,radio,playing', await run(page));
@@ -681,7 +784,7 @@ const tests = {
     check('links: /play/ is the game, with query params intact', there === 'coop,ABCD,mine,radio', there);
     await play.context().close();
     const hosting = await openPage('/?debug&host=1');
-    check('links: ?host=1 opens hosting', await screen(hosting) === 'setup' && await hosting.locator('#hs-host-name').count() === 1);
+    check('links: ?host=1 opens the free play mode page', await screen(hosting) === 'mode' && await hosting.locator('#hs-host-name').count() === 1);
     await hosting.context().close();
 
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -693,6 +796,8 @@ const tests = {
 
   async coop() {
     const host = await openPage('/?debug');
+    await press(host, 'play');
+    await press(host, 'freeplay');
     await press(host, 'coop');
     await press(host, 'host');
     await pick(host, 'mission', 'keycard');
@@ -704,6 +809,8 @@ const tests = {
     check('co-op: with a code and an invite link', /^[A-Z0-9]{4}$/.test(code) && invite.includes(`room=${code}`), { code, invite });
 
     const guest = await openPage('/?debug');
+    await press(guest, 'play');
+    await press(guest, 'freeplay');
     await press(guest, 'coop');
     await guest.fill('#hs-join-name', 'Ben');
     await guest.fill('#hs-join-code', code.toLowerCase());

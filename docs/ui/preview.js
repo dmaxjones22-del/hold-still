@@ -178,6 +178,7 @@ ui.setHandlers({
 
 const views = [
   ['menu','Main menu'],
+  ['play','Play'],
   ['setup','Solo setup'],
   ['coop','Co-op: host / join'],
   ['host','Co-op: host setup'],

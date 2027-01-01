@@ -34,7 +34,8 @@ await page.route('**/assets/models/**/*.glb', async (route) => {
 });
 
 await page.goto(`${BASE}/?debug&wildcard=tenant&monster=watcher`, { waitUntil: 'domcontentloaded' });
-await page.click('[data-action="solo"]');
+await page.click('[data-action="play"]');
+await page.click('[data-action="freeplay"]');
 await page.click('[data-action="start-solo"]');
 await page.waitForFunction(() => window.holdStill?.game?.mode === 'playing', null, { timeout: 180000 });
 
@@ -59,7 +60,8 @@ assert.ok(probe.wild.tenant, 'tenant wildcard should be rigged');
 
 for (const kind of ['hush', 'swarm']) {
   await page.goto(`${BASE}/?debug&wildcard=${kind}&monster=watcher`, { waitUntil: 'domcontentloaded' });
-  await page.click('[data-action="solo"]');
+  await page.click('[data-action="play"]');
+  await page.click('[data-action="freeplay"]');
   await page.click('[data-action="start-solo"]');
   await page.waitForFunction(() => window.holdStill?.game?.mode === 'playing', null, { timeout: 180000 });
   const rigged = await page.evaluate((wildKind) => {
