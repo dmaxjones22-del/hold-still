@@ -61,7 +61,38 @@ for (const id of Object.keys(INFO)) {
 
 export { MONSTER_FOR_MAP };
 export const DEFAULT_MAP = 'original';
-export const MAP_CHOICES = Object.entries(INFO).map(([id, [name, description]]) => ({ id, name, description, monster: MONSTER_FOR_MAP[id] }));
+
+/** Short campaign lines keyed by map id, so chapter blurbs cannot drift from the live map. */
+export const MAP_CAMPAIGN_BLURBS = {
+  original: 'Hospital Basement — the Watcher listens in the boiler dark',
+  garden: 'Ashgrove Sculpture Garden — the Still One waits among statues',
+  lighthouse: 'Gannet Point Light — the Moth gathers at the lamps',
+  orphanage: 'Wren House — the Lullaby waits by the music box',
+  apartments: 'Corliss Court — the Crawler moves through the ducts',
+  museum: 'Harlan Museum — the Taxidermist stands among exhibits',
+  farm: 'Harrow Farm — the Rot spreads through the corn maze',
+  cemetery: "St. Orrin's Cemetery — the Mourner follows where you walked",
+  subway: 'Line 4 Subway — the Echo follows a few seconds behind',
+  carnival: "Merriweather's Carnival — the Grinner lives at the edge of sight",
+  hospital: 'Mercy Ward — the Sleeper waits in the quiet halls',
+  asylum: 'Thornfield Asylum — the Wraith passes through thin walls',
+  village: 'Kurohana Village — the Gashadokuro is too big for the doors',
+  school: 'St. Agnes School — the Mimic wears a familiar face',
+  warehouse: 'Dock 9 Warehouse — the Inquisitor feels iron in the racking',
+  moor: 'Fennow Moor — the Twins hunt by every stolen glimpse',
+  lodge: 'Kestrel Ski Lodge — the Understudy learns your hiding spots',
+  flooded: 'Blackwater Pump Station — the Lantern Man sees only in the dark',
+  mine: 'Red Hollow Mine — the Hollow hears further than anything',
+  forest: 'Blackpine Woods — the Wendigo hunts from the high perches',
+};
+
+export function campaignBlurbForMap(mapId) {
+  return MAP_CAMPAIGN_BLURBS[mapId] ?? INFO[mapId]?.[1] ?? '';
+}
+
+export const MAP_CHOICES = Object.entries(INFO).map(([id, [name, description]]) => ({
+  id, name, description, monster: MONSTER_FOR_MAP[id], campaignBlurb: campaignBlurbForMap(id),
+}));
 
 /** No ?map=, or an unknown one, loads Hospital Basement (`original`). */
 export function selectMap() {

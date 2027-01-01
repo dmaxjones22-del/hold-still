@@ -20,6 +20,7 @@ import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionU
 import { canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
+import { RunReceived, collectRunReceived, renderItemsReceived } from './itemReceived.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
@@ -86,7 +87,7 @@ export class HoldStillUI {
     this.fontStyle.textContent = fonts;
     if (!document.getElementById('hold-still-ui-fonts')) document.head.append(this.fontStyle);
 
-    for (const file of ['theme.css','ui.css']) {
+    for (const file of ['theme.css','ui.css','itemReceived.css']) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = new URL('./' + file, import.meta.url).href;
@@ -102,6 +103,7 @@ export class HoldStillUI {
     this.view = hs.querySelector('.screen-view');
     this.modal = hs.querySelector('.modal-layer');
     this.hud = new GameHud(this, this.hudView);
+    this.runReceived = new RunReceived();
 
     // Change and submit events do not cross the shadow root to the host.
     this.root.addEventListener('click', (e) => this.onClick(e));
@@ -216,6 +218,14 @@ export class HoldStillUI {
 
   get blocksInput() {
     return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0;
+  }
+
+  noteRunPickup(item) {
+    return this.runReceived.add(this, item);
+  }
+
+  collectRunReceived(progression) {
+    return collectRunReceived(this, progression);
   }
 
   show(name, data = {}) {
@@ -981,7 +991,7 @@ export class HoldStillUI {
       btn('gauntlet-continue', 'Next night ' + ico('arrow'), 'primary large', 'data-autofocus') +
       btn('gauntlet-save-quit', 'Save and quit', 'ghost large') +
       btn('abandon', 'End the run', 'ghost large') +
-      '</div></div>' + this.footer('One save per profile. A death or a new run deletes it.');
+      '</div>' + renderItemsReceived(s.received) + '</div>' + this.footer('One save per profile. A death or a new run deletes it.');
   }
 
   renderBoards() {
@@ -1418,6 +1428,7 @@ export class HoldStillUI {
       (r.isNewBest && escaped ? '<div class="new-best">✓ New best time for this run</div>' : '') +
       (coop && team.length ? '<div class="result-team">' + team.map((p) => '<div><span class="team-avatar">'+esc((p.name||'?').slice(0,1).toUpperCase())+'</span><b>'+esc(p.name)+'</b><span class="team-status '+esc(p.status)+'">'+esc(( {escaped:'Escaped',downed:'Down',active:'Survived',hiding:'Survived',creeping:'Survived'})[p.status] ?? p.status)+'</span></div>').join('') + '</div>' : '') +
       this.renderProgressionRewards(r.progression) +
+      renderItemsReceived(r.received) +
       '</div><div class="result-actions">' + primary +
       (!coop ? btn('change-run','Choose another run') : '') +
       (!(coop && r.disconnected) ? btn('results-menu',coop ? 'Leave co-op' : 'Main menu','ghost') : '') + '</div></div>';
@@ -1897,7 +1908,8 @@ export class HoldStillUI {
         : this._prepStage.mount(canvas, look);
       host.closest('[data-prep-root]')?.classList.add('hpr-full-stage');
       this._prepStage.setCamera?.(this.prepPanel || 'overview');
-      Promise.resolve(run).catch(() => {});
+      this._prepStage.resize?.();
+      Promise.resolve(run).then(() => this._prepStage?.resize?.()).catch(() => {});
       return;
     }
     if (this.screen === 'lobby') {

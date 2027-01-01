@@ -366,6 +366,26 @@ const tests = {
     });
     check('prep: shoes keep the full-body look shot', (shoesCam.shot === 'look' || shoesCam.target == null || shoesCam.target > 0.7)
       && (shoesCam.distance == null || shoesCam.distance > 3), shoesCam);
+    await page.click('[data-hpr-category="head"]');
+    await page.click('[data-cosmetic="head_tan"]');
+    await wait(400);
+    await page.click('[data-cosmetic="head_fair"]');
+    await wait(500);
+    const fairCam = await page.evaluate(() => {
+      const stage = window.holdStill.ui._prepStage;
+      const canvas = window.holdStill.ui._prepCanvas;
+      return {
+        shot: stage?.shotName, target: stage?.cam?.target, distance: stage?.cam?.distance,
+        head: window.holdStill.ui.equippedCosmetics?.head,
+        cssW: canvas?.clientWidth, cssH: canvas?.clientHeight, bufW: canvas?.width, bufH: canvas?.height,
+      };
+    });
+    check('prep: Fair keeps the full-body look shot', fairCam.head === 'head_fair'
+      && (fairCam.shot === 'look' || fairCam.target == null || fairCam.target > 0.7)
+      && (fairCam.distance == null || fairCam.distance > 3), fairCam);
+    const pr = fairCam.cssW ? fairCam.bufW / fairCam.cssW : 1;
+    check('prep: Fair preview canvas matches its layout size', !fairCam.cssW
+      || (pr >= 0.99 && Math.abs(fairCam.bufH / fairCam.cssH - pr) < 0.05), fairCam);
     await page.context().close();
   },
 
@@ -828,6 +848,83 @@ const tests = {
     await goIn(page, { monster: 'watcher' });
     const inv = await slots(page);
     check('progression: loadout in run', inv.includes('bottle'), inv);
+    await page.context().close();
+  },
+
+  async itemReceived() {
+    const page = await openPage('/?debug', { reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await goIn(page);
+    await use(page, "game.world.items.find((item) => item.kind === 'fuse' && !item.taken)");
+    await wait(80);
+    const midrun = await page.evaluate(() => ({
+      toast: !!window.holdStill.ui.root.querySelector('.item-received-toast, .item-received-reveal, .item-received-layer'),
+      found: window.holdStill.ui.runReceived.list().map((item) => item.id),
+    }));
+    check('item received: a pickup is tracked and does not pop up', !midrun.toast && midrun.found.includes('fuse'), midrun);
+
+    await page.evaluate(() => window.holdStill.game.caught('chase'));
+    await onScreen(page, 'results', 15000);
+    const few = await page.evaluate(() => {
+      const section = window.holdStill.ui.root.querySelector('.items-received');
+      return {
+        text: section?.textContent ?? '',
+        entries: section?.querySelectorAll('.items-received-entry').length ?? 0,
+        groups: [...(section?.querySelectorAll('.items-received-group-label') ?? [])].map((el) => el.textContent),
+        overlay: !!window.holdStill.ui.root.querySelector('.item-received-reveal, .item-received-toast'),
+      };
+    });
+    check('item received: results list the run without a pop-up', !few.overlay && /Items received/.test(few.text) && /Fuse/.test(few.text) && few.entries >= 2 && few.groups.includes('Found this run'), few);
+
+    await page.evaluate(() => {
+      const ui = window.holdStill.ui;
+      ui.result.received = {
+        found: [
+          { id: 'bottle', qty: 2 }, { id: 'battery', qty: 1 }, { id: 'flare', qty: 1 },
+          { id: 'fuse', qty: 3 }, { id: 'keycard', qty: 1 }, { id: 'note', qty: 2 }, { id: 'radio', qty: 1 },
+        ].map((item) => ({ ...item })),
+        rewards: [
+          { id: 'xp', name: 'Experience', qty: 128, type: 'Reward' },
+          { id: 'marks', name: 'Marks', qty: 53, type: 'Reward' },
+          { id: 'rabbitsFoot', name: "Rabbit's Foot", qty: 1, type: 'Charm kept' },
+          { id: 'level', name: 'Level 4', qty: 1, type: 'Unlock' },
+          { id: 'trophy-beaten', name: 'Beaten trophy: The Watcher', qty: 1, type: 'Trophy' },
+          { id: 'chapter', name: 'Chapter cleared', qty: 1, type: 'Campaign' },
+          { id: 'gauntlet_conqueror', name: 'Gauntlet Conqueror', qty: 1, type: 'Badge' },
+        ],
+      };
+      ui.render();
+    });
+    const many = await page.evaluate(() => {
+      const section = window.holdStill.ui.root.querySelector('.items-received');
+      const grids = [...(section?.querySelectorAll('.items-received-grid') ?? [])];
+      return {
+        entries: section?.querySelectorAll('.items-received-entry').length ?? 0,
+        overflow: grids.some((grid) => grid.classList.contains('is-overflow')),
+        text: section?.textContent ?? '',
+      };
+    });
+    check('item received: many entries use a compact overflow grid', many.entries >= 12 && many.overflow && /Marks/.test(many.text) && /Glass Bottle/.test(many.text), many);
+
+    await page.evaluate(() => {
+      const ui = window.holdStill.ui;
+      ui.settings.set('uiScale', 140);
+      ui.saferoom = {
+        depth: 3, next: 4, seconds: 60, weekly: false,
+        received: ui.result.received,
+      };
+      ui.show('saferoom');
+    });
+    const safe = await page.evaluate(() => {
+      const section = window.holdStill.ui.root.querySelector('.page-saferoom .items-received');
+      const box = section?.getBoundingClientRect();
+      return {
+        text: section?.textContent ?? '',
+        height: box?.height ?? 0,
+        overlay: !!window.holdStill.ui.root.querySelector('.item-received-reveal, .modal .items-received'),
+      };
+    });
+    check('item received: Gauntlet safe room lists the same summary at 140%', /Items received/.test(safe.text) && /Next night|Restock/.test(await page.textContent('.page-saferoom')) && safe.height > 40 && !safe.overlay, safe);
     await page.context().close();
   },
 };

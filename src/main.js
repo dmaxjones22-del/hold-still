@@ -285,13 +285,14 @@ function showEnd(result) {
     progression = applyRunRewards(store, game, result, { coopPlayerId: coop.playerId });
   }
   void submitRunBoards(progression, runSnapshot);
+  const received = ui.collectRunReceived?.(progression) ?? null;
   const g = progression?.summary?.gauntlet;
   if (g && result.escaped && !g.ended) {
-    ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: 60, weekly: g.weekly };
+    ui.saferoom = { depth: g.depth, next: g.depth + 1, seconds: 60, weekly: g.weekly, received };
     ui.show('saferoom');
     return;
   }
-  ui.showResults(resultData(ui, game, hud.run, result, { progression }));
+  ui.showResults({ ...resultData(ui, game, hud.run, result, { progression }), received });
 }
 
 let hadPointerLock = false;
