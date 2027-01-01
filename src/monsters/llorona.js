@@ -1,4 +1,4 @@
-// La Llorona. Weeps and wanders. A Music Box pleases her. If unanswered she turns angry and kills.
+// La Llorona. Weeps and wanders. A Music Box or Salt pleases her. If unanswered she turns angry and kills.
 import { PartyWalker } from './party.js';
 import { between } from './common.js';
 import { pleaseStray } from './folklore.js';
@@ -9,15 +9,15 @@ const DRIFT = 1.05;
 const RUSH = 3.8;
 const GRAB = 1.35;
 const BOX_RANGE = 7;
+const SALT_RANGE = 3.2;
 const PATIENCE = 42;
-const OPENING = 6;
 
 export class LaLlorona extends PartyWalker {
   constructor(options) {
     super(options);
     this.ownKill = true;
     this.deaths = {
-      drown: ['She asked why you did not answer', 'Wind a music box for her. If she goes quiet and angry, run.'],
+      drown: ['She asked why you did not answer', 'Wind a music box or leave salt for her. If she goes quiet and angry, run.'],
     };
     this.reset();
   }
@@ -44,6 +44,11 @@ export class LaLlorona extends PartyWalker {
     this.enter('pleased');
     cry(this, 'lloronaWeep', 0.4);
     pleaseStray(this.game, 'llorona');
+  }
+
+  onSalt(spot) {
+    if (this.banished || !spot) return;
+    if (this.distanceTo(spot) < SALT_RANGE) this.please();
   }
 
   update(dt, player, survivors) {

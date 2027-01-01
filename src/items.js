@@ -63,7 +63,7 @@ const SPECIAL_SPOTS = 4;
 export const STRAY_COUNTERS = {
   warden: 'crowbar',
   caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt',
-  llorona: 'musicbox', kuchisake: 'mirror', domovoi: 'salt', hungryghost: 'soulcandle',
+  llorona: ['musicbox', 'salt'], kuchisake: 'mirror', domovoi: 'salt', hungryghost: 'soulcandle',
   banshee: 'sheet', krasue: 'salt', jorogumo: 'flare', kappa: 'bottle',
 };
 /** A missed or misused grenade is as loud as breaking glass. */
@@ -158,7 +158,7 @@ export function addExtraItems(world, add) {
 
 /** Leaves out only the special items made for this monster. Called at the start of every run. */
 export function stockSpecials(world, monsterKind) {
-  const list = SPECIALS[monsterKind] ?? SPECIALS.watcher;
+  const list = SPECIALS[monsterKind] ?? SPECIALS.hollow;
   for (const item of world.items) {
     if (item.specialSpot === undefined) continue;
     if (!list.length) {

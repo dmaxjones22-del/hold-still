@@ -16,6 +16,9 @@ describe('seeded map pairing', () => {
     assert.equal(homeMonsterForMap('flooded'), 'lantern');
     assert.equal(homeMonsterForMap('moor'), 'twins');
     assert.equal(homeMonsterForMap('lodge'), 'understudy');
+    assert.equal(homeMonsterForMap('original'), 'hollow');
+    assert.equal(mapIdForMonster('watcher'), 'original');
+    assert.equal(mapIdForMonster('hollow'), 'original');
   });
 
   it('treats a missing or zero seed as the baked default so guests do not reload-loop', () => {

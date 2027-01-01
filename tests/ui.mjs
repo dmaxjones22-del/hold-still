@@ -406,11 +406,38 @@ const tests = {
     await page.click('[data-tab="audio"]');
     await slide('master', 50);
     await slide('music', 10);
+    const micOff = await page.evaluate(() => {
+      const root = window.holdStill.ui.root;
+      return {
+        on: root.querySelector('#hs-set-micAttract')?.getAttribute('aria-checked'),
+        sensitivity: root.querySelector('#hs-set-micSensitivity')?.value,
+        meter: !!root.querySelector('[data-mic-meter]'),
+      };
+    });
+    check('settings: mic noise starts off, with a meter and sensitivity', micOff.on === 'false' && micOff.sensitivity === '55' && micOff.meter, micOff);
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('denied', 'NotAllowedError'); };
+    });
+    await page.click('#hs-set-micAttract');
+    const micDenied = await until(page, () => {
+      const root = window.holdStill.ui.root;
+      return window.holdStill.ui.settings.values.micAttract === false
+        && root.querySelector('#hs-set-micAttract')?.getAttribute('aria-checked') === 'false';
+    }, null, 3000);
+    check('settings: a refused microphone turns the option back off', micDenied, await page.evaluate(() => ({
+      saved: window.holdStill.ui.settings.values.micAttract,
+      shown: window.holdStill.ui.root.querySelector('#hs-set-micAttract')?.getAttribute('aria-checked'),
+    })));
     await page.click('[data-tab="accessibility"]');
     await page.click('#hs-set-reduceFlashing');
     await slide('cameraShake', 20);
     await slide('uiScale', 90);
     await page.click('[data-tab="controls"]');
+    const binds = await page.evaluate(() => Object.fromEntries(['pingMonster', 'pingFreeze', 'pingCome', 'dropItem', 'handItem'].map((action) => [
+      action, window.holdStill.ui.root.querySelector(`[data-bind="${action}"][data-index="0"]`)?.textContent,
+    ])));
+    check('settings: ping, drop and hand have default keys', binds.pingMonster === 'G' && binds.pingFreeze === 'H'
+      && binds.pingCome === 'V' && binds.dropItem === 'X' && binds.handItem === 'R', binds);
     await page.click('[data-bind="forward"][data-index="0"]');
     await page.keyboard.press('KeyI');
     await page.click('[data-bind="interact"][data-index="0"]');
@@ -560,6 +587,17 @@ const tests = {
     await page.keyboard.press('KeyQ');
     await wait(100);
     check('hud: a used item leaves its slot', !(await slots(page)).includes('musicbox'), await slots(page));
+    await page.keyboard.press('Digit1');
+    await page.keyboard.press('KeyX');
+    await wait(100);
+    const dropped = await page.evaluate(() => window.holdStill.game.drops.snapshot());
+    check('solo: X drops the selected item onto the floor', dropped.some((drop) => drop.kind === 'flare')
+      && !(await slots(page)).includes('flare'), { dropped, slots: await slots(page) });
+    await page.keyboard.press('Digit4');
+    await page.keyboard.press('KeyX');
+    await wait(100);
+    check('solo: the flashlight stays in its own slot', (await slots(page)).includes('flashlight')
+      && (await page.evaluate(() => window.holdStill.game.drops.snapshot())).every((drop) => drop.kind !== 'flashlight'));
     await page.keyboard.press('KeyF');
     await wait(100);
     const off = await hud(page, 'equipment');
@@ -845,7 +883,7 @@ const tests = {
     await page.click('[data-loadout-item="bottle"]');
     await press(page, 'back');
     await onScreen(page, 'menu');
-    await goIn(page, { monster: 'watcher' });
+    await goIn(page, { monster: 'hollow' });
     const inv = await slots(page);
     check('progression: loadout in run', inv.includes('bottle'), inv);
     await page.context().close();

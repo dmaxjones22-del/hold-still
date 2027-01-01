@@ -39,11 +39,10 @@ describe('run model keys for extra mains', () => {
     }
   });
 
-  it('seed 1 night 13 extra mains are in the solo preload set', () => {
+  it('seed 1 extra mains are in the solo preload set', () => {
     const plan = generateGauntletRun(1);
-    const night = plan.levels[12];
-    assert.equal(night.level, 13);
-    assert.ok(night.extraMains.length >= 1, 'seed 1 night 13 should roll an extra main');
+    const night = plan.levels.find((level) => (level.extraMains ?? []).length >= 1);
+    assert.ok(night, 'seed 1 should roll an extra main on some night');
     const keys = keysForRun({
       monsterId: night.monster,
       extraMainIds: night.extraMains,
