@@ -105,7 +105,7 @@ export class Game {
       onNoise: (x, z, radius) => this.playerNoise(radius),
     });
     this.monster = new Monster({ level: this.level, model: createPlaceholderBody(), audio, onCatch: (reason) => this.caught(reason) });
-    this.monster.kind = 'watcher';
+    this.monster.kind = 'hollow';
     this.wildcards = [];
     this.wildcardInfos = [];
     this.wildcardIds = [];
@@ -284,6 +284,7 @@ export class Game {
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
     this.campaignChapter = chapterById(chapterRaw)?.id ?? 0;
+    if (this.monster?.kind === 'hollow') this.monster.applyCampaignSoftening?.(this.campaignChapter);
     this.handicap = handicapForPlayers(startingPlayerCount(this));
     if (this.gauntletLevel?.difficulty) {
       const d = this.gauntletLevel.difficulty;
@@ -339,6 +340,7 @@ export class Game {
     }
     this.objectives.setupMissionProps();
     applyRunModelsLoaded(this);
+    if (this.monster?.kind === 'hollow') this.monster.applyCampaignSoftening?.(this.campaignChapter);
     this.coop?.onRunStart();
     this.setMode('playing');
   }

@@ -87,9 +87,9 @@ function setup(kind) {
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
 
 check('roster is 20 / 20', () => {
-  assert.equal(ACTIVE_ROSTER.length, 20);
-  assert.ok(ROSTER.length > 20);
-  assert.equal(WILDCARD_POOL.length, 20);
+  assert.equal(ACTIVE_ROSTER.length, 19);
+  assert.ok(ROSTER.length > 19);
+  assert.equal(WILDCARD_POOL.length, 18);
   for (const id of WILDCARD_POOL) assert.ok(BANISH_NAMES[id], id);
 });
 
@@ -147,6 +147,12 @@ check('domovoi: salt at the hearth pleases it', () => {
   const { monster, game } = setup('domovoi');
   monster.onSalt(monster.hearth);
   assert.deepEqual(game.banished, ['domovoi']);
+});
+
+check('llorona: salt near her pleases her', () => {
+  const { monster, game } = setup('llorona');
+  monster.onSalt({ x: monster.x, z: monster.z });
+  assert.deepEqual(game.banished, ['llorona']);
 });
 
 check('hungry ghost: a soul candle calms it', () => {

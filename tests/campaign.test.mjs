@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CHAPTERS, CHAPTER_COUNT, BOSS_CHAPTERS, chapterById, selectionForChapter } from '../src/campaign/chapters.js';
-import { mapIdForMonster, MAP_CHOICES, campaignBlurbForMap } from '../src/maps.js';
+import { MAP_CHOICES, campaignBlurbForMap } from '../src/maps.js';
 import {
   cleanCompletedChapters, isChapterUnlocked, markChapterComplete,
   freePlayUnlocks, shouldUnlockChapterOnResult,
 } from '../src/campaign/progress.js';
 import { handicapForPlayers, scaleStrayChance } from '../src/campaign/handicaps.js';
-import { strayPolicyForChapter, EARLY_STRAY_POOL } from '../src/campaign/strays.js';
+import {
+  strayPolicyForChapter, EARLY_STRAY_POOL, CHAPTER5_STRAY_POOL, CHAPTER6_STRAY_POOL,
+  EASY_STRAY_POOL,
+} from '../src/campaign/strays.js';
+import { migrateProfile } from '../src/progression/profile.js';
 import { ProfileStore, applyMaxedProfile, keepStoredProgress, mergeProfiles } from '../src/progression/profile.js';
 import { computePayout } from '../src/progression/payouts.js';
 import { applyRunRewards } from '../src/progression/apply.js';
@@ -16,32 +20,41 @@ import { compatibleWildcards, rollWildcards } from '../src/monsters/wildcard.js'
 const EXISTING_MAPS = new Set(MAP_CHOICES.map((m) => m.id));
 
 describe('campaign chapters', () => {
-  it('lists 20 chapters on live maps, with Grinner 10, Inquisitor 15, Wendigo 20', () => {
+  it('lists 20 chapters on the original map slots, easy-first, with Twins 10, Inquisitor 15, Wendigo 20', () => {
     assert.equal(CHAPTER_COUNT, 20);
     assert.equal(CHAPTERS.length, 20);
-    assert.equal(CHAPTERS[0].monster, 'watcher');
+    assert.equal(CHAPTERS[0].monster, 'hollow');
     assert.equal(CHAPTERS[0].mission, 'fuses');
-    assert.equal(CHAPTERS[9].monster, 'grinner');
+    assert.equal(CHAPTERS[0].mapId, 'original');
+    assert.equal(CHAPTERS[9].monster, 'twins');
     assert.equal(CHAPTERS[14].monster, 'inquisitor');
     assert.equal(CHAPTERS[19].monster, 'wendigo');
     assert.equal(CHAPTERS[19].mission, 'getaway');
+    assert.deepEqual(CHAPTERS.map((ch) => ch.mapId), [
+      'original', 'garden', 'lighthouse', 'orphanage', 'apartments', 'museum', 'farm', 'cemetery',
+      'subway', 'carnival', 'hospital', 'asylum', 'village', 'school', 'warehouse', 'moor',
+      'lodge', 'flooded', 'mine', 'forest',
+    ]);
     assert.deepEqual(BOSS_CHAPTERS, [10, 15, 20]);
     assert.equal(CHAPTERS[9].boss && CHAPTERS[14].boss && CHAPTERS[19].boss, true);
     assert.equal(CHAPTERS[11].extraItem, 'salt');
-    assert.equal(CHAPTERS[9].extraItem, 'mirror');
+    assert.equal(CHAPTERS[8].extraItem, 'mirror');
     const missions = CHAPTERS.map((ch) => ch.mission);
     for (const id of new Set(missions)) {
       assert.equal(missions.filter((m) => m === id).length, 2, id);
     }
     const mains = CHAPTERS.map((ch) => ch.monster);
     assert.ok(mains.includes('lantern') && mains.includes('twins') && mains.includes('understudy'));
-    assert.ok(!mains.includes('cold') && !mains.includes('tally') && !mains.includes('shuck'));
+    assert.ok(!mains.includes('cold') && !mains.includes('tally') && !mains.includes('shuck') && !mains.includes('watcher'));
+    assert.match(CHAPTERS[9].teaches, /Watcher twin/);
+    assert.match(CHAPTERS[5].teaches, /lockers and routes/);
+    assert.doesNotMatch(CHAPTERS[15].teaches, /glimpse marks you/);
+    assert.doesNotMatch(CHAPTERS[16].teaches, /Hold your breath/);
     for (const ch of CHAPTERS) {
       assert.ok(EXISTING_MAPS.has(ch.mapId), ch.id + ' map ' + ch.mapId);
-      assert.equal(ch.mapId, mapIdForMonster(ch.monster));
       assert.equal(ch.boss, BOSS_CHAPTERS.includes(ch.id));
       const map = MAP_CHOICES.find((m) => m.id === ch.mapId);
-      assert.equal(ch.mapBlurb, campaignBlurbForMap(ch.mapId));
+      assert.equal(ch.mapBlurb, campaignBlurbForMap(ch.mapId, ch.monster));
       assert.ok(ch.mapBlurb.includes(map.name), ch.id + ' blurb names ' + map.name);
       assert.ok(ch.mapBlurb.length <= 80, ch.id + ' blurb length ' + ch.mapBlurb.length);
     }
@@ -64,10 +77,10 @@ describe('campaign unlock rules', () => {
 
   it('unlocks monster and mode in free play only after that chapter is beaten', () => {
     const none = freePlayUnlocks({ completedChapters: [] }, { unlockAll: false, maxed: false });
-    assert.equal(none.monsters.has('watcher'), false);
+    assert.equal(none.monsters.has('hollow'), false);
     assert.equal(none.missions.has('fuses'), false);
     const one = freePlayUnlocks({ completedChapters: [1] }, { unlockAll: false, maxed: false });
-    assert.equal(one.monsters.has('watcher'), true);
+    assert.equal(one.monsters.has('hollow'), true);
     assert.equal(one.missions.has('fuses'), true);
     assert.equal(one.monsters.has('still'), false);
     assert.equal(one.mapsOpen, true);
@@ -105,7 +118,7 @@ describe('campaign unlock rules', () => {
     assert.equal(shouldUnlockChapterOnResult({ escaped: false, coop: true }), false);
     const store = new ProfileStore();
     store.useMemory();
-    const game = { campaignChapter: 1, monster: { kind: 'watcher' }, player: {}, wildcardIds: [] };
+    const game = { campaignChapter: 1, monster: { kind: 'hollow' }, player: {}, wildcardIds: [] };
     const out = applyRunRewards(store, game, { escaped: true, seconds: 40 });
     assert.deepEqual(store.get().completedChapters, [1]);
     assert.ok(out.payout.lines.some((l) => l.key === 'firstClear'));
@@ -147,19 +160,58 @@ describe('co-op handicaps', () => {
 describe('campaign strays', () => {
   it('starts Strays at chapter 5 with the early pool, then opens up', () => {
     assert.deepEqual(strayPolicyForChapter(4), { chance: 0, max: 0, pool: null });
-    const mid = strayPolicyForChapter(5);
-    assert.equal(mid.chance, 0.25);
-    assert.equal(mid.max, 1);
-    assert.deepEqual(mid.pool, [...EARLY_STRAY_POOL]);
+    const ch5 = strayPolicyForChapter(5);
+    assert.equal(ch5.chance, 0.25);
+    assert.equal(ch5.max, 1);
+    assert.deepEqual(ch5.pool, [...CHAPTER5_STRAY_POOL]);
+    assert.deepEqual(strayPolicyForChapter(6).pool, [...CHAPTER6_STRAY_POOL]);
+    assert.deepEqual(strayPolicyForChapter(8).pool, [...EASY_STRAY_POOL]);
+    assert.ok(!strayPolicyForChapter(8).pool.includes('hunger'));
+    assert.ok(!strayPolicyForChapter(11).pool.includes('warden'));
+    assert.ok(strayPolicyForChapter(12).pool.includes('hunger'));
+    assert.ok(strayPolicyForChapter(12).pool.includes('warden'));
     assert.equal(strayPolicyForChapter(9).chance, 0.35);
     assert.equal(strayPolicyForChapter(15).max, 2);
     assert.equal(strayPolicyForChapter(15).chance, 0.5);
+    assert.equal(strayPolicyForChapter(15).pool, null);
     const early = compatibleWildcards('crawler', [], EARLY_STRAY_POOL);
     assert.ok(early.every((id) => EARLY_STRAY_POOL.includes(id)));
     const none = rollWildcards({
-      mainId: 'watcher', max: 0, chance: 1, seed: 1, allowedPool: EARLY_STRAY_POOL,
+      mainId: 'hollow', max: 0, chance: 1, seed: 1, allowedPool: EARLY_STRAY_POOL,
     });
     assert.deepEqual(none.ids, []);
+  });
+
+  it('keeps campaign Stray rates near the listed chapter chance', () => {
+    const sample = (chapterId, mapId, missionId, mainId) => {
+      const policy = strayPolicyForChapter(chapterId);
+      let hits = 0;
+      const N = 800;
+      for (let seed = 1; seed <= N; seed++) {
+        const { ids } = rollWildcards({
+          mainId, mapId, missionId, max: policy.max, chance: policy.chance, seed,
+          allowedPool: policy.pool,
+        });
+        if (ids.length) hits += 1;
+      }
+      return hits / N;
+    };
+    const ch8 = sample(8, 'cemetery', 'radio', 'taxidermist');
+    assert.ok(ch8 > 0.18 && ch8 < 0.32, `ch8 stray rate ${ch8}`);
+    const late = sample(16, 'moor', 'keycard', 'crawler');
+    assert.ok(late > 0.40 && late < 0.62, `late stray rate ${late}`);
+  });
+
+  it('snapshots old Free Play unlocks so a reorder never takes them away', () => {
+    const migrated = migrateProfile({ completedChapters: [1, 2], campaignProgress: { solo: [1, 2], coop: [] } });
+    assert.equal(migrated.rosterTrimMigrated, true);
+    assert.ok(migrated.freePlayUnlockSnapshot.monsters.includes('hollow'));
+    assert.ok(migrated.freePlayUnlockSnapshot.monsters.includes('still'));
+    const unlocks = freePlayUnlocks(migrated, { unlockAll: false, maxed: false });
+    assert.equal(unlocks.monsters.has('hollow'), true);
+    assert.equal(unlocks.monsters.has('still'), true);
+    assert.equal(unlocks.missions.has('fuses'), true);
+    assert.equal(unlocks.missions.has('keycard'), true);
   });
 });
 
@@ -172,9 +224,9 @@ describe('campaign payout', () => {
 });
 
 describe('chapter selection', () => {
-  it('points at the home map for that main', () => {
+  it('points at the chapter map slot', () => {
     assert.deepEqual(selectionForChapter(1), {
-      campaignChapter: 1, map: mapIdForMonster('watcher'), monster: 'watcher', mission: 'fuses',
+      campaignChapter: 1, map: 'original', monster: 'hollow', mission: 'fuses',
     });
     assert.equal(chapterById(0), null);
     assert.deepEqual(cleanCompletedChapters([1, 1, 99, 'x', 20]), [1, 20]);

@@ -47,7 +47,7 @@ export class HoldStillUI {
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
-    this.selection = { map:'original', monster:'watcher', mission:'fuses', soloPerks:[], campaignChapter:0, ...(options.selection ?? {}) };
+    this.selection = { map:'original', monster:'hollow', mission:'fuses', soloPerks:[], campaignChapter:0, ...(options.selection ?? {}) };
     this.briefingChapter = 1;
     this.setupMode = 'solo';
     this.joinCode = options.room ?? '';
