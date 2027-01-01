@@ -21,6 +21,7 @@ export const BINDINGS = {
   slot2: ['Select slot 3', 'Digit3', 'Numpad3'],
   slotFlashlight: ['Select flashlight', 'Digit4', 'Numpad4'],
   chat: ['Co-op text ping', 'Enter', null],
+  identify: ['Identify unknown monster', 'KeyI', null],
   pause: ['Pause / game menu', 'KeyP', null],
 };
 const defaultBindings = () => Object.fromEntries(Object.entries(BINDINGS).map(([k, v]) => [k, [v[1], v[2]]]));

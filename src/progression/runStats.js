@@ -65,5 +65,7 @@ export function buildRunSummary(game, { escaped, seconds, coopPlayerId } = {}) {
     straysPleased: stats.straysPleased || 0,
     charmsHeld,
     escapedWithCharm: !!escaped && charmsHeld.length > 0,
+    unknownMode: !!game?.unknownMode,
+    identifiedUnknown: !!(game?.unknownMode && game?.identifyCorrect),
   };
 }

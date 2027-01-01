@@ -25,6 +25,7 @@ import {
 } from './gauntlet/run.js';
 import { SAFE_ROOM_SECONDS } from './gauntlet/config.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
+import { rollUnknownMonster, unknownModeEnabled } from './unknownMode.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -168,6 +169,33 @@ function grantRunLoadout() {
   return kinds;
 }
 
+function unknownRunWanted() {
+  if (game.campaignChapter || ui.selection?.campaignChapter || ui.selection?.gauntlet || ui.selection?.weekly || game.gauntletRun || game.weekly) {
+    return false;
+  }
+  return unknownModeEnabled(ui.selection, game.coop?.active ? (game.coop.settings ?? coop.settings) : null);
+}
+
+async function prepareUnknownRun() {
+  if (!unknownRunWanted()) {
+    ui.selection.unknown = false;
+    return;
+  }
+  ui.selection.unknown = true;
+  const store = ui.profile ?? window.holdStillProfile;
+  const profileData = store?.get?.() ?? {};
+  let kind = game.coop?.active ? (game.coop.settings?.monster ?? coop.settings?.monster) : null;
+  if (!game.coop?.active || game.coop.isHost) {
+    if (!game.coop?.active) kind = rollUnknownMonster(profileData);
+    else if (!kind || kind === 'unknown') kind = rollUnknownMonster(profileData);
+    ui.selection.monster = kind;
+    if (game.coop?.isHost) {
+      coop.setSettings({ ...coop.settings, monster: kind, unknown: true, mission: ui.selection.mission, map: ui.selection.map });
+    }
+  }
+  if (kind) await useSelection({ monster: kind, mission: ui.selection.mission, unknown: true });
+}
+
 async function play() {
   audio.init();
   audio.setOcclusion(game.level);
@@ -176,6 +204,7 @@ async function play() {
   const loading = ui.screen !== 'loading';
   if (loading) ui.setLoading({ progress: 0.05, label: 'Loading figures…' });
   ui.clearLoadingError();
+  await prepareUnknownRun();
   await ensureMenuMonster(ui.selection?.monster ?? playMonsterId());
   try {
     await game.start();
@@ -209,6 +238,7 @@ function resume() {
 
 function showEnd(result) {
   hud.update(0, { prompt: '', holdStill: false, fidget: 0 }); // the last thing that happened belongs on the end screen
+  if (result?.identifiedUnknown) game.identifyCorrect = true;
   const store = ui.profile ?? window.holdStillProfile;
   let progression = null;
   if (store) {
@@ -234,6 +264,8 @@ function showEnd(result) {
     ui.show('saferoom');
     return;
   }
+  if (result?.recap?.killerKind) game.noteJournalDeath?.(result.recap.killerKind, result.recap.reason);
+  game.flushJournal?.({ revealUnknown: true });
   ui.showResults({ ...resultData(ui, game, hud.run, result, { progression }), received });
 }
 
@@ -262,11 +294,17 @@ resize();
 // ---------------------------------------------------------------- co-op
 
 /** Plays this monster and mission, and remembers them. Objectives.reset() reads the mission back from here. */
-async function useSelection({ monster, mission }) {
-  try { localStorage.setItem('holdStill.monster', monster); } catch { /* storage can be blocked */ }
+async function useSelection({ monster, mission, unknown = false }) {
+  try { localStorage.setItem('holdStill.monster', unknown ? 'unknown' : monster); } catch { /* storage can be blocked */ }
   try { sessionStorage.setItem('holdStill.objective', mission); } catch { /* the address below still has it */ }
   const url = new URL(location.href);
-  url.searchParams.set('monster', monster);
+  if (unknown) {
+    url.searchParams.set('unknown', '1');
+    url.searchParams.delete('monster');
+  } else {
+    url.searchParams.delete('unknown');
+    url.searchParams.set('monster', monster);
+  }
   url.searchParams.set('mode', mission);
   history.replaceState(null, '', url);
   try {
@@ -277,7 +315,10 @@ async function useSelection({ monster, mission }) {
     ui.toast(error instanceof ModelLoadError ? error.message : 'Could not load that monster.', 'danger');
   }
 }
-ui.on('selection', (selection) => { useSelection(selection); });
+ui.on('selection', (selection) => {
+  if (selection?.unknown) return; // keep the rolled identity off the menu model and the URL
+  useSelection(selection);
+});
 
 /** Loads the picked map if it isn't this one, to carry on with `action` there. */
 function loadPickedMap(selection, action) {
@@ -285,7 +326,7 @@ function loadPickedMap(selection, action) {
   try {
     sessionStorage.setItem(PENDING_KEY, JSON.stringify({
       action, name: selection.name, campaignChapter: selection.campaignChapter || 0,
-      gauntlet: !!selection.gauntlet, weekly: !!selection.weekly,
+      gauntlet: !!selection.gauntlet, weekly: !!selection.weekly, unknown: !!selection.unknown,
     }));
   } catch { /* the menu opens instead */ }
   const url = settingsUrl(selection);
@@ -309,11 +350,12 @@ function layoutSeedFor(mapId, raw = new URLSearchParams(location.search).get('se
   return resolveLayoutSeed(mapId, raw);
 }
 
-function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter }) {
+function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter, unknown }) {
   const url = new URL('/play/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
   const seed = layoutSeedFor(map || HERE, mapSeed);
   if (seed) url.searchParams.set('seed', String(seed));
+  if (unknown) url.searchParams.set('unknown', '1');
   if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
   if (campaignChapter) url.searchParams.set('campaign', String(campaignChapter));
@@ -547,7 +589,7 @@ function playSolo() {
   play();
 }
 
-function hostRoom({ name, map, monster, mission, campaignChapter }) {
+function hostRoom({ name, map, monster, mission, campaignChapter, unknown }) {
   bindGauntletFromSelection();
   ui.clearChat();
   const wildcardMax = ui.settings.values.wildcardMax ?? 1;
@@ -556,9 +598,13 @@ function hostRoom({ name, map, monster, mission, campaignChapter }) {
   const resumeParty = !ui.selection.freshGauntlet && canResumeGauntlet(saved) && (saved.party?.length || 0) > 1
     ? saved.party
     : null;
+  const hide = !!unknown && !(campaignChapter > 0) && !ui.selection.gauntlet && !ui.selection.weekly;
+  const store = ui.profile ?? window.holdStillProfile;
+  const rolled = hide ? rollUnknownMonster(store?.get?.() ?? {}) : monster;
   connect(() => coop.hostGame({
-    name, map, monster, mission, wildcardMax, wildcardChance, mapSeed: layoutSeedFor(map),
+    name, map, monster: rolled, mission, wildcardMax, wildcardChance, mapSeed: layoutSeedFor(map),
     campaignChapter: campaignChapter || 0,
+    unknown: hide,
     gauntletParty: resumeParty,
     gauntlet: gauntletRoomSettings(game.gauntletRun),
   }));
@@ -571,7 +617,13 @@ ui.setHandlers({
     ui.clearChat();
     connect(() => coop.joinGame({ name, code }));
   },
-  'lobby-settings': (settings) => coop.setSettings(settings),
+  'lobby-settings': (settings) => {
+    if (settings?.unknown && !coop.settings?.unknown) {
+      const store = ui.profile ?? window.holdStillProfile;
+      settings = { ...settings, monster: rollUnknownMonster(store?.get?.() ?? {}), unknown: true };
+    }
+    coop.setSettings(settings);
+  },
   'pick-perk': ({ perkId }) => coop.pickPerk(perkId),
   'pick-charms': ({ charmIds }) => coop.pickCharms(charmIds),
   'pick-cosmetics': ({ cosmetics, colors, hungTrophies, cleanEscapes }) =>
@@ -628,6 +680,10 @@ ui.setHandlers({
   },
   retry: playSolo,
   'retry-load': () => { ui.clearLoadingError(); play(); },
+  identify: ({ guess }) => {
+    if (game.coop?.active) game.coop.reportIdentify(guess);
+    else game.tryIdentify(guess);
+  },
   abandon() {
     wipeGauntletSave();
     toMainMenu();
@@ -700,9 +756,9 @@ coop.onClosed = toMainMenu;
 coop.onStarted = async (msg) => {
   connected();
   if (ensureMap(msg.settings, coop.code)) return;
-  const { map, monster, mission } = msg.settings;
-  ui.setSelection({ map, monster, mission });
-  await useSelection(msg.settings);
+  const { map, monster, mission, unknown } = msg.settings;
+  ui.setSelection({ map, monster, mission, unknown: !!unknown });
+  await useSelection({ ...msg.settings, unknown: !!unknown });
   const url = new URL(location.href);
   url.searchParams.set('room', coop.code);
   history.replaceState(null, '', url);
@@ -756,6 +812,7 @@ if (saved) {
   if (pending.gauntlet || pending.weekly) {
     ui.setSelection({ gauntlet: !!pending.gauntlet, weekly: !!pending.weekly, campaignChapter: 0 });
   }
+  if (pending.unknown) ui.setSelection({ unknown: true });
   ui.show('setup', { mode: pending.action });
   if (pending.action === 'host') {
     ui.setPending(true);

@@ -7,6 +7,7 @@ import { MAX_PLAYERS } from './protocol.js';
 import {
   MAX_CLIP_INDEX, MAX_CLIP_TICKS, readClipState, threatClipCatalog, writeClipState,
 } from './animSync.js';
+import { readRecap, readRecapMap } from '../deathRecap.js';
 
 const FAR = 1000; // metres, well past the edge of any map
 const MONSTER_STATES = new Set([
@@ -381,6 +382,10 @@ export function readSnapshot(raw) {
       supplyNeeded: whole(state.handicap.supplyNeeded, 1, 12, 4),
       dawnSeconds: whole(state.handicap.dawnSeconds, 60, 600, 420),
     } : null,
+    unknown: state.unknown === true,
+    identified: state.identified === true,
+    identifyCorrect: state.identifyCorrect === true,
+    lootPhase: state.lootPhase === true,
     possess: isObject(state.possess) ? {
       id: whole(state.possess.id, 0, 2 ** 31),
       phase: text(state.possess.phase, 12),
@@ -402,5 +407,9 @@ export function readResult(raw) {
     title: text(result.title, 80) || 'The round is over',
     note: text(result.note, 300),
     teamTainted: result.teamTainted === true,
+    recap: readRecap(result.recap),
+    recaps: readRecapMap(result.recaps),
+    identifiedUnknown: result.identifiedUnknown === true,
+    unknown: result.unknown === true,
   };
 }

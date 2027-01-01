@@ -392,6 +392,7 @@ export class RoomHub {
         wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
         campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
+        unknown: msg.unknown === true,
         gauntletParty: cleanGauntletParty(msg.gauntletParty),
         gauntlet: gauntletRoomSettings(msg.gauntlet),
       },
@@ -602,6 +603,7 @@ export class RoomHub {
           wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
           campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
+          unknown: msg.unknown == null ? room.settings.unknown === true : msg.unknown === true,
           gauntletParty: room.settings.gauntletParty ?? [],
           gauntlet: room.settings.gauntlet ?? null,
         };
