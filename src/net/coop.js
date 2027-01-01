@@ -305,11 +305,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet, daily, dailyDate }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet, daily, dailyDate });
   }
 
   joinGame({ code, name }) {
