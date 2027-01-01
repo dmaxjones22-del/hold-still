@@ -11,8 +11,9 @@ export const MAP_IDS = [...new Set(CHAPTERS.map((ch) => ch.mapId))];
 export const GAUNTLET_CONQUEROR = {
   badgeId: 'gauntlet_conqueror',
   title: 'Conqueror',
-  perkId: 'nightbound',
-  cosmetics: ['gauntlet_conqueror_mask', 'gauntlet_conqueror_jacket', 'gauntlet_conqueror_hat'],
+  perkId: 'unbroken',
+  setId: 'lastLight',
+  cosmetics: ['lastLightMask', 'lastLightCoat', 'lastLightGloves', 'lastLightTrousers', 'lastLightBoots', 'lastLightTorch'],
   partyBadge: 'party_conqueror',
 };
 

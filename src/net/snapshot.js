@@ -312,6 +312,7 @@ export function readSnapshot(raw) {
       text: text(event.text, 200),
       seconds: number(event.seconds, 0, 10),
       denied: event.denied === true,
+      slipFree: event.slipFree === true,
     })),
     wildcard: typeof state.wildcard === 'string' && state.wildcard.length <= 24 ? state.wildcard : null,
     wildcards: list(state.wildcards, 24)

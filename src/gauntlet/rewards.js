@@ -3,19 +3,19 @@ import { GAUNTLET_LEVELS } from './config.js';
 
 export const GAUNTLET_CHARMS = Object.freeze({
   5: {
-    id: 'nightwatchBead',
-    name: 'Nightwatch Bead',
-    blurb: 'Sight-hunters and listeners notice you a little later. Same in every mode.',
+    id: 'emberKeeper',
+    name: 'Ember Keeper',
+    blurb: 'Flashlight drains 20% slower, and the low-battery flicker lasts twice as long. Same in every mode.',
   },
   10: {
-    id: 'saltKnot',
-    name: 'Salt Knot',
-    blurb: 'Spirits and cold have a harder time finding you. Same in every mode.',
+    id: 'slipFree',
+    name: 'Slip Free',
+    blurb: 'Once per round, break a catch that nothing else stopped, then sprint for 3 seconds with no stamina drain. Same in every mode.',
   },
   15: {
-    id: 'stillwaterToken',
-    name: 'Stillwater Token',
-    blurb: 'Fakes show sooner and scent trails fade faster. Same in every mode.',
+    id: 'ghostTread',
+    name: 'Ghost Tread',
+    blurb: 'Sprinting is 40% quieter and crouching is nearly silent. Sound-hunters struggle to track you. Same in every mode.',
   },
 });
 
@@ -25,17 +25,33 @@ export const GAUNTLET_COSMETICS = Object.freeze({
   15: { id: 'gauntlet_lens_ember', name: 'Ember Lens', slot: 'glasses', placeholder: true },
 });
 
+export const CONQUEROR_SET_ID = 'lastLight';
+
 export const CONQUEROR_COSMETICS = Object.freeze([
-  { id: 'gauntlet_conqueror_mask', name: 'Conqueror Mask', slot: 'face', placeholder: true },
-  { id: 'gauntlet_conqueror_jacket', name: 'Conqueror Jacket', slot: 'jacket', placeholder: true },
-  { id: 'gauntlet_conqueror_hat', name: 'Conqueror Hood', slot: 'hat', placeholder: true },
+  { id: 'lastLightMask', name: 'The Last Light — Half Mask', slot: 'face', placeholder: true, file: 'face/last_light_mask.glb' },
+  { id: 'lastLightCoat', name: 'The Last Light — Field Coat', slot: 'jacket', placeholder: true, file: 'clothes/last_light_coat.glb' },
+  { id: 'lastLightGloves', name: 'The Last Light — Gloves', slot: 'gloves', placeholder: true, file: 'gloves/last_light_gloves.glb' },
+  { id: 'lastLightTrousers', name: 'The Last Light — Trousers', slot: 'pants', placeholder: true, file: 'clothes/last_light_trousers.glb' },
+  { id: 'lastLightBoots', name: 'The Last Light — Boots', slot: 'shoes', placeholder: true, file: 'clothes/last_light_boots.glb' },
+  { id: 'lastLightTorch', name: 'The Last Light — Lantern Torch', slot: 'flashlight', placeholder: true, file: 'flashlight/last_light_torch.glb' },
 ]);
 
 export const CONQUEROR_PERK = Object.freeze({
-  id: 'nightbound',
-  name: 'Nightbound',
-  upside: 'Flashlight drains 15% slower',
-  downside: 'Sprint is a little slower',
+  id: 'unbroken',
+  name: 'Unbroken',
+  upside: '+20% max stamina, faster stamina regen, slower fear, and longer breath-holding',
+  downside: 'Gauntlet Conqueror only',
+});
+
+/** Old branch ids from the first reward pass. Migrated on profile load. */
+export const LEGACY_GAUNTLET_IDS = Object.freeze({
+  nightwatchBead: 'emberKeeper',
+  saltKnot: 'slipFree',
+  stillwaterToken: 'ghostTread',
+  nightbound: 'unbroken',
+  gauntlet_conqueror_mask: 'lastLightMask',
+  gauntlet_conqueror_jacket: 'lastLightCoat',
+  gauntlet_conqueror_hat: 'lastLightMask',
 });
 
 export const GAUNTLET_BADGES = Object.freeze({

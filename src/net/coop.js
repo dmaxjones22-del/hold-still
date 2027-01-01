@@ -16,7 +16,7 @@ import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
-import { applyCharmsToPlayer, tryLastBreath } from '../charms.js';
+import { applyCharmsToPlayer, tryLastBreath, trySlipFree } from '../charms.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { chapterById } from '../campaign/chapters.js';
@@ -540,6 +540,10 @@ export class CoopSession {
     for (const event of state.events) {
       if (event.to && event.to !== this.playerId) continue;
       if (event.denied) game.audio.denied();
+      if (event.slipFree) {
+        game.player.slipFreeFor = 3;
+        game.player.exhausted = false;
+      }
       game.hud.say(event.text, event.seconds);
     }
   }
@@ -966,6 +970,7 @@ export class CoopSession {
     if (this.grabs.has(this.playerId)) return true;
     if (trySecondWind(this.game)) return true;
     if (tryLastBreath(this.game.player, this.game)) return true;
+    if (trySlipFree(this.game.player, this.game)) return true;
     if (reason === 'survivor') {
       const [title, note] = this.game.objectives.ending(false, reason);
       this._finish({ escaped: false, reason, title, note });
@@ -1000,6 +1005,11 @@ export class CoopSession {
     }
     if (tryLastBreath(remote, this.game)) {
       this._sayToAll(`${remote.name}: The Last Breath — it missed.`, 3.5);
+      return;
+    }
+    if (trySlipFree(remote, this.game)) {
+      this._sayToAll(`${remote.name} slipped free.`, 3.5);
+      this.events.push({ to: id, text: 'Slip Free — you break loose. Sprint for 3 seconds.', seconds: 3.4, slipFree: true });
       return;
     }
     if (remote.locker) {

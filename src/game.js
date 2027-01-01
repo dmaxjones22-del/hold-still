@@ -30,7 +30,8 @@ import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
 import { revealContainer, stockContainers, stockStrayCounters } from './loot/stock.js';
 import { getCharmSpawnSpots } from './loot/hidden.js';
-import { applyCharmsToPlayer, pickupCharm, tryLastBreath, charmLabel } from './charms.js';
+import { applyCharmsToPlayer, pickupCharm, tryLastBreath, trySlipFree, charmLabel } from './charms.js';
+import { COSMETICS } from './cosmetics.js';
 import { disposeCharmPickups, spawnCharmPickups, tickCharmGlint } from './charmWorld.js';
 import { setCharmSpotProvider } from './charmSpots.js';
 import { getSenseMul } from './senses.js';
@@ -243,6 +244,10 @@ export class Game {
       : (uiForCharms?.equippedCharms ?? []);
     applyCharmsToPlayer(this.player, this.weekly ? [] : equippedCharms);
     fillStamina(this.player);
+    const torchId = uiForCharms?.equippedCosmetics?.flashlight
+      ?? uiForCharms?.profile?.get?.()?.equippedCosmetics?.flashlight;
+    const torch = COSMETICS[torchId];
+    if (this.player?.light) this.player.light.color.setHex(torch?.beamColor ?? 0xffefd2);
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
@@ -595,7 +600,8 @@ export class Game {
     let fear = clamp(1 - (distance - 2) / 13, 0, 1) * 0.6;
     if (chased) fear = Math.max(fear, 0.8);
     if (inEarshot) fear = 1;
-    look.fear = damp(look.fear, fear, 2.5, dt);
+    const fearRate = fear > look.fear ? 2.5 * (player.perkMods?.fearBuildMul ?? 1) : 2.5;
+    look.fear = damp(look.fear, fear, fearRate, dt);
     look.tintAmount = damp(look.tintAmount, 0, 5, dt);
     player.interference = clamp(1 - distance / 7, 0, 1);
     player.subjectDistance = this.isInFront(monster) ? distance : Infinity;
@@ -1155,6 +1161,8 @@ export class Game {
     if (tryLastBreath(this.player, this)) return;
     // Smelling salts in a slot: one-shot self-revive.
     if (trySelfRevive(this)) return;
+    // Slip Free only if nothing above stopped the catch. See trySlipFree.
+    if (trySlipFree(this.player, this)) return;
     // Co-op: downed + revive instead of an instant solo death cinematic.
     if (this.coop?.active && this.coop.onLocalCaught(reason, by === this.monster ? null : by)) return;
     const spot = this.objectives.recover();

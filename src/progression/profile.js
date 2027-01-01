@@ -22,7 +22,7 @@ import {
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
 import { CHAPTER_COUNT, cleanCompletedChapters } from '../campaign/progress.js';
 import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
-import { reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
+import { LEGACY_GAUNTLET_IDS, reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -98,6 +98,16 @@ export function migrateProfile(raw) {
   let perkIds = Array.isArray(p.unlockedPerks) ? [...p.unlockedPerks] : [];
   if (incomingVersion < 4) {
     perkIds = perkIds.map((id) => (id === 'steadyHands' ? 'sureSwing' : id));
+  }
+  perkIds = perkIds.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
+  if (Array.isArray(p.unlockedCharms)) {
+    p.unlockedCharms = p.unlockedCharms.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
+  }
+  if (Array.isArray(p.equippedCharms)) {
+    p.equippedCharms = p.equippedCharms.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
+  }
+  if (Array.isArray(p.unlockedCosmetics)) {
+    p.unlockedCosmetics = p.unlockedCosmetics.map((id) => LEGACY_GAUNTLET_IDS[id] ?? id);
   }
   const perks = new Set([...FREE_PERKS, ...cleanIdList(perkIds, PERK_ID_SET)]);
   p.unlockedPerks = [...perks];

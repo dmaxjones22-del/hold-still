@@ -24,7 +24,7 @@ export const PERK_IDS = [
   'steadyHands',
   'lucky',
   'ironGut',
-  'nightbound',
+  'unbroken',
 ];
 
 export const PERKS = {
@@ -124,11 +124,11 @@ export const PERKS = {
     upside: 'Better container loot',
     downside: 'Fewer containers',
   },
-  nightbound: {
-    id: 'nightbound',
-    name: 'Nightbound',
-    upside: 'Flashlight drains 15% slower',
-    downside: 'Sprint is a little slower',
+  unbroken: {
+    id: 'unbroken',
+    name: 'Unbroken',
+    upside: '+20% max stamina. Stamina regenerates 30% faster, and 50% faster while hidden. Fear builds 30% slower. Breath-holding lasts 50% longer.',
+    downside: 'Gauntlet Conqueror only',
   },
   ironGut: {
     id: 'ironGut',
@@ -170,6 +170,9 @@ const emptyMods = () => ({
   lootCountMul: 1,
   containerSpawnMul: 1,
   batteryDrainMul: 1,
+  staminaRegenMul: 1,
+  hiddenStaminaRegenMul: 1,
+  fearBuildMul: 1,
   stimDurationMul: 1,
   stimCrashMul: 1,
   soulCandleDurationMul: 1,
@@ -262,9 +265,12 @@ export function buildPerkModifiers(ids) {
         mods.stimDurationMul *= 1.45;
         mods.stimCrashMul *= 1.7;
         break;
-      case 'nightbound':
-        mods.batteryDrainMul *= 0.85;
-        mods.sprintSpeedMul *= 0.94;
+      case 'unbroken':
+        mods.maxStaminaMul *= 1.2;
+        mods.staminaRegenMul *= 1.3;
+        mods.hiddenStaminaRegenMul *= 1.5;
+        mods.fearBuildMul *= 0.7;
+        mods.lungDrainMul *= 1 / 1.5;
         break;
       default:
         break;

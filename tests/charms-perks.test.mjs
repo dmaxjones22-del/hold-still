@@ -104,7 +104,7 @@ describe('perks', () => {
 describe('charms', () => {
   it('defines shop and Gauntlet charms with no downsides', () => {
     assert.equal(Object.keys(CHARMS).length, 12);
-    assert.equal(CHARMS.nightwatchBead.gauntletOnly, true);
+    assert.equal(CHARMS.emberKeeper.gauntletOnly, true);
     for (const c of Object.values(CHARMS)) assert.ok(c.blurb && (c.gauntletOnly || c.weight > 0));
   });
 

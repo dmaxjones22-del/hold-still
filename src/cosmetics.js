@@ -5,13 +5,14 @@ const SLOT_FROM_JSON = { pack: 'backpack', charm: 'charm' };
 
 export const COSMETIC_SLOTS = [
   'head', 'hair', 'face', 'hat', 'glasses', 'jacket', 'pants', 'shoes', 'gloves',
-  'backpack', 'neck', 'cloak', 'chest', 'shoulder', 'arm',
+  'backpack', 'neck', 'cloak', 'chest', 'shoulder', 'arm', 'flashlight',
 ];
 export const COLOR_SLOTS = ['head', 'hair', 'jacket', 'pants', 'shoes', 'hat', 'backpack', 'gloves', 'face'];
 export const SLOT_NAMES = {
   head: 'Face / Head', hair: 'Hair', face: 'Face', hat: 'Hat', glasses: 'Glasses',
   jacket: 'Jacket', pants: 'Pants', shoes: 'Shoes', gloves: 'Gloves',
   backpack: 'Pack', neck: 'Neck', cloak: 'Cloak', chest: 'Chest', shoulder: 'Shoulder', arm: 'Arm',
+  flashlight: 'Flashlight',
 };
 
 function hexTint(presets) {
@@ -113,6 +114,7 @@ export const COSMETICS = {
   chest_none: { id: 'chest_none', slot: 'chest', name: 'Nothing', unlock: { type: 'free' } },
   shoulder_none: { id: 'shoulder_none', slot: 'shoulder', name: 'Nothing', unlock: { type: 'free' } },
   arm_none: { id: 'arm_none', slot: 'arm', name: 'Nothing', unlock: { type: 'free' } },
+  flashlight_standard: { id: 'flashlight_standard', slot: 'flashlight', name: 'Standard torch', unlock: { type: 'free' }, beamColor: 0xffefd2 },
 };
 
 for (const item of catalog.items) {
@@ -140,9 +142,20 @@ function placeholderCosmetic(id, slot, name, baseId) {
 placeholderCosmetic('gauntlet_mask_ward', 'face', 'Ward Mask', 'face_dust_mask');
 placeholderCosmetic('gauntlet_jacket_night', 'jacket', 'Nightwatch Jacket', 'jacket_survivor');
 placeholderCosmetic('gauntlet_lens_ember', 'glasses', 'Ember Lens', 'glasses_round');
-placeholderCosmetic('gauntlet_conqueror_mask', 'face', 'Conqueror Mask', 'face_gas_mask');
-placeholderCosmetic('gauntlet_conqueror_jacket', 'jacket', 'Conqueror Jacket', 'jacket_survivor');
-placeholderCosmetic('gauntlet_conqueror_hat', 'hat', 'Conqueror Hood', 'hat_beanie');
+placeholderCosmetic('lastLightMask', 'face', 'The Last Light half mask', 'face_gas_mask');
+placeholderCosmetic('lastLightCoat', 'jacket', 'The Last Light field coat', 'jacket_survivor');
+placeholderCosmetic('lastLightGloves', 'gloves', 'The Last Light gloves', 'gloves_fingerless');
+placeholderCosmetic('lastLightTrousers', 'pants', 'The Last Light trousers', 'pants_work');
+placeholderCosmetic('lastLightBoots', 'shoes', 'The Last Light boots', 'boots_work');
+COSMETICS.lastLightTorch = {
+  id: 'lastLightTorch',
+  slot: 'flashlight',
+  name: 'The Last Light lantern torch (placeholder)',
+  placeholder: true,
+  expectedFile: 'flashlight/last_light_torch.glb',
+  beamColor: 0xffc56a,
+  unlock: { type: 'gauntlet' },
+};
 placeholderCosmetic('weekly_depth_pin', 'neck', 'Week Depth Pin', 'neck_none');
 placeholderCosmetic('weekly_depth_wrap', 'arm', 'Week Depth Wrap', 'arm_none');
 placeholderCosmetic('weekly_depth_cap', 'hat', 'Week Depth Cap', 'hat_beanie');
@@ -200,6 +213,7 @@ export const DEFAULT_COSMETICS = {
   chest: 'chest_none',
   shoulder: 'shoulder_none',
   arm: 'arm_none',
+  flashlight: 'flashlight_standard',
 };
 
 export function cosmeticsForSlot(slot) {

@@ -10,7 +10,7 @@ import {
 import { CHAIN_PLACES, chainOccupied, trophyFileFor, cleanHungTrophies } from './trophies.js';
 
 const HIDEABLE = ['Survivor_Old_Hair', 'Survivor_Old_Jacket', 'Survivor_Old_Pants', 'Survivor_Old_Shoes'];
-const WEAR_SLOTS = COSMETIC_SLOTS.filter((s) => s !== 'head');
+const WEAR_SLOTS = COSMETIC_SLOTS.filter((s) => s !== 'head' && s !== 'flashlight');
 const BELT_CHARMS = new Set(['rabbitsFoot', 'driedLavender', 'emberStone', 'leadCoin']);
 const TROPHY_LOD_M = 8;
 
