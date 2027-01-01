@@ -125,7 +125,7 @@ function resolveBasicClip(kind, threat) {
       break;
     case 'illusioner':
       if (st === 'windup') return { name: attack, once: true };
-      if (st === 'haze') return { name: 'Haze drops', once: true };
+      if (st === 'haze') return threat.model?.exposed ? { name: IDLE } : { name: 'Haze drops', once: true };
       if (st === 'stalk') return speed > 0.3 ? { name: 'Rush' } : { name: IDLE };
       if (st === 'wander') return speed > 0.2 ? { name: 'Glide' } : { name: IDLE };
       break;
