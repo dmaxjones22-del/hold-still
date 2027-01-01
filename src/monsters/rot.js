@@ -55,7 +55,7 @@ export class Rot extends PartyWalker {
     this.waveIn = WAVE_SECONDS;
     this.enter('spread');
     const [start] = this.level.find('S');
-    const spots = this.level.floor.filter((cell) => cell.char === '.' && between(cell, start) > SEED_FROM_START);
+    const spots = this.level.floor.filter((cell) => cell.char === '.' && this.level.storeyOf(cell.x) === this.level.storeyOf(start.x) && between(cell, start) > SEED_FROM_START);
     for (let i = 0; i < SEEDS && spots.length; i++) {
       const seed = pick(spots.filter((cell) => ![...this.cells.keys()].some((other) => between(cell, other) < 14))) ?? pick(spots);
       this.cells.set(seed, 0.6);

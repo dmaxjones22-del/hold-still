@@ -143,11 +143,15 @@ export class Walker {
   /** Somewhere to wander: near the lure if there is one, otherwise away from the player early on. */
   wanderSpot(player, farAway = false) {
     const { floor } = this.level;
-    if (this.lure && !farAway) return pick(floor.filter((cell) => between(cell, this.lure) < 9));
+    // Other storeys are far away on the plan, so a wander goal stays on this storey. Chases still cross by the stairs.
+    const here = floor.filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
+    const pool = here.length ? here : floor;
+    if (this.lure && !farAway) return pick(pool.filter((cell) => between(cell, this.lure) < 9));
     if (farAway) {
-      const distant = floor.filter((cell) => between(cell, player) > 20);
-      return pick(distant.length ? distant : floor);
+      const distant = pool.filter((cell) => between(cell, player) > 20);
+      return pick(distant.length ? distant : pool);
     }
-    return pick(this.level.prowl(player));
+    const prowled = this.level.prowl(player).filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
+    return pick(prowled.length ? prowled : pool);
   }
 }

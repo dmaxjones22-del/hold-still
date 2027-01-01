@@ -227,17 +227,20 @@ export class Watcher {
 
   wander(player, leaveThemAlone = false) {
     const { floor } = this.level;
+    const here = floor.filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
+    const pool = here.length ? here : floor;
     if (this.lure) {
-      this.goal = pick(floor.filter((cell) => between(cell, this.lure) < 9));
+      this.goal = pick(pool.filter((cell) => between(cell, this.lure) < 9));
     } else if (leaveThemAlone) {
-      const distant = floor.filter((cell) => between(cell, player) > 22);
+      const distant = pool.filter((cell) => between(cell, player) > 22);
       const closestPass = (cell) => Math.min(...this.level.findPath(this.x, this.z, cell.x, cell.z).slice(4).map((step) => between(step, player)));
-      this.goal = Array.from({ length: 8 }, () => pick(distant.length ? distant : floor))
+      this.goal = Array.from({ length: 8 }, () => pick(distant.length ? distant : pool))
         .map((cell) => ({ cell, pass: closestPass(cell) }))
         .reduce((best, option) => (option.pass > best.pass ? option : best)).cell;
     } else {
       const near = Math.random() < 0.35 + this.anger * 0.35;
-      this.goal = pick((near ? floor : this.level.prowl(player)).filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15)));
+      const prowled = this.level.prowl(player).filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
+      this.goal = pick((near ? pool : (prowled.length ? prowled : pool)).filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15)));
     }
     this.enter('patrol');
   }

@@ -46,7 +46,9 @@ export class Sleeper extends PartyWalker {
     this.wasPowered = false;
     this.lit = false;
     const [start] = this.level.find('S');
+    // Other storeys sit far away on the plan, so a bed has to be on the start floor as well as far from S.
     const beds = this.level.floor.filter((cell) => cell.char === '.' && between(cell, start) > FAR_FROM_START
+      && this.level.storeyOf(cell.x) === this.level.storeyOf(start.x)
       && this.level.findPath(start.x, start.z, cell.x, cell.z).length);
     const bed = beds.length ? pick(beds) : this.level.find('M')[0];
     Object.assign(this, { x: bed.x, z: bed.z, heading: Math.random() * Math.PI * 2 });
