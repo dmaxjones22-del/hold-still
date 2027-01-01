@@ -1,5 +1,6 @@
 import { CHAPTER_COUNT } from '../campaign/chapters.js';
 import { campaignUnion } from '../campaign/progress.js';
+import { unlockedStrayVariants } from '../campaign/strays.js';
 import { maxedProfileEnabled, unlockAllEnabled } from '../progression/config.js';
 import { boardForPlayers, GAUNTLET_CONQUEROR, GAUNTLET_LEVELS } from './config.js';
 import { generateGauntletRun } from './generate.js';
@@ -62,8 +63,9 @@ export function recordGauntletDepth(stats, { board, depth, escapedLevel100 }) {
   return next;
 }
 
-export function startGauntletRun({ seed, players = 1, weekly = false, modifiers = [], party = null } = {}) {
-  const plan = generateGauntletRun(seed, { weekly, modifiers });
+export function startGauntletRun({ seed, players = 1, weekly = false, modifiers = [], party = null, profile = null } = {}) {
+  const unlockedStrays = weekly ? [] : unlockedStrayVariants(campaignUnion(profile ?? {}));
+  const plan = generateGauntletRun(seed, { weekly, modifiers, unlockedStrays });
   const n = Math.min(4, Math.max(1, Math.floor(Number(players) || 1)));
   const cleaned = cleanGauntletParty(party);
   return {

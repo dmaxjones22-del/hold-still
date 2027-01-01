@@ -1,5 +1,6 @@
 import { CHAPTER_COUNT, CHAPTERS, chapterById } from './chapters.js';
 import { maxedProfileEnabled, unlockAllEnabled } from '../progression/config.js';
+import { unlockedVariantIds } from '../monsters/families.js';
 
 export { CHAPTER_COUNT, CHAPTERS, chapterById };
 
@@ -88,6 +89,8 @@ export function freePlayUnlocks(profile, opts = {}) {
       missions.add(ch.mission);
     }
   }
+  const parentChapterOf = (parent) => CHAPTERS.find((ch) => ch.monster === parent)?.id ?? null;
+  for (const id of unlockedVariantIds(done, { role: 'main', openAll, parentChapterOf })) monsters.add(id);
   return { monsters, missions, mapsOpen: true };
 }
 

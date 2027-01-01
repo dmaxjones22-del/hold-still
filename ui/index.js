@@ -1,4 +1,4 @@
-import { MAPS, MONSTERS, MISSIONS, ITEMS, PERKS, CHARMS, ico, esc, clamp, clock, find, LOGO_MARK } from './catalog.js';
+import { MAPS, MONSTERS, MISSIONS, ITEMS, PERKS, CHARMS, ico, esc, clamp, clock, find, LOGO_MARK, MAIN_FAMILIES, STRAY_FAMILIES, STRAYS, MONSTER_FAMILY, familyForMonster } from './catalog.js';
 import { Settings, TABS, renderSettings, keyLabel, BINDINGS } from './settings.js';
 import { GameHud, missionView } from './hud.js';
 import fonts from './fonts.js';
@@ -25,7 +25,7 @@ import {
 } from '../src/gauntlet/restock.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 import { RunReceived, collectRunReceived, renderItemsReceived } from './itemReceived.js';
-import { JOURNAL_MONSTERS, journalProgress, renderJournalLines } from '../src/journal.js';
+import { journalProgress, renderJournalLines } from '../src/journal.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
@@ -68,6 +68,7 @@ export class HoldStillUI {
     this.trophyPick = '';
     this.previewCosmetics = {};
     this.identifyOpen = false;
+    this.openFamily = null;
     this.prepPanel = 'overview';
     this._prepStage = null;
     this._lobbyLineup = null;
@@ -1004,7 +1005,7 @@ export class HoldStillUI {
       '<section class="panel coop-card"><div class="eyebrow">Tonight</div>' +
       '<p><b>' + esc(mission?.name ?? ch.mission) + '</b>' + (ch.boss ? ' · Boss' : '') + ' · ' + esc(map?.name ?? ch.mapId) + '</p>' +
       '<p class="muted">' + esc(ch.mapBlurb) + '</p>' +
-      '<p><b>Remember:</b> ' + esc(ch.teaches) + '</p></section>' +
+      '<p><b>Remember:</b> ' + esc(ch.teaches) + '</p>' + this.familyBadgeHtml(ch.monster) + '</section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
       (soloOpen ? btn('start-campaign', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') : '') +
       (coopOpen ? btn('host-campaign', 'Host co-op', soloOpen ? 'ghost large' : 'primary large', soloOpen ? '' : 'data-autofocus') : '') +
@@ -1037,7 +1038,7 @@ export class HoldStillUI {
       (campaignRun ? '' : '<button type="button" class="choice-card ' + (s.unknown ? 'chosen' : '') + '" data-pick="unknown" data-value="1" aria-pressed="' + !!s.unknown + '">' +
         '<span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>Unknown</b>' +
         '<small>No name, no preview. Identify it from its tells. A correct guess pays extra Marks and XP. After the objective, extra loot stays out while it hunts harder.</small></span></button>') +
-      this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div><p class="map-description">' + esc(s.unknown ? 'Unknown. Identify it from its tells.' : (this.monster().description ?? this.monster().blurb ?? '')) + '</p></section>' +
+      this.familyPickerHtml(s, snap, campaignRun, option) + '</div><p class="map-description">' + esc(s.unknown ? 'Unknown. Identify it from its tells.' : (this.monster().description ?? this.monster().blurb ?? '')) + '</p></section>' +
       '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section>' +
       (hosting ? '' : this.perkCards({ max: perkEquipSlots(this.profileSnapshot().level), active: this.filteredSoloPerks() })) +
@@ -1128,6 +1129,7 @@ export class HoldStillUI {
       '<label class="field"><span>Monster</span>' + select('monster', [{ id: 'unknown', name: 'Unknown' }, ...this.catalog.monsters], !isHost) + '</label>' +
       '<label class="field"><span>Mission</span>' + select('mission',this.catalog.missions,!isHost) + '</label></div>' +
       '<div class="lobby-descriptions"><p><b>' + esc(this.monsterLabel(s).name) + '.</b> ' + esc(this.monsterLabel(s).description ?? this.monsterLabel(s).blurb ?? '') + '</p>' +
+      (s.unknown ? '' : this.familyBadgeHtml(s.monster)) +
       '<p><b>' + esc(this.mission(s).name) + '.</b> ' + esc(this.mission(s).description ?? this.mission(s).blurb ?? '') + '</p></div></section>' +
       this.perkCards({
         max:1,
@@ -1299,6 +1301,80 @@ export class HoldStillUI {
       this.footer('Earn XP and Marks from every run. Unlock perks and stash items here.');
   }
 
+  familyBadgeHtml(monsterId) {
+    const family = familyForMonster(monsterId);
+    if (!family) return '';
+    return '<p class="family-badge">' + ico(family.icon) + '<span>' + esc(family.name) + '</span></p>';
+  }
+
+  familyCardHtml(family, { scope, open }) {
+    return '<button type="button" class="family-card' + (open ? ' open' : '') + '" data-action="family-open" data-scope="' + esc(scope) + '" data-family="' + esc(family.id) + '" aria-expanded="' + !!open + '">' +
+      '<span class="family-card-head">' + ico(family.icon) + '<b>' + esc(family.name) + '</b></span>' +
+      '<small>' + esc(family.rule) + '</small>' +
+      '<small>Tell: ' + esc(family.tell) + '</small>' +
+      '<small>Counter: ' + esc(family.counter) + '</small></button>';
+  }
+
+  familyMembers(familyId, role) {
+    const ids = Object.entries(MONSTER_FAMILY).filter(([, spec]) => spec.family === familyId);
+    if (role === 'main') {
+      return ids.map(([id, spec]) => {
+        const entry = this.catalog.monsters.find((m) => m.id === id);
+        return entry ? { ...entry, ...spec } : null;
+      }).filter(Boolean);
+    }
+    return ids.map(([id, spec]) => {
+      const entry = STRAYS.find((m) => m.id === id);
+      return entry ? { ...entry, ...spec } : null;
+    }).filter(Boolean);
+  }
+
+  familyPickerHtml(s, snap, campaignRun, option) {
+    const mains = MAIN_FAMILIES.filter((family) => family.id !== 'cold').map((family) => {
+      const members = this.familyMembers(family.id, 'main');
+      if (!members.length) return '';
+      const open = this.openFamily === 'picker:' + family.id || members.some((m) => m.id === s.monster && !s.unknown);
+      return '<div class="family-block">' + this.familyCardHtml(family, { scope: 'picker', open }) +
+        members.filter((m) => !m.parent).map((m) => option('monster', m)).join('') +
+        (open ? members.filter((m) => m.parent).map((m) => option('monster', { ...m, description: m.twist || m.description })).join('') : '') +
+        '</div>';
+    }).join('');
+    const strays = STRAY_FAMILIES.map((family) => {
+      const members = this.familyMembers(family.id, 'stray');
+      if (!members.length) return '';
+      const open = this.openFamily === 'picker-stray:' + family.id;
+      return '<div class="family-block">' + this.familyCardHtml(family, { scope: 'picker-stray', open }) +
+        (open ? members.map((m) => '<p class="family-member muted"><b>' + esc(m.parent ? 'Variant' : m.name) + '</b> — ' + esc(m.parent ? (m.twist || 'A twist on its parent.') : m.description) + '</p>').join('') : '') +
+        '</div>';
+    }).join('');
+    return mains + '<p class="muted family-section">Strays</p>' + strays;
+  }
+
+  journalFamiliesHtml(journal) {
+    const section = (title, families, role) =>
+      '<h3 class="spaced">' + esc(title) + '</h3>' + families.map((family) => {
+        const members = this.familyMembers(family.id, role);
+        if (!members.length) return '';
+        const open = this.openFamily === 'journal:' + family.id;
+        const anyMet = members.some((m) => journal[m.id]?.met);
+        return '<article class="family-block">' + this.familyCardHtml(family, { scope: 'journal', open }) +
+          (open ? members.filter((m) => !m.parent).map((parent) => {
+            const page = renderJournalLines(parent.id, journal[parent.id]);
+            const variants = members.filter((m) => m.parent === parent.id);
+            return '<div class="field-note' + (page.locked ? ' locked' : '') + '"><h4>' + esc(page.locked ? '???' : page.name) + '</h4>' +
+              page.lines.map((line) => '<p>' + esc(line) + '</p>').join('') +
+              variants.map((variant) => {
+                const vpage = renderJournalLines(variant.id, journal[variant.id]);
+                return '<p class="family-variant"><b>' + esc(vpage.locked ? '???' : (variant.twist || 'Variant')) + '</b>' +
+                  (vpage.locked ? ' Meet it in a run to fill this page.' : '') + '</p>';
+              }).join('') + '</div>';
+          }).join('') : '<p class="muted">' + (anyMet ? 'Open this family to read its pages.' : 'Meet it in a run to fill this page.') + '</p>') +
+          '</article>';
+      }).join('');
+    return section('Main monsters', MAIN_FAMILIES.filter((f) => f.id !== 'cold'), 'main') +
+      section('Strays', STRAY_FAMILIES, 'stray');
+  }
+
   renderHowto() {
     const k = (a) => this.settings.kbd(a);
     const journal = this.profileSnapshot()?.journal ?? {};
@@ -1322,11 +1398,7 @@ export class HoldStillUI {
       btn('back',ico('back')+' Back','ghost') + '</div><div class="howto-grid">' +
       '<section class="panel howto-panel"><h3>Controls</h3><div class="control-list">' + rows.map(([a,b]) => '<div><span class="keys">'+a+'</span><span>'+b+'</span></div>').join('') + '</div></section>' +
       '<section class="panel howto-panel"><h3>Monster journal</h3><p class="muted journal-progress">' + progress.met + ' / ' + progress.total + ' met</p>' +
-      JOURNAL_MONSTERS.map((m) => {
-        const page = renderJournalLines(m.id, journal[m.id]);
-        return '<article class="field-note' + (page.locked ? ' locked' : '') + '"><h4>' + esc(page.name) + '</h4>' +
-          page.lines.map((line) => '<p>' + esc(line) + '</p>').join('') + '</article>';
-      }).join('') +
+      this.journalFamiliesHtml(journal) +
       '<h3 class="spaced">In your pockets</h3><div class="item-guide">' + Object.entries(this.catalog.items).map(([id,i]) => '<div>'+ico(id)+'<span><b>'+i.label+'</b><small>'+i.description+'</small></span></div>').join('') + '</div></section>' +
       '</div></div>' + this.footer();
   }
@@ -1746,6 +1818,12 @@ export class HoldStillUI {
       case 'auth-logout': this.emit('auth-logout', {}); break;
       case 'settings': this.show('settings'); break;
       case 'howto': this.show('howto'); break;
+      case 'family-open': {
+        const key = (el.dataset.scope || 'journal') + ':' + (el.dataset.family || '');
+        this.openFamily = this.openFamily === key ? null : key;
+        this.render();
+        break;
+      }
       case 'identify-close': this.closeIdentify(); break;
       case 'identify-guess': this.submitIdentify(el.dataset.guess); break;
       case 'credits': this.show('credits'); break;

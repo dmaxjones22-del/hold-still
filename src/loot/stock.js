@@ -1,5 +1,6 @@
 import { HoldAction } from '../modes/common.js';
 import { STRAY_COUNTERS, itemMesh } from '../items.js';
+import { lookupInherited } from '../monsters/families.js';
 import {
   SEARCH_NOISE, SEARCH_SECONDS, containerSpec, lootModifiers, rollContainerLoot, seededRandom,
 } from './table.js';
@@ -116,7 +117,7 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
  */
 export function stockStrayCounters(world, strays = [], random = Math.random) {
   const boxes = (world.containers ?? []).filter((box) => !box.disabled);
-  const wanted = [...new Set(strays.map((kind) => STRAY_COUNTERS[kind]).filter(Boolean))];
+  const wanted = [...new Set(strays.map((kind) => lookupInherited(STRAY_COUNTERS, kind, null)).filter(Boolean))];
   const kept = new Set();
   for (const kind of wanted) {
     const there = boxes.flatMap((box) => box.slots).find((item) => item.kind === kind && item.pendingSearch);

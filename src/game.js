@@ -20,7 +20,7 @@ import { fallbackKillClip } from './models/animatedClips.js';
 import { ensureKillClipCatalog, monsterHasKillClips, pickKillClip } from './models/killClips.js';
 import { GoreKillEffects } from './models/goreProps.js';
 import { ensureGoreAssetsLoaded, goreSettingOn, preloadGoreAssets } from './models/goreAssets.js';
-import { rollWildcards } from './monsters/wildcard.js';
+import { rollWildcards, WILDCARD_POOL } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
 import { updateTells, clearTells } from './monsters/tells.js';
@@ -50,6 +50,10 @@ import { captureKillContext, recapPayload } from './deathRecap.js';
 import { isJournalMonster } from './journal.js';
 import { tickUnknownMode, identifyGuess, applyWrongIdentifyPenalty } from './unknownMode.js';
 import { ensureUnknownLoot, hideUnknownLoot, revealUnknownLoot } from './unknownLoot.js';
+import { twistOf, sideEncountersForParent, parentOf } from './monsters/families.js';
+import { unlockedStrayVariants } from './campaign/strays.js';
+import { homeMonsterForMap } from './maps.js';
+import { campaignUnion } from './campaign/progress.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -359,7 +363,10 @@ export class Game {
     const urlMaxRaw = params?.get('wildcards') ?? params?.get('strays');
     const urlChanceRaw = params?.get('wildcardChance');
     const coopSettings = this.coop?.active ? this.coop.settings : null;
-    const campaign = this.campaignChapter ? strayPolicyForChapter(this.campaignChapter) : null;
+    const storeForUnlocks = typeof window !== 'undefined' ? (window.holdStillProfile ?? window.holdStillUI?.profile) : null;
+    const campaign = this.campaignChapter
+      ? strayPolicyForChapter(this.campaignChapter, campaignUnion(storeForUnlocks?.get?.() ?? {}))
+      : null;
     const max = campaign
       ? campaign.max
       : (coopSettings?.wildcardMax ?? this.wildcardMax ?? 1);
@@ -370,6 +377,9 @@ export class Game {
     const mapId = this.level.map?.id ?? 'original';
     const missionId = this.objectives?.mission ?? 'fuses';
     const strayMul = this.handicap?.strayChanceMul ?? 1;
+    const unlockProfile = storeForUnlocks?.get?.() ?? {};
+    const unlockedStrays = unlockedStrayVariants(campaignUnion(unlockProfile));
+    const baseStrays = (campaign?.pool ?? WILDCARD_POOL).filter((id) => !parentOf(id) || unlockedStrays.includes(id));
     const { ids } = rollWildcards({
       mainId: this.monster.kind,
       mapId,
@@ -380,13 +390,20 @@ export class Game {
       urlMax: urlMaxRaw != null ? Number(urlMaxRaw) : null,
       urlChance: urlChanceRaw != null ? Number(urlChanceRaw) : null,
       seed: rollSeed,
-      allowedPool: campaign?.pool ?? null,
+      allowedPool: [...baseStrays, ...unlockedStrays.filter((id) => !baseStrays.includes(id))],
       chanceMul: strayMul,
       maxCap: gLevel ? (gLevel.strayCap ?? 3) : 3,
     });
     // Store ids for ensureRunModels; spawn after GLBs load (applyRunModelsLoaded).
     this.wildcardIds = ids;
     this.extraMainIds = gLevel ? [...(gLevel.extraMains ?? [])] : [];
+    if (!gLevel) {
+      const store = typeof window !== 'undefined' ? (window.holdStillProfile ?? window.holdStillUI?.profile) : null;
+      const profile = store?.get?.() ?? {};
+      const parent = homeMonsterForMap(mapId);
+      const sides = sideEncountersForParent(parent, campaignUnion(profile), { role: 'main' });
+      if (sides.length) this.extraMainIds = [...this.extraMainIds, sides[0]];
+    }
     this.wildcards = [];
     this.wildcard = null;
     this.wildcardInfo = null;
@@ -644,6 +661,8 @@ export class Game {
 
     const seesYou = monster.weakSight && typeof monster.seesPlayer === 'function' && monster.seesPlayer(player);
     if (chased && monster.chaseHint) this.hint(monster.kind, monster.chaseHint);
+    const twist = twistOf(monster.kind);
+    if (chased && twist) this.hint(monster.kind + '-twist', twist);
     else if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
     else if (chased && monster.weakSight) {
       this.hint('watcher', seesYou

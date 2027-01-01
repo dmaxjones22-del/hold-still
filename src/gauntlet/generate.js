@@ -6,6 +6,12 @@ import {
 import { isFairCombo } from './fairness.js';
 import { hashSeed, mulberry32, pickAvoiding, shuffleInPlace } from './rng.js';
 import { WILDCARD_POOL, compatibleWildcards } from '../monsters/wildcard.js';
+import { VARIANT_UNLOCKS, parentOf } from '../monsters/families.js';
+
+function gauntletMainIds() {
+  const extras = VARIANT_UNLOCKS.filter((spec) => spec.role === 'main').map((spec) => spec.id);
+  return extras.length ? [...MAIN_IDS, ...extras] : MAIN_IDS;
+}
 
 function shuffleNoAdjacent(ids, rand, count) {
   if (!ids.length) return [];
@@ -32,12 +38,12 @@ function uniqueThenCycle(ids, rand, count) {
   return [...shuffled, ...shuffleNoAdjacent(ids, rand, count - shuffled.length)];
 }
 
-function pickStrays(mainId, extras, { max, chance, rand, after80, mission }) {
+function pickStrays(mainId, extras, { max, chance, rand, after80, mission, allowedPool = null }) {
   const ids = [];
   const mains = [mainId, ...extras];
   while (ids.length < max) {
     if (rand() >= chance) break;
-    const pool = compatibleWildcards(mainId, [...extras, ...ids]);
+    const pool = compatibleWildcards(mainId, [...extras, ...ids], allowedPool);
     shuffleInPlace(pool, rand);
     let picked = null;
     for (const id of pool) {
@@ -58,7 +64,7 @@ function pickExtraMains(primary, level, rand, previousMains, after80, mission, r
   const extras = [];
   const avoid = new Set([primary, ...(previousMains ?? [])]);
   for (let i = 0; i < extraCount; i++) {
-    const pool = MAIN_IDS.filter((id) => !avoid.has(id));
+    const pool = gauntletMainIds().filter((id) => !avoid.has(id));
     shuffleInPlace(pool, rand);
     let picked = null;
     for (const id of pool) {
@@ -67,7 +73,7 @@ function pickExtraMains(primary, level, rand, previousMains, after80, mission, r
         break;
       }
     }
-    if (!picked && after80) picked = pool[0] ?? pickAvoiding(MAIN_IDS, rand, [...avoid]);
+    if (!picked && after80) picked = pool[0] ?? pickAvoiding(gauntletMainIds(), rand, [...avoid]);
     if (!picked) break;
     extras.push(picked);
     avoid.add(picked);
@@ -99,7 +105,8 @@ function rollExtraMainCountFromSlots(level, rolls, slotsFn) {
  * Unique mains; unique maps while the pool lasts; modes never back-to-back.
  * Pairings stay fair for the whole run.
  */
-export function generateGauntletRun(seed, { weekly = false, modifiers = [], tables = null, levelCount = GAUNTLET_LEVELS } = {}) {
+export function generateGauntletRun(seed, { weekly = false, modifiers = [], tables = null, levelCount = GAUNTLET_LEVELS, unlockedStrays = [] } = {}) {
+  const strayPool = [...WILDCARD_POOL.filter((id) => !parentOf(id)), ...unlockedStrays.filter((id) => parentOf(id))];
   const strayCap = tables?.strayCapForLevel ?? strayCapForLevel;
   const strayChance = tables?.strayChanceForLevel ?? strayChanceForLevel;
   const extraSlots = tables?.extraMainSlotsForLevel ?? extraMainSlotsForLevel;
@@ -111,7 +118,8 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
   const total = Math.max(1, Math.floor(Number(levelCount) || GAUNTLET_LEVELS));
   const numeric = typeof seed === 'number' ? seed >>> 0 : hashSeed(String(seed));
   const rand = mulberry32(numeric);
-  const firstMains = uniqueThenCycle(MAIN_IDS, rand, total);
+  const mainIds = gauntletMainIds();
+  const firstMains = uniqueThenCycle(mainIds, rand, total);
   const firstMaps = uniqueThenCycle(MAP_IDS, rand, total);
   const firstModes = shuffleNoAdjacent(MISSION_IDS, rand, total);
   const levels = [];
@@ -120,7 +128,7 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
     const after80 = n > (tables?.fairAfterLevel ?? GAUNTLET_LEVELS);
     let mission = firstModes[n - 1] ?? pickMission(rand, prev?.mission);
     const mapId = firstMaps[n - 1] ?? pickMap(rand, prev?.mapId);
-    const primary = firstMains[n - 1] ?? pickAvoiding(MAIN_IDS, rand, prev?.mains?.[0]);
+    const primary = firstMains[n - 1] ?? pickAvoiding(mainIds, rand, prev?.mains?.[0]);
     if (!after80 && !isFairCombo([primary], [], mission, { after80 })) {
       const avoid = new Set([mission, prev?.mission].filter(Boolean));
       const fair = MISSION_IDS.filter((id) => !avoid.has(id) && isFairCombo([primary], [], id, { after80 }));
@@ -129,11 +137,11 @@ export function generateGauntletRun(seed, { weekly = false, modifiers = [], tabl
     const extras = pickExtraMains(primary, n, rand, prev?.mains, after80, mission, rollExtra);
     const chance = strayChance(n);
     const max = strayCap(n);
-    let strays = pickStrays(primary, extras, { max, chance, rand, after80, mission });
+    let strays = pickStrays(primary, extras, { max, chance, rand, after80, mission, allowedPool: strayPool });
     if ((modifiers ?? []).includes('crowded') && max >= 2) {
       const need = Math.min(2, max);
       while (strays.length < need) {
-        const pool = compatibleWildcards(primary, [...extras, ...strays]);
+        const pool = compatibleWildcards(primary, [...extras, ...strays], strayPool);
         shuffleInPlace(pool, rand);
         let picked = null;
         for (const id of pool) {

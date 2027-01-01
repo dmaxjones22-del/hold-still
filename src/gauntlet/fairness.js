@@ -1,4 +1,5 @@
 import { INCOMPATIBLE } from '../monsters/wildcard.js';
+import { lookupInherited } from '../monsters/families.js';
 
 /** Sight-rule mains that contradict each other if two or more share a match. */
 export const SIGHT_CONFLICT = Object.freeze(['still', 'grinner', 'shuck']);
@@ -48,12 +49,12 @@ export function unfairReasons(mains, strays = [], mission = null) {
   if (countIn(all, UNREMOVABLE) >= 1 && countIn(mains, INSTANT_PRESSURE) >= 2) reasons.push('unremovable-instant');
   if (countIn(mains, INSTANT_PRESSURE) >= 3) reasons.push('too-many-instant');
   for (const main of mains) {
-    if (!MAIN_SOLE_COUNTER[main]) continue;
+    if (!lookupInherited(MAIN_SOLE_COUNTER, main, null)) continue;
     if (strays.some((id) => ITEM_STEALING_STRAYS.includes(id))) reasons.push('stray-counters-sole-item');
   }
   const taken = [];
   for (const id of all) {
-    const blocked = INCOMPATIBLE[id];
+    const blocked = lookupInherited(INCOMPATIBLE, id, null);
     const hits = (t) => (blocked?.has ? blocked.has(t) : blocked?.includes?.(t));
     if (blocked && taken.some((t) => hits(t))) reasons.push('incompatible-pair');
     taken.push(id);

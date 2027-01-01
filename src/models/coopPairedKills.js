@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { registerClipDurations, registerSurvivorClipNames } from '../net/animSync.js';
+import { inheritKind } from '../monsters/families.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 const loader = new GLTFLoader();
@@ -109,7 +110,7 @@ export function isCoopPairedKillsLoaded() {
 
 export function pairedSurvivorClipForKill(kind, monsterKillClip, monsterFile = null) {
   if (!kind || !monsterKillClip) return null;
-  const character = KIND_TO_CHARACTER[kind] ?? kind;
+  const character = KIND_TO_CHARACTER[kind] ?? KIND_TO_CHARACTER[inheritKind(kind)] ?? kind;
   const file = monsterFile
     ? (monsterFile.endsWith('.glb') ? monsterFile : `${monsterFile}.glb`)
     : null;

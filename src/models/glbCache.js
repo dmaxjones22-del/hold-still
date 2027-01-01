@@ -8,6 +8,7 @@ import { isCoopPossessedLoaded, loadCoopPossessed } from './coopPossessed.js';
 import { skinTexture } from '../textures.js';
 import { registerClipDurations } from '../net/animSync.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
+import { inheritKind } from '../monsters/families.js';
 import { MAIN_IDS } from '../gauntlet/config.js';
 
 export const COOP_PAIRED_KEY = 'survivor-paired-kills';
@@ -233,7 +234,7 @@ function prepareObject3D(object, { skinMap = isBrowser, keepMaterials = false, t
 }
 
 function normalizeRoot(object, key) {
-  const target = TARGET_HEIGHT[key];
+  const target = TARGET_HEIGHT[key] ?? TARGET_HEIGHT[inheritKind(key)];
   if (!target) return object;
   const h = meshHeight(object);
   if (h < 0.01 || Math.abs(h - target) / target < 0.08) return object;
@@ -416,7 +417,10 @@ export function cloneTaxidermyPose(poseIndex = 0) {
 export function templateFaceY(key) {
   const tpl = templates.get(key);
   const scene = tpl?.scene;
-  if (!scene) return TARGET_HEIGHT[key] ? TARGET_HEIGHT[key] * 0.88 : 1.5;
+  if (!scene) {
+    const height = TARGET_HEIGHT[key] ?? TARGET_HEIGHT[inheritKind(key)];
+    return height ? height * 0.88 : 1.5;
+  }
   const box = new THREE.Box3().setFromObject(scene);
   return box.max.y - box.min.y * 0.08;
 }
@@ -424,6 +428,8 @@ export function templateFaceY(key) {
 /** GLB keys for a main-roster monster, including multi-file bodies (Lantern, Twins, Wendigo, …). */
 export function addMonsterKeys(keys, monsterId) {
   if (!monsterId) return keys;
+  const look = inheritKind(monsterId);
+  if (look !== monsterId) return addMonsterKeys(keys, look);
   if (monsterId !== 'wendigo') keys.add(monsterId);
   if (monsterId === 'lantern') {
     keys.delete('lantern');

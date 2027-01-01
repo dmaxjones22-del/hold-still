@@ -561,6 +561,7 @@ function bindGauntletFromSelection() {
       weekly,
       party: coop?.roster?.map((p) => ({ id: p.id, name: p.name })) ?? null,
       modifiers: weekly ? modifiersForWeek(week).map((m) => m.id) : [],
+      profile: store?.get?.() ?? null,
     });
   }
   const level = currentGauntletLevel(run);

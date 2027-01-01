@@ -528,6 +528,15 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 .field-note p { color:var(--muted); font-size:14px; }
 .field-note.locked h4 { color:var(--muted); }
 .journal-progress { margin:-8px 0 14px; }
+.family-badge { display:flex; align-items:center; gap:8px; margin:8px 0 0; color:var(--amber); font-size:13px; }
+.family-badge .icon { width:16px; height:16px; }
+.family-block { margin:0 0 10px; }
+.family-card { display:grid; gap:4px; width:100%; text-align:left; padding:10px 12px; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
+.family-card.open { border-color:var(--amber); }
+.family-card-head { display:flex; align-items:center; gap:8px; }
+.family-card small { color:var(--muted); font-size:12px; }
+.family-section { margin:14px 0 8px; }
+.family-member,.family-variant { margin:4px 0; }
 .death-recap { margin:0 0 18px; padding:16px 20px; }
 .death-recap ul { margin:8px 0 0; padding-left:18px; color:var(--muted); }
 .death-recap li { margin:4px 0; }

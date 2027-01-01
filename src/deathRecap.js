@@ -1,6 +1,9 @@
 // Death recaps: snapshot what gave the player away at kill time, then turn that
 // into results-screen lines. Pure data — no Three.js — so node tests can run it.
 
+import { parentOf } from './monsters/families.js';
+import { senseForKind as senseFromTable } from './senses.js';
+
 const HEARING = new Set([
   'watcher', 'hollow', 'crawler', 'mimic', 'tally', 'lullaby', 'sleeper',
   'inquisitor', 'echo', 'understudy', 'twins',
@@ -46,7 +49,11 @@ export function senseForKind(kind) {
   if (SOUL.has(kind)) return 'soul';
   if (HEARING.has(kind)) return 'hearing';
   if (kind === 'rot') return 'physical';
-  return 'hearing';
+  const inherited = senseFromTable(kind, parentOf);
+  if (inherited && inherited !== 'hearing') return inherited;
+  const parent = parentOf(kind);
+  if (parent) return senseForKind(parent);
+  return inherited || 'hearing';
 }
 
 function speedOf(player) {

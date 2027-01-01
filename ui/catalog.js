@@ -173,3 +173,108 @@ export const clock = (seconds) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 export const find = (list, id) => list.find((item) => item.id === id) ?? list[0];
+
+/** Mirrors src/monsters/families.js. Catalog imports nothing from the game. */
+export const MAIN_FAMILIES = [
+  { id: 'listeners', name: 'Listeners', role: 'main', rule: 'Noise and movement give you away. Freeze.', tell: 'Clicks, ticks, chain, or breath in the dark.', counter: 'Sound Grenade', counterId: 'soundgrenade', icon: 'noise' },
+  { id: 'watched', name: 'The Watched', role: 'main', rule: 'Keep your eyes or your light on it.', tell: 'It only moves when you look away or blink.', counter: 'Hand Mirror', counterId: 'mirror', icon: 'mirror' },
+  { id: 'light-punishers', name: 'Light punishers', role: 'main', rule: 'Light draws it. Go dark.', tell: 'Nearby lights buzz and flicker.', counter: 'Flare', counterId: 'flare', icon: 'flare' },
+  { id: 'light-wards', name: 'Light wards', role: 'main', rule: 'Light holds it back.', tell: 'A wick pops, or the lights flicker.', counter: 'Work Lamp', counterId: 'worklamp', icon: 'worklamp' },
+  { id: 'impostors', name: 'Impostors', role: 'main', rule: 'Check faces before you trust them.', tell: 'A mismatched footfall and a wrong name.', counter: 'Hand Mirror', counterId: 'mirror', icon: 'mirror' },
+  { id: 'spirits', name: 'Spirits', role: 'main', rule: 'Ritual items turn it aside.', tell: 'A thin draught with nowhere to come from.', counter: 'Salt', counterId: 'salt', icon: 'salt' },
+  { id: 'rites', name: 'Rites', role: 'main', rule: 'Keep the rite going.', tell: 'A far music-box tinkle, separate from anything you carry.', counter: 'Music Box', counterId: 'musicbox', icon: 'musicbox' },
+  { id: 'spreaders', name: 'Spreaders', role: 'main', rule: 'Do not stand in the spread.', tell: 'Wet creaking in the walls, and spores in the beam.', counter: 'Salt', counterId: 'salt', icon: 'salt' },
+  { id: 'trackers', name: 'Trackers', role: 'main', rule: 'It follows your path. Change routes.', tell: 'Weeping, a late footstep, or steps that copy yours.', counter: 'Smoke Bomb', counterId: 'smokebomb', icon: 'smokebomb' },
+  { id: 'ambushers', name: 'Ambushers', role: 'main', rule: 'Do not stand where it strikes.', tell: 'A scrape overhead, or teeth outside the walls.', counter: 'Snare', counterId: 'snare', icon: 'snare' },
+  { id: 'cold', name: 'Cold', role: 'main', rule: 'Keep warm. Heat holds it off.', tell: 'Frost on the breath, and rooms going cold.', counter: 'Hand Warmer', counterId: 'handwarmer', icon: 'breath' },
+];
+
+export const STRAY_FAMILIES = [
+  { id: 'stray-impostors', name: 'Impostors', role: 'stray', rule: 'Check before approaching.', tell: 'A familiar face, a known voice, or things that are not there.', counter: 'Hand Mirror', counterId: 'mirror', icon: 'mirror' },
+  { id: 'handlers', name: 'Handlers', role: 'stray', rule: 'Follow the strings and cut them at the perch.', tell: 'A glint of string in the dark.', counter: 'Hand Mirror', counterId: 'mirror', icon: 'mirror' },
+  { id: 'weavers', name: 'Weavers', role: 'stray', rule: 'Do not linger in the webs. Burn the nest.', tell: 'Silk, and a waiting shroud.', counter: 'Flare', counterId: 'flare', icon: 'flare' },
+  { id: 'stray-spirits', name: 'Spirits', role: 'stray', rule: 'Offer the ritual item, or it turns.', tell: 'Weeping, a question, or a cold presence at the hearth.', counter: 'Salt', counterId: 'salt', icon: 'salt' },
+  { id: 'stray-watched', name: 'The Watched', role: 'stray', rule: 'Watch what it changes.', tell: 'Doors, lights, or a reflection that should not move.', counter: 'Hand Mirror', counterId: 'mirror', icon: 'mirror' },
+  { id: 'stray-light', name: 'Light', role: 'stray', rule: 'Stand in the dark until it fades.', tell: 'A second shadow peeling off in the beam.', counter: 'Smelling Salts', counterId: 'salts', icon: 'light' },
+  { id: 'noise-makers', name: 'Noise makers', role: 'stray', rule: 'Sound is both the weapon and the bait.', tell: 'Stolen quiet, or a cloud that draws the hunt.', counter: 'Sound Grenade', counterId: 'soundgrenade', icon: 'noise' },
+  { id: 'thieves', name: 'Thieves', role: 'stray', rule: 'Do not stand still with loot.', tell: 'Something taken, then offered back as bait.', counter: 'Sound Grenade', counterId: 'soundgrenade', icon: 'noise' },
+  { id: 'wardens', name: 'Wardens', role: 'stray', rule: 'Doors and rooms close around you.', tell: 'Locks turning, and lights going out.', counter: 'Crowbar', counterId: 'crowbar', icon: 'crowbar' },
+  { id: 'water', name: 'Water', role: 'stray', rule: 'Stay off the water’s edge.', tell: 'A splash, and a dish of water on its head.', counter: 'Glass Bottle', counterId: 'bottle', icon: 'bottle' },
+  { id: 'growths', name: 'Growths', role: 'stray', rule: 'Feed it, or stay clear.', tell: 'Wet growth creeping along the floor.', counter: 'Glass Bottle', counterId: 'bottle', icon: 'bottle' },
+];
+
+export const STRAYS = [
+  { id: 'faceless', name: 'The Faceless', family: 'stray-impostors', description: 'Looks like a survivor until a light hits its face.' },
+  { id: 'caller', name: 'The Caller', family: 'stray-impostors', description: 'It calls one of you away in a voice you know.' },
+  { id: 'illusioner', name: 'The Illusioner', family: 'stray-impostors', description: 'It fills the dark with things that aren’t there.' },
+  { id: 'puppeteer', name: 'The Puppeteer', family: 'handlers', description: 'Follow the glint up and cut the strings at the perch.' },
+  { id: 'jorogumo', name: 'The Jorogumo', family: 'weavers', description: 'Disguised until she rises. Burn the nest with a flare.' },
+  { id: 'llorona', name: 'La Llorona', family: 'stray-spirits', description: 'She weeps as she wanders. A music box pleases her.' },
+  { id: 'kuchisake', name: 'Kuchisake-onna', family: 'stray-spirits', description: 'She asks if she is pretty. Show her a hand mirror.' },
+  { id: 'domovoi', name: 'The Domovoi', family: 'stray-spirits', description: 'A house spirit by the hearth. Offer salt.' },
+  { id: 'hungryghost', name: 'The Hungry Ghost', family: 'stray-spirits', description: 'It drifts and drains. A soul candle calms it.' },
+  { id: 'banshee', name: 'The Banshee', family: 'stray-spirits', description: 'It wails and points. Give it the old sheet.' },
+  { id: 'krasue', name: 'The Krasue', family: 'stray-spirits', description: 'Salt the hidden body to end her.' },
+  { id: 'hostess', name: 'The Hostess', family: 'stray-watched', description: 'It tidies the dark behind you.' },
+  { id: 'reflection', name: 'The Reflection', family: 'stray-watched', description: 'It steps out of mirrors you aren’t watching.' },
+  { id: 'shadow', name: 'The Second Shadow', family: 'stray-light', description: 'Stand in the dark until it fades back.' },
+  { id: 'hush', name: 'The Hush', family: 'noise-makers', description: 'It steals sound nearby.' },
+  { id: 'swarm', name: 'The Swarm', family: 'noise-makers', description: 'A dark cloud that makes noise and draws the main threat.' },
+  { id: 'collector', name: 'The Collector', family: 'thieves', description: 'It steals from still survivors, then baits you.' },
+  { id: 'warden', name: 'The Warden', family: 'wardens', description: 'It seals rooms. Smash its key ring with the crowbar.' },
+  { id: 'kappa', name: 'The Kappa', family: 'water', description: 'Throw a glass bottle to spill the dish on its head.' },
+  { id: 'hunger', name: 'The Hunger', family: 'growths', description: 'Feed it to buy time.' },
+];
+
+export const MONSTER_FAMILY = {
+  watcher: { family: 'listeners', parent: null, twist: null },
+  hollow: { family: 'listeners', parent: null, twist: null },
+  crawler: { family: 'listeners', parent: null, twist: null },
+  inquisitor: { family: 'listeners', parent: null, twist: null },
+  sleeper: { family: 'listeners', parent: null, twist: null },
+  still: { family: 'watched', parent: null, twist: null },
+  grinner: { family: 'watched', parent: null, twist: null },
+  twins: { family: 'watched', parent: null, twist: null },
+  moth: { family: 'light-punishers', parent: null, twist: null },
+  lantern: { family: 'light-wards', parent: null, twist: null },
+  taxidermist: { family: 'light-wards', parent: null, twist: null },
+  mimic: { family: 'impostors', parent: null, twist: null },
+  wraith: { family: 'spirits', parent: null, twist: null },
+  lullaby: { family: 'rites', parent: null, twist: null },
+  rot: { family: 'spreaders', parent: null, twist: null },
+  mourner: { family: 'trackers', parent: null, twist: null },
+  echo: { family: 'trackers', parent: null, twist: null },
+  understudy: { family: 'trackers', parent: null, twist: null },
+  wendigo: { family: 'ambushers', parent: null, twist: null },
+  gashadokuro: { family: 'ambushers', parent: null, twist: null },
+  tally: { family: 'listeners', parent: null, twist: null },
+  shuck: { family: 'watched', parent: null, twist: null },
+  cold: { family: 'cold', parent: null, twist: null },
+  faceless: { family: 'stray-impostors', parent: null, twist: null },
+  caller: { family: 'stray-impostors', parent: null, twist: null },
+  illusioner: { family: 'stray-impostors', parent: null, twist: null },
+  puppeteer: { family: 'handlers', parent: null, twist: null },
+  jorogumo: { family: 'weavers', parent: null, twist: null },
+  llorona: { family: 'stray-spirits', parent: null, twist: null },
+  kuchisake: { family: 'stray-spirits', parent: null, twist: null },
+  domovoi: { family: 'stray-spirits', parent: null, twist: null },
+  hungryghost: { family: 'stray-spirits', parent: null, twist: null },
+  banshee: { family: 'stray-spirits', parent: null, twist: null },
+  krasue: { family: 'stray-spirits', parent: null, twist: null },
+  hostess: { family: 'stray-watched', parent: null, twist: null },
+  reflection: { family: 'stray-watched', parent: null, twist: null },
+  shadow: { family: 'stray-light', parent: null, twist: null },
+  hush: { family: 'noise-makers', parent: null, twist: null },
+  swarm: { family: 'noise-makers', parent: null, twist: null },
+  collector: { family: 'thieves', parent: null, twist: null },
+  warden: { family: 'wardens', parent: null, twist: null },
+  kappa: { family: 'water', parent: null, twist: null },
+  hunger: { family: 'growths', parent: null, twist: null },
+  tenant: { family: 'wardens', parent: null, twist: null },
+};
+
+export function familyForMonster(id) {
+  const spec = MONSTER_FAMILY[id];
+  if (!spec) return null;
+  return [...MAIN_FAMILIES, ...STRAY_FAMILIES].find((family) => family.id === spec.family) ?? null;
+}

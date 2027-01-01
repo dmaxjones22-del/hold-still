@@ -1,5 +1,6 @@
 // Monster journal: locked until you meet a threat, then tells and death causes
 // unlock as you experience them. Persisted on the profile.
+import { parentOf } from './monsters/families.js';
 
 const TELL_LINES = {
   watcher: 'Faint wet lens clicks and a soft coat rustle — half-blind eyes adjusting.',
@@ -22,6 +23,26 @@ const TELL_LINES = {
   wendigo: 'A dry branch scrape overhead, then a heavier shift on the rafters.',
   understudy: 'Footfalls copy yours a half-beat late, then peel toward a locker.',
   gashadokuro: 'Teeth chattering, huge and dry, from outside the walls.',
+  faceless: 'A brief dead-air pressure drop — ambient falls away for a moment.',
+  caller: 'Someone murmuring, just too low to make out, saying the same thing twice.',
+  illusioner: 'A faint humming in the air, as from the rim of a wet glass.',
+  puppeteer: 'Wood creaks and a taut string twang from somewhere above.',
+  jorogumo: 'Silk stretching in a hallway you have not reached.',
+  llorona: 'A woman weeping, always a room away.',
+  kuchisake: 'Scissors snicking shut, then a polite question you almost hear.',
+  domovoi: 'A small thing settling by the hearth, like a log taking the flame.',
+  hungryghost: 'A wet inhale that never finishes, and a greenish hush.',
+  banshee: 'A thin wail, far off, that wants a name.',
+  krasue: 'Organs dripping, and a hover just above the floor.',
+  hostess: 'A polite low hum and soft broom-bristle whisks behind you.',
+  reflection: 'A fingertip dragging slowly down the inside of a pane of glass.',
+  shadow: 'Cold edge darkening on the side of the frame it peels toward.',
+  hush: 'A thin tinnitus ring that rises before the silence takes hold.',
+  swarm: 'A distant mosquito-cloud whisper, quieter than its full boil.',
+  collector: 'Stolen jars and trinkets softly clinking in a nest.',
+  warden: 'A bolt slides. Somewhere a room goes dark.',
+  kappa: 'Water slopping in a shallow dish, then a frog-wet hop.',
+  hunger: 'Wet stomach gurgle and viscous drips from the growth.',
 };
 
 export const JOURNAL_MONSTERS = [
@@ -45,6 +66,26 @@ export const JOURNAL_MONSTERS = [
   { id: 'wendigo', name: 'The Wendigo', blurb: 'Grows taller and faster as it feeds. Hunts from a perch and drops on you.' },
   { id: 'understudy', name: 'The Understudy', blurb: 'Learns your hiding spots and routes. Clumsy at first. Change paths each round.' },
   { id: 'gashadokuro', name: 'The Gashadokuro', blurb: 'A giant skeleton that cannot come indoors. It reaches through windows and roofs. Listen for the teeth.' },
+  { id: 'faceless', name: 'The Faceless', blurb: 'Looks like a survivor until a light hits its face.' },
+  { id: 'caller', name: 'The Caller', blurb: 'It calls one of you away in a voice you know. Check it on a walkie-talkie.' },
+  { id: 'illusioner', name: 'The Illusioner', blurb: 'A hand mirror shows what is real.' },
+  { id: 'puppeteer', name: 'The Puppeteer', blurb: 'Follow the strings and cut them at the perch.' },
+  { id: 'jorogumo', name: 'The Jorogumo', blurb: 'Burn the nest with a flare.' },
+  { id: 'llorona', name: 'La Llorona', blurb: 'A music box pleases her.' },
+  { id: 'kuchisake', name: 'Kuchisake-onna', blurb: 'Show her a hand mirror.' },
+  { id: 'domovoi', name: 'The Domovoi', blurb: 'Offer salt at the hearth.' },
+  { id: 'hungryghost', name: 'The Hungry Ghost', blurb: 'A soul candle calms it.' },
+  { id: 'banshee', name: 'The Banshee', blurb: 'Give it the old sheet.' },
+  { id: 'krasue', name: 'The Krasue', blurb: 'Salt the hidden body.' },
+  { id: 'hostess', name: 'The Hostess', blurb: 'Watch what it tidies behind you.' },
+  { id: 'reflection', name: 'The Reflection', blurb: 'Cover mirrors, smash them, or show it its own face.' },
+  { id: 'shadow', name: 'The Second Shadow', blurb: 'Stand in the dark until it fades back.' },
+  { id: 'hush', name: 'The Hush', blurb: 'Overload it with a music box or sound grenade.' },
+  { id: 'swarm', name: 'The Swarm', blurb: 'Burn it with a flare.' },
+  { id: 'collector', name: 'The Collector', blurb: 'Do not stand still with loot.' },
+  { id: 'warden', name: 'The Warden', blurb: 'Pry with the crowbar. Smash the key ring.' },
+  { id: 'kappa', name: 'The Kappa', blurb: 'Throw a bottle to spill the dish.' },
+  { id: 'hunger', name: 'The Hunger', blurb: 'Feed it to buy time.' },
 ];
 
 export const JOURNAL_IDS = JOURNAL_MONSTERS.map((m) => m.id);
@@ -138,7 +179,9 @@ export function deathLine(monsterId, reason) {
 }
 
 export function tellLine(monsterId) {
-  return TELL_LINES[monsterId] ?? null;
+  if (TELL_LINES[monsterId]) return TELL_LINES[monsterId];
+  const parent = parentOf(monsterId);
+  return parent ? (TELL_LINES[parent] ?? null) : null;
 }
 
 /** Apply a meeting / tell / death to a journal object. Returns a new journal. */
