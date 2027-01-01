@@ -71,6 +71,7 @@ import { Krasue } from './krasue.js';
 import { Jorogumo } from './jorogumo.js';
 import { Kappa } from './kappa.js';
 import { AFFINITY, WILDCARD_POOL, wildcardScale } from './wildcard.js';
+import { memberOf, parentOf, twistOf } from './families.js';
 import { Monster as LegacyMonster } from '../monster.js';
 
 const DEFAULT_ID = 'hollow';
@@ -362,6 +363,14 @@ export const WILDCARD_ROSTER = [
   },
 ];
 
+for (const entry of [...ROSTER, ...WILDCARD_ROSTER]) {
+  const spec = memberOf(entry.id);
+  if (!spec) continue;
+  entry.family = spec.family;
+  entry.parent = spec.parent ?? null;
+  entry.twist = spec.twist ?? null;
+}
+
 const ALL = [...ROSTER, ...WILDCARD_ROSTER];
 const STORE_KEY = 'holdStill.monster';
 
@@ -369,17 +378,45 @@ export const ACTIVE_ROSTER = ROSTER.filter((e) => !e.disabled && !DISABLED_MAINS
 
 export function resolveMonsterId(id) {
   if (!id) return DEFAULT_ID;
-  if (FALLBACK_TO_DEFAULT.has(id)) return DEFAULT_ID;
   const resolved = ALIASES[id] ?? id;
-  return ROSTER.some((entry) => entry.id === resolved) ? resolved : DEFAULT_ID;
+  if (ROSTER.some((entry) => entry.id === resolved)) return resolved;
+  const spec = memberOf(resolved);
+  if (spec?.role === 'main' && spec.parent && ROSTER.some((entry) => entry.id === spec.parent)) return resolved;
+  if (FALLBACK_TO_DEFAULT.has(resolved)) return DEFAULT_ID;
+  return DEFAULT_ID;
+}
+
+function variantEntry(id, base) {
+  if (!base) return null;
+  return {
+    ...base,
+    id,
+    parent: parentOf(id),
+    twist: twistOf(id),
+    family: memberOf(id)?.family ?? base.family,
+    make: (options) => {
+      const monster = base.make(options);
+      monster.kind = id;
+      monster.variantTwist = twistOf(id);
+      return monster;
+    },
+  };
 }
 
 export function rosterEntry(id) {
-  return ROSTER.find((item) => item.id === resolveMonsterId(id)) ?? ROSTER[0];
+  const resolved = resolveMonsterId(id);
+  const direct = ROSTER.find((item) => item.id === resolved);
+  if (direct) return direct;
+  const parent = parentOf(resolved);
+  return variantEntry(resolved, ROSTER.find((item) => item.id === parent)) ?? ROSTER[0];
 }
 
 export function anyEntry(id) {
-  return ALL.find((item) => item.id === id) ?? null;
+  const direct = ALL.find((item) => item.id === id);
+  if (direct) return direct;
+  const parent = parentOf(id);
+  const base = parent ? ALL.find((item) => item.id === parent) : null;
+  return variantEntry(id, base);
 }
 
 export function chosenId() {

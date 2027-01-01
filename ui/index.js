@@ -1,4 +1,4 @@
-import { MAPS, MONSTERS, MISSIONS, ITEMS, PERKS, CHARMS, ico, esc, clamp, clock, find, LOGO_MARK } from './catalog.js';
+import { MAPS, MONSTERS, MISSIONS, ITEMS, PERKS, CHARMS, ico, esc, clamp, clock, find, LOGO_MARK, MAIN_FAMILIES, STRAY_FAMILIES, STRAYS, MONSTER_FAMILY, familyForMonster } from './catalog.js';
 import { Settings, TABS, renderSettings, keyLabel, BINDINGS } from './settings.js';
 import { GameHud, missionView } from './hud.js';
 import fonts from './fonts.js';
@@ -25,6 +25,7 @@ import {
 } from '../src/gauntlet/restock.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 import { RunReceived, collectRunReceived, renderItemsReceived } from './itemReceived.js';
+import { journalProgress, renderJournalLines } from '../src/journal.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
@@ -48,7 +49,7 @@ export class HoldStillUI {
     this.listeners = new Map();
     this.settings = new Settings(options.storageKey ? { storageKey: options.storageKey } : {});
     this.catalog = { maps: options.maps ?? MAPS, monsters: options.monsters ?? MONSTERS, missions: options.missions ?? MISSIONS, items: options.items ?? ITEMS };
-    this.selection = { map:'original', monster:'hollow', mission:'fuses', soloPerks:[], campaignChapter:0, difficulty:'standard', ...(options.selection ?? {}) };
+    this.selection = { map:'original', monster:'hollow', mission:'fuses', soloPerks:[], campaignChapter:0, difficulty:'standard', unknown:false, ...(options.selection ?? {}) };
     this.modeKind = 'freeplay';
     this.briefingChapter = 1;
     this.setupMode = 'solo';
@@ -68,6 +69,8 @@ export class HoldStillUI {
     this.hungTrophies = this.profile?.get()?.hungTrophies ?? {};
     this.trophyPick = '';
     this.previewCosmetics = {};
+    this.identifyOpen = false;
+    this.openFamily = null;
     this.prepPanel = 'overview';
     this._prepStage = null;
     this._lobbyLineup = null;
@@ -231,7 +234,7 @@ export class HoldStillUI {
   }
 
   get blocksInput() {
-    return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0;
+    return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0 || !!this.identifyOpen;
   }
 
   noteRunPickup(item) {
@@ -282,6 +285,7 @@ export class HoldStillUI {
   }
 
   back() {
+    if (this.identifyOpen) { this.closeIdentify(); return; }
     if (this.modal.childElementCount) { this.closeModal(); return; }
     switch (this.screen) {
       case 'howto': {
@@ -397,6 +401,11 @@ export class HoldStillUI {
   map(s = this.selection) { return find(this.catalog.maps, s.map); }
   monster(s = this.selection) { return find(this.catalog.monsters, s.monster); }
   mission(s = this.selection) { return find(this.catalog.missions, s.mission); }
+  monsterLabel(s = this.selection) {
+    const hidden = (s?.unknown || s?.unknownMode) && !s?.identifiedUnknown && !s?.monsterIdentified;
+    if (hidden) return { name: '?', description: 'Unknown. Identify it from its tells.' };
+    return this.monster(s);
+  }
 
   image(mapId) {
     const src = this.options.mapImages?.[mapId];
@@ -418,7 +427,7 @@ export class HoldStillUI {
 
   summary(s = this.selection) {
     return '<dl class="summary"><div><dt>Map</dt><dd>' + esc(this.map(s).name) + '</dd></div><div><dt>Monster</dt><dd>' +
-      esc(this.monster(s).name) + '</dd></div><div><dt>Mission</dt><dd>' + esc(this.mission(s).name) + '</dd></div></dl>';
+      esc(this.monsterLabel(s).name) + '</dd></div><div><dt>Mission</dt><dd>' + esc(this.mission(s).name) + '</dd></div></dl>';
   }
 
   render() {
@@ -471,7 +480,7 @@ export class HoldStillUI {
       '<aside class="menu-run panel">' +
       '<div class="run-image">' + this.image(this.selection.map) + '<span class="image-tag">Last chosen</span></div>' +
       '<div class="run-body"><div class="eyebrow">' + esc(this.mission().name) + '</div><h2>' + esc(this.map().name) + '</h2>' +
-      '<dl class="mini-summary"><div><dt>Monster</dt><dd>' + esc(this.monster().name) + '</dd></div><div><dt>Best time</dt><dd>' +
+      '<dl class="mini-summary"><div><dt>Monster</dt><dd>' + esc(this.monsterLabel().name) + '</dd></div><div><dt>Best time</dt><dd>' +
       esc(this.bestTime(this.selection) ?? '—') + '</dd></div><div><dt>Profile</dt><dd>Lv ' + snap.level + ' · ' + snap.marks + ' Marks</dd></div></dl>' +
       '</div></aside></div>' +
       this.footer('<span class="warning">' + ico('warn') + ' Flashing lights and sudden loud noises. Best with headphones.</span>');
@@ -708,7 +717,7 @@ export class HoldStillUI {
 
   profileSnapshot() {
     const p = this.profile?.get();
-    if (!p) return { level: 1, xp: 0, marks: 0, unlockedPerks: [], unlockedCharms: [], stash: {}, stats: {}, completedChapters: [] };
+    if (!p) return { level: 1, xp: 0, marks: 0, unlockedPerks: [], unlockedCharms: [], stash: {}, stats: {}, completedChapters: [], journal: {} };
     const prog = xpProgress(p.xp);
     return { ...p, level: prog.level, xpIntoLevel: prog.current, xpToNext: prog.needed };
   }
@@ -1237,7 +1246,7 @@ export class HoldStillUI {
       '<section class="panel coop-card"><div class="eyebrow">Tonight</div>' +
       '<p><b>' + esc(mission?.name ?? ch.mission) + '</b>' + (ch.boss ? ' · Boss' : '') + ' · ' + esc(map?.name ?? ch.mapId) + '</p>' +
       '<p class="muted">' + esc(ch.mapBlurb) + '</p>' +
-      '<p><b>Remember:</b> ' + esc(ch.teaches) + '</p></section>' +
+      '<p><b>Remember:</b> ' + esc(ch.teaches) + '</p>' + this.familyBadgeHtml(ch.monster) + '</section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
       (soloOpen ? btn('start-campaign', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') : '') +
       (coopOpen ? btn('host-campaign', 'Host co-op', soloOpen ? 'ghost large' : 'primary large', soloOpen ? '' : 'data-autofocus') : '') +
@@ -1250,7 +1259,7 @@ export class HoldStillUI {
     const snap = this.profileSnapshot();
     const campaignRun = Number(s.campaignChapter) > 0;
     const option = (field, entry) => {
-      const on = s[field] === entry.id;
+      const on = field === 'monster' ? (!s.unknown && s.monster === entry.id) : s[field] === entry.id;
       const locked = campaignRun ? false
         : field === 'monster' ? !isMonsterUnlocked(snap, entry.id)
         : field === 'mission' ? !isMissionUnlocked(snap, entry.id) : false;
@@ -1267,14 +1276,17 @@ export class HoldStillUI {
         '<span class="map-thumb">' + this.image(m.id) + '<span class="map-check">' + ico('check') + '</span></span><span class="map-name">' + esc(m.name) + '</span></button>').join('') +
       '</div><p class="map-description">' + esc(this.map().description ?? '') + '</p></section>' +
       '<section class="setup-monsters"><h3 class="section-title"><span>02</span> What’s down there</h3><div class="choice-list">' +
-      this.catalog.monsters.map((m) => option('monster',m)).join('') + '</div><p class="map-description">' + esc(this.monster().description ?? this.monster().blurb ?? '') + '</p></section>' +
+      (campaignRun ? '' : '<button type="button" class="choice-card ' + (s.unknown ? 'chosen' : '') + '" data-pick="unknown" data-value="1" aria-pressed="' + !!s.unknown + '">' +
+        '<span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>Unknown</b>' +
+        '<small>No name, no preview. Identify it from its tells. A correct guess pays extra Marks and XP. After the objective, extra loot stays out while it hunts harder.</small></span></button>') +
+      this.familyPickerHtml(s, snap, campaignRun, option) + '</div><p class="map-description">' + esc(s.unknown ? 'Unknown. Identify it from its tells.' : (this.monster().description ?? this.monster().blurb ?? '')) + '</p></section>' +
       '<section class="setup-missions"><h3 class="section-title"><span>03</span> Mission</h3><div class="choice-list">' +
       this.catalog.missions.map((m) => option('mission',m)).join('') + '</div></section>' +
       (hosting ? '' : this.perkCards({ max: perkEquipSlots(this.profileSnapshot().level), active: this.filteredSoloPerks() })) +
       (hosting ? '' : this.charmPicker('05')) +
       (hosting ? '' : this.loadoutPicker('06')) + '</div></div>' +
       '<div class="setup-bottom panel"><div class="setup-brief"><span class="eyebrow">Selected</span><p>' +
-      esc(this.map().name) + ' <span>/</span> ' + esc(this.monster().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
+      esc(this.map().name) + ' <span>/</span> ' + esc(this.monsterLabel().name) + ' <span>/</span> ' + esc(this.mission().name) + '</p>' +
       '<p class="form-error" data-error role="alert">' + esc(this.errorText) + '</p></div>' +
       (hosting ? '<label class="inline-field"><span>Your name</span><input id="hs-host-name" maxlength="18" autocomplete="off" aria-label="Your name" placeholder="Your name" value="' + esc(this.settings.values.playerName) + '"></label>' : '') +
       (hosting ? btn('create-room', (this.pending ? 'Creating room…' : 'Create room') + ico('arrow'), 'primary large', 'data-connect ' + (this.pending ? 'disabled' : '')) :
@@ -1315,8 +1327,11 @@ export class HoldStillUI {
     const mineReady = !!(l.players ?? []).find((p) => p.id === l.playerId)?.ready;
     const reviveMul = (s.teamPerks ?? l.players.map((p) => p.perkId).filter(Boolean)).includes('fieldMedic') ? 2 : 1;
     const reviveSec = (Math.round((3.2 / reviveMul) * 10) / 10).toFixed(1).replace(/\.0$/, '');
-    const select = (field, list, disabled) => '<select id="hs-lobby-' + field + '" data-lobby="' + field + '" ' + (disabled ? 'disabled' : '') + '>' +
-      list.map((x) => '<option value="' + esc(x.id) + '" ' + (x.id === s[field] ? 'selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>';
+    const select = (field, list, disabled) => {
+      const current = field === 'monster' && s.unknown ? 'unknown' : s[field];
+      return '<select id="hs-lobby-' + field + '" data-lobby="' + field + '" ' + (disabled ? 'disabled' : '') + '>' +
+        list.map((x) => '<option value="' + esc(x.id) + '" ' + (x.id === current ? 'selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>';
+    };
     const slots = Array.from({length:4}, (_,i) => {
       const p = l.players[i];
       if (!p) return '<li class="player-slot vacant"><span class="player-avatar">' + String(i+1).padStart(2,'0') + '</span><span>Waiting for a survivor…</span></li>';
@@ -1352,9 +1367,10 @@ export class HoldStillUI {
       '</div><div class="lobby-right"><section class="panel lobby-run"><div class="lobby-map-image">' + this.image(s.map) +
       '<div><span class="eyebrow">' + (isHost ? 'Your run' : 'Host’s run') + '</span><h3>' + esc(this.map(s).name) + '</h3></div></div>' +
       '<div class="lobby-fields"><label class="field"><span>Map ' + ico('lock') + '</span>' + select('map',this.catalog.maps,true) + '</label>' +
-      '<label class="field"><span>Monster</span>' + select('monster',this.catalog.monsters,!isHost) + '</label>' +
+      '<label class="field"><span>Monster</span>' + select('monster', [{ id: 'unknown', name: 'Unknown' }, ...this.catalog.monsters], !isHost) + '</label>' +
       '<label class="field"><span>Mission</span>' + select('mission',this.catalog.missions,!isHost) + '</label></div>' +
-      '<div class="lobby-descriptions"><p><b>' + esc(this.monster(s).name) + '.</b> ' + esc(this.monster(s).description ?? this.monster(s).blurb ?? '') + '</p>' +
+      '<div class="lobby-descriptions"><p><b>' + esc(this.monsterLabel(s).name) + '.</b> ' + esc(this.monsterLabel(s).description ?? this.monsterLabel(s).blurb ?? '') + '</p>' +
+      (s.unknown ? '' : this.familyBadgeHtml(s.monster)) +
       '<p><b>' + esc(this.mission(s).name) + '.</b> ' + esc(this.mission(s).description ?? this.mission(s).blurb ?? '') + '</p></div></section>' +
       this.perkCards({
         max:1,
@@ -1526,8 +1542,84 @@ export class HoldStillUI {
       this.footer('Earn XP and Marks from every run. Unlock perks and stash items here.');
   }
 
+  familyBadgeHtml(monsterId) {
+    const family = familyForMonster(monsterId);
+    if (!family) return '';
+    return '<p class="family-badge">' + ico(family.icon) + '<span>' + esc(family.name) + '</span></p>';
+  }
+
+  familyCardHtml(family, { scope, open }) {
+    return '<button type="button" class="family-card' + (open ? ' open' : '') + '" data-action="family-open" data-scope="' + esc(scope) + '" data-family="' + esc(family.id) + '" aria-expanded="' + !!open + '">' +
+      '<span class="family-card-head">' + ico(family.icon) + '<b>' + esc(family.name) + '</b></span>' +
+      '<small>' + esc(family.rule) + '</small>' +
+      '<small>Tell: ' + esc(family.tell) + '</small>' +
+      '<small>Counter: ' + esc(family.counter) + '</small></button>';
+  }
+
+  familyMembers(familyId, role) {
+    const ids = Object.entries(MONSTER_FAMILY).filter(([, spec]) => spec.family === familyId);
+    if (role === 'main') {
+      return ids.map(([id, spec]) => {
+        const entry = this.catalog.monsters.find((m) => m.id === id);
+        return entry ? { ...entry, ...spec } : null;
+      }).filter(Boolean);
+    }
+    return ids.map(([id, spec]) => {
+      const entry = STRAYS.find((m) => m.id === id);
+      return entry ? { ...entry, ...spec } : null;
+    }).filter(Boolean);
+  }
+
+  familyPickerHtml(s, snap, campaignRun, option) {
+    const mains = MAIN_FAMILIES.filter((family) => family.id !== 'cold').map((family) => {
+      const members = this.familyMembers(family.id, 'main');
+      if (!members.length) return '';
+      const open = this.openFamily === 'picker:' + family.id || members.some((m) => m.id === s.monster && !s.unknown);
+      return '<div class="family-block">' + this.familyCardHtml(family, { scope: 'picker', open }) +
+        members.filter((m) => !m.parent).map((m) => option('monster', m)).join('') +
+        (open ? members.filter((m) => m.parent).map((m) => option('monster', { ...m, description: m.twist || m.description })).join('') : '') +
+        '</div>';
+    }).join('');
+    const strays = STRAY_FAMILIES.map((family) => {
+      const members = this.familyMembers(family.id, 'stray');
+      if (!members.length) return '';
+      const open = this.openFamily === 'picker-stray:' + family.id;
+      return '<div class="family-block">' + this.familyCardHtml(family, { scope: 'picker-stray', open }) +
+        (open ? members.map((m) => '<p class="family-member muted"><b>' + esc(m.parent ? 'Variant' : m.name) + '</b> — ' + esc(m.parent ? (m.twist || 'A twist on its parent.') : m.description) + '</p>').join('') : '') +
+        '</div>';
+    }).join('');
+    return mains + '<p class="muted family-section">Strays</p>' + strays;
+  }
+
+  journalFamiliesHtml(journal) {
+    const section = (title, families, role) =>
+      '<h3 class="spaced">' + esc(title) + '</h3>' + families.map((family) => {
+        const members = this.familyMembers(family.id, role);
+        if (!members.length) return '';
+        const open = this.openFamily === 'journal:' + family.id;
+        const anyMet = members.some((m) => journal[m.id]?.met);
+        return '<article class="family-block">' + this.familyCardHtml(family, { scope: 'journal', open }) +
+          (open ? members.filter((m) => !m.parent).map((parent) => {
+            const page = renderJournalLines(parent.id, journal[parent.id]);
+            const variants = members.filter((m) => m.parent === parent.id);
+            return '<div class="field-note' + (page.locked ? ' locked' : '') + '"><h4>' + esc(page.locked ? '???' : page.name) + '</h4>' +
+              page.lines.map((line) => '<p>' + esc(line) + '</p>').join('') +
+              variants.map((variant) => {
+                const vpage = renderJournalLines(variant.id, journal[variant.id]);
+                return '<p class="family-variant"><b>' + esc(vpage.locked ? '???' : (variant.twist || 'Variant')) + '</b>' +
+                  (vpage.locked ? ' Meet it in a run to fill this page.' : '') + '</p>';
+              }).join('') + '</div>';
+          }).join('') : '<p class="muted">' + (anyMet ? 'Open this family to read its pages.' : 'Meet it in a run to fill this page.') + '</p>') +
+          '</article>';
+      }).join('');
+    return section('Main monsters', MAIN_FAMILIES.filter((f) => f.id !== 'cold'), 'main') +
+      section('Strays', STRAY_FAMILIES, 'stray');
+  }
+
   renderHowto() {
     const k = (a) => this.settings.kbd(a);
+    const journal = this.profileSnapshot()?.journal ?? {};
+    const progress = journalProgress(journal);
     const rows = [
       [['forward','left','backward','right'].map(k).join(''), 'Move'],
       [k('sprint'),'Run — loud, and uses breath'],
@@ -1540,12 +1632,14 @@ export class HoldStillUI {
       [['slot0','slot1','slot2','slotFlashlight'].map(k).join('')+' <kbd>Wheel</kbd>','Select an item or the flashlight'],
       [k('throw'),'Use the selected item'],
       [k('chat'),'Send a co-op message'],
+      [k('identify'),'Identify the unknown monster'],
       ['<kbd>Esc</kbd> / '+k('pause'),'Pause or open the game menu'],
     ];
     return this.header('Field notes') + '<div class="content"><div class="page-heading"><div><div class="eyebrow">Field notes</div><h2>How to survive</h2></div>' +
       btn('back',ico('back')+' Back','ghost') + '</div><div class="howto-grid">' +
       '<section class="panel howto-panel"><h3>Controls</h3><div class="control-list">' + rows.map(([a,b]) => '<div><span class="keys">'+a+'</span><span>'+b+'</span></div>').join('') + '</div></section>' +
-      '<section class="panel howto-panel"><h3>What’s down there</h3>' + this.catalog.monsters.map((m) => '<article class="field-note"><h4>'+esc(m.name)+'</h4><p>'+esc(m.description ?? m.blurb ?? '')+'</p></article>').join('') +
+      '<section class="panel howto-panel"><h3>Monster journal</h3><p class="muted journal-progress">' + progress.met + ' / ' + progress.total + ' met</p>' +
+      this.journalFamiliesHtml(journal) +
       '<h3 class="spaced">In your pockets</h3><div class="item-guide">' + Object.entries(this.catalog.items).map(([id,i]) => '<div>'+ico(id)+'<span><b>'+i.label+'</b><small>'+i.description+'</small></span></div>').join('') + '</div></section>' +
       '</div></div>' + this.footer();
   }
@@ -1635,6 +1729,9 @@ export class HoldStillUI {
       '<div class="eyebrow result-kicker">' + (escaped ? (s.mission === 'dawn' ? 'Survived the night' : 'Escaped') : 'The end of this run') + '</div>' +
       '<h2>' + esc(r.title || (escaped ? 'You got out' : 'It caught you')) + '</h2>' +
       '<p class="lede">' + esc(r.note ?? '') + '</p>' +
+      (r.recap?.lines?.length ? '<section class="panel death-recap"><h3 class="section-title"><span>—</span> What gave you away</h3><ul>' +
+        r.recap.lines.map((line) => '<li>' + esc(line) + '</li>').join('') + '</ul></section>' : '') +
+      (r.unknown ? '<p class="muted">' + (r.identifiedUnknown ? 'You identified it.' : 'It was ' + esc(this.monster({ monster: r.monster }).name) + '.') + '</p>' : '') +
       '<div class="result-card panel"><div class="result-stats">' +
       '<div><span class="eyebrow">Time</span><b>' + clock(r.seconds) + '</b></div>' +
       '<div><span class="eyebrow">' + progressLabel + '</span><b>' + esc(progress) + '</b></div>' +
@@ -1671,6 +1768,32 @@ export class HoldStillUI {
     return '<section class="panel progression-rewards"><h3 class="section-title"><span>—</span> Rewards</h3>' + lines + charmLine + chals +
       '<div class="payout-total mono"><span>Total</span><span>+' + payout.xp + ' XP · +' + payout.marks + ' Marks</span></div>' +
       levelBanner + '</section>';
+  }
+
+  openIdentify() {
+    if (this.identifyOpen) return;
+    this.identifyOpen = true;
+    this.lastFocus = this.root.activeElement;
+    const choices = this.catalog.monsters.map((m) =>
+      '<button type="button" class="choice-card" data-action="identify-guess" data-guess="' + esc(m.id) + '">' +
+      '<span class="choice-text"><b>' + esc(m.name) + '</b></span></button>').join('');
+    this.modal.innerHTML = '<div class="modal-backdrop"><div class="modal panel identify-modal" role="dialog" aria-modal="true" aria-labelledby="hs-identify-title">' +
+      '<h2 id="hs-identify-title">What is it?</h2><p>Name the monster from its tells. A wrong guess draws it to you.</p>' +
+      '<div class="choice-list identify-list">' + choices + '</div>' +
+      '<div class="row end">' + btn('identify-close', 'Not yet', 'ghost') + '</div></div></div>';
+    this.modal.querySelector('[data-action="identify-close"]')?.focus();
+  }
+
+  closeIdentify() {
+    if (!this.identifyOpen) return;
+    this.identifyOpen = false;
+    this.modal.replaceChildren();
+    this.lastFocus?.focus?.({ preventScroll: true });
+  }
+
+  submitIdentify(guess) {
+    this.closeIdentify();
+    this.emit('identify', { guess });
   }
 
   confirm({ title, text, confirmLabel = 'Confirm', onConfirm, onCancel = null }) {
@@ -1873,8 +1996,14 @@ export class HoldStillUI {
       const field = el.dataset.pick, value = el.dataset.value;
       const nameInput = this.view.querySelector('#hs-host-name');
       if (nameInput) this.settings.set('playerName', nameInput.value);
-      this.selection[field] = value;
-      this.emit('selection', {...this.selection, changed:field});
+      if (field === 'unknown') {
+        this.selection.unknown = true;
+        this.emit('selection', {...this.selection, changed:'unknown'});
+      } else {
+        this.selection[field] = value;
+        if (field === 'monster') this.selection.unknown = false;
+        this.emit('selection', {...this.selection, changed:field});
+      }
       this.render();
       const next = [...this.view.querySelectorAll('[data-pick]')].find((x)=>x.dataset.pick===field && x.dataset.value===value);
       next?.focus({preventScroll:true});
@@ -1988,6 +2117,14 @@ export class HoldStillUI {
       case 'auth-logout': this.emit('auth-logout', {}); break;
       case 'settings': this.show('settings'); break;
       case 'howto': this.show('howto'); break;
+      case 'family-open': {
+        const key = (el.dataset.scope || 'journal') + ':' + (el.dataset.family || '');
+        this.openFamily = this.openFamily === key ? null : key;
+        this.render();
+        break;
+      }
+      case 'identify-close': this.closeIdentify(); break;
+      case 'identify-guess': this.submitIdentify(el.dataset.guess); break;
       case 'credits': this.show('credits'); break;
       case 'back': this.back(); break;
       case 'start-solo': this.emit('solo',{...this.selection, campaignChapter: 0}); break;
@@ -2203,6 +2340,13 @@ export class HoldStillUI {
     if(el.matches('select[data-setting]')) this.inputSetting(el);
     if(el.dataset.lobby && ['monster','mission'].includes(el.dataset.lobby)){
       const settings={...this.lobby.settings,[el.dataset.lobby]:el.value};
+      if (el.dataset.lobby === 'monster') {
+        if (el.value === 'unknown') {
+          settings.unknown = true;
+          settings.monster = this.lobby.settings.monster && this.lobby.settings.monster !== 'unknown'
+            ? this.lobby.settings.monster : 'hollow';
+        } else settings.unknown = false;
+      }
       this.lobby.settings=settings;
       this.emit('lobby-settings',settings);
       this.setLobby({settings});

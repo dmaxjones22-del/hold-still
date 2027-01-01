@@ -79,6 +79,10 @@ export function computePayout(run) {
     push('firstClear', 'First campaign chapter clear', PAYOUTS.firstClearChapter.xp, PAYOUTS.firstClearChapter.marks);
   }
 
+  if (run.identifiedUnknown) {
+    push('identify', 'Identified the unknown threat', PAYOUTS.identifyUnknown.xp, PAYOUTS.identifyUnknown.marks);
+  }
+
   let xp = lines.reduce((s, l) => s + l.xp, 0);
   let marks = lines.reduce((s, l) => s + l.marks, 0);
 

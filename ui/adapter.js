@@ -56,8 +56,10 @@ export function readGameState(game, run) {
   else if (p.crouching) stance = 'creeping';
   else if (speed > .2) stance = p.adrenaline > 0 ? 'adrenaline' : speed > 3.3 ? 'running' : 'walking';
 
+  const hideIdentity = !!(game.unknownMode && !game.monsterIdentified);
   const state = {
     ...run,
+    monster: hideIdentity ? '?' : (run.monster ?? game.monster?.kind),
     battery:p.battery, stamina:staminaRatio(p), noise:game.loudness,
     exhausted:p.exhausted, flashlightOn:p.flashlightOn,
     burstCooldown:p.burstCooldown, adrenaline:p.adrenaline,
@@ -68,8 +70,12 @@ export function readGameState(game, run) {
     powered:!!game.world.powered, exitUnlocked:!!o.exitUnlocked,
     coop:!!coop, room:coop?.code ?? '',
     localStatus:'active', spectating:'', team:[], revive:null, monsterCue:'',
-    lungs: p.lungs ?? 1, showLungs: game.monster?.kind === 'tally',
+    lungs: p.lungs ?? 1, showLungs: !hideIdentity && game.monster?.kind === 'tally',
     teamPerks: game.teamPerks ?? [],
+    unknownMode: !!game.unknownMode,
+    monsterIdentified: !!game.monsterIdentified,
+    lootPhase: !!game.lootPhase,
+    canIdentify: hideIdentity,
     signals: (game.signals?.snapshot?.() ?? []).filter((row) => row.from !== game.coop?.playerId),
   };
   if (o.mission === 'keycard') {
@@ -198,6 +204,16 @@ export function resultData(ui, game, run, result, { progression = null } = {}) {
     data.isNewBest = record.isNew;
   } else data.best = ui.bestSeconds(data);
   if (progression) data.progression = progression;
+  if (game?.unknownMode && !game?.monsterIdentified && !result.escaped) {
+    data.monster = game.monster?.kind;
+    data.unknown = true;
+  }
+  if (result.recap) data.recap = result.recap;
+  if (game?.unknownMode) {
+    data.unknown = true;
+    data.identifiedUnknown = !!(result.identifiedUnknown || game.identifyCorrect);
+    data.monsterIdentified = true; // the run is over, so the results can name it
+  }
   return data;
 }
 
@@ -259,7 +275,7 @@ export function installInput(ui, input, { onAction, onLook, requestPointerLock }
   function emitAction(action) {
     if (action === 'slotFlashlight') onAction('slot-flashlight');
     else if (action.startsWith('slot')) onAction('slot:' + action.slice(4));
-    else if (['interact','flashlight','crouch','burst','throw'].includes(action)) onAction(action);
+    else if (['interact','flashlight','crouch','burst','throw','identify'].includes(action)) onAction(action);
     else if (action === 'pingMonster') onAction('ping:monster');
     else if (action === 'pingFreeze') onAction('ping:freeze');
     else if (action === 'pingCome') onAction('ping:come');

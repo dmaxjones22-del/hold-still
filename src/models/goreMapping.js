@@ -1,5 +1,6 @@
 // Gore kill catalog from assets/models/animated/coop/gore_mapping.json
 import { KIND_TO_CHARACTER } from './coopPairedKills.js';
+import { inheritKind } from '../monsters/families.js';
 import { registerSurvivorClipNames } from '../net/animSync.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
@@ -45,7 +46,7 @@ export function isGoreMappingLoaded() {
 
 export function goreKillsForKind(kind, monsterFile = null) {
   if (!catalog) return [];
-  const name = KIND_TO_CHARACTER[kind] ?? kind;
+  const name = KIND_TO_CHARACTER[kind] ?? KIND_TO_CHARACTER[inheritKind(kind)] ?? kind;
   const rows = byMonster.get(name) ?? [];
   if (!monsterFile) return rows;
   const file = monsterFile.endsWith('.glb') ? monsterFile : `${monsterFile}.glb`;
