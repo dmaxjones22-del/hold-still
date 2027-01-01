@@ -114,6 +114,7 @@ export class Player {
     this.slowMul = 1; // set each frame by whatever is underfoot
     this._shadowDrainImmune = false;
     this.slideFor = 0;
+    this.sprinting = false;
     this.slideCooldown = 0;
     this.pickupLag = 0;
     this.perkMods = null;
@@ -206,6 +207,7 @@ export class Player {
     const boosted = !this.downed && this.adrenaline > 0 && !this.crouching && (forward !== 0 || right !== 0);
     const slipBurst = (this.slipFreeFor ?? 0) > 0 && !this.downed;
     const sprinting = !this.downed && (slipBurst || boosted || (keys.has('ShiftLeft') && forward > 0 && !this.exhausted));
+    this.sprinting = sprinting;
     const sliding = this.slideFor > 0;
     if (sprinting && !sliding) this.crouching = false;
     if (sliding) this.crouching = true;
