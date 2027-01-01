@@ -41,7 +41,7 @@ import { identifyGuess, applyWrongIdentifyPenalty, tickUnknownMode } from '../un
 import { revealUnknownLoot } from '../unknownLoot.js';
 import { resolveAnimatedSurvivorClip } from '../models/animatedClips.js';
 import {
-  clipDurationOf, killClipShouldRestart, survivorClipCatalog, tickClipClock, writeClipState,
+  clipDurationOf, killClipShouldRestart, reviveTargetsFromPlayers, survivorClipCatalog, tickClipClock, writeClipState,
 } from './animSync.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -117,6 +117,7 @@ export class CoopSession {
     this.reviveCandidate = null;
     this.reviveTarget = null;
     this.reviveProgress = 0;
+    this.helped = false;
     this.actionSeq = 0; // client: number of the last request sent
     this.actionAt = 0;
     this.driftSince = null;
@@ -437,6 +438,7 @@ export class CoopSession {
         sliding: player.slideFor > 0,
         sprinting: !!player.sprinting || Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 3.8 || player.adrenaline > 0,
         reviving: reviving(this.playerId),
+        helped: this.helped === true,
         checkpointWake: this._checkpointWake?.has(this.playerId) === true,
         ...this._clipFields(this._localClip),
       }),
@@ -455,6 +457,7 @@ export class CoopSession {
         sprinting: remote.sprinting,
         ack: remote.ack,
         reviving: reviving(remote.id),
+        helped: remote.helped === true,
         checkpointWake: this._checkpointWake?.has(remote.id) === true,
         ...this._remoteClipFields(remote),
       })),
@@ -466,7 +469,9 @@ export class CoopSession {
   }
 
   _remoteClipFields(remote) {
-    if (Number.isInteger(remote.netClipI)) {
+    // The host owns who is being revived. A downed guest may still be sending Hurt
+    // until the next snapshot tells them they are the target.
+    if (!(remote.helped && remote.downed) && Number.isInteger(remote.netClipI)) {
       return { clipI: remote.netClipI, clipT: remote.netClipT ?? 0, clipO: remote.netClipO ?? 0 };
     }
     const clip = resolveAnimatedSurvivorClip(remote);
@@ -481,6 +486,7 @@ export class CoopSession {
       downed: this.downed,
       dead: this.dead,
       reviveProgress: this.reviveProgress,
+      helped: this.helped === true,
       hidden: !!player.locker,
       holdingBreath: !!player.holdingBreath,
       eye: player.eye,
@@ -632,6 +638,7 @@ export class CoopSession {
       if (member.id === this.playerId) this._applySelf(member);
       else this.remotes.get(member.id)?.applyState(member, game.level.lockers);
     }
+    this._applyReviveTargets(state.players);
     for (const event of state.events) {
       if (event.to && event.to !== this.playerId) continue;
       if (event.denied) game.audio.denied();
@@ -806,6 +813,7 @@ export class CoopSession {
     if (state.escaped && !this.escaped) this._enterEscapedLocal();
     this.escaped = state.escaped;
     this.reviveProgress = state.reviving?.p ?? 0;
+    this.helped = state.helped === true && !!state.downed;
 
     // Until the host has dealt with the last request, its idea of what we carry is older than ours.
     const settled = state.ack >= this.actionSeq || performance.now() - this.actionAt > ACTION_TIMEOUT_MS;
@@ -1842,6 +1850,28 @@ export class CoopSession {
     for (const remote of this.remotes.values()) {
       const hold = this.revives.get(remote.id);
       remote.reviveProgress = hold ? (now - hold.startedAt) / 1000 / this.reviveSeconds(hold.targetId) : 0;
+    }
+    this._markHelpedFromRevives();
+  }
+
+  /** Host: the revive map is the authority for which downed body is being helped up. */
+  _markHelpedFromRevives() {
+    const helped = new Set([...this.revives.values()].map((hold) => hold.targetId));
+    this.helped = this.downed && helped.has(this.playerId);
+    for (const remote of this.remotes.values()) remote.helped = !!remote.downed && helped.has(remote.id);
+  }
+
+  /**
+   * Guest, including a late join or reconnect: the snapshot carries the helper's target
+   * and, on newer hosts, a helped flag on the downed body. Either one is enough.
+   */
+  _applyReviveTargets(players) {
+    const targets = reviveTargetsFromPlayers(players);
+    const self = players.find((member) => member.id === this.playerId);
+    this.helped = !!this.downed && (self?.helped === true || targets.has(this.playerId));
+    for (const remote of this.remotes.values()) {
+      const member = players.find((row) => row.id === remote.id);
+      remote.helped = !!remote.downed && (member?.helped === true || targets.has(remote.id));
     }
   }
 

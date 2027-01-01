@@ -239,6 +239,7 @@ function readPlayer(raw) {
     selected: whole(raw.selected, 0, MAX_GENERAL_SLOTS),
     ack: whole(raw.ack, 0, Number.MAX_SAFE_INTEGER),
     reviving,
+    helped: raw.helped === true,
     checkpointWake: raw.checkpointWake === true,
   };
   const clip = readClipState(raw);
