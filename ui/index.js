@@ -2120,7 +2120,7 @@ export class HoldStillUI {
       case 'campaign': case 'mode-campaign': this.show('campaign'); break;
       case 'gauntlet': case 'mode-gauntlet': this.modeKind = 'gauntlet'; this.emit('open-modepage', { mode: 'gauntlet' }); break;
       case 'weekly': case 'challenges': case 'mode-challenges': this.show('challenges'); break;
-      case 'freeplay': case 'solo': case 'mode-freeplay': this.modeKind = 'freeplay'; this.selection.campaignChapter = 0; this.emit('open-modepage', { mode: 'freeplay' }); break;
+      case 'freeplay': case 'solo': case 'mode-freeplay': this.modeKind = 'freeplay'; this.selection.campaignChapter = 0; this.selection.daily = false; this.emit('open-modepage', { mode: 'freeplay' }); break;
       case 'challenge-level': this.modeKind = 'challenges'; this.emit('open-modepage', { mode: 'challenges' }); break;
       case 'daily': this.returnTo = ['weekly','setup','mode','challenges'].includes(this.screen) ? this.screen : 'menu'; this.show('daily'); break;
       case 'photos': this.show('photos'); void this.loadGallery(); break;

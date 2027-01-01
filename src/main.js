@@ -667,7 +667,11 @@ function toMainMenu() {
   const url = new URL(location.href);
   url.searchParams.delete('room');
   url.searchParams.delete('host');
+  url.searchParams.delete('daily');
   history.replaceState(null, '', url);
+  game.daily = false;
+  game.dailyPlan = null;
+  ui.selection.daily = false;
   game.showTitle();
   ui.selection = {
     ...ui.selection,
