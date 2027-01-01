@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { loadCannon } from '../physics/cannonLazy.js';
 import { mapColliderBoxes } from '../physics/mapColliders.js';
+import { skinnedMinY } from './floorClamp.js';
 export { ragdollAabb, clearCameraFromRagdolls } from './ragdollCam.js';
 
 const _wp = new THREE.Vector3();
@@ -149,9 +150,33 @@ export async function createRagdoll({ root, mixer, prevSample, dt = 1 / 20, leve
     }
   }
 
+  const floorY = level?.heightAt?.(x, z) ?? 0;
   return {
-    world, bodies, root, sleeping: false, stillFor: 0, age: 0, CANNON,
+    world, bodies, root, sleeping: false, stillFor: 0, age: 0, CANNON, floorY,
   };
+}
+
+function keepBodiesAboveFloor(doll) {
+  const floorY = doll.floorY ?? 0;
+  for (const entry of Object.values(doll.bodies)) {
+    const half = entry.link.size[1];
+    const minCenter = floorY + half;
+    if (entry.body.position.y >= minCenter) continue;
+    entry.body.position.y = minCenter;
+    if (entry.body.velocity.y < 0) entry.body.velocity.y = 0;
+  }
+}
+
+function keepMeshAboveFloor(doll) {
+  const floorY = (doll.floorY ?? 0) + 0.01;
+  const min = skinnedMinY(doll.root);
+  if (!Number.isFinite(min) || min >= floorY) return;
+  const delta = floorY - min;
+  for (const entry of Object.values(doll.bodies)) {
+    entry.body.position.y += delta;
+    if (entry.body.velocity.y < 0) entry.body.velocity.y = 0;
+    applyBodyToBone(entry);
+  }
 }
 
 function applyBodyToBone(entry) {
@@ -174,12 +199,16 @@ export function stepRagdoll(doll, dt) {
   if (!doll || doll.sleeping) return doll;
   const steps = Math.max(1, Math.round(dt / (1 / 60)));
   const h = dt / steps;
-  for (let i = 0; i < steps; i++) doll.world.step(h);
+  for (let i = 0; i < steps; i++) {
+    doll.world.step(h);
+    keepBodiesAboveFloor(doll);
+  }
   let maxSpeed = 0;
   for (const entry of Object.values(doll.bodies)) {
     applyBodyToBone(entry);
     maxSpeed = Math.max(maxSpeed, entry.body.velocity.length(), entry.body.angularVelocity.length());
   }
+  keepMeshAboveFloor(doll);
   doll.age = (doll.age ?? 0) + dt;
   if (maxSpeed < 0.22) doll.stillFor += dt;
   else doll.stillFor = 0;

@@ -117,6 +117,29 @@ test('a message over 16 KB closes only the connection that sent it', async (t) =
   assert.equal((await guest.next('state')).state.pad.length, 12 * 1024);
 });
 
+test('animation clip fields are relayed, and a bad clip index is dropped', async (t) => {
+  const server = await startServer(t);
+  const { host, guest } = await startedPair(server);
+  guest.send({ type: 'pose', pose: { x: 1, clipI: 4, clipT: 12, clipO: 0, sliding: true } });
+  const pose = await host.next('pose');
+  assert.equal(pose.pose.clipI, 4);
+  assert.equal(pose.pose.clipT, 12);
+  assert.equal(pose.pose.sliding, true);
+  guest.send({ type: 'pose', pose: { x: 2, clipI: 'Walk' } });
+  const cleaned = await host.next('pose');
+  assert.equal(cleaned.pose.x, 2);
+  assert.equal(cleaned.pose.clipI, undefined);
+
+  host.send({ type: 'state', state: { seconds: 2, players: [{ id: 1, clipI: 7, clipT: 3 }], monster: { state: 'lost', clipI: 1, clipT: 5 } } });
+  const snap = await guest.next('state');
+  assert.equal(snap.state.players[0].clipI, 7);
+  assert.equal(snap.state.monster.clipI, 1);
+  host.send({ type: 'state', state: { seconds: 3, monster: { state: 'patrol' } } });
+  const old = await guest.next('state');
+  assert.equal(old.state.seconds, 3);
+  assert.equal(old.state.monster.clipI, undefined);
+});
+
 test('only the host can send world state, and poses go only to the host', async (t) => {
   const server = await startServer(t);
   const { host, guest } = await startedPair(server);

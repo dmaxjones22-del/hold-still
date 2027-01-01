@@ -1,6 +1,7 @@
 // Co-op Wraith: after a kill the body gets up and hunts, using survivor-possessed.glb.
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
+import { registerClipDurations, registerSurvivorClipNames } from '../net/animSync.js';
 
 const isBrowser = typeof location !== 'undefined' && location.protocol.startsWith('http');
 const loader = new GLTFLoader();
@@ -38,6 +39,8 @@ export async function loadCoopPossessed() {
     gltf = await loader.parseAsync(data.buffer, assetUrl(path).pathname);
   }
   for (const clip of gltf.animations ?? []) clips.set(clip.name, clip);
+  registerSurvivorClipNames([...clips.keys()]);
+  registerClipDurations(gltf.animations);
   loaded = true;
 }
 
