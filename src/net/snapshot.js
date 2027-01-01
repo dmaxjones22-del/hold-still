@@ -301,12 +301,25 @@ function readActiveItem(raw) {
     id: raw.id,
     kind: raw.kind,
     ...place(raw),
-    y: number(raw.y, -5, 20),
+    y: number(raw.y, -8, 20),
     landed: raw.landed === true,
     sprung: raw.sprung === true,
     snareVictimWildcard: raw.snareVictimWildcard === true,
     yaw: Number.isFinite(raw.yaw) ? number(raw.yaw, -10, 10) : undefined,
     vent: raw.vent === true || undefined,
+  };
+}
+
+function readGates(raw) {
+  if (!isObject(raw)) return null;
+  return {
+    open: list(raw.open, 8).map((n) => whole(n, 0, 8)).filter((n) => Number.isInteger(n)),
+    runs: list(raw.runs, 8).filter(isObject).map((row) => ({
+      id: text(row.id, 40),
+      game: text(row.game, 24),
+      solved: row.solved === true,
+      state: isObject(row.state) ? row.state : {},
+    })),
   };
 }
 
@@ -345,6 +358,7 @@ export function readSnapshot(raw) {
       salts: hit.salts === true,
     })),
     objectives: readObjectives(state.objectives),
+    gates: readGates(state.gates),
     events: list(state.events, 50).filter(isObject).map((event) => ({
       to: Number.isInteger(event.to) ? event.to : null,
       text: text(event.text, 200),

@@ -42,7 +42,7 @@ export function dressMine(D, scene) {
 
   // The shaft: a black square, its fence, the headframe and a cage on a rope.
   const [pr, pc] = map.extra.pit[0], pit = kit.cell(pr, pc), hole = level.at(pr, pc);
-  for (const c of D.cells('shaft', '=')) if (Math.abs(c.row - pr) < 2 && Math.abs(c.col - pc) < 2) D.done.add(c);
+  for (const c of D.cells('shaft', '=')) if (Math.abs(c.row - pr) < 2 && Math.abs(c.col - pc) < 2) { D.done.add(c); D.whole([c]); }
   pit.box(5, 0.03, 5, new THREE.MeshBasicMaterial({ color: 0x000000 }), 0, 0, 0);
   for (const s of [-1, 1]) { pit.box(5.6, 0.3, 0.35, C.darkWood, 0, 0, s * 2.6); pit.box(0.35, 0.3, 5.6, C.darkWood, s * 2.6, 0, 0); for (const y of [0.6, 1.05]) { pit.box(5.6, 0.09, 0.07, C.wood, 0, y, s * 2.75); pit.box(0.07, 0.09, 5.6, C.wood, s * 2.75, y, 0); } for (const t of [-1, 1]) { pit.box(0.26, 5.6, 0.26, C.wood, s * 2.5, 0, t * 2.5); } for (const x of [-1, 0, 1]) { pit.box(0.12, 1.1, 0.12, C.wood, x * 1.8, 0, s * 2.75); pit.box(0.12, 1.1, 0.12, C.wood, s * 2.75, 0, x * 1.8); } pit.box(5.4, 0.26, 0.26, C.wood, 0, 5.3, s * 2.5); }
   pit.box(0.26, 0.26, 5.2, C.wood, 0, 5.3, 0);

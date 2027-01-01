@@ -1,12 +1,14 @@
 // Assembles the building from the level layout, then runs everything in it that moves, glows or gets picked up.
 import * as THREE from 'three';
 import { bake } from './bake.js';
-import { CELL, SIDES, WALL_HEIGHT } from './level.js';
+import { CELL, Level, SIDES, WALL_HEIGHT } from './level.js';
 import { decorateMap } from './mapDecor.js';
 import { buildZonedShell } from './mapShell.js';
 import * as props from './props.js';
 import { addExtraItems } from './items.js';
+import { acrossFloors } from './maps/gen/floors.js';
 import { animateContainers, placeContainers, placeLootFurniture, stockContainers } from './loot/stock.js';
+import { cloneFurniture } from './furniture/loader.js';
 import { ceilingTexture, floorTexture, scrawlTexture, smearTexture, wallTexture } from './textures.js';
 
 const wallH = (level) => level.wallHeight ?? WALL_HEIGHT;
@@ -35,6 +37,16 @@ const SCRAWLS = [
 ];
 // Blood trails on the floor: [x, z, turn].
 const SMEARS = [[30.4, 26.9, 1.5], [44.6, 31, 0.2], [5, 17.6, -0.4], [17.2, 13, 0.1], [22.6, 11.2, 1.4]];
+
+/** Stands in for the monster on storeys it is not on. */
+const ELSEWHERE = { x: 1e5, z: 1e5, state: 'away', speed: 0 };
+const WAVER = {
+  blink: (t) => (Math.sin(t * 3.2) > 0.2 ? 1 : 0.08),
+  fire: (t, p) => 0.75 + Math.sin(t * 11 + p.x) * 0.25,
+  flicker: () => 0.45 + Math.random() * 0.55,
+  sodium: (t, p) => 0.85 + Math.sin(t * 2 + p.z) * 0.15,
+};
+const LIGHT_KINDS = ['SpotLight', 'PointLight', 'HemisphereLight', 'DirectionalLight'];
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -74,22 +86,127 @@ export class World {
     this.flying = [];
     this.shards = [];
 
-    this.buildShell();
-    this.buildPipes();
-    this.buildMarkings();
+    // Each storey is built and dressed on its own, through a stand-in for this world whose level is that storey alone and
+    // whose group stands at its height. So nothing that builds or dresses a map needs to know there are others.
+    this.storeys = (level.storeys ?? []).map((plan, index) => {
+      const group = new THREE.Group(), fixed = new THREE.Group();
+      group.add(fixed);
+      group.position.set(index * level.stride, plan.base, 0);
+      this.group.add(group);
+      return { index, plan, group, fixed };
+    });
+    for (const storey of this.storeys) {
+      const own = { group: storey.group, fixed: storey.group, level: new Level(storey.plan.map), storeys: [], atmosphereLights: null, decorTicks: null };
+      storey.world = Object.create(this, Object.fromEntries(Object.entries(own).map(([key, value]) => [key, { value, writable: true }])));
+    }
+    for (const part of this.storeys.length ? this.storeys.map((storey) => storey.world) : [this]) {
+      part.buildShell();
+      part.buildPipes();
+      part.buildMarkings();
+    }
     this.buildFurniture();
     this.buildLamps();
     this.buildItems();
     this.buildExit();
-    bake(this.fixed, [
+    const moving = [
       ...level.lockers.map((locker) => locker.door),
       ...this.exit.leaves,
       ...this.generator.sockets.map((socket) => socket.fuse),
       ...this.cabinets.map((cabinet) => cabinet.object),
-      ...(this.containers ?? []).map((c) => c.lid).filter(Boolean),
-    ]);
-    if (level.map) decorateMap(this, scene);
+      ...(this.containers ?? []).flatMap((c) => c.moves?.map((move) => move.node) ?? (c.lid ? [c.lid] : [])),
+      ...level.lockers.flatMap((locker) => locker.furniture?.moves.map((move) => move.node) ?? []),
+    ];
+    for (const group of this.storeys.length ? this.storeys.map((storey) => storey.fixed) : [this.fixed]) bake(group, moving);
+    if (this.storeys.length) this.dressStoreys(scene);
+    else if (level.map) decorateMap(this, scene);
     this.reset();
+  }
+
+  // ---------------------------------------------------------------- storeys
+
+  dressStoreys(scene) {
+    for (const storey of this.storeys) {
+      decorateMap(storey.world, scene);
+      const { level } = storey.world;
+      for (const cell of level.cells) if (cell.box) this.level.at(cell.row, cell.col + storey.index * this.level.map.stride).box = cell.box;
+      storey.look = { fog: scene.fog.color.getHex(), density: scene.fog.density, sky: scene.background.clone() };
+      storey.lights = this.lamps.filter((lamp) => lamp.storey === storey.index).map((lamp) => lamp.light);
+      storey.group.traverse((object) => { if (object.isLight) storey.lights.push(object); });
+    }
+    // Only the storey being looked at is lit. Three.js rebuilds every material whenever the number of lights changes, so
+    // each storey is topped up with dead ones until they all have as many of every kind.
+    for (const kind of LIGHT_KINDS) for (const shadow of [true, false]) {
+      const mine = (storey) => storey.lights.filter((light) => light.type === kind && light.castShadow === shadow).length;
+      const most = Math.max(...this.storeys.map(mine));
+      for (const storey of this.storeys) for (let n = mine(storey); n < most; n++) {
+        const light = new THREE[kind](0x000000, 0);
+        light.castShadow = shadow;
+        if (shadow) { light.shadow.mapSize.set(16, 16); light.shadow.autoUpdate = false; }
+        storey.group.add(light);
+        storey.lights.push(light);
+      }
+    }
+    for (const storey of this.storeys) {
+      const { cells } = storey.world.level;
+      storey.openings = cells.filter((cell) => (cell.phantom || cell.twin || cell.open || cell.sky || cell.char === '~') && (cell.row + cell.col) % 2 === 0)
+        .map((cell) => ({ x: cell.x + storey.index * this.level.stride, z: cell.z }));
+    }
+    this.scene = scene;
+    this.showStorey(this.level.storeyOf(this.level.find('S')[0].x));
+  }
+
+  showStorey(index) {
+    if (this.storey === index) return;
+    this.storey = index;
+    this.settle = 0.25;
+    this.lookIn = 0;
+    this.storeys.forEach((storey, i) => {
+      for (const light of storey.lights) light.visible = i === index;
+    });
+    for (const lamp of this.lamps) if (lamp.storey === index) lamp.light.shadow.needsUpdate = true;
+    const { fog, density, sky } = this.storeys[index].look;
+    this.scene.fog.color.setHex(fog);
+    this.scene.fog.density = density;
+    this.scene.background.copy(sky);
+    this.outdoorSkyFill = this.storeys[index].world.outdoorSkyFill ?? 0;
+  }
+
+  /**
+   * Stacks the building for one picture: every other storey, and whatever is walking about on it, is moved straight above
+   * or below the one the camera is on. Returns a function that puts it all back. See Level.linkStoreys.
+   */
+  foldStoreys(scene, camera) {
+    if (!this.storeys.length) return () => {};
+    const { level } = this, here = level.storeyOf(camera.position.x), moved = [];
+    this.showStorey(here);
+    // The other storeys are only drawn while there is a staircase, a hole or a window onto the open air in sight.
+    if ((this.lookIn -= 1) <= 0) {
+      this.lookIn = 12;
+      const { x, z } = camera.position;
+      const spot = this.storeys[here].openings.find((cell) => level.canSee(x, z, cell.x, cell.z));
+      this.openFor = spot ? 5 : Math.max(0, (this.openFor ?? 0) - 1);
+    }
+    this.storeys.forEach(({ group, plan }, i) => {
+      group.position.x = here * level.stride;
+      group.visible = i === here || (this.openFor > 0 && (Math.abs(i - here) === 1 || !!plan.map.farSeen));
+    });
+    const own = new Set(this.storeys.map((storey) => storey.group));
+    const fold = (object, deep) => {
+      if (own.has(object) || object === this.group || object.isLight || object === camera) return;
+      const { position } = object;
+      if (!position.x && !position.z) {
+        // Something that only holds other things; they have places of their own.
+        if (deep) for (const child of object.children) fold(child, false);
+        return;
+      }
+      const storeys = level.storeyOf(position.x) - here;
+      if (!storeys) return;
+      moved.push([position, position.x]);
+      position.x -= storeys * level.stride;
+    };
+    for (const object of scene.children) fold(object, true);
+    for (const object of this.group.children) fold(object, true);
+    return () => { for (const [position, x] of moved) position.x = x; };
   }
 
   // ---------------------------------------------------------------- construction
@@ -101,6 +218,16 @@ export class World {
   }
 
   place(object, x, y, z, yaw = 0, parent = this.fixed) {
+    // Anything carrying a light of its own stays out: a hidden storey would take the light with it, and the number of
+    // lights must never change. foldStoreys puts it in the right place all the same.
+    let shines = false;
+    if (this.storeys.length) object.traverse((part) => { shines ||= part.isLight; });
+    if (this.storeys.length && !shines && (parent === this.fixed || parent === this.group)) {
+      const storey = this.storeys[this.level.storeyOf(x)];
+      parent = parent === this.fixed ? storey.fixed : storey.group;
+      x -= storey.index * this.level.stride;
+      y -= storey.plan.base;
+    }
     object.position.set(x, y, z);
     object.rotation.y = yaw;
     parent.add(object);
@@ -208,12 +335,28 @@ export class World {
   buildFurniture() {
     const { level } = this;
     for (const locker of level.lockers) {
-      const { group, door } = props.buildLocker();
-      this.place(group, locker.x, locker.front.y, locker.z, locker.yaw);
-      locker.door = door;
+      const hideId = level.outdoor ? 'hide_hut' : 'hide_locker';
+      const made = cloneFurniture(hideId) ?? cloneFurniture('hide_locker');
+      if (made) {
+        this.place(made.group, locker.x, locker.front.y, locker.z, locker.yaw);
+        const hinge = made.moves[0]?.node;
+        locker.door = hinge ?? made.group;
+        locker.furniture = made;
+        locker.hide = true;
+      } else {
+        const { group, door } = props.buildLocker();
+        this.place(group, locker.x, locker.front.y, locker.z, locker.yaw);
+        locker.door = door;
+      }
     }
-    for (const { x, y, z } of level.find('C')) this.place(props.buildCrates(), x, y, z);
-    level.find('H').forEach(({ x, y, z }, i) => this.place(props.buildBed(i === 1), x, y, z));
+    for (const { x, y, z } of level.find('C')) {
+      const made = cloneFurniture('crate_grid') ?? cloneFurniture('crate_wood');
+      this.place(made ? made.group : props.buildCrates(), x, y, z);
+    }
+    level.find('H').forEach(({ x, y, z }, i) => {
+      const made = cloneFurniture(i === 1 ? 'bed_mine' : 'bed_standard');
+      this.place(made ? made.group : props.buildBed(i === 1), x, y, z);
+    });
 
     const [spot] = level.find('P');
     this.generator = props.buildGenerator();
@@ -240,7 +383,7 @@ export class World {
       light.shadow.autoUpdate = false;
       light.shadow.needsUpdate = true;
       this.group.add(light, light.target);
-      return { x, y: height, z, light, tubeMaterial, level: 1, nextFlicker: 0, haunted: false };
+      return { x, y: height, z, storey: this.level.storeyOf(x), light, tubeMaterial, level: 1, nextFlicker: 0, haunted: false };
     });
   }
 
@@ -258,7 +401,18 @@ export class World {
 
     this.cabinets = this.level.find('F').map((cell) => {
       const [dr, dc] = SIDES.find(([r, c]) => this.level.at(cell.row + r, cell.col + c).char === '#');
-      const { group, fuse } = props.buildCabinet();
+      const made = cloneFurniture('fuse_cabinet');
+      let group, fuse;
+      if (made) {
+        group = made.group;
+        fuse = props.buildFuse();
+        const anchor = made.anchors.objective_1;
+        if (anchor) anchor.add(fuse);
+        else group.add(fuse);
+        group.userData.furniture = made;
+      } else {
+        ({ group, fuse } = props.buildCabinet());
+      }
       this.place(group, cell.x + (dc * CELL) / 2, cell.y, cell.z + (dr * CELL) / 2, Math.atan2(-dc, -dr));
       const item = { kind: 'fuse', x: cell.x + dc * 0.85, y: cell.y + 1.4, z: cell.z + dr * 0.85, object: fuse, taken: false };
       this.items.push(item);
@@ -312,6 +466,8 @@ export class World {
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
     }
+    // One on every other floor before two on any.
+    shuffled.splice(0, Infinity, ...acrossFloors(this.level.map, shuffled, ({ x, z }) => this.level.cellAt(x, z)));
     shuffled.forEach((item, i) => this.setTaken(item, i >= FUSES_NEEDED));
     this.stocked = shuffled.slice(0, FUSES_NEEDED);
     this.stocked.forEach((item, i) => this.fuseLights[i].position.set(item.x, item.y, item.z));
@@ -370,6 +526,16 @@ export class World {
       }
     }
     for (const tick of this.decorTicks ?? []) tick(dt, time, monster);
+    if (this.storeys.length) {
+      this.settle = Math.min(1, this.settle + dt * 1.6);
+      const on = this.level.storeyOf(monster.x);
+      const felt = Object.assign(Object.create(monster), { x: monster.x - on * this.level.stride });
+      for (const { index, group, world } of this.storeys) {
+        if (!group.visible) continue;
+        for (const tick of world.decorTicks ?? []) tick(dt, time, index === on ? felt : ELSEWHERE);
+        for (const { light, base, kind } of world.atmosphereLights ?? []) light.intensity = base * this.settle * WAVER[kind](time, light.position);
+      }
+    }
     this.updateLamps(dt, time, monster, tellFx);
     this.updateBottles(dt);
     this.updateShards(dt);
@@ -380,7 +546,14 @@ export class World {
     });
     for (const locker of this.level.lockers) {
       const target = locker.open ? -1.9 : 0;
-      locker.door.rotation.y += (target - locker.door.rotation.y) * (1 - Math.exp(-12 * dt));
+      if (locker.furniture) {
+        const blend = 1 - Math.exp(-12 * dt);
+        for (const { node, move } of locker.furniture.moves) {
+          const want = locker.open ? move.open : move.closed;
+          if (move.type === 'slide') node.position[move.axis] += (want - node.position[move.axis]) * blend;
+          else node.rotation[move.axis] += (want - node.rotation[move.axis]) * blend;
+        }
+      } else locker.door.rotation.y += (target - locker.door.rotation.y) * (1 - Math.exp(-12 * dt));
     }
 
     const { exit } = this;
@@ -402,6 +575,7 @@ export class World {
     const moth = tellFx?.moth;
     const mothRange = moth ? HAUNT_RANGE * (0.55 + moth.strength * 0.7) : 0;
     for (const lamp of this.lamps) {
+      if (this.storeys.length && lamp.storey !== this.storey) continue;
       const mothHaunted = moth && Math.hypot(moth.x - lamp.x, moth.z - lamp.z) < mothRange;
       const haunted = mothHaunted;
       // One extra redraw as it leaves, or its shadow would stay behind.
@@ -415,7 +589,7 @@ export class World {
         lamp.nextFlicker = failing ? rand(0.04, 0.1) : rand(0.08, haunted ? 0.28 : 1.6);
       }
       const level = this.blackout ? 0 : this.powered ? alarm : lamp.level;
-      lamp.light.intensity = LAMP_INTENSITY * level * (this.powered ? 2.5 : 1);
+      lamp.light.intensity = LAMP_INTENSITY * (this.settle ?? 1) * level * (this.powered ? 2.5 : 1);
       lamp.tubeMaterial.emissiveIntensity = level * 3;
     }
     void monster;
@@ -435,7 +609,9 @@ export class World {
       const { mesh, velocity } = bottle;
       velocity.y -= 12 * dt;
       const next = mesh.position.clone().addScaledVector(velocity, dt);
-      const hit = next.y < this.level.heightAt(next.x, next.z) + 0.06 || next.y > this.level.topAt(next.x, next.z) || this.level.blocksSight(this.level.cellAt(next.x, next.z));
+      const falls = this.level.map?.holes && this.level.cellAt(next.x, next.z)?.char === '~';
+      if (falls && next.y < this.level.heightAt(next.x, next.z) - 0.5) next.x -= this.level.stride; // over the edge, down a storey
+      const hit = !falls && next.y < this.level.heightAt(next.x, next.z) + 0.06 || next.y > this.level.topAt(next.x, next.z) || this.level.hidesPoint(next.x, next.z);
       if (!hit) {
         mesh.position.copy(next);
         mesh.rotation.x += dt * 14;

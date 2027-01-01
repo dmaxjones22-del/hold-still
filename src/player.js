@@ -232,7 +232,7 @@ export class Player {
     const from = { x: this.x, z: this.z };
     this.x += this.velocity.x * dt * slow;
     this.z += this.velocity.z * dt * slow;
-    this.level.collide(this, RADIUS);
+    from.x += this.level.collide(this, RADIUS) || 0; // changing storey is not a step
     const travelled = Math.hypot(this.x - from.x, this.z - from.z);
     if (travelled / dt > 0.2) this.stillFor = 0;
 
@@ -295,7 +295,13 @@ export class Player {
     this.lightBeforeHiding = this.flashlightOn;
     this.flashlightOn = false;
     this.fidget = 0;
-    this.hidingSpot.set(locker.x - locker.dirX * 0.4, this.level.heightAt(locker.front.x, locker.front.z) + EYE_IN_LOCKER, locker.z - locker.dirZ * 0.4);
+    const inside = locker.furniture?.anchors?.camera_inside;
+    if (inside) {
+      inside.updateWorldMatrix(true, false);
+      inside.getWorldPosition(this.hidingSpot);
+    } else {
+      this.hidingSpot.set(locker.x - locker.dirX * 0.4, this.level.heightAt(locker.front.x, locker.front.z) + EYE_IN_LOCKER, locker.z - locker.dirZ * 0.4);
+    }
   }
 
   leaveLocker() {
@@ -370,10 +376,10 @@ export class Player {
 
     // Dims when pointed at something close, the way eyes would adjust, so nothing nearby burns out to white.
     let clearance = 0.5;
-    while (clearance < BEAM_FULL_AT && !this.level.blocksSight(this.level.cellAt(
+    while (clearance < BEAM_FULL_AT && !this.level.hidesPoint(
       this.x - Math.sin(this.yaw) * clearance,
       this.z - Math.cos(this.yaw) * clearance,
-    ))) clearance += 0.25;
+    )) clearance += 0.25;
     clearance = Math.min(clearance, this.subjectDistance);
     if (this.pitch < 0) clearance = Math.min(clearance, this.eye / Math.sin(-this.pitch));
     // Angles in towards the crosshair, or the beam would slide off to one side up against a wall.

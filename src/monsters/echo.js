@@ -181,8 +181,10 @@ export class Echo extends Walker {
     let { x, z, yaw } = sample;
     if (next && next.t !== sample.t) {
       const u = Math.min(1, Math.max(0, (targetT - sample.t) / (next.t - sample.t)));
-      x = sample.x + (next.x - sample.x) * u;
-      z = sample.z + (next.z - sample.z) * u;
+      // Up the stairs where they went up the stairs, whichever storey each footprint belongs to.
+      const step = { x: sample.x + (this.level.fold(next, sample.x).x - sample.x) * u, z: sample.z + (next.z - sample.z) * u };
+      this.level.cross(step);
+      ({ x, z } = step);
       yaw = sample.yaw + (next.yaw - sample.yaw) * u;
     }
     const dist = between({ x, z }, survivor);

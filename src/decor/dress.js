@@ -1,6 +1,7 @@
 // Dressing for the generated maps, one file each.
 import { bake } from '../bake.js';
 import * as THREE from 'three';
+import { fitHitboxes } from '../hitboxes.js';
 import { dressBasement } from './maps/basement.js';
 import { dressFarm } from './maps/farm.js';
 import { dressFlooded } from './maps/flooded.js';
@@ -21,7 +22,9 @@ import { dressMoor } from './maps/moor.js';
 import { dressMuseum } from './maps/museum.js';
 import { dressOrphanage } from './maps/orphanage.js';
 import { dressVillage } from './maps/village.js';
+import { dressKinds } from './rooms.js';
 import { Dresser, strayProps } from './toolkit.js';
+import { placeMapFurniture } from '../furniture/place.js';
 
 const DRESSERS = {
   original: dressBasement, school: dressSchool, mine: dressMine, flooded: dressFlooded, forest: dressForest,
@@ -30,12 +33,17 @@ const DRESSERS = {
 };
 
 export function dressMap(world, scene) {
-  const root = new THREE.Group();
+  const root = new THREE.Group(), before = new Set(world.group.children);
   world.group.add(root);
   const D = new Dresser(world, root);
-  DRESSERS[world.level.map.id](D, scene);
+  // Floors that were added to a map are dressed by what kind of rooms they have; the one it always had, by hand.
+  const { map } = world.level;
+  if (map.main !== undefined ? map.main : true) DRESSERS[map.id](D, scene);
+  dressKinds(D, scene);
   strayProps(D);
   D.leftovers();
   D.posts();
+  placeMapFurniture(world);
+  fitHitboxes(world.level, world.group.children.filter((object) => !before.has(object)), world.group);
   bake(root, world.atmosphereMoving);
 }

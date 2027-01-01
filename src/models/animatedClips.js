@@ -1,5 +1,39 @@
 // Game threat state → human-readable animated GLB clip names.
-import { reviveClipName } from '../net/animSync.js';
+import { clipDurationOf, reviveClipName } from '../net/animSync.js';
+
+const GET_UP = 'Revive Get Up';
+const GET_UP_SECONDS = 1;
+const reviveMemory = new Map();
+
+/** Drop remembered revive endings. Tests share the local slot, which has no player id. */
+export function resetReviveClipMemory() {
+  reviveMemory.clear();
+}
+
+function reviveMemoryKey(remote) {
+  return Number.isInteger(remote?.id) ? `p${remote.id}` : 'local';
+}
+
+function clipNow(remote) {
+  if (Number.isFinite(remote?.clipNow)) return remote.clipNow;
+  return (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+}
+
+/** Remember a finished tend so the reviver can stand up for the length of Get Up. */
+function noteReviveEnding(remote) {
+  const key = reviveMemoryKey(remote);
+  const mem = reviveMemory.get(key) ?? { tending: false, getUpUntil: 0 };
+  const tending = remote.reviveProgress > 0 && !remote.downed;
+  const now = clipNow(remote);
+  if (mem.tending && !tending && !remote.downed && !remote._playDeath) {
+    const duration = clipDurationOf(GET_UP) || GET_UP_SECONDS;
+    mem.getUpUntil = now + duration;
+  }
+  if (tending || remote.downed || remote._playDeath) mem.getUpUntil = 0;
+  mem.tending = tending;
+  reviveMemory.set(key, mem);
+  return mem;
+}
 
 const WALK_AT = 0.45;
 const RUN_AT = 3.2;
@@ -353,7 +387,11 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   if (remote._pairedKillClip) {
     return { name: remote._pairedKillClip, once: !remote._pairedKillLoop, pairedCoop: true, loop: !!remote._pairedKillLoop };
   }
-  if (remote._playDeath) return { name: 'Death', once: true };
+  if (remote._playDeath) {
+    noteReviveEnding(remote);
+    return { name: 'Death', once: true };
+  }
+  const reviveMem = noteReviveEnding(remote);
   if (remote.sliding) return { name: 'Hurt', speed: 0.35 };
   const spd = Number.isFinite(remote.moveSpeed)
     ? remote.moveSpeed
@@ -365,6 +403,7 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
     return { name: 'Hurt', speed: 0.2 };
   }
   if (remote.reviveProgress > 0) return { name: 'Revive Tend' };
+  if (reviveMem.getUpUntil > clipNow(remote)) return { name: GET_UP, once: true };
   if (remote.hidden) return { name: 'Hide in locker' };
   if (remote.holdingBreath) return { name: 'Hold still' };
   const holdingTorch = remote.selected === (remote.inventory?.length ?? 3);
