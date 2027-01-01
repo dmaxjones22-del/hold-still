@@ -65,6 +65,7 @@ export function readGameState(game, run) {
     burstCooldown:p.burstCooldown, adrenaline:p.adrenaline,
     stance, seconds:game.seconds,
     inventory:{ slots:[...p.inventory.slots], uses:[...(p.inventory.charges ?? [])], selected:p.inventory.selected, flashlight:true },
+    micLevel: game.micAttract ? (game.mic?.level ?? 0) : 0,
     installed:game.installed, carried:p.fuses, needed:3,
     powered:!!game.world.powered, exitUnlocked:!!o.exitUnlocked,
     coop:!!coop, room:coop?.code ?? '',
@@ -75,6 +76,7 @@ export function readGameState(game, run) {
     monsterIdentified: !!game.monsterIdentified,
     lootPhase: !!game.lootPhase,
     canIdentify: hideIdentity,
+    signals: (game.signals?.snapshot?.() ?? []).filter((row) => row.from !== game.coop?.playerId),
   };
   if (o.mission === 'keycard') {
     state.hasCard = !!o.hasCard;
@@ -274,6 +276,11 @@ export function installInput(ui, input, { onAction, onLook, requestPointerLock }
     if (action === 'slotFlashlight') onAction('slot-flashlight');
     else if (action.startsWith('slot')) onAction('slot:' + action.slice(4));
     else if (['interact','flashlight','crouch','burst','throw','identify'].includes(action)) onAction(action);
+    else if (action === 'pingMonster') onAction('ping:monster');
+    else if (action === 'pingFreeze') onAction('ping:freeze');
+    else if (action === 'pingCome') onAction('ping:come');
+    else if (action === 'dropItem') onAction('drop');
+    else if (action === 'handItem') onAction('hand');
   }
 
   let hadLock = false;

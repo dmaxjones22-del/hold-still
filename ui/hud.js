@@ -174,7 +174,7 @@ export class GameHud {
         '<div class="meter meter-' + id + '" data-meter="' + id + '">' + ico(icon) + '<span class="meter-name">' + label + '</span>' +
         '<div class="meter-bar" role="meter" aria-label="' + label + '" aria-valuemin="0" aria-valuemax="100"><i></i></div><span class="meter-value"></span></div>').join('') +
       '</section><section class="hud-equipment hud-zone" data-h="equipment" aria-label="Equipment"></section>' +
-      '<div class="hud-hint hud-zone" data-h="hint"></div></div>';
+      '<div class="hud-hint hud-zone" data-h="hint"></div><div class="hud-signal" data-h="signal" hidden></div></div>';
 
     this.form = root.querySelector('[data-chat-form]');
     this.form.addEventListener('submit', (e) => {
@@ -449,7 +449,15 @@ export class GameHud {
       '<span>' + ['forward','left','backward','right'].map(k).join('') + ' Move</span><span>' + k('crouch') + ' Creep</span><span>' + k('sprint') +
       ' Run</span><span>' + k('sprint') + '+' + k('crouch') + ' Slide</span>' +
       (s.teamPerks?.length ? '<span class="perk-hud" title="Team perks">' + s.teamPerks.map((id) => '<i class="perk-dot" data-perk="' + id + '"></i>').join('') + '</span>' : '') +
+      (s.coop ? '<span>' + k('pingMonster') + ' Monster</span><span>' + k('pingFreeze') + ' Hold</span><span>' + k('pingCome') + ' Come</span>' : '') +
+      '<span>' + k('dropItem') + ' Drop</span>' + (s.coop ? '<span>' + k('handItem') + ' Hand</span>' : '') +
       (s.coop && v.showChat ? '<span>' + k('chat') + ' Ping</span>' : '') + '<span><kbd>Esc</kbd> Menu</span>' : '');
+    const signal = (s.signals ?? []).filter((row) => row.left > 0).at(-1);
+    const signalEl = this.el('signal');
+    if (signalEl) {
+      signalEl.hidden = !signal;
+      signalEl.textContent = signal ? ((signal.name || 'Teammate') + ' · ' + (signal.kind === 'freeze' ? 'Hold still' : signal.kind === 'come' ? 'Come here' : 'Monster here')) : '';
+    }
 
     const hidden = s.holdStill || (this.messageKind === 'dialogue' && !v.subtitles);
     const msg = !hidden && this.messageText ? esc(this.messageText).replace(/\[E\]/g, set.kbd('interact')) : '';
