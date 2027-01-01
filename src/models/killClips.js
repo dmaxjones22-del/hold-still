@@ -1,5 +1,6 @@
 // Kill clip selection: gore catalog when present, otherwise clean kill names per monster.
 import { goreKillsForKind, isGoreMappingLoaded, loadGoreMapping } from './goreMapping.js';
+import { inheritKind, lookupInherited } from '../monsters/families.js';
 
 export const CLEAN_KILL_CLIPS = {
   watcher: ['Kill 1 Every time you blink', 'Kill 2 Look at me', 'Kill 3 Under the hair'],
@@ -50,7 +51,7 @@ export const CLEAN_KILL_CLIPS = {
 
 export function monsterHasKillClips(kind) {
   if (isGoreMappingLoaded() && goreKillsForKind(kind).length) return true;
-  return (CLEAN_KILL_CLIPS[kind]?.length ?? 0) > 0;
+  return (lookupInherited(CLEAN_KILL_CLIPS, kind, [])?.length ?? 0) > 0;
 }
 
 /** Ensure mapping is present in browser before kill pick (no-op when already loaded). */
@@ -63,7 +64,9 @@ export async function ensureKillClipCatalog() {
  * @returns {{ name: string, index: number, showGore: boolean, goreEntry?: object } | null}
  */
 export function pickKillClip(kind, index, goreOn, actions = {}, monsterFile = null) {
-  const goreRows = goreKillsForKind(kind, monsterFile);
+  const goreRows = goreKillsForKind(kind, monsterFile).length
+    ? goreKillsForKind(kind, monsterFile)
+    : goreKillsForKind(inheritKind(kind), monsterFile);
   if (goreRows.length) {
     const pick = Number.isInteger(index) && index >= 0 && index < goreRows.length
       ? index
@@ -79,7 +82,7 @@ export function pickKillClip(kind, index, goreOn, actions = {}, monsterFile = nu
     };
   }
 
-  const clean = CLEAN_KILL_CLIPS[kind];
+  const clean = lookupInherited(CLEAN_KILL_CLIPS, kind, null);
   if (!clean?.length) return null;
   const gorePool = Object.keys(actions).filter((n) => n.startsWith('Gore Kill'));
   let pool;

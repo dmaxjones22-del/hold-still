@@ -278,6 +278,8 @@ const tests = {
     await press(page, 'howto');
     const guide = await page.textContent('.item-guide');
     check('how to: lists the ten carryables', ['Glass Bottle', 'Battery', 'Adrenaline', 'Sound Grenade', 'Music Box', 'Flare', 'Snare', 'Smelling Salts', 'Hand Mirror', 'Work Lamp'].every((item) => guide.includes(item)) && !guide.includes('Noisemaker'), guide);
+    const journalText = await page.textContent('.page-howto');
+    check('how to: journal starts locked', journalText.includes('Monster journal') && journalText.includes('Meet it in a run to fill this page.') && !journalText.includes('The Watcher'), journalText.slice(0, 400));
     await press(page, 'back');
     await press(page, 'coop');
     await press(page, 'host');
@@ -589,6 +591,8 @@ const tests = {
     await park(page);
     await page.evaluate(() => window.holdStill.game.caught('chase'));
     check('results: being caught', await onScreen(page, 'results', 15000) && await page.locator('.page-results.won').count() === 0);
+    const recapText = await page.textContent('.page-results');
+    check('results: death recap names what gave you away', /What gave you away/.test(recapText) && recapText.length > 20, recapText.slice(0, 500));
     await press(page, 'retry');
     await onScreen(page, 'hud', 20000);
     await until(page, () => window.holdStill.game.mode === 'playing', null, 25000);

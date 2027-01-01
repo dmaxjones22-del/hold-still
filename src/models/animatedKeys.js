@@ -123,3 +123,10 @@ export const KIND_ANIMATED_KEY = {
   twins: 'twins-hunter',
   'twins-watch': 'twins-watcher',
 };
+
+export function animatedKeyForKind(kind, parentOf = null) {
+  if (KIND_ANIMATED_KEY[kind]) return KIND_ANIMATED_KEY[kind];
+  const parent = typeof parentOf === 'function' ? parentOf(kind) : null;
+  if (parent) return animatedKeyForKind(parent, parentOf);
+  return kind;
+}

@@ -20,7 +20,7 @@ import { fallbackKillClip } from './models/animatedClips.js';
 import { ensureKillClipCatalog, monsterHasKillClips, pickKillClip } from './models/killClips.js';
 import { GoreKillEffects } from './models/goreProps.js';
 import { ensureGoreAssetsLoaded, goreSettingOn, preloadGoreAssets } from './models/goreAssets.js';
-import { rollWildcards } from './monsters/wildcard.js';
+import { rollWildcards, WILDCARD_POOL } from './monsters/wildcard.js';
 import { announceBanish, silenceWildcard, BANISH_NAMES } from './monsters/banish.js';
 import { tryHitThreats } from './monsters/hits.js';
 import { updateTells, clearTells } from './monsters/tells.js';
@@ -49,6 +49,14 @@ import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById, isChapterReady } from './campaign/chapters.js';
 import { unlockedStrayPool } from './campaign/progress.js';
 import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
+import { captureKillContext, recapPayload } from './deathRecap.js';
+import { isJournalMonster } from './journal.js';
+import { tickUnknownMode, identifyGuess, applyWrongIdentifyPenalty } from './unknownMode.js';
+import { ensureUnknownLoot, hideUnknownLoot, revealUnknownLoot } from './unknownLoot.js';
+import { twistOf, sideEncountersForParent, parentOf } from './monsters/families.js';
+import { unlockedStrayVariants } from './campaign/strays.js';
+import { homeMonsterForMap } from './maps.js';
+import { campaignUnion } from './campaign/progress.js';
 import { SignalBoard, aimPoint, isSignalKind, signalLabel } from './signals.js';
 import { DROP_REACH, DropBoard, canShareItem, dropPlace, nearestHandTarget, putSlot, takeSlot } from './share.js';
 import { MIC_MAX_RADIUS, MIC_REPORT_MS, MicMonitor, micNoiseRadius } from './micNoise.js';
@@ -123,6 +131,13 @@ export class Game {
     this.handicap = handicapForPlayers(1);
     this.wildcardRevealed = false;
     this.banished = [];
+    this.unknownMode = false;
+    this.monsterIdentified = false;
+    this.identifyCorrect = false;
+    this.identifyAttempts = 0;
+    this.lootPhase = false;
+    this.deathRecap = null;
+    this.journalNotes = { met: new Set(), tells: new Set(), deaths: [] };
     // Monsters only know about x and z; this carries whichever one is out there up stairs and onto platforms.
     this.monsterLift = new THREE.Group();
     this.monsterLift.add(this.monster.model.root);
@@ -248,6 +263,11 @@ export class Game {
     this._resetKillCameraState();
     this.ragdolls = [];
     this.killer = null;
+    this.deathRecap = null;
+    this.journalNotes = { met: new Set(), tells: new Set(), deaths: [] };
+    this.identifyAttempts = 0;
+    this.identifyCorrect = false;
+    this.lootPhase = false;
     const seed = this.coop?.seed ?? null;
     this.runStats = createRunStats();
     this.world.reset(seed);
@@ -301,6 +321,14 @@ export class Game {
     applyWeeklyPlayerMods(this);
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
+    this.unknownMode = !!(this.coop?.settings?.unknown
+      || (typeof window !== 'undefined' && window.holdStillUI?.selection?.unknown)
+      || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('unknown')));
+    if (this.campaignChapter || this.gauntletRun || this.weekly) this.unknownMode = false;
+    this.monsterIdentified = !this.unknownMode;
+    hideUnknownLoot(this);
+    ensureUnknownLoot(this, seed ?? this.coop?.seed ?? 1);
+    hideUnknownLoot(this);
     this.gates.start(seed ?? this.level.map?.seed ?? 1);
     this.bindInteractables();
     setCharmSpotProvider((level) => getCharmSpawnSpots(level, this.world.containers ?? []));
@@ -325,6 +353,8 @@ export class Game {
     if (this.mode === 'playing') this.setMode('loading');
     this.hud.say('No power, no way out. Find 3 fuses for the generator.', 7);
     this.objectives.reset(); // picks the mission, and replaces the opening line for the new ones
+    if (this.unknownMode) this.hud.say('Something is down here. You do not know what yet. Identify it from its tells.', 6);
+    else this.noteJournalMeet(this.monster?.kind);
     this.rollWildcard(seed); // after mission so home affinities can match
     if (!this.coop?.active || this.coop.isHost) stockStrayCounters(this.world, this.wildcardIds ?? []);
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
@@ -365,7 +395,10 @@ export class Game {
     const urlMaxRaw = params?.get('wildcards') ?? params?.get('strays');
     const urlChanceRaw = params?.get('wildcardChance');
     const coopSettings = this.coop?.active ? this.coop.settings : null;
-    const campaign = this.campaignChapter ? strayPolicyForChapter(this.campaignChapter) : null;
+    const storeForUnlocks = typeof window !== 'undefined' ? (window.holdStillProfile ?? window.holdStillUI?.profile) : null;
+    const campaign = this.campaignChapter
+      ? strayPolicyForChapter(this.campaignChapter, campaignUnion(storeForUnlocks?.get?.() ?? {}))
+      : null;
     const max = campaign
       ? campaign.max
       : (coopSettings?.wildcardMax ?? this.wildcardMax ?? 1);
@@ -376,9 +409,6 @@ export class Game {
     const mapId = this.level.map?.id ?? 'original';
     const missionId = this.objectives?.mission ?? 'fuses';
     const strayMul = this.handicap?.strayChanceMul ?? 1;
-    const profile = (typeof window !== 'undefined' ? window.holdStillProfile?.get?.() : null) ?? null;
-    // Weekly ignores profiles so every player gets the same stray pool.
-    const freePlayPool = (campaign || this.weekly) ? null : unlockedStrayPool(profile ?? {});
     if (campaign?.forced && !urlOverride) {
       this.wildcardIds = [campaign.forced];
       this.extraMainIds = [];
@@ -388,6 +418,12 @@ export class Game {
       this.wildcardInfos = [];
       return;
     }
+    const unlockProfile = storeForUnlocks?.get?.() ?? {};
+    const unlockedStrays = unlockedStrayVariants(campaignUnion(unlockProfile));
+    // Weekly ignores profiles so every player gets the same stray pool.
+    const rawPool = campaign?.pool
+      ?? (this.weekly ? WILDCARD_POOL : unlockedStrayPool(unlockProfile));
+    const baseStrays = rawPool.filter((id) => !parentOf(id) || unlockedStrays.includes(id));
     const { ids } = rollWildcards({
       mainId: this.monster.kind,
       mapId,
@@ -398,13 +434,20 @@ export class Game {
       urlMax: urlMaxRaw != null ? Number(urlMaxRaw) : null,
       urlChance: urlChanceRaw != null ? Number(urlChanceRaw) : null,
       seed: rollSeed,
-      allowedPool: campaign?.pool ?? freePlayPool,
+      allowedPool: [...baseStrays, ...unlockedStrays.filter((id) => !baseStrays.includes(id))],
       chanceMul: strayMul,
       maxCap: gLevel ? (gLevel.strayCap ?? 3) : 3,
     });
     // Store ids for ensureRunModels; spawn after GLBs load (applyRunModelsLoaded).
     this.wildcardIds = ids;
     this.extraMainIds = gLevel ? [...(gLevel.extraMains ?? [])] : [];
+    if (!gLevel) {
+      const store = typeof window !== 'undefined' ? (window.holdStillProfile ?? window.holdStillUI?.profile) : null;
+      const profile = store?.get?.() ?? {};
+      const parent = homeMonsterForMap(mapId);
+      const sides = sideEncountersForParent(parent, campaignUnion(profile), { role: 'main' });
+      if (sides.length) this.extraMainIds = [...this.extraMainIds, sides[0]];
+    }
     this.wildcards = [];
     this.wildcard = null;
     this.wildcardInfo = null;
@@ -667,6 +710,8 @@ export class Game {
 
     const seesYou = monster.weakSight && typeof monster.seesPlayer === 'function' && monster.seesPlayer(player);
     if (chased && monster.chaseHint) this.hint(monster.kind, monster.chaseHint);
+    const twist = twistOf(monster.kind);
+    if (chased && twist) this.hint(monster.kind + '-twist', twist);
     else if (chased && monster.blind) this.hint('heard', 'It heard you, but it can’t see you. Hold still.');
     else if (chased && monster.weakSight) {
       this.hint('watcher', seesYou
@@ -703,8 +748,82 @@ export class Game {
       siren: this.world.powered ? this.world.generator : null,
     });
     updateTells(this, dt);
+    this.noteExperiencedTells();
+    tickUnknownMode(this, revealUnknownLoot);
     if (this.objectives.active) this.objectives.drawCarrying();
     if (this.level.cellAt(player.x, player.z).char === 'X' && this.objectives.canEscape()) this.escape();
+  }
+
+  noteJournalMeet(kind) {
+    if (!isJournalMonster(kind)) return;
+    if (this.unknownMode && kind === this.monster?.kind && !this.monsterIdentified) return;
+    this.journalNotes.met.add(kind);
+    this.flushJournal();
+  }
+
+  noteExperiencedTells() {
+    const player = this.player;
+    if (!player) return;
+    for (const threat of this.threats()) {
+      const kind = threat?.kind;
+      if (!isJournalMonster(kind)) continue;
+      const dist = typeof threat.distanceTo === 'function'
+        ? threat.distanceTo(player)
+        : Math.hypot((threat.x ?? 0) - player.x, (threat.z ?? 0) - player.z);
+      if (!(dist < 20)) continue;
+      if (this.unknownMode && kind === this.monster?.kind && !this.monsterIdentified) {
+        this.journalNotes.tells.add(kind);
+        continue;
+      }
+      this.journalNotes.met.add(kind);
+      this.journalNotes.tells.add(kind);
+    }
+    this.flushJournal();
+  }
+
+  noteJournalDeath(kind, reason) {
+    if (!isJournalMonster(kind)) return;
+    this.journalNotes.met.add(kind);
+    this.journalNotes.deaths.push({ kind, reason });
+    this.flushJournal({ revealUnknown: true });
+  }
+
+  flushJournal({ revealUnknown = false } = {}) {
+    const store = typeof window !== 'undefined' ? (window.holdStillProfile ?? window.holdStillUI?.profile) : null;
+    if (!store?.unlockJournal) return;
+    const stamp = JSON.stringify({
+      met: [...this.journalNotes.met].sort(),
+      tells: [...this.journalNotes.tells].sort(),
+      deaths: this.journalNotes.deaths,
+      revealUnknown,
+      identified: this.monsterIdentified,
+    });
+    if (!revealUnknown && stamp === this._journalStamp) return;
+    this._journalStamp = stamp;
+    if (revealUnknown && this.unknownMode) {
+      this.journalNotes.met.add(this.monster?.kind);
+      this.monsterIdentified = this.monsterIdentified || this.identifyCorrect;
+    }
+    for (const kind of this.journalNotes.met) store.unlockJournal({ monsterId: kind });
+    for (const kind of this.journalNotes.tells) {
+      if (this.unknownMode && kind === this.monster?.kind && !this.monsterIdentified && !revealUnknown) continue;
+      store.unlockJournal({ monsterId: kind, tell: true });
+    }
+    for (const row of this.journalNotes.deaths) store.unlockJournal({ monsterId: row.kind, death: row.reason });
+  }
+
+  tryIdentify(guessId) {
+    const result = identifyGuess(this, guessId);
+    if (!result.ok) return result;
+    if (result.correct) {
+      this.hud.say('You named it. Extra Marks if you get out.', 4);
+      this.noteJournalMeet(this.monster?.kind);
+      this.flushJournal({ revealUnknown: true });
+    } else {
+      applyWrongIdentifyPenalty(this);
+      this.hud.say('Wrong. It heard that.', 3);
+    }
+    return result;
   }
 
   /** Host stores the victim on the threat. Guests already receive it on the snapshot. */
@@ -974,6 +1093,12 @@ export class Game {
     }
     else if (action === 'flashlight') this.toggleFlashlight();
     else if (action === 'burst') this.fireBurst();
+    else if (action === 'identify') {
+      if (this.unknownMode && !this.monsterIdentified) {
+        const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
+        ui?.openIdentify?.();
+      }
+    }
     else if (action === 'ping:monster' || action === 'ping:freeze' || action === 'ping:come') {
       this.ping(action.slice(5));
     } else if (action === 'drop') this.dropSelected();
@@ -1457,6 +1582,8 @@ export class Game {
     }
     this.reason = reason;
     this.killer = by;
+    this.deathRecap = recapPayload(captureKillContext(this, { reason, by, victim: this.player }));
+    this.noteJournalDeath(by?.kind ?? this.monster?.kind, reason);
     this.lungeFrom = clamp(by.distanceTo(this.player) - 0.6, 1.1, 2.4);
     this._caughtEye = this.camera.position.y;
     if (this.player.locker) this.player.locker.open = true;
@@ -1666,6 +1793,12 @@ export class Game {
 
   finish({ escaped }) {
     this.setMode('over');
-    this.onEnd({ escaped, reason: this.reason, seconds: this.seconds, ending: this.objectives.ending(escaped, this.reason) });
+    this.flushJournal({ revealUnknown: true });
+    this.onEnd({
+      escaped, reason: this.reason, seconds: this.seconds,
+      ending: this.objectives.ending(escaped, this.reason),
+      recap: escaped ? null : this.deathRecap,
+      identifiedUnknown: !!(this.unknownMode && this.identifyCorrect),
+    });
   }
 }

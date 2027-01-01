@@ -27,6 +27,7 @@ import {
 import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
 import { LEGACY_GAUNTLET_IDS, reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
 import { emptyCampaignRewards, reconcileCampaignRewards, sanitizeCampaignRewards, cleanCampaignRewards } from '../campaign/rewards.js';
+import { cleanJournal, emptyJournal, mergeJournal, unlockJournal } from '../journal.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -60,6 +61,7 @@ function defaultProfile() {
     gauntletRun: null,
     weeklyBadges: [],
     weeklyTrophies: [],
+    journal: emptyJournal(),
     stats: {
       runs: 0,
       escapes: 0,
@@ -181,6 +183,7 @@ export function migrateProfile(raw) {
   p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: levelFromTotalXp(p.xp) }, p.equippedCosmetics);
   p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
   p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
+  p.journal = cleanJournal(p.journal);
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -235,6 +238,7 @@ export function keepStoredProgress(incoming, stored) {
   next.gauntletRun = real.gauntletRun;
   next.weeklyBadges = real.weeklyBadges;
   next.weeklyTrophies = real.weeklyTrophies;
+  next.journal = real.journal;
   return next;
 }
 
@@ -314,6 +318,7 @@ export function mergeProfiles(local, remote) {
     }),
     weeklyBadges: [...new Set([...(a.weeklyBadges ?? []), ...(b.weeklyBadges ?? [])])],
     weeklyTrophies: [...new Set([...(a.weeklyTrophies ?? []), ...(b.weeklyTrophies ?? [])])],
+    journal: mergeJournal(a.journal, b.journal),
     gauntletRun: persistableGauntletSave(a.gauntletRun) ?? persistableGauntletSave(b.gauntletRun),
     stats,
   });
@@ -607,5 +612,12 @@ export class ProfileStore {
     d.marks -= amount;
     this.save(d);
     return true;
+  }
+
+  unlockJournal(patch) {
+    const d = this.stored();
+    d.journal = unlockJournal(d.journal, patch);
+    this.save(d, { asStored: true });
+    return d.journal;
   }
 }

@@ -1,5 +1,7 @@
-import { CAMPAIGN_FINALE } from '../campaign/chapters.js';
+import { CAMPAIGN_FINALE, CHAPTERS } from '../campaign/chapters.js';
 import { campaignUnion } from '../campaign/progress.js';
+import { unlockedStrayVariants } from '../campaign/strays.js';
+import { unlockedVariantIds } from '../monsters/families.js';
 import { maxedProfileEnabled, unlockAllEnabled } from '../progression/config.js';
 import { boardForPlayers, GAUNTLET_CONQUEROR, GAUNTLET_LEVELS } from './config.js';
 import { generateGauntletRun } from './generate.js';
@@ -62,8 +64,12 @@ export function recordGauntletDepth(stats, { board, depth, escapedLevel100 }) {
   return next;
 }
 
-export function startGauntletRun({ seed, players = 1, weekly = false, modifiers = [], party = null } = {}) {
-  const plan = generateGauntletRun(seed, { weekly, modifiers });
+export function startGauntletRun({ seed, players = 1, weekly = false, modifiers = [], party = null, profile = null } = {}) {
+  const done = campaignUnion(profile ?? {});
+  const parentChapterOf = (parent) => CHAPTERS.find((ch) => ch.monster === parent)?.id ?? null;
+  const unlockedStrays = weekly ? [] : unlockedStrayVariants(done);
+  const unlockedMains = weekly ? [] : unlockedVariantIds(done, { role: 'main', parentChapterOf });
+  const plan = generateGauntletRun(seed, { weekly, modifiers, unlockedStrays, unlockedMains });
   const n = Math.min(4, Math.max(1, Math.floor(Number(players) || 1)));
   const cleaned = cleanGauntletParty(party);
   return {

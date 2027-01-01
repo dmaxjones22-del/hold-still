@@ -10,6 +10,7 @@ import {
 import { SwarmRiggedModel } from './swarmRigged.js';
 import { playPairedKillOnAvatar } from './coopPairedKills.js';
 import { playGoreKillOnAvatar } from './coopGoreKills.js';
+import { inheritKind } from '../monsters/families.js';
 import { playPossessedOnAvatar } from './coopPossessed.js';
 import {
   applyActionTime, clipNameOf, dequantiseClipTime, reviveClipName, survivorClipCatalog,
@@ -1053,6 +1054,62 @@ export function createKrasueModel() {
 
 export function createJorogumoModel() { return createBody('jorogumo', { kind: 'jorogumo' }); }
 export function createKappaModel() { return createBody('kappa', { kind: 'kappa' }); }
+
+const MODEL_FACTORIES = {
+  watcher: createWatcherModel,
+  still: createStillOneModel,
+  hollow: createHollowModel,
+  crawler: createCrawlerModel,
+  mimic: createMimicModel,
+  tally: createTallyModel,
+  moth: createMothModel,
+  lullaby: createLullabyModel,
+  taxidermist: createTaxidermistModel,
+  grinner: createGrinnerModel,
+  lantern: createLanternManModel,
+  twins: createTwinsHunterModel,
+  understudy: createUnderstudyModel,
+  warden: createWardenModel,
+  collector: createCollectorModel,
+  puppeteer: createPuppeteerModel,
+  hunger: createHungerModel,
+  faceless: createFacelessModel,
+  tenant: createTenantModel,
+  hostess: createHostessModel,
+  echo: createEchoModel,
+  hush: createHushModel,
+  shadow: createShadowModel,
+  swarm: createSwarmModel,
+  wraith: createWraithModel,
+  mourner: createMournerModel,
+  cold: createColdModel,
+  inquisitor: createInquisitorModel,
+  sleeper: createSleeperModel,
+  rot: createRotModel,
+  caller: createCallerModel,
+  reflection: createReflectionModel,
+  illusioner: createIllusionerModel,
+  wendigo: createWendigoModel,
+  shuck: createBlackShuckModel,
+  gashadokuro: createGashadokuroModel,
+  llorona: createLaLloronaModel,
+  kuchisake: createKuchisakeModel,
+  domovoi: createDomovoiModel,
+  hungryghost: createHungryGhostModel,
+  banshee: createBansheeModel,
+  krasue: createKrasueModel,
+  jorogumo: createJorogumoModel,
+  kappa: createKappaModel,
+};
+
+/** Variant kinds reuse the parent factory until they have their own model. */
+export function createModelForKind(kind) {
+  const factory = MODEL_FACTORIES[kind] ?? MODEL_FACTORIES[inheritKind(kind)];
+  if (!factory) return createBody(inheritKind(kind), { kind });
+  const model = factory();
+  if (model && kind) model.kind = kind;
+  return model;
+}
 
 export function createRotModel() {
   if (hasTemplate('rot') && (isRiggedTemplate('rot') || isAnimatedTemplate('rot'))) {

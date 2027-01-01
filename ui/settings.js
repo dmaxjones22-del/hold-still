@@ -26,6 +26,7 @@ export const BINDINGS = {
   dropItem: ['Drop selected item', 'KeyX', null],
   handItem: ['Hand item to teammate', 'KeyR', null],
   chat: ['Co-op text ping', 'Enter', null],
+  identify: ['Identify unknown monster', 'KeyI', null],
   pause: ['Pause / game menu', 'KeyP', null],
 };
 const defaultBindings = () => Object.fromEntries(Object.entries(BINDINGS).map(([k, v]) => [k, [v[1], v[2]]]));

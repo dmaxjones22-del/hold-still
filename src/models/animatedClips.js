@@ -1,4 +1,5 @@
 // Game threat state → human-readable animated GLB clip names.
+import { inheritKind, lookupInherited } from '../monsters/families.js';
 import { clipDurationOf, reviveClipName } from '../net/animSync.js';
 
 const GET_UP = 'Revive Get Up';
@@ -106,7 +107,7 @@ const BASIC_SETS = {
   warden: { attack: 'Walk', run: 'Walk', walk: 'Walk', idle: IDLE },
 };
 
-export const fallbackKillClip = (kind) => BASIC_SETS[kind]?.attack ?? 'kill';
+export const fallbackKillClip = (kind) => lookupInherited(BASIC_SETS, kind, null)?.attack ?? 'kill';
 
 function resolveBasicClip(kind, threat) {
   const { attack, run, walk = WALK, idle = IDLE } = BASIC_SETS[kind];
@@ -239,16 +240,17 @@ function resolveBasicClip(kind, threat) {
 }
 
 export function resolveAnimatedMonsterClip(kind, threat) {
+  const look = inheritKind(kind);
   if (threat._playKill && threat._killClipName) {
     return { name: threat._killClipName, once: true, speed: 1 };
   }
-  if (BASIC_SETS[kind]) return resolveBasicClip(kind, threat);
+  if (BASIC_SETS[look]) return resolveBasicClip(look, threat);
   const stun = stunned(threat) ?? snared(threat) ?? frenzy(threat);
   if (stun) return stun;
 
   const st = threat.state;
 
-  switch (kind) {
+  switch (look) {
     case 'watcher':
       if (threat._frozenWatch || threat.watched) return { name: 'Frozen (being watched)' };
       if (st === 'listen' || st === 'peek' || st === 'alert') return { name: NOTICE };

@@ -1,6 +1,7 @@
 import { CHAPTER_COUNT, CHAPTERS, chapterById, isChapterReady, LAST_CHAPTER, CAMPAIGN_FINALE } from './chapters.js';
 import { ACT_CHAPTERS, ACT_MONSTER_IDS, ACT_STRAY_IDS, readyActChapters } from './epilogue.js';
 import { maxedProfileEnabled, unlockAllEnabled } from '../progression/config.js';
+import { unlockedVariantIds } from '../monsters/families.js';
 import { mapRetiredId } from '../monsters/disabledRoster.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
 
@@ -242,6 +243,8 @@ export function freePlayUnlocks(profile, opts = {}) {
     for (const id of snap.missions) missions.add(id);
     for (const id of cleanOptionalUnlocks(profile?.optionalUnlocks)) monsters.add(id);
   }
+  const parentChapterOf = (parent) => CHAPTERS.find((ch) => ch.monster === parent)?.id ?? null;
+  for (const id of unlockedVariantIds(done, { role: 'main', openAll, parentChapterOf })) monsters.add(id);
   return { monsters, missions, mapsOpen: true };
 }
 

@@ -10,6 +10,7 @@ import { LAST_CHAPTER } from '../campaign/limits.js';
 import {
   MAX_CLIP_INDEX, MAX_CLIP_TICKS, readClipState, threatClipCatalog, writeClipState,
 } from './animSync.js';
+import { readRecap, readRecapMap } from '../deathRecap.js';
 
 const FAR = 1000; // metres, well past the edge of any map
 const MONSTER_STATES = new Set([
@@ -403,6 +404,10 @@ export function readSnapshot(raw) {
       supplyNeeded: whole(state.handicap.supplyNeeded, 1, 12, 4),
       dawnSeconds: whole(state.handicap.dawnSeconds, 60, 600, 420),
     } : null,
+    unknown: state.unknown === true,
+    identified: state.identified === true,
+    identifyCorrect: state.identifyCorrect === true,
+    lootPhase: state.lootPhase === true,
     signals: list(state.signals, 12).filter((row) => isObject(row) && isSignalKind(row.kind)).map((row) => ({
       id: whole(row.id, 1, 1e9, 1),
       from: whole(row.from, 0, 2 ** 31),
@@ -439,5 +444,9 @@ export function readResult(raw) {
     title: text(result.title, 80) || 'The round is over',
     note: text(result.note, 300),
     teamTainted: result.teamTainted === true,
+    recap: readRecap(result.recap),
+    recaps: readRecapMap(result.recaps),
+    identifiedUnknown: result.identifiedUnknown === true,
+    unknown: result.unknown === true,
   };
 }
