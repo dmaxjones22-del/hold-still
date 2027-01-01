@@ -24,12 +24,15 @@ import {
   restockBuyItem, restockOpenForRun, restockRefillBattery, restockSlotCount,
 } from '../src/gauntlet/restock.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
+import { dailyPlan } from '../src/daily/day.js';
+import { canScoreDaily, dailyAttemptForToday } from '../src/daily/attempt.js';
+import { deletePhoto, downloadPhotoPng, getPhoto, listPhotos } from '../src/photos/gallery.js';
 import { RunReceived, collectRunReceived, renderItemsReceived } from './itemReceived.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
 
-export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','gauntlet','weekly','saferoom','boards','none'];
+export const SCREENS = ['menu','setup','coop','lobby','loading','hud','pause','settings','howto','profile','auth','results','credits','prep','campaign','briefing','gauntlet','weekly','daily','photos','saferoom','boards','none'];
 const ALIASES = { title:'menu', main:'menu', paused:'pause', end:'results', join:'coop', host:'setup' };
 const TIPS = [
   'Creeping is slow, but your footsteps carry much less far.',
@@ -237,7 +240,7 @@ export class HoldStillUI {
     this.closeModal();
     if (this.screen === 'hud' && name !== 'hud') this.hud.closeChat({ silent:true });
     const sub = ['settings','howto','profile','auth','credits','prep'];
-    if (sub.includes(name) && !sub.includes(this.screen)) this.returnTo = this.screen ?? 'menu';
+    if ((sub.includes(name) || name === 'photos') && !sub.includes(this.screen) && this.screen !== 'photos') this.returnTo = this.screen ?? 'menu';
     if (data.tab) this.tab = data.tab;
     if (data.mode) this.setupMode = data.mode;
     if (data.chapter) this.briefingChapter = data.chapter;
@@ -261,7 +264,8 @@ export class HoldStillUI {
     if (this.modal.childElementCount) { this.closeModal(); return; }
     switch (this.screen) {
       case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
-      case 'setup': case 'coop': case 'campaign': case 'gauntlet': case 'weekly': case 'boards': this.show('menu'); break;
+      case 'photos': this.show(this.returnTo === 'credits' || this.returnTo === 'profile' ? this.returnTo : 'credits'); break;
+      case 'setup': case 'coop': case 'campaign': case 'gauntlet': case 'weekly': case 'daily': case 'boards': this.show('menu'); break;
       case 'briefing': this.show('campaign'); break;
       case 'saferoom': this.emit('gauntlet-save-quit', {}); break;
       case 'pause': this.emit('resume', {}); break;
@@ -419,6 +423,7 @@ export class HoldStillUI {
       ['campaign','Campaign','book'],
       ['gauntlet','Gauntlet','warn'],
       ['weekly','Weekly','credits'],
+      ['daily','Daily','credits'],
       ['solo','Play solo','solo'],
       ['coop','Play co-op','team'],
       ['prep','Prep Room','team'],
@@ -762,6 +767,45 @@ export class HoldStillUI {
       '</div></div>' + this.footer('Top 10: week badge + trophy. No charm rewards.');
   }
 
+  renderDaily() {
+    const plan = dailyPlan();
+    const snap = this.profileSnapshot();
+    const attempt = dailyAttemptForToday(snap.dailyAttempt, plan.date);
+    const scoredOpen = canScoreDaily(snap.dailyAttempt, plan.date);
+    const map = this.catalog.maps.find((m) => m.id === plan.mapId);
+    const monster = this.catalog.monsters.find((m) => m.id === plan.monster);
+    const mission = this.catalog.missions.find((m) => m.id === plan.mode);
+    return this.header('Daily run') +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">' + esc(plan.date) + ' · UTC · seed ' + plan.seed + '</div>' +
+      '<h2>Today’s run</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<p class="lede">Same map, monster, mission and seed for everyone today. One scored attempt pays Marks and XP. Practice runs stay open.</p>' +
+      '<section class="panel coop-card"><div class="eyebrow">Tonight</div>' +
+      '<p><b>' + esc(map?.name ?? plan.mapId) + '</b> · ' + esc(monster?.name ?? plan.monster) + ' · ' + esc(mission?.name ?? plan.mode) + '</p>' +
+      '<p class="muted">' + (scoredOpen ? 'Your scored attempt is still open.' : 'Scored attempt used for today. Practice is still open.') + '</p></section>' +
+      '<div class="setup-bottom panel" style="margin-top:20px">' +
+      btn('start-daily', (scoredOpen ? 'Go in ' : 'Practice ') + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('host-daily', 'Host co-op', 'ghost large') +
+      '</div></div>' + this.footer('Resets at 00:00 UTC. Solo or co-op.');
+  }
+
+  renderPhotos() {
+    const photos = this.galleryPhotos ?? [];
+    const body = photos.length
+      ? '<div class="photo-gallery">' + photos.map((p) =>
+        '<figure class="photo-card">' +
+        '<img src="' + (p.thumb || p.png) + '" alt="">' +
+        '<figcaption><b>' + esc(p.monster || 'Photo') + '</b><small>' + esc(p.mapId || '') + '</small></figcaption>' +
+        '<div class="row">' +
+        '<button type="button" class="btn small" data-photo-download="' + esc(p.id) + '">Download PNG</button>' +
+        '<button type="button" class="btn small ghost" data-photo-delete="' + esc(p.id) + '">Delete</button>' +
+        '</div></figure>').join('') + '</div>'
+      : '<p class="muted">No photos yet. Use the camera on an Evidence mission.</p>';
+    return this.header('Photos') +
+      '<div class="content"><div class="page-heading"><div><div class="eyebrow">Gallery</div><h2>Photos</h2></div>' +
+      btn('back', ico('back') + ' Back','ghost') + '</div>' + body + '</div>' +
+      this.footer('Saved on this device. Download keeps a PNG.');
+  }
+
   saferoomState() {
     const snap = this.profileSnapshot();
     const run = snap.gauntletRun ?? {};
@@ -1008,21 +1052,23 @@ export class HoldStillUI {
     const s = this.selection;
     const snap = this.profileSnapshot();
     const campaignRun = Number(s.campaignChapter) > 0;
+    const dailyRun = !!s.daily;
     const option = (field, entry) => {
       const on = s[field] === entry.id;
-      const locked = campaignRun ? false
+      const locked = dailyRun || (campaignRun ? false
         : field === 'monster' ? !isMonsterUnlocked(snap, entry.id)
-        : field === 'mission' ? !isMissionUnlocked(snap, entry.id) : false;
+        : field === 'mission' ? !isMissionUnlocked(snap, entry.id) : false);
       return '<button type="button" class="choice-card ' + (on ? 'chosen' : '') + (locked ? ' locked' : '') + '" data-pick="' + field + '" data-value="' +
         esc(entry.id) + '" aria-pressed="' + on + '"' + (locked ? ' disabled' : '') + '>' +
         '<span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' + esc(entry.name) + '</b>' +
-        '<small>' + esc(locked ? 'Clear the campaign chapter to unlock' : (entry.description ?? entry.blurb ?? '')) + '</small></span></button>';
+        '<small>' + esc(dailyRun ? 'Fixed for today’s daily run' : (locked ? 'Clear the campaign chapter to unlock' : (entry.description ?? entry.blurb ?? ''))) + '</small></span></button>';
     };
     return this.header(hosting ? 'Co-op / Host a room' : 'Solo / Prepare to go in') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">' + (hosting ? 'Online co-op · 2–4 survivors' : 'Single player') + '</div>' +
-      '<h2>' + (hosting ? 'Host a room' : 'Choose your descent') + '</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<h2>' + (dailyRun ? (hosting ? 'Host today’s daily run' : 'Today’s daily run') : (hosting ? 'Host a room' : 'Choose your descent')) + '</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      (dailyRun ? '<p class="lede">Same map, monster, mission and seed for everyone today.</p>' : '') +
       '<div class="setup-grid"><section class="setup-maps"><h3 class="section-title"><span>01</span> Map</h3><div class="map-grid">' +
-      this.catalog.maps.map((m) => '<button type="button" class="map-card ' + (m.id === s.map ? 'chosen' : '') + '" data-pick="map" data-value="' + esc(m.id) + '" aria-pressed="' + (m.id === s.map) + '">' +
+      this.catalog.maps.map((m) => '<button type="button" class="map-card ' + (m.id === s.map ? 'chosen' : '') + (dailyRun ? ' locked' : '') + '" data-pick="map" data-value="' + esc(m.id) + '" aria-pressed="' + (m.id === s.map) + '"' + (dailyRun ? ' disabled' : '') + '>' +
         '<span class="map-thumb">' + this.image(m.id) + '<span class="map-check">' + ico('check') + '</span></span><span class="map-name">' + esc(m.name) + '</span></button>').join('') +
       '</div><p class="map-description">' + esc(this.map().description ?? '') + '</p></section>' +
       '<section class="setup-monsters"><h3 class="section-title"><span>02</span> What’s down there</h3><div class="choice-list">' +
@@ -1111,8 +1157,8 @@ export class HoldStillUI {
       '</div><div class="lobby-right"><section class="panel lobby-run"><div class="lobby-map-image">' + this.image(s.map) +
       '<div><span class="eyebrow">' + (isHost ? 'Your run' : 'Host’s run') + '</span><h3>' + esc(this.map(s).name) + '</h3></div></div>' +
       '<div class="lobby-fields"><label class="field"><span>Map ' + ico('lock') + '</span>' + select('map',this.catalog.maps,true) + '</label>' +
-      '<label class="field"><span>Monster</span>' + select('monster',this.catalog.monsters,!isHost) + '</label>' +
-      '<label class="field"><span>Mission</span>' + select('mission',this.catalog.missions,!isHost) + '</label></div>' +
+      '<label class="field"><span>Monster</span>' + select('monster',this.catalog.monsters,!isHost || !!s.daily) + '</label>' +
+      '<label class="field"><span>Mission</span>' + select('mission',this.catalog.missions,!isHost || !!s.daily) + '</label></div>' +
       '<div class="lobby-descriptions"><p><b>' + esc(this.monster(s).name) + '.</b> ' + esc(this.monster(s).description ?? this.monster(s).blurb ?? '') + '</p>' +
       '<p><b>' + esc(this.mission(s).name) + '.</b> ' + esc(this.mission(s).description ?? this.mission(s).blurb ?? '') + '</p></div></section>' +
       this.perkCards({
@@ -1135,7 +1181,9 @@ export class HoldStillUI {
       (!partyCheck.solo && !partyOk
         ? ('Waiting for ' + (partyCheck.missing.map((p) => esc(p.name)).join(', ') || 'the original party') +
           (partyCheck.extra.length ? '. Extra players cannot take their place.' : '. Nobody new can take their place.'))
-        : ('The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission. The host cannot start until everyone is ready.' : 'The host chooses the run. Everyone must ready up before the host can start.')))
+        : (s.daily
+          ? 'Daily run: map, monster, mission and seed stay fixed for everyone today.'
+          : ('The map is fixed for this room. ' + (isHost ? 'You can still change the monster and mission. The host cannot start until everyone is ready.' : 'The host chooses the run. Everyone must ready up before the host can start.'))))
       + '</span></p>' +
       btn('lobby-ready', mineReady ? 'Unready' : 'Ready', mineReady ? 'ghost large' : 'primary large') +
       (isHost ? btn('start-coop','Start run ' + ico('arrow'),'primary large', allReady ? 'data-autofocus' : 'disabled') : '<div class="waiting"><span class="pulse"></span>' + (allReady ? 'Waiting for the host to start' : 'Waiting for everyone to ready up') + '</div>') +
@@ -1223,7 +1271,7 @@ export class HoldStillUI {
   renderProfile() {
     const snap = this.profileSnapshot();
     const tab = this.profileTab;
-    const tabs = [['perks','Perks'],['charms','Charms'],['stash','Stash'],['challenges','Challenges'],['stats','Stats']];
+    const tabs = [['perks','Perks'],['charms','Charms'],['stash','Stash'],['challenges','Challenges'],['stats','Stats'],['photos','Photos']];
     const tabNav = '<nav class="profile-tabs" aria-label="Profile sections">' +
       tabs.map(([id, label]) => '<button type="button" class="text-link ' + (tab === id ? 'active' : '') + '" data-profile-tab="' + id + '">' + esc(label) + '</button>').join('') +
       '</nav>';
@@ -1257,6 +1305,15 @@ export class HoldStillUI {
           (ok ? 'Complete' : 'One-time · +' + ch.marks + ' Marks') + '</small></span></span>' +
           (ok ? '<span class="badge">Done</span>' : '') + '</div>';
       }).join('') + '</div>';
+    } else if (tab === 'photos') {
+      const photos = this.galleryPhotos ?? [];
+      body = photos.length
+        ? '<div class="photo-gallery">' + photos.map((p) =>
+          '<figure class="photo-card"><img src="' + (p.thumb || p.png) + '" alt="">' +
+          '<figcaption><b>' + esc(p.monster || 'Photo') + '</b></figcaption>' +
+          '<button type="button" class="btn small" data-photo-download="' + esc(p.id) + '">Download PNG</button></figure>').join('') + '</div>'
+        : '<p class="muted">No photos yet.</p><button type="button" class="btn" data-action="photos">Open gallery</button>';
+      if (!this.galleryPhotos) void this.loadGallery();
     } else if (tab === 'stash') {
       body = '<div class="item-guide shop-grid">' + Object.entries(SHOP_ITEMS).filter(([id]) => itemInPlay(id)).map(([id, spec]) => {
         const label = this.catalog.items[id]?.label ?? id;
@@ -1528,6 +1585,14 @@ export class HoldStillUI {
     if (el.dataset.loadoutItem) { this.chooseLoadoutItem(el.dataset.loadoutItem); return; }
     if (el.dataset.loadoutRemove != null) { this.removeLoadoutSlot(Number(el.dataset.loadoutRemove)); return; }
     if (el.dataset.profileTab) { this.profileTab = el.dataset.profileTab; this.render(); return; }
+    if (el.dataset.photoDownload) {
+      void getPhoto(el.dataset.photoDownload).then((photo) => { if (photo) downloadPhotoPng(photo); });
+      return;
+    }
+    if (el.dataset.photoDelete) {
+      void deletePhoto(el.dataset.photoDelete).then(() => this.loadGallery());
+      return;
+    }
     if (el.dataset.authMode) { this.authMode = el.dataset.authMode; this.authError = ''; this.render(); return; }
     if (el.dataset.buyPerk) { this.emit('profile-buy-perk', { perkId: el.dataset.buyPerk }); return; }
     if (el.dataset.saferoomBuy) { this.restockSaferoomItem(el.dataset.saferoomBuy); return; }
@@ -1610,7 +1675,7 @@ export class HoldStillUI {
       return;
     }
     if (el.dataset.pick) {
-      if (Number(this.selection.campaignChapter) > 0) return;
+      if (Number(this.selection.campaignChapter) > 0 || this.selection.daily) return;
       const field = el.dataset.pick, value = el.dataset.value;
       const nameInput = this.view.querySelector('#hs-host-name');
       if (nameInput) this.settings.set('playerName', nameInput.value);
@@ -1627,13 +1692,15 @@ export class HoldStillUI {
       case 'campaign': this.show('campaign'); break;
       case 'gauntlet': this.show('gauntlet'); break;
       case 'weekly': this.show('weekly'); break;
+      case 'daily': this.show('daily'); break;
+      case 'photos': this.show('photos'); void this.loadGallery(); break;
       case 'boards': this.show('boards'); break;
       case 'board-solo': this.boardKind = 'solo'; this.render(); break;
       case 'board-duo': this.boardKind = 'duo'; this.render(); break;
       case 'board-squad': this.boardKind = 'squad'; this.render(); break;
       case 'start-gauntlet': {
         this.profile?.saveGauntletRun?.(null);
-        Object.assign(this.selection, { gauntlet: true, weekly: false, freshGauntlet: true, campaignChapter: 0 });
+        Object.assign(this.selection, { gauntlet: true, weekly: false, daily: false, freshGauntlet: true, campaignChapter: 0 });
         this.emit('solo', { ...this.selection });
         break;
       }
@@ -1663,8 +1730,26 @@ export class HoldStillUI {
       case 'gauntlet-save-quit': this.emit('gauntlet-save-quit', {}); break;
       case 'start-weekly': {
         this.profile?.saveGauntletRun?.(null);
-        Object.assign(this.selection, { gauntlet: true, weekly: true, campaignChapter: 0 });
+        Object.assign(this.selection, { gauntlet: true, weekly: true, daily: false, campaignChapter: 0 });
         this.emit('solo', { ...this.selection });
+        break;
+      }
+      case 'start-daily': {
+        const plan = dailyPlan();
+        Object.assign(this.selection, {
+          daily: true, gauntlet: false, weekly: false, campaignChapter: 0,
+          map: plan.mapId, monster: plan.monster, mission: plan.mode, mapSeed: plan.seed,
+        });
+        this.emit('solo', { ...this.selection });
+        break;
+      }
+      case 'host-daily': {
+        const plan = dailyPlan();
+        Object.assign(this.selection, {
+          daily: true, gauntlet: false, weekly: false, campaignChapter: 0,
+          map: plan.mapId, monster: plan.monster, mission: plan.mode, mapSeed: plan.seed,
+        });
+        this.show('setup', { mode: 'host' });
         break;
       }
       case 'gauntlet-continue':
@@ -1678,7 +1763,7 @@ export class HoldStillUI {
         this.show('briefing', { chapter: this.briefingChapter });
         break;
       }
-      case 'solo': this.show('setup',{mode:'solo'}); this.selection.campaignChapter = 0; break;
+      case 'solo': this.show('setup',{mode:'solo'}); this.selection.campaignChapter = 0; this.selection.daily = false; break;
       case 'host': this.show('setup',{mode:'host'}); break;
       case 'coop': this.show('coop'); break;
       case 'profile': this.show('profile'); break;
@@ -1759,6 +1844,15 @@ export class HoldStillUI {
         break;
       default: this.emit(action,{});
     }
+  }
+
+  async loadGallery() {
+    try {
+      this.galleryPhotos = await listPhotos();
+    } catch {
+      this.galleryPhotos = [];
+    }
+    if (this.screen === 'photos' || this.screen === 'profile' || this.screen === 'credits') this.render();
   }
 
   setPending(on) {

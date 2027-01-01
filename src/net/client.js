@@ -153,8 +153,8 @@ export class NetClient {
     this.ws.send(raw);
   }
 
-  create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet }) {
-    this.send('create', { name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet });
+  create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet, daily, dailyDate }) {
+    this.send('create', { name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet, daily, dailyDate });
   }
 
   join({ code, name }) {

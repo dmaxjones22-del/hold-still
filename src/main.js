@@ -25,6 +25,9 @@ import {
 } from './gauntlet/run.js';
 import { SAFE_ROOM_SECONDS } from './gauntlet/config.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
+import { dailyPlan, utcDateKey } from './daily/day.js';
+import { grabFrame } from './photos/capture.js';
+import { savePhoto } from './photos/gallery.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -69,7 +72,7 @@ const PENDING_KEY = 'holdStill.ui.pending';
 const CONNECT_MS = 10_000;
 const SLOW_MS = 3000;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -94,6 +97,13 @@ const menuModelsReady = ensureMenuMonster().catch((error) => {
 const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
 Object.assign(ui.catalog, { monsters: ROSTER.map(describe), missions: MISSIONS.map(describe) });
 ui.setSelection({ map: HERE, monster: playMonsterId(), mission: chosenMission() });
+if (new URLSearchParams(location.search).has('daily')) {
+  const plan = dailyPlan();
+  ui.setSelection({
+    daily: true, gauntlet: false, weekly: false, campaignChapter: 0,
+    map: plan.mapId, monster: plan.monster, mission: plan.mode, mapSeed: plan.seed,
+  });
+}
 
 installCaptions(ui, game, { monsterSounds: Sounds, survivorSounds: SurvivorSounds });
 
@@ -281,11 +291,14 @@ ui.on('selection', (selection) => { useSelection(selection); });
 
 /** Loads the picked map if it isn't this one, to carry on with `action` there. */
 function loadPickedMap(selection, action) {
-  if (selection.map === HERE) return false;
+  const seed = layoutSeedFor(selection.map, selection.mapSeed);
+  const hereSeed = layoutSeedFor(HERE);
+  if (selection.map === HERE && seed === hereSeed) return false;
   try {
     sessionStorage.setItem(PENDING_KEY, JSON.stringify({
       action, name: selection.name, campaignChapter: selection.campaignChapter || 0,
-      gauntlet: !!selection.gauntlet, weekly: !!selection.weekly,
+      gauntlet: !!selection.gauntlet, weekly: !!selection.weekly, daily: !!selection.daily,
+      mapSeed: seed,
     }));
   } catch { /* the menu opens instead */ }
   const url = settingsUrl(selection);
@@ -309,10 +322,11 @@ function layoutSeedFor(mapId, raw = new URLSearchParams(location.search).get('se
   return resolveLayoutSeed(mapId, raw);
 }
 
-function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter }) {
+function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter, daily }) {
   const url = new URL('/play/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
   const seed = layoutSeedFor(map || HERE, mapSeed);
+  if (daily) url.searchParams.set('daily', '1');
   if (seed) url.searchParams.set('seed', String(seed));
   if (monster && monster !== 'watcher') url.searchParams.set('monster', monster);
   if (mission && mission !== 'fuses') url.searchParams.set('mode', mission);
@@ -419,6 +433,23 @@ ui.on('screen', ({ screen }) => {
   if (screen === 'coop' || (screen === 'setup' && ui.setupMode === 'host')) wakeServer();
 });
 
+async function finishPhotoCapture() {
+  if (!game.pendingPhoto) return;
+  game.pendingPhoto = false;
+  const frame = grabFrame(renderer);
+  if (!frame.png) return;
+  try {
+    await savePhoto({
+      png: frame.png,
+      thumb: frame.thumb,
+      mapId: game.level?.map?.id ?? '',
+      monster: game.monster?.kind ?? '',
+      mission: game.objectives?.mission ?? '',
+    });
+    game.hud.say('Photo saved to your gallery.', 2.4);
+  } catch { /* gallery can be blocked */ }
+}
+
 function persistCoopSession() {
   if (!coop.active || !coop.net.session?.token || switchingMap) return;
   const inRound = game.mode === 'playing';
@@ -495,6 +526,24 @@ function toMainMenu() {
   ui.show('menu');
 }
 
+function bindDailyFromSelection() {
+  const daily = !!ui.selection.daily;
+  game.daily = daily;
+  game.dailyPlan = daily ? dailyPlan() : null;
+  if (!daily) return;
+  const plan = game.dailyPlan;
+  ui.setSelection({
+    map: plan.mapId,
+    monster: plan.monster,
+    mission: plan.mode,
+    mapSeed: plan.seed,
+    daily: true,
+    gauntlet: false,
+    weekly: false,
+    campaignChapter: 0,
+  });
+}
+
 function bindGauntletFromSelection() {
   const store = ui.profile ?? window.holdStillProfile;
   const weekly = !!ui.selection.weekly;
@@ -539,6 +588,7 @@ function bindGauntletFromSelection() {
 function playSolo() {
   if (game.coop?.active) return;
   game.coop = null; // the room has gone, so play on alone
+  bindDailyFromSelection();
   bindGauntletFromSelection();
   useSelection(ui.selection);
   game.campaignChapter = Number(ui.selection.campaignChapter) || 0;
@@ -548,6 +598,7 @@ function playSolo() {
 }
 
 function hostRoom({ name, map, monster, mission, campaignChapter }) {
+  bindDailyFromSelection();
   bindGauntletFromSelection();
   ui.clearChat();
   const wildcardMax = ui.settings.values.wildcardMax ?? 1;
@@ -557,10 +608,12 @@ function hostRoom({ name, map, monster, mission, campaignChapter }) {
     ? saved.party
     : null;
   connect(() => coop.hostGame({
-    name, map, monster, mission, wildcardMax, wildcardChance, mapSeed: layoutSeedFor(map),
+    name, map, monster, mission, wildcardMax, wildcardChance, mapSeed: ui.selection.mapSeed || layoutSeedFor(map),
     campaignChapter: campaignChapter || 0,
     gauntletParty: resumeParty,
     gauntlet: gauntletRoomSettings(game.gauntletRun),
+    daily: !!ui.selection.daily,
+    dailyDate: ui.selection.daily ? (game.dailyPlan?.date ?? utcDateKey()) : null,
   }));
 }
 
@@ -657,6 +710,7 @@ ui.setHandlers({
   },
   'change-run'() {
     toMainMenu();
+    ui.selection.daily = false;
     ui.show('setup', { mode: 'solo' });
   },
   'return-lobby'() {
@@ -709,6 +763,9 @@ coop.onStarted = async (msg) => {
   game.coop = coop;
   coop.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
   bindGauntletFromCoopSettings(msg.settings);
+  game.daily = !!msg.settings?.daily;
+  game.dailyPlan = game.daily ? dailyPlan(msg.settings.dailyDate || utcDateKey()) : null;
+  ui.selection.daily = !!game.daily;
   persistCoopSession();
   await play();
 };
@@ -756,6 +813,13 @@ if (saved) {
   if (pending.gauntlet || pending.weekly) {
     ui.setSelection({ gauntlet: !!pending.gauntlet, weekly: !!pending.weekly, campaignChapter: 0 });
   }
+  if (pending.daily) {
+    const plan = dailyPlan();
+    ui.setSelection({
+      daily: true, gauntlet: false, weekly: false, campaignChapter: 0,
+      map: plan.mapId, monster: plan.monster, mission: plan.mode, mapSeed: plan.seed,
+    });
+  }
   ui.show('setup', { mode: pending.action });
   if (pending.action === 'host') {
     ui.setPending(true);
@@ -785,6 +849,7 @@ renderer.setAnimationLoop((now) => {
     countedFrom = now;
   }
   post.render(game.scene, game.camera, game.time, game.look, ui.screen === 'hud' && game.heldView.visible ? game.heldView : null);
+  if (game.pendingPhoto) void finishPhotoCapture();
 });
 
 // A hidden tab gets no animation frames, and its own timers slow to a crawl. A worker's timer keeps its pace, so a

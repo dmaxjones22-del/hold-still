@@ -394,6 +394,10 @@ export class RoomHub {
         campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
         gauntletParty: cleanGauntletParty(msg.gauntletParty),
         gauntlet: gauntletRoomSettings(msg.gauntlet),
+        daily: !!msg.daily,
+        dailyDate: !!msg.daily && typeof msg.dailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(msg.dailyDate)
+          ? msg.dailyDate
+          : null,
       },
       players: [this.#newPlayer(conn, token)],
       version: 1,
@@ -591,19 +595,22 @@ export class RoomHub {
       if (room.hostId !== conn.playerId) return { room, out };
       if (msg.type === 'setSettings' && room.phase === 'lobby') {
         const { map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter } = room.settings;
+        const daily = !!room.settings.daily;
         room.settings = {
-          map: cleanSetting(msg.map, map),
-          mapSeed: (() => {
+          map: daily ? map : cleanSetting(msg.map, map),
+          mapSeed: daily ? (mapSeed ?? null) : (() => {
             const n = cleanInt(msg.mapSeed, mapSeed ?? 0, 0, 1e9);
             return n >= 1 ? n : null;
           })(),
-          monster: cleanSetting(msg.monster, monster),
-          mission: cleanSetting(msg.mission, mission),
+          monster: daily ? monster : cleanSetting(msg.monster, monster),
+          mission: daily ? mission : cleanSetting(msg.mission, mission),
           wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
-          campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
+          campaignChapter: daily ? 0 : cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
           gauntletParty: room.settings.gauntletParty ?? [],
           gauntlet: room.settings.gauntlet ?? null,
+          daily,
+          dailyDate: room.settings.dailyDate ?? null,
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {

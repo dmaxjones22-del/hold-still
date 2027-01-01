@@ -24,6 +24,7 @@ import { CHAPTER_COUNT, campaignUnion, cleanCampaignProgress, cleanCompletedChap
 import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
 import { LEGACY_GAUNTLET_IDS, reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
 import { emptyCampaignRewards, reconcileCampaignRewards, sanitizeCampaignRewards, cleanCampaignRewards } from '../campaign/rewards.js';
+import { cleanDailyAttempt } from '../daily/attempt.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -54,6 +55,7 @@ function defaultProfile() {
     gauntletRun: null,
     weeklyBadges: [],
     weeklyTrophies: [],
+    dailyAttempt: { date: '', scored: false, practice: 0 },
     stats: {
       runs: 0,
       escapes: 0,
@@ -168,6 +170,7 @@ export function migrateProfile(raw) {
   p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: levelFromTotalXp(p.xp) }, p.equippedCosmetics);
   p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
   p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
+  p.dailyAttempt = cleanDailyAttempt(p.dailyAttempt);
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -219,6 +222,7 @@ export function keepStoredProgress(incoming, stored) {
   next.gauntletRun = real.gauntletRun;
   next.weeklyBadges = real.weeklyBadges;
   next.weeklyTrophies = real.weeklyTrophies;
+  next.dailyAttempt = real.dailyAttempt;
   return next;
 }
 
@@ -290,6 +294,18 @@ export function mergeProfiles(local, remote) {
     }),
     weeklyBadges: [...new Set([...(a.weeklyBadges ?? []), ...(b.weeklyBadges ?? [])])],
     weeklyTrophies: [...new Set([...(a.weeklyTrophies ?? []), ...(b.weeklyTrophies ?? [])])],
+    dailyAttempt: (() => {
+      const left = cleanDailyAttempt(a.dailyAttempt);
+      const right = cleanDailyAttempt(b.dailyAttempt);
+      if (left.date && left.date === right.date) {
+        return {
+          date: left.date,
+          scored: left.scored || right.scored,
+          practice: Math.max(left.practice, right.practice),
+        };
+      }
+      return (left.date || '') >= (right.date || '') ? left : right;
+    })(),
     gauntletRun: persistableGauntletSave(a.gauntletRun) ?? persistableGauntletSave(b.gauntletRun),
     stats,
   });
@@ -448,6 +464,13 @@ export class ProfileStore {
     progress[track] = cleanCompletedChapters([...(progress[track] ?? []), id]);
     d.campaignProgress = progress;
     d.completedChapters = campaignUnion({ ...d, campaignProgress: progress });
+    this.save(d, { asStored: true });
+    return this.get();
+  }
+
+  saveDailyAttempt(attempt) {
+    const d = this.stored();
+    d.dailyAttempt = cleanDailyAttempt(attempt);
     this.save(d, { asStored: true });
     return this.get();
   }
