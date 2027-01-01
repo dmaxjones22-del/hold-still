@@ -1,6 +1,8 @@
-import { CHAPTER_COUNT, CHAPTERS, chapterById } from './chapters.js';
+import { CHAPTER_COUNT, CHAPTERS, chapterById, isChapterReady, LAST_CHAPTER, CAMPAIGN_FINALE } from './chapters.js';
+import { ACT_CHAPTERS, ACT_MONSTER_IDS, ACT_STRAY_IDS, readyActChapters } from './epilogue.js';
 import { maxedProfileEnabled, unlockAllEnabled } from '../progression/config.js';
 import { mapRetiredId } from '../monsters/disabledRoster.js';
+import { WILDCARD_POOL } from '../monsters/wildcard.js';
 
 /** Chapter table before the roster trim / reorder. Used once to snapshot Free Play unlocks. */
 export const LEGACY_CHAPTER_UNLOCKS = Object.freeze([
@@ -100,18 +102,33 @@ export function migrateRetiredGauntletRun(run) {
   };
 }
 
-export { CHAPTER_COUNT, CHAPTERS, chapterById };
+export { CHAPTER_COUNT, CHAPTERS, chapterById, LAST_CHAPTER, CAMPAIGN_FINALE, isChapterReady };
+export { ACT_CHAPTERS, readyActChapters };
 
 export function cleanCompletedChapters(src) {
   const out = [];
   const seen = new Set();
   for (const raw of Array.isArray(src) ? src : []) {
     const n = Math.floor(Number(raw));
-    if (!Number.isInteger(n) || n < 1 || n > CHAPTER_COUNT || seen.has(n)) continue;
+    if (!Number.isInteger(n) || n < 1 || n > LAST_CHAPTER || seen.has(n)) continue;
     seen.add(n);
     out.push(n);
   }
   out.sort((a, b) => a - b);
+  return out;
+}
+
+export function cleanOptionalUnlocks(src) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(src) ? src : []) {
+    if (typeof raw !== 'string') continue;
+    const id = raw.trim().slice(0, 32);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 32) break;
+  }
   return out;
 }
 
@@ -149,25 +166,53 @@ export function campaignUnion(profile) {
 export function campaignCompletion(profile) {
   const progress = cleanCampaignProgress(profile?.campaignProgress, profile?.completedChapters);
   return {
-    solo: progress.solo.includes(CHAPTER_COUNT),
-    coop: progress.coop.includes(CHAPTER_COUNT),
+    solo: progress.solo.includes(CAMPAIGN_FINALE),
+    coop: progress.coop.includes(CAMPAIGN_FINALE),
     soloChapters: progress.solo,
     coopChapters: progress.coop,
   };
 }
 
+/** Clearing chapter 20 in either mode opens Nell's List in both modes. */
+export function isActOpen(profile, opts = {}) {
+  if (isCampaignUnlocked(profile, opts)) return true;
+  return campaignUnion(profile).includes(CAMPAIGN_FINALE);
+}
+
+function previousReadyActId(id) {
+  const ready = readyActChapters();
+  const idx = ready.findIndex((ch) => ch.id === id);
+  if (idx <= 0) return CAMPAIGN_FINALE;
+  return ready[idx - 1].id;
+}
+
 export function isChapterUnlocked(profile, id, opts = {}) {
   const n = Math.floor(Number(id));
-  if (n < 1 || n > CHAPTER_COUNT) return false;
+  if (n < 1 || n > LAST_CHAPTER) return false;
+  if (!isChapterReady(n)) return false;
   if (isCampaignUnlocked(profile, opts)) return true;
   if (n === 1) return true;
+  if (n <= CHAPTER_COUNT) {
+    const mode = opts.mode === 'coop' ? 'coop' : opts.mode === 'solo' ? 'solo' : null;
+    const done = new Set(mode ? campaignChaptersFor(profile, mode) : campaignUnion(profile));
+    return done.has(n) || done.has(n - 1);
+  }
+  if (!isActOpen(profile, opts)) return false;
+  const prev = previousReadyActId(n);
+  if (prev === CAMPAIGN_FINALE) return true;
   const mode = opts.mode === 'coop' ? 'coop' : opts.mode === 'solo' ? 'solo' : null;
   const done = new Set(mode ? campaignChaptersFor(profile, mode) : campaignUnion(profile));
-  return done.has(n) || done.has(n - 1);
+  return done.has(n) || done.has(prev);
 }
 
 export function markChapterComplete(completed, id) {
   return cleanCompletedChapters([...(completed ?? []), id]);
+}
+
+function addChapterUnlocks(monsters, missions, ch) {
+  if (ch.introduces) monsters.add(ch.introduces);
+  else if (ch.monster) monsters.add(ch.monster);
+  if (ch.mission) missions.add(ch.mission);
 }
 
 export function freePlayUnlocks(profile, opts = {}) {
@@ -175,16 +220,19 @@ export function freePlayUnlocks(profile, opts = {}) {
   const done = new Set(campaignUnion(profile));
   const monsters = new Set();
   const missions = new Set();
+  const chapterRows = [...CHAPTERS, ...ACT_CHAPTERS];
   if (openAll) {
-    for (const ch of CHAPTERS) {
-      monsters.add(ch.monster);
-      missions.add(ch.mission);
-    }
+    for (const ch of chapterRows) addChapterUnlocks(monsters, missions, ch);
+    for (const id of ACT_MONSTER_IDS) monsters.add(id);
   } else {
     for (const ch of CHAPTERS) {
       if (!done.has(ch.id)) continue;
       monsters.add(ch.monster);
       missions.add(ch.mission);
+    }
+    for (const ch of ACT_CHAPTERS) {
+      if (!done.has(ch.id)) continue;
+      addChapterUnlocks(monsters, missions, ch);
     }
     const snap = cleanFreePlayUnlockSnapshot(profile?.freePlayUnlockSnapshot);
     for (const id of snap.monsters) {
@@ -192,6 +240,7 @@ export function freePlayUnlocks(profile, opts = {}) {
       monsters.add(mapRetiredId(id));
     }
     for (const id of snap.missions) missions.add(id);
+    for (const id of cleanOptionalUnlocks(profile?.optionalUnlocks)) monsters.add(id);
   }
   return { monsters, missions, mapsOpen: true };
 }
@@ -202,6 +251,28 @@ export function isMonsterUnlocked(profile, monsterId, opts = {}) {
 
 export function isMissionUnlocked(profile, missionId, opts = {}) {
   return freePlayUnlocks(profile, opts).missions.has(missionId);
+}
+
+/** Shared check: new act Strays stay out of free play until the act chapter or a replay unlock. */
+export function isStrayUnlocked(profile, strayId, opts = {}) {
+  if (!ACT_STRAY_IDS.includes(strayId)) return true;
+  if (isCampaignUnlocked(profile, opts)) return true;
+  return freePlayUnlocks(profile, opts).monsters.has(strayId);
+}
+
+export function unlockedStrayPool(profile, opts = {}) {
+  return WILDCARD_POOL.filter((id) => isStrayUnlocked(profile, id, opts));
+}
+
+/** True when a replay (or other optional route) already discovered this monster. */
+export function metMonsterBeforeChapter(profile, chapter, opts = {}) {
+  const id = chapter?.introduces;
+  if (!id) return false;
+  const optional = new Set(cleanOptionalUnlocks(profile?.optionalUnlocks));
+  if (optional.has(id)) return true;
+  const done = new Set(campaignUnion(profile));
+  if (chapter?.id && done.has(chapter.id)) return false;
+  return isMonsterUnlocked(profile, id, opts);
 }
 
 /** Team escape (anyone got out) counts for every starter, including the dead. */

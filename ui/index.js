@@ -16,7 +16,7 @@ import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS, equipCosmetic
 import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
-import { CHAPTERS, chapterById, campaignCompletion, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
+import { CHAPTERS, chapterById, campaignCompletion, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked, isActOpen, readyActChapters, metMonsterBeforeChapter } from '../src/campaign/progress.js';
 import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import {
@@ -719,12 +719,31 @@ export class HoldStillUI {
         (unlocked ? '' : 'disabled ') + '><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' +
         ch.id + '. ' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + ' · ' + soloStatus + ' · ' + coopStatus + boss + '</small></span></button>';
     }).join('');
+    const actOpen = isActOpen(snap);
+    const actCards = readyActChapters().map((ch) => {
+      const soloOpen = isChapterUnlocked(snap, ch.id, { mode: 'solo' });
+      const coopOpen = isChapterUnlocked(snap, ch.id, { mode: 'coop' });
+      const unlocked = actOpen && (soloOpen || coopOpen);
+      const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
+      const mission = this.catalog.missions.find((m) => m.id === ch.mission);
+      const soloStatus = !soloOpen ? 'Solo locked' : (soloDone.has(ch.id) ? 'Solo cleared' : 'Solo open');
+      const coopStatus = !coopOpen ? 'Co-op locked' : (coopDone.has(ch.id) ? 'Co-op cleared' : 'Co-op open');
+      return '<button type="button" class="choice-card chapter-card ' + (unlocked ? '' : 'locked') + (soloDone.has(ch.id) || coopDone.has(ch.id) ? ' chosen' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
+        (unlocked ? '' : 'disabled ') + '><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' +
+        ch.id + '. ' + esc(ch.title) + '</b><small>' + esc(monster?.name ?? ch.monster) + ' · ' + esc(mission?.name ?? ch.mission) + ' · ' + soloStatus + ' · ' + coopStatus + '</small></span></button>';
+    }).join('');
+    const actBlock = '<div class="page-heading" style="margin-top:28px"><div><div class="eyebrow">Optional · Nell\'s List</div>' +
+      '<h2>Nell\'s List</h2></div></div>' +
+      (actOpen
+        ? '<p class="lede small-lede">Nell\'s list is not finished. These nights are optional and do not change the campaign ending, Gauntlet, or campaign rewards. Nell speaks only through the briefings.</p>' +
+          (actCards ? '<div class="choice-list chapter-list">' + actCards + '</div>' : '<p class="muted">No list chapters are ready yet.</p>')
+        : '<p class="lede small-lede">Locked until you clear campaign chapter 20 in solo or co-op. Opening the list in one mode opens it in both.</p>');
     return this.header('Campaign') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">Main campaign · 20 chapters</div>' +
       '<h2>Find Nell</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
       '<p class="lede small-lede">Clear a chapter to unlock its monster, mode and the next night. Fail and retry. Chapters 10, 15 and 20 are boss nights. Solo and co-op progress are tracked separately.</p>' +
       '<p class="muted">Solo campaign: ' + (completion.solo ? 'complete' : 'in progress') + ' · Co-op campaign: ' + (completion.coop ? 'complete' : 'in progress') + '</p>' +
-      '<div class="choice-list chapter-list">' + cards + '</div></div></div>' +
+      '<div class="choice-list chapter-list">' + cards + '</div>' + actBlock + '</div></div>' +
       this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
   }
 
@@ -999,10 +1018,13 @@ export class HoldStillUI {
     const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
     const mission = this.catalog.missions.find((m) => m.id === ch.mission);
     const map = this.catalog.maps.find((m) => m.id === ch.mapId);
+    const heading = ch.act ? ch.title : (monster?.name ?? ch.monster);
+    const metBefore = ch.act && metMonsterBeforeChapter(snap, ch);
     return this.header('Chapter ' + ch.id) +
-      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Briefing</div>' +
-      '<h2>' + esc(monster?.name ?? ch.monster) + '</h2></div>' + btn('back', ico('back') + ' Chapters','ghost') + '</div>' +
+      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">' + (ch.act ? 'Nell\'s List' : 'Briefing') + '</div>' +
+      '<h2>' + esc(heading) + '</h2></div>' + btn('back', ico('back') + ' Chapters','ghost') + '</div>' +
       '<p class="lede">' + esc(ch.story) + '</p>' +
+      (metBefore ? '<p class="muted">You\'ve met this one before.</p>' : '') +
       '<section class="panel coop-card"><div class="eyebrow">Tonight</div>' +
       '<p><b>' + esc(mission?.name ?? ch.mission) + '</b>' + (ch.boss ? ' · Boss' : '') + ' · ' + esc(map?.name ?? ch.mapId) + '</p>' +
       '<p class="muted">' + esc(ch.mapBlurb) + '</p>' +
@@ -1704,14 +1726,14 @@ export class HoldStillUI {
       case 'start-solo': this.emit('solo',{...this.selection, campaignChapter: 0}); break;
       case 'start-campaign': {
         const ch = chapterById(this.briefingChapter);
-        if (!ch) break;
+        if (!ch || !isChapterUnlocked(this.profileSnapshot(), ch.id, { mode: 'solo' })) break;
         Object.assign(this.selection, { campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
         this.emit('solo', { ...this.selection });
         break;
       }
       case 'host-campaign': {
         const ch = chapterById(this.briefingChapter);
-        if (!ch) break;
+        if (!ch || !isChapterUnlocked(this.profileSnapshot(), ch.id, { mode: 'coop' })) break;
         Object.assign(this.selection, { campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
         this.show('setup', { mode: 'host' });
         this.setSelection({ campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });

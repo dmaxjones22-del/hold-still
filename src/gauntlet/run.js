@@ -1,4 +1,4 @@
-import { CHAPTER_COUNT } from '../campaign/chapters.js';
+import { CAMPAIGN_FINALE } from '../campaign/chapters.js';
 import { campaignUnion } from '../campaign/progress.js';
 import { maxedProfileEnabled, unlockAllEnabled } from '../progression/config.js';
 import { boardForPlayers, GAUNTLET_CONQUEROR, GAUNTLET_LEVELS } from './config.js';
@@ -9,7 +9,7 @@ export function isGauntletUnlocked(profile, opts = {}) {
   const maxed = opts.maxed ?? maxedProfileEnabled();
   if (unlockAll || maxed) return true;
   const done = new Set(campaignUnion(profile));
-  return done.has(CHAPTER_COUNT);
+  return done.has(CAMPAIGN_FINALE);
 }
 
 export function emptyGauntletStats() {

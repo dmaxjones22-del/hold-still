@@ -6,6 +6,7 @@ import { evaluateChallenges } from './challenges.js';
 import { charmsKeptOnEscape, charmsLostOnDeath } from '../charms.js';
 import { applyCleanEscapes, isCleanEscape, matchThreatKinds } from '../trophies.js';
 import { chapterById, shouldUnlockChapterOnResult } from '../campaign/progress.js';
+import { CAMPAIGN_FINALE } from '../campaign/limits.js';
 import { boardForPlayers, GAUNTLET_CONQUEROR } from '../gauntlet/config.js';
 import { clearGauntletLevel, markGauntletCheckpoint, persistableGauntletSave } from '../gauntlet/run.js';
 import { grantGauntletNightRewards } from '../gauntlet/rewards.js';
@@ -28,7 +29,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const trackDone = coopClear ? (profile.campaignProgress?.coop ?? []) : (profile.campaignProgress?.solo ?? profile.completedChapters ?? []);
   summary.firstClearChapter = !!(teamWin && chapter && !trackDone.includes(chapter.id));
   if (teamWin && chapter) store.completeCampaignChapter(chapter.id, { coop: coopClear });
-  if (teamWin && chapter?.id === 20) {
+  if (teamWin && chapter?.id === CAMPAIGN_FINALE) {
     summary.campaignRewards = grantCampaignCompletion(store);
   }
 

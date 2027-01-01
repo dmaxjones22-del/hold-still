@@ -46,7 +46,8 @@ import { FloorGates, needsFaceless } from './minigames/index.js';
 import { createFacelessModel } from './models/modelFactories.js';
 import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
 import { strayPolicyForChapter } from './campaign/strays.js';
-import { chapterById } from './campaign/chapters.js';
+import { chapterById, isChapterReady } from './campaign/chapters.js';
+import { unlockedStrayPool } from './campaign/progress.js';
 import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
 import { SignalBoard, aimPoint, isSignalKind, signalLabel } from './signals.js';
 import { DROP_REACH, DropBoard, canShareItem, dropPlace, nearestHandTarget, putSlot, takeSlot } from './share.js';
@@ -283,7 +284,7 @@ export class Game {
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
-    this.campaignChapter = chapterById(chapterRaw)?.id ?? 0;
+    this.campaignChapter = isChapterReady(chapterRaw) ? (chapterById(chapterRaw)?.id ?? 0) : 0;
     if (this.monster?.kind === 'hollow') this.monster.applyCampaignSoftening?.(this.campaignChapter);
     this.handicap = handicapForPlayers(startingPlayerCount(this));
     if (this.gauntletLevel?.difficulty) {
@@ -375,6 +376,18 @@ export class Game {
     const mapId = this.level.map?.id ?? 'original';
     const missionId = this.objectives?.mission ?? 'fuses';
     const strayMul = this.handicap?.strayChanceMul ?? 1;
+    const profile = (typeof window !== 'undefined' ? window.holdStillProfile?.get?.() : null) ?? null;
+    // Weekly ignores profiles so every player gets the same stray pool.
+    const freePlayPool = (campaign || this.weekly) ? null : unlockedStrayPool(profile ?? {});
+    if (campaign?.forced && !urlOverride) {
+      this.wildcardIds = [campaign.forced];
+      this.extraMainIds = [];
+      this.wildcards = [];
+      this.wildcard = null;
+      this.wildcardInfo = null;
+      this.wildcardInfos = [];
+      return;
+    }
     const { ids } = rollWildcards({
       mainId: this.monster.kind,
       mapId,
@@ -385,7 +398,7 @@ export class Game {
       urlMax: urlMaxRaw != null ? Number(urlMaxRaw) : null,
       urlChance: urlChanceRaw != null ? Number(urlChanceRaw) : null,
       seed: rollSeed,
-      allowedPool: campaign?.pool ?? null,
+      allowedPool: campaign?.pool ?? freePlayPool,
       chanceMul: strayMul,
       maxCap: gLevel ? (gLevel.strayCap ?? 3) : 3,
     });

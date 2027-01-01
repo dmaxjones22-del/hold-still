@@ -6,6 +6,7 @@ import { canShareItem } from '../share.js';
 import { DEPLOYABLE, THROWABLE } from '../items.js';
 import { isCry } from '../monsters/sounds.js';
 import { MAX_PLAYERS } from './protocol.js';
+import { LAST_CHAPTER } from '../campaign/limits.js';
 import {
   MAX_CLIP_INDEX, MAX_CLIP_TICKS, readClipState, threatClipCatalog, writeClipState,
 } from './animSync.js';
@@ -388,7 +389,7 @@ export function readSnapshot(raw) {
       depth: whole(state.gauntlet.depth, 0, 20, 0),
       weekly: state.gauntlet.weekly === true,
     } : null,
-    campaignChapter: whole(state.campaignChapter, 0, 20, 0),
+    campaignChapter: whole(state.campaignChapter, 0, LAST_CHAPTER, 0),
     handicap: isObject(state.handicap) ? {
       players: whole(state.handicap.players, 1, 4, 1),
       speedMul: number(state.handicap.speedMul, 0.5, 2, 1),

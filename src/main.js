@@ -19,7 +19,7 @@ import {
   applySignedInSession, guestHasProgress, loginAndLoad, registerAndLoad, signOut,
 } from './progression/accountSession.js';
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
-import { chapterById } from './campaign/chapters.js';
+import { chapterById, isChapterReady } from './campaign/chapters.js';
 import {
   beginGauntletNight, canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck,
   gauntletRoomSettings, persistableGauntletSave, runFromGauntletSettings, startGauntletRun,
@@ -766,7 +766,7 @@ if (saved) {
   announceNamedServer();
 } else if (pending) {
   if (pending.campaignChapter) {
-    const ch = chapterById(pending.campaignChapter);
+    const ch = isChapterReady(pending.campaignChapter) ? chapterById(pending.campaignChapter) : null;
     if (ch) ui.setSelection({ campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
   }
   if (pending.gauntlet || pending.weekly) {
