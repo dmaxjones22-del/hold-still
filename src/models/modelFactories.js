@@ -84,6 +84,14 @@ function networkedSurvivorClip(remote) {
     || name.startsWith('Coop ')
     || name === 'Possessed Rise'
     || name === 'Possessed Attack';
+  // Revive and sprint flags arrive with the pose. Use them for the first samples,
+  // before the authority clip index has caught up.
+  if (!once && remote.reviveProgress > 0 && name !== 'Use') {
+    return { name: 'Use', once: false, speed: 0.9 };
+  }
+  if (!once && remote.sprinting && !remote.sliding && (name === 'Walk' || name === 'Idle')) {
+    return { name: 'Run', once: false, speed: 1 };
+  }
   return {
     name,
     once,
@@ -761,6 +769,9 @@ export class IllusionerRiggedBody extends RiggedBody {
     this._lastClipName = null;
     this._maskMats = [];
     this._ripple = null;
+    // The exposed body has no Haze drops clip. Start Idle so the mixer is never empty
+    // and the clip catalog matches what the host will send.
+    if (this.actions.Idle) this.playClip('Idle', { fade: 0 });
   }
 
   update(dt, pose = {}) {
