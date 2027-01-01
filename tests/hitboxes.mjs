@@ -17,6 +17,8 @@ try {
     const result = await page.evaluate(async (name) => {
       const THREE = await import('three'), { GENERATORS } = await import('/src/maps/gen/index.js'), { Level } = await import('/src/level.js'), { World } = await import('/src/world.js');
       const scene = new THREE.Scene(); scene.background = new THREE.Color(); scene.fog = new THREE.FogExp2(0, 0.05);
+      const { loadFurniture } = await import('/src/furniture/loader.js');
+      await loadFurniture();
       const level = new Level(GENERATORS[name](7)); new World(scene, level, () => {});
       // Fills every spot a body can stand on, starting from the start, moving as the player does.
       const STEP = 0.2, key = (x, z) => `${Math.round(x / STEP)},${Math.round(z / STEP)}`, [start] = level.find('S');

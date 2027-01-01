@@ -8,6 +8,7 @@ import * as props from './props.js';
 import { addExtraItems } from './items.js';
 import { acrossFloors } from './maps/gen/floors.js';
 import { animateContainers, placeContainers, placeLootFurniture, stockContainers } from './loot/stock.js';
+import { cloneFurniture } from './furniture/loader.js';
 import { ceilingTexture, floorTexture, scrawlTexture, smearTexture, wallTexture } from './textures.js';
 
 const wallH = (level) => level.wallHeight ?? WALL_HEIGHT;
@@ -112,7 +113,8 @@ export class World {
       ...this.exit.leaves,
       ...this.generator.sockets.map((socket) => socket.fuse),
       ...this.cabinets.map((cabinet) => cabinet.object),
-      ...(this.containers ?? []).map((c) => c.lid).filter(Boolean),
+      ...(this.containers ?? []).flatMap((c) => c.moves?.map((move) => move.node) ?? (c.lid ? [c.lid] : [])),
+      ...level.lockers.flatMap((locker) => locker.furniture?.moves.map((move) => move.node) ?? []),
     ];
     for (const group of this.storeys.length ? this.storeys.map((storey) => storey.fixed) : [this.fixed]) bake(group, moving);
     if (this.storeys.length) this.dressStoreys(scene);
@@ -333,12 +335,28 @@ export class World {
   buildFurniture() {
     const { level } = this;
     for (const locker of level.lockers) {
-      const { group, door } = props.buildLocker();
-      this.place(group, locker.x, locker.front.y, locker.z, locker.yaw);
-      locker.door = door;
+      const hideId = level.outdoor ? 'hide_hut' : 'hide_locker';
+      const made = cloneFurniture(hideId) ?? cloneFurniture('hide_locker');
+      if (made) {
+        this.place(made.group, locker.x, locker.front.y, locker.z, locker.yaw);
+        const hinge = made.moves[0]?.node;
+        locker.door = hinge ?? made.group;
+        locker.furniture = made;
+        locker.hide = true;
+      } else {
+        const { group, door } = props.buildLocker();
+        this.place(group, locker.x, locker.front.y, locker.z, locker.yaw);
+        locker.door = door;
+      }
     }
-    for (const { x, y, z } of level.find('C')) this.place(props.buildCrates(), x, y, z);
-    level.find('H').forEach(({ x, y, z }, i) => this.place(props.buildBed(i === 1), x, y, z));
+    for (const { x, y, z } of level.find('C')) {
+      const made = cloneFurniture('crate_grid') ?? cloneFurniture('crate_wood');
+      this.place(made ? made.group : props.buildCrates(), x, y, z);
+    }
+    level.find('H').forEach(({ x, y, z }, i) => {
+      const made = cloneFurniture(i === 1 ? 'bed_mine' : 'bed_standard');
+      this.place(made ? made.group : props.buildBed(i === 1), x, y, z);
+    });
 
     const [spot] = level.find('P');
     this.generator = props.buildGenerator();
@@ -383,7 +401,18 @@ export class World {
 
     this.cabinets = this.level.find('F').map((cell) => {
       const [dr, dc] = SIDES.find(([r, c]) => this.level.at(cell.row + r, cell.col + c).char === '#');
-      const { group, fuse } = props.buildCabinet();
+      const made = cloneFurniture('fuse_cabinet');
+      let group, fuse;
+      if (made) {
+        group = made.group;
+        fuse = props.buildFuse();
+        const anchor = made.anchors.objective_1;
+        if (anchor) anchor.add(fuse);
+        else group.add(fuse);
+        group.userData.furniture = made;
+      } else {
+        ({ group, fuse } = props.buildCabinet());
+      }
       this.place(group, cell.x + (dc * CELL) / 2, cell.y, cell.z + (dr * CELL) / 2, Math.atan2(-dc, -dr));
       const item = { kind: 'fuse', x: cell.x + dc * 0.85, y: cell.y + 1.4, z: cell.z + dr * 0.85, object: fuse, taken: false };
       this.items.push(item);
@@ -517,7 +546,14 @@ export class World {
     });
     for (const locker of this.level.lockers) {
       const target = locker.open ? -1.9 : 0;
-      locker.door.rotation.y += (target - locker.door.rotation.y) * (1 - Math.exp(-12 * dt));
+      if (locker.furniture) {
+        const blend = 1 - Math.exp(-12 * dt);
+        for (const { node, move } of locker.furniture.moves) {
+          const want = locker.open ? move.open : move.closed;
+          if (move.type === 'slide') node.position[move.axis] += (want - node.position[move.axis]) * blend;
+          else node.rotation[move.axis] += (want - node.rotation[move.axis]) * blend;
+        }
+      } else locker.door.rotation.y += (target - locker.door.rotation.y) * (1 - Math.exp(-12 * dt));
     }
 
     const { exit } = this;

@@ -280,7 +280,13 @@ export class Player {
     this.lightBeforeHiding = this.flashlightOn;
     this.flashlightOn = false;
     this.fidget = 0;
-    this.hidingSpot.set(locker.x - locker.dirX * 0.4, this.level.heightAt(locker.front.x, locker.front.z) + EYE_IN_LOCKER, locker.z - locker.dirZ * 0.4);
+    const inside = locker.furniture?.anchors?.camera_inside;
+    if (inside) {
+      inside.updateWorldMatrix(true, false);
+      inside.getWorldPosition(this.hidingSpot);
+    } else {
+      this.hidingSpot.set(locker.x - locker.dirX * 0.4, this.level.heightAt(locker.front.x, locker.front.z) + EYE_IN_LOCKER, locker.z - locker.dirZ * 0.4);
+    }
   }
 
   leaveLocker() {

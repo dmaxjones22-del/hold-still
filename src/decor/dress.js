@@ -24,6 +24,7 @@ import { dressOrphanage } from './maps/orphanage.js';
 import { dressVillage } from './maps/village.js';
 import { dressKinds } from './rooms.js';
 import { Dresser, strayProps } from './toolkit.js';
+import { placeMapFurniture } from '../furniture/place.js';
 
 const DRESSERS = {
   original: dressBasement, school: dressSchool, mine: dressMine, flooded: dressFlooded, forest: dressForest,
@@ -42,6 +43,7 @@ export function dressMap(world, scene) {
   strayProps(D);
   D.leftovers();
   D.posts();
+  placeMapFurniture(world);
   fitHitboxes(world.level, world.group.children.filter((object) => !before.has(object)), world.group);
   bake(root, world.atmosphereMoving);
 }

@@ -21,6 +21,7 @@ import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './m
 import { chapterById } from './campaign/chapters.js';
 import { canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck, startGauntletRun } from './gauntlet/run.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
+import { loadFurniture } from './furniture/loader.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -72,6 +73,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const post = new PostProcess(renderer);
 const audio = new AudioEngine();
 const hud = new LegacyHudBridge(ui);
+await loadFurniture();
 const game = new Game({ audio, hud, onEnd: showEnd });
 hud.game = game;
 hud.map = HERE;
