@@ -5,6 +5,7 @@ import {
   SALTS_IMMUNE, SALTS_SECONDS,
 } from './inventory.js';
 import { applyItemStun } from './monsters/hits.js';
+import { maxStaminaOf } from './stamina.js';
 
 const clouds = []; // { x, z, elapsed, mesh, light, hit: Set }
 
@@ -14,7 +15,7 @@ export function applySalts(player, game, { seconds = SALTS_SECONDS } = {}) {
   const dur = seconds * (player.perkMods?.stimDurationMul ?? 1);
   player.saltsFor = Math.max(player.saltsFor ?? 0, dur);
   player.rotSlow = 1;
-  player.stamina = Math.max(player.stamina ?? 0, 0.35);
+  player.stamina = Math.max(player.stamina ?? 0, maxStaminaOf(player) * 0.35);
   player.exhausted = false;
   player._shadowDrainImmune = true;
   const audio = game?.audio;

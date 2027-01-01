@@ -1,6 +1,7 @@
 // Simple humanoid figure for other survivors: PS1-ish blocks, flashlight cone, name tag.
 import * as THREE from 'three';
 import { INVENTORY_SIZE } from '../inventory.js';
+import { BASE_MAX_STAMINA, STAMINA_POSE_MAX } from '../stamina.js';
 import { AvatarHand } from '../heldView.js';
 import { CELL } from '../level.js';
 import { survivorVariantIndex } from '../models/glbCache.js';
@@ -89,7 +90,7 @@ export class RemotePlayer {
     this.pitch = 0;
     this.eye = EYE_STANDING;
     this.burst = 0;
-    this.stamina = 1;
+    this.stamina = BASE_MAX_STAMINA;
     this.battery = 1;
     this.fidget = 0;
     this.selected = 0; // which pocket is in their hand; the host decides what is in it
@@ -229,7 +230,7 @@ export class RemotePlayer {
     this.pitch = number(pose.pitch, -1.45, 1.45, this.pitch);
     this.eye = number(pose.eye, EYE_LOWEST, EYE_STANDING, this.eye);
     this.burst = number(pose.burst, 0, 1, 0);
-    this.stamina = number(pose.stamina, 0, 1, this.stamina);
+    this.stamina = number(pose.stamina, 0, STAMINA_POSE_MAX, this.stamina);
     this.battery = number(pose.battery, 0, 1, this.battery);
     this.fidget = number(pose.fidget, 0, 200, 0);
     this.flashlightOn = pose.flashlightOn === true && !this.hidden;

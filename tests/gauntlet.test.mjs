@@ -15,7 +15,8 @@ import { awardTop10, compareWeeklyScores, weeklyBadgeId, weeklyTrophyId } from '
 import { MemoryScoreStore } from '../src/weekly/boardStore.js';
 import { applyMaxedProfile, ProfileStore } from '../src/progression/profile.js';
 import { applyRunRewards } from '../src/progression/apply.js';
-import { PROFILE_VERSION } from '../src/progression/config.js';
+import { PROFILE_VERSION, SHOP_ITEMS } from '../src/progression/config.js';
+import { restockBuyItem, restockOpenForRun, restockRefillBattery } from '../src/gauntlet/restock.js';
 
 describe('gauntlet stray band caps', () => {
   it('has no strays 1–5, then a rising cap', () => {
@@ -262,5 +263,37 @@ describe('gauntlet save and quit', () => {
       { id: 202, name: 'Bo' },
     ]);
     assert.equal(newIdsSameNames.ok, true);
+  });
+});
+
+describe('safe-room restock', () => {
+  it('buys a shop item into carried inventory at the existing Marks price', () => {
+    const store = new ProfileStore({ storage: { getItem() { return null; }, setItem() {} } });
+    store.useMemory();
+    const d = store.stored();
+    d.marks = 200;
+    d.xp = 0;
+    store.save(d, { asStored: true });
+    let run = startGauntletRun({ seed: 3, players: 1 });
+    run = markGauntletCheckpoint(clearGauntletLevel(run, { escaped: true }));
+    run.inventory = ['bottle'];
+    run.inventorySlots = 3;
+    run.battery = 0.4;
+    store.saveGauntletRun(persistableGauntletSave(run));
+    const before = store.get().marks;
+    const bought = restockBuyItem(store, store.get().gauntletRun, 'battery');
+    assert.equal(bought.ok, true);
+    assert.equal(bought.cost, SHOP_ITEMS.battery.marks);
+    assert.deepEqual(store.get().gauntletRun.inventory, ['bottle', 'battery']);
+    assert.equal(store.get().marks, before - SHOP_ITEMS.battery.marks);
+    const filled = restockRefillBattery(store, store.get().gauntletRun);
+    assert.equal(filled.ok, true);
+    assert.equal(store.get().gauntletRun.battery, 1);
+  });
+
+  it('closes restock on weekly runs and on odd Cold Stop nights', () => {
+    assert.equal(restockOpenForRun({ weekly: true, depth: 2 }).reason, 'weekly');
+    assert.equal(restockOpenForRun({ weekly: false, depth: 1, modifiers: ['coldStop'] }).reason, 'coldStop');
+    assert.equal(restockOpenForRun({ weekly: false, depth: 2, modifiers: ['coldStop'] }).ok, true);
   });
 });
