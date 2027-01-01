@@ -148,6 +148,7 @@ export class Level {
 
   /** Distance between two places. Across a staircase it is the real one, otherwise another storey is far away. */
   gap(a, b) {
+    if (!a || !b) return Infinity;
     if (this.storeys && this.storeyOf(a.x) !== this.storeyOf(b.x)) {
       const nearB = this.#shared(b, a);
       if (nearB) return Math.hypot(a.x - nearB.x, a.z - nearB.z);

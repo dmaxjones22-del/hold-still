@@ -259,7 +259,8 @@ export class Monster {
     const here = floor.filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
     const pool = here.length ? here : floor;
     if (this.lure) {
-      this.goal = pick(pool.filter((cell) => between(cell, this.lure) < 9));
+      const nearLure = pool.filter((cell) => between(cell, this.lure) < 9);
+      this.goal = pick(nearLure.length ? nearLure : pool);
     } else if (leaveThemAlone) {
       // Of a few distant places, takes the one whose route keeps furthest from the player.
       const distant = pool.filter((cell) => between(cell, player) > 22);
@@ -270,7 +271,8 @@ export class Monster {
     } else {
       const near = Math.random() < 0.35 + this.anger * 0.35;
       const prowled = this.level.prowl(player).filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
-      this.goal = pick((near ? pool : (prowled.length ? prowled : pool)).filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15)));
+      const choices = (near ? pool : (prowled.length ? prowled : pool)).filter((cell) => !near || (between(cell, player) > 5 && between(cell, player) < 15));
+      this.goal = pick(choices.length ? choices : pool);
     }
     this.enter('patrol');
   }
