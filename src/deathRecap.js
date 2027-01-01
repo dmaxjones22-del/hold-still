@@ -91,7 +91,7 @@ function distanceOf(killer, victim) {
 export function captureKillContext(game, { reason = 'chase', by = null, victim = null } = {}) {
   const killer = by ?? game?.killer ?? game?.monster ?? null;
   const player = victim ?? game?.player ?? null;
-  const kind = killer?.kind ?? killer?.wildcard?.kind ?? game?.monster?.kind ?? 'watcher';
+  const kind = killer?.kind ?? killer?.wildcard?.kind ?? game?.monster?.kind ?? 'hollow';
   const mainKind = game?.monster?.kind ?? kind;
   const distance = distanceOf(killer, player);
   const action = actionOf(player);
@@ -193,7 +193,7 @@ export function readRecap(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const ctx = {
     reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 24) : 'chase',
-    killerKind: typeof raw.killerKind === 'string' && /^[a-z0-9_-]{1,24}$/.test(raw.killerKind) ? raw.killerKind : 'watcher',
+    killerKind: typeof raw.killerKind === 'string' && /^[a-z0-9_-]{1,24}$/.test(raw.killerKind) ? raw.killerKind : 'hollow',
     mainKind: typeof raw.mainKind === 'string' ? raw.mainKind.slice(0, 24) : '',
     sense: typeof raw.sense === 'string' ? raw.sense.slice(0, 16) : 'hearing',
     distance: Number.isFinite(raw.distance) ? Math.max(0, Math.min(200, raw.distance)) : null,

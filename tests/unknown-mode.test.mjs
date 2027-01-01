@@ -10,7 +10,8 @@ import { MAIN_MONSTER_IDS } from '../src/progression/challenges.js';
 describe('unknown monster mode', () => {
   it('rolls from the unlocked main roster', () => {
     const pool = unknownPool({ completedChapters: [] }, { unlockAll: true });
-    assert.ok(pool.includes('watcher'));
+    assert.ok(pool.includes('hollow'));
+    assert.equal(pool.includes('watcher'), false);
     assert.ok(pool.every((id) => MAIN_MONSTER_IDS.includes(id)));
     const rolled = rollUnknownMonster({}, () => 0, { unlockAll: true });
     assert.equal(rolled, pool[0]);
@@ -18,7 +19,7 @@ describe('unknown monster mode', () => {
 
   it('accepts a correct identify and rejects a wrong one', () => {
     const game = { unknownMode: true, monster: { kind: 'moth' }, monsterIdentified: false };
-    const wrong = identifyGuess(game, 'watcher');
+    const wrong = identifyGuess(game, 'hollow');
     assert.equal(wrong.correct, false);
     assert.equal(game.monsterIdentified, false);
     const right = identifyGuess(game, 'moth');

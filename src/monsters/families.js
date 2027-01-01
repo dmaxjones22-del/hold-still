@@ -150,7 +150,7 @@ export const STRAY_FAMILIES = [
     name: 'Spirits',
     role: 'stray',
     rule: 'Offer the ritual item, or it turns.',
-    tell: 'Weeping, a question, or a cold presence at the hearth.',
+    tell: 'Weeping, a question, or a wail that waits for salt.',
     counter: 'Salt',
     counterId: 'salt',
     icon: 'salt',
@@ -164,16 +164,6 @@ export const STRAY_FAMILIES = [
     counter: 'Hand Mirror',
     counterId: 'mirror',
     icon: 'mirror',
-  },
-  {
-    id: 'stray-light',
-    name: 'Light',
-    role: 'stray',
-    rule: 'Stand in the dark until it fades.',
-    tell: 'A second shadow peeling off in the beam.',
-    counter: 'Smelling Salts',
-    counterId: 'salts',
-    icon: 'light',
   },
   {
     id: 'noise-makers',
@@ -233,7 +223,6 @@ const member = (family, role, extra = {}) => ({ family, role, parent: null, twis
 
 /** Per-monster family membership. Variants set parent and twist. */
 export const MONSTER_MEMBERS = {
-  watcher: member('listeners', 'main'),
   hollow: member('listeners', 'main'),
   crawler: member('listeners', 'main'),
   inquisitor: member('listeners', 'main'),
@@ -263,13 +252,11 @@ export const MONSTER_MEMBERS = {
   jorogumo: member('weavers', 'stray'),
   llorona: member('stray-spirits', 'stray'),
   kuchisake: member('stray-spirits', 'stray'),
-  domovoi: member('stray-spirits', 'stray'),
   hungryghost: member('stray-spirits', 'stray'),
   banshee: member('stray-spirits', 'stray'),
   krasue: member('stray-spirits', 'stray'),
   hostess: member('stray-watched', 'stray'),
   reflection: member('stray-watched', 'stray'),
-  shadow: member('stray-light', 'stray'),
   hush: member('noise-makers', 'stray'),
   swarm: member('noise-makers', 'stray'),
   collector: member('thieves', 'stray'),

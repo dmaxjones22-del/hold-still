@@ -57,7 +57,7 @@ describe('death recaps', () => {
     const read = readRecap(payload);
     assert.equal(read.killerKind, 'watcher');
     assert.ok(read.lines.length >= 1);
-    assert.equal(readRecap({ killerKind: '<script>', lines: ['ok'] }).killerKind, 'watcher');
+    assert.equal(readRecap({ killerKind: '<script>', lines: ['ok'] }).killerKind, 'hollow');
     const recaps = readRecapMap({ 2: payload, nope: payload });
     assert.equal(recaps['2'].killerKind, 'watcher');
     assert.equal(recaps.nope, undefined);

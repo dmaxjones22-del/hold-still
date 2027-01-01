@@ -5,7 +5,7 @@ import { lookupInherited } from '../monsters/families.js';
 export const SIGHT_CONFLICT = Object.freeze(['still', 'grinner', 'shuck']);
 
 /** Darkness / sleep hunters that stack unfairly with The Moth (light as bait vs no-light). */
-export const MOTH_DARKNESS = Object.freeze(['sleeper', 'hush', 'shadow']);
+export const MOTH_DARKNESS = Object.freeze(['sleeper', 'hush']);
 
 /** Threats with no reliable remove, or that kill too fast together. */
 export const UNREMOVABLE = Object.freeze(['echo']);
@@ -25,6 +25,7 @@ export const MAIN_SOLE_COUNTER = Object.freeze({
   moth: 'flare',
   wraith: 'salt',
   rot: 'salt',
+  hollow: 'soundgrenade',
   cold: 'handwarmer',
   grinner: 'mirror',
 });

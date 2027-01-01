@@ -1,9 +1,25 @@
 // Campaign Stray (wildcard) policy. Chapters 1–4 never roll Strays.
 import { unlockedVariantIds } from '../monsters/families.js';
 
-export const EARLY_STRAY_POOL = Object.freeze([
-  'collector', 'hunger', 'faceless', 'hostess', 'warden',
+export const CHAPTER5_STRAY_POOL = Object.freeze(['collector']);
+export const CHAPTER6_STRAY_POOL = Object.freeze(['collector', 'hostess']);
+/** Low-threat Strays: item counters, no room seals, no item-eating growth. */
+export const EASY_STRAY_POOL = Object.freeze([
+  'collector', 'hostess', 'caller', 'faceless', 'swarm',
+  'kappa', 'hungryghost', 'kuchisake', 'reflection',
 ]);
+/** Hunger and Warden stay out until chapter 12. */
+export const MID_STRAY_POOL = Object.freeze([
+  ...EASY_STRAY_POOL,
+  'hush', 'puppeteer', 'llorona', 'banshee', 'illusioner',
+]);
+export const LATE_STRAY_POOL = Object.freeze([
+  ...MID_STRAY_POOL,
+  'hunger', 'warden', 'jorogumo', 'krasue',
+]);
+
+/** @deprecated Use CHAPTER5_STRAY_POOL / EASY_STRAY_POOL. Kept for older imports. */
+export const EARLY_STRAY_POOL = EASY_STRAY_POOL;
 
 export function strayPolicyForChapter(chapterId, doneChapters = null) {
   const n = Math.floor(Number(chapterId));
@@ -12,11 +28,21 @@ export function strayPolicyForChapter(chapterId, doneChapters = null) {
   }
   const done = doneChapters ?? Array.from({ length: n }, (_, i) => i + 1);
   const variants = unlockedVariantIds(done, { role: 'stray' });
+  const withVariants = (pool) => (variants.length ? [...pool, ...variants] : pool);
+  if (n === 5) {
+    return { chance: 0.25, max: 1, pool: withVariants(CHAPTER5_STRAY_POOL) };
+  }
+  if (n === 6) {
+    return { chance: 0.25, max: 1, pool: withVariants(CHAPTER6_STRAY_POOL) };
+  }
   if (n <= 8) {
-    return { chance: 0.25, max: 1, pool: [...EARLY_STRAY_POOL, ...variants] };
+    return { chance: 0.25, max: 1, pool: withVariants(EASY_STRAY_POOL) };
+  }
+  if (n <= 11) {
+    return { chance: 0.35, max: 1, pool: withVariants(MID_STRAY_POOL) };
   }
   if (n <= 14) {
-    return { chance: 0.35, max: 1, pool: null };
+    return { chance: 0.35, max: 1, pool: withVariants(LATE_STRAY_POOL) };
   }
   return { chance: 0.5, max: 2, pool: null };
 }

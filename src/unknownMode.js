@@ -2,6 +2,9 @@
 
 import { MAIN_MONSTER_IDS } from './progression/challenges.js';
 import { freePlayUnlocks } from './campaign/progress.js';
+import { DISABLED_MAINS } from './monsters/disabledRoster.js';
+
+const LIVE_MAIN_IDS = MAIN_MONSTER_IDS.filter((id) => !DISABLED_MAINS.includes(id));
 
 export const UNKNOWN_IDENTIFY_BONUS = { xp: 40, marks: 22 };
 export const UNKNOWN_WRONG_NOISE = 42;
@@ -20,8 +23,8 @@ export function unknownModeEnabled(selection, settings = null) {
 
 export function unknownPool(profile, opts = {}) {
   const unlocked = freePlayUnlocks(profile ?? {}, opts);
-  const pool = MAIN_MONSTER_IDS.filter((id) => unlocked.monsters.has(id));
-  return pool.length ? pool : ['watcher'];
+  const pool = LIVE_MAIN_IDS.filter((id) => unlocked.monsters.has(id));
+  return pool.length ? pool : ['hollow'];
 }
 
 export function rollUnknownMonster(profile, rng = Math.random, opts = {}) {
@@ -35,7 +38,7 @@ export function identifyGuess(game, guessId) {
   const guess = String(guessId || '');
   if (!game?.unknownMode) return { ok: false, reason: 'inactive' };
   if (game.monsterIdentified) return { ok: false, reason: 'already', correct: true };
-  if (!MAIN_MONSTER_IDS.includes(guess)) return { ok: false, reason: 'invalid' };
+  if (!LIVE_MAIN_IDS.includes(guess)) return { ok: false, reason: 'invalid' };
   const correct = guess === actual;
   game.identifyAttempts = (game.identifyAttempts ?? 0) + 1;
   if (correct) {

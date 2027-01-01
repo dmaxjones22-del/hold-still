@@ -46,9 +46,8 @@ const TELL_LINES = {
 };
 
 export const JOURNAL_MONSTERS = [
-  { id: 'watcher', name: 'The Watcher', blurb: 'Blind, and listening. Hold still. A music box lures it; a sound grenade stuns it; bottles pull it away.' },
+  { id: 'hollow', name: 'The Hollow', blurb: 'Blind, and it hears further than anything. Hold still. The squeal only calls it. Use sound grenades, music boxes and bottles.' },
   { id: 'still', name: 'The Still One', blurb: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },
-  { id: 'hollow', name: 'The Hollow', blurb: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.' },
   { id: 'crawler', name: 'The Crawler', blurb: 'It travels through the vents and walls. Place a snare at a vent exit to hold it.' },
   { id: 'mimic', name: 'The Mimic', blurb: 'It wears your friends’ faces. A hand mirror shows it has no reflection.' },
   { id: 'twins', name: 'The Twins', blurb: 'Watcher and Hunter. Keep eyes on the Watcher. Mirror or stun it to blind the link.' },
@@ -71,15 +70,13 @@ export const JOURNAL_MONSTERS = [
   { id: 'illusioner', name: 'The Illusioner', blurb: 'A hand mirror shows what is real.' },
   { id: 'puppeteer', name: 'The Puppeteer', blurb: 'Follow the strings and cut them at the perch.' },
   { id: 'jorogumo', name: 'The Jorogumo', blurb: 'Burn the nest with a flare.' },
-  { id: 'llorona', name: 'La Llorona', blurb: 'A music box pleases her.' },
+  { id: 'llorona', name: 'La Llorona', blurb: 'A music box or salt pleases her.' },
   { id: 'kuchisake', name: 'Kuchisake-onna', blurb: 'Show her a hand mirror.' },
-  { id: 'domovoi', name: 'The Domovoi', blurb: 'Offer salt at the hearth.' },
   { id: 'hungryghost', name: 'The Hungry Ghost', blurb: 'A soul candle calms it.' },
   { id: 'banshee', name: 'The Banshee', blurb: 'Give it the old sheet.' },
   { id: 'krasue', name: 'The Krasue', blurb: 'Salt the hidden body.' },
   { id: 'hostess', name: 'The Hostess', blurb: 'Watch what it tidies behind you.' },
   { id: 'reflection', name: 'The Reflection', blurb: 'Cover mirrors, smash them, or show it its own face.' },
-  { id: 'shadow', name: 'The Second Shadow', blurb: 'Stand in the dark until it fades back.' },
   { id: 'hush', name: 'The Hush', blurb: 'Overload it with a music box or sound grenade.' },
   { id: 'swarm', name: 'The Swarm', blurb: 'Burn it with a flare.' },
   { id: 'collector', name: 'The Collector', blurb: 'Do not stand still with loot.' },

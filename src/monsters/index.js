@@ -1,14 +1,15 @@
 // The monster roster and the picker.
 //
-// Selectable (?monster=): watcher | still | hollow | crawler | mimic | twins | moth | lullaby | taxidermist | grinner
+// Selectable (?monster=): hollow | still | crawler | mimic | twins | moth | lullaby | taxidermist | grinner
 //   | wraith | mourner | lantern | inquisitor | sleeper | rot | echo | wendigo | understudy | gashadokuro
-// Cut but still loadable: tally, cold, shuck.  Legacy: listener → hollow.  Wildcard ids as ?monster= → watcher
+// Cut but still loadable: tally, cold, shuck, watcher.  Legacy: listener → hollow.  Wildcard ids as ?monster= → hollow
 // Wildcards (not in the picker): hunger, faceless, warden, collector, hostess,
-//   hush, shadow, puppeteer, swarm, caller, reflection, illusioner,
-//   llorona, kuchisake, domovoi, hungryghost, banshee, krasue, jorogumo, kappa
+//   hush, puppeteer, swarm, caller, reflection, illusioner,
+//   llorona, kuchisake, hungryghost, banshee, krasue, jorogumo, kappa
+// Cut but still loadable as ?wildcard=: tenant, domovoi, shadow
 // Testing: ?wildcard=<id>|off  and  ?wildcards=<n>&wildcardChance=<0-100>
 //
-import { DISABLED_MAINS } from './disabledRoster.js';
+import { DISABLED_MAINS, DISABLED_STRAYS, mapRetiredId } from './disabledRoster.js';
 import { applyHandicapToGame } from '../campaign/handicaps.js';
 import { StillOne } from './stillOne.js';
 import { Hollow } from './hollow.js';
@@ -73,7 +74,7 @@ import { AFFINITY, WILDCARD_POOL, wildcardScale } from './wildcard.js';
 import { memberOf, parentOf, twistOf } from './families.js';
 import { Monster as LegacyMonster } from '../monster.js';
 
-const DEFAULT_ID = 'watcher';
+const DEFAULT_ID = 'hollow';
 
 /** Old or wildcard ids that must not be chosen as the main monster. */
 const ALIASES = { listener: 'hollow' };
@@ -84,6 +85,7 @@ export const ROSTER = [
     id: 'watcher',
     name: 'The Watcher',
     blurb: 'Half-blind, and listening — the original. It sees poorly and hunts mostly by sound. Hold still in the dark and it may pass you by. Sound grenades deafen it.',
+    disabled: true,
     make: (options) => new Watcher({ ...options, model: createWatcherModel() }),
   },
   {
@@ -95,7 +97,7 @@ export const ROSTER = [
   {
     id: 'hollow',
     name: 'The Hollow',
-    blurb: 'Blind, and it hears further than anything. The squeal only calls it. Use sound grenades and music boxes.',
+    blurb: 'Blind, and it hears further than anything. Hold still when it is close. The squeal only calls it. Use sound grenades, music boxes and bottles.',
     make: (options) => new Hollow({ ...options, model: createHollowModel() }),
   },
   {
@@ -277,6 +279,7 @@ export const WILDCARD_ROSTER = [
     id: 'shadow',
     name: 'The Second Shadow',
     blurb: 'A shadow that peels off and hunts you through light. Stand in the dark until it fades back.',
+    disabled: true,
     make: (options) => new SecondShadow({ ...options, model: createShadowModel() }),
   },
   {
@@ -312,7 +315,7 @@ export const WILDCARD_ROSTER = [
   {
     id: 'llorona',
     name: 'La Llorona',
-    blurb: 'She weeps as she wanders. A music box pleases her. Ignore her and she comes angry.',
+    blurb: 'She weeps as she wanders. A music box or salt pleases her. Ignore her and she comes angry.',
     make: (options) => new LaLlorona({ ...options, model: createLaLloronaModel() }),
   },
   {
@@ -325,6 +328,7 @@ export const WILDCARD_ROSTER = [
     id: 'domovoi',
     name: 'The Domovoi',
     blurb: 'A house spirit by the hearth. Offer salt. Neglect it and it grows and smothers.',
+    disabled: true,
     make: (options) => new Domovoi({ ...options, model: createDomovoiModel() }),
   },
   {
@@ -417,9 +421,14 @@ export function anyEntry(id) {
 
 export function chosenId() {
   const asked = new URLSearchParams(location.search).get('monster');
+  if (asked) return resolveMonsterId(asked);
   let saved = null;
   try { saved = localStorage.getItem(STORE_KEY); } catch {}
-  return resolveMonsterId(asked ?? saved ?? DEFAULT_ID);
+  const mapped = mapRetiredId(saved);
+  if (mapped && mapped !== saved) {
+    try { localStorage.setItem(STORE_KEY, mapped); } catch {}
+  }
+  return resolveMonsterId(mapped ?? DEFAULT_ID);
 }
 
 function wireMonster(monster, game) {
@@ -428,11 +437,11 @@ function wireMonster(monster, game) {
   return monster;
 }
 
-/** Swaps the game's main monster. Wildcard ids fall back to The Watcher. */
+/** Swaps the game's main monster. Wildcard ids fall back to The Hollow. */
 export function setMonster(game, id, { force = false } = {}) {
   const entry = rosterEntry(id);
   const previous = game.monster;
-  const legacyPlaceholder = previous instanceof LegacyMonster && entry.id === 'watcher';
+  const legacyPlaceholder = previous instanceof LegacyMonster && entry.id === 'hollow';
   if (!force && previous?.kind === entry.id && !previous.wildcard && !legacyPlaceholder) return previous;
   previous?.clearDecoys?.();
   if (previous?.model?.root) game.monsterLift.remove(previous.model.root);
@@ -452,7 +461,7 @@ function spawnWildcardMonster(game, id, { extraMain = false } = {}) {
   const entry = anyEntry(id);
   if (!entry) return null;
   // Cut strays stay out of the random pool, but ?wildcard= still has to spawn them.
-  if (!extraMain && !WILDCARD_POOL.includes(entry.id) && !Object.hasOwn(AFFINITY, entry.id)) return null;
+  if (!extraMain && !WILDCARD_POOL.includes(entry.id) && !DISABLED_STRAYS.includes(entry.id) && !Object.hasOwn(AFFINITY, entry.id)) return null;
   // Those with `ownKill` are shown doing it themselves. The rest leave the kill view to the main monster.
   const monster = entry.make({
     level: game.level, audio: game.audio, onCatch: (reason) => game.caught(reason, monster.ownKill ? monster : undefined),
@@ -611,7 +620,7 @@ function buildPicker(game, current) {
 }
 
 export function installMonsterPicker(game) {
-  game.monster.kind = 'watcher';
+  game.monster.kind = 'hollow';
   buildPicker(game, chosenId());
   game.monsterId = () => game.monster.kind;
 }
