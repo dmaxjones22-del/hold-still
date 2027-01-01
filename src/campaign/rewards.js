@@ -1,5 +1,5 @@
 // Campaign completion rewards. Cosmetic only: no stat boosts.
-import { CHAPTER_COUNT } from './chapters.js';
+import { CAMPAIGN_FINALE } from './chapters.js';
 import { campaignCompletion } from './progress.js';
 
 export const CAMPAIGN_JACKET = Object.freeze({
@@ -56,7 +56,7 @@ function addUnique(list, id) {
 
 export function campaignFinished(profile) {
   const done = campaignCompletion(profile);
-  return done.solo || done.coop || (profile?.completedChapters ?? []).includes(CHAPTER_COUNT);
+  return done.solo || done.coop || (profile?.completedChapters ?? []).includes(CAMPAIGN_FINALE);
 }
 
 /** Grant completion cosmetics once. Safe to call again. Does not invent a co-op badge. */
@@ -70,7 +70,7 @@ export function reconcileCampaignRewards(profile) {
   addUnique(cosmetics, CAMPAIGN_JACKET.id);
   addUnique(cosmetics, CAMPAIGN_FLASHLIGHT.id);
   const done = campaignCompletion(profile);
-  if (done.solo || (!done.coop && (profile.completedChapters ?? []).includes(CHAPTER_COUNT))) {
+  if (done.solo || (!done.coop && (profile.completedChapters ?? []).includes(CAMPAIGN_FINALE))) {
     addUnique(rewards.badges, 'campaign_solo');
   }
   if (done.coop) addUnique(rewards.badges, 'campaign_coop');

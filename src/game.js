@@ -46,7 +46,8 @@ import { FloorGates, needsFaceless } from './minigames/index.js';
 import { createFacelessModel } from './models/modelFactories.js';
 import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
 import { strayPolicyForChapter } from './campaign/strays.js';
-import { chapterById } from './campaign/chapters.js';
+import { chapterById, isChapterReady } from './campaign/chapters.js';
+import { unlockedStrayPool } from './campaign/progress.js';
 import { applyDifficultyToHandicap, loadDifficulty } from './playFlow.js';
 import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
 import { captureKillContext, recapPayload } from './deathRecap.js';
@@ -308,7 +309,7 @@ export class Game {
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
-    this.campaignChapter = chapterById(chapterRaw)?.id ?? 0;
+    this.campaignChapter = isChapterReady(chapterRaw) ? (chapterById(chapterRaw)?.id ?? 0) : 0;
     const coopMode = this.coop?.settings?.playMode;
     if (coopMode) this.playMode = coopMode;
     this.freePlay = this.playMode === 'freeplay' || this.coop?.settings?.freePlay === true;
@@ -425,7 +426,19 @@ export class Game {
     const strayMul = this.handicap?.strayChanceMul ?? 1;
     const unlockProfile = storeForUnlocks?.get?.() ?? {};
     const unlockedStrays = unlockedStrayVariants(campaignUnion(unlockProfile));
-    const baseStrays = (campaign?.pool ?? WILDCARD_POOL).filter((id) => !parentOf(id) || unlockedStrays.includes(id));
+    // Weekly ignores profiles so every player gets the same stray pool.
+    const rawPool = campaign?.pool
+      ?? (this.weekly ? WILDCARD_POOL : unlockedStrayPool(unlockProfile));
+    const baseStrays = rawPool.filter((id) => !parentOf(id) || unlockedStrays.includes(id));
+    if (campaign?.forced && !urlOverride) {
+      this.wildcardIds = [campaign.forced];
+      this.extraMainIds = [];
+      this.wildcards = [];
+      this.wildcard = null;
+      this.wildcardInfo = null;
+      this.wildcardInfos = [];
+      return;
+    }
     const { ids } = rollWildcards({
       mainId: this.monster.kind,
       mapId,
