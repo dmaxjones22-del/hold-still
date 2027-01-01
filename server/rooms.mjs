@@ -4,7 +4,7 @@ import { cleanEquippedCosmetics, cleanAppearanceColors } from '../src/cosmetics.
 import { cleanHungTrophies } from '../src/trophies.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
-import { cleanGauntletParty, gauntletPartyCheck } from '../src/gauntlet/run.js';
+import { cleanGauntletParty, gauntletPartyCheck, gauntletRoomSettings } from '../src/gauntlet/run.js';
 
 const MAX_PLAYERS = 4;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -35,10 +35,12 @@ const cleanSetting = (value, fallback) => (typeof value === 'string' && /^[a-z0-
 const PERK_IDS = new Set([
   'lightFeet', 'deepLungs', 'strongArm', 'nightEyes', 'quickHands', 'fieldMedic', 'keenEars', 'secondWind',
   'packRat', 'featherweight', 'faintSoul', 'coldBlooded', 'scentless', 'sureSwing', 'steadyHands', 'lucky', 'ironGut',
+  'unbroken',
 ]);
 const CHARM_IDS = new Set([
   'rabbitsFoot', 'owlFeather', 'driedLavender', 'crackedLens', 'emberStone',
   'leadCoin', 'veiledLocket', 'duskCloak', 'lastBreath',
+  'emberKeeper', 'slipFree', 'ghostTread',
 ]);
 // Valid ids only — no owned/level lock (TEST_MAXED_PROFILE is a client read overlay).
 const cleanPerk = (value) => (typeof value === 'string' && PERK_IDS.has(value) ? value : null);
@@ -390,6 +392,7 @@ export class RoomHub {
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
         campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
         gauntletParty: cleanGauntletParty(msg.gauntletParty),
+        gauntlet: gauntletRoomSettings(msg.gauntlet),
       },
       players: [this.#newPlayer(conn, token)],
       version: 1,
@@ -599,6 +602,7 @@ export class RoomHub {
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
           campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
           gauntletParty: room.settings.gauntletParty ?? [],
+          gauntlet: room.settings.gauntlet ?? null,
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {
