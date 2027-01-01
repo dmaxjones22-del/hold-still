@@ -265,7 +265,8 @@ export class HoldStillUI {
     switch (this.screen) {
       case 'settings': case 'howto': case 'credits': case 'profile': case 'auth': case 'prep': this.show(this.returnTo || 'menu'); break;
       case 'photos': this.show(this.returnTo === 'credits' || this.returnTo === 'profile' ? this.returnTo : 'credits'); break;
-      case 'setup': case 'coop': case 'campaign': case 'gauntlet': case 'weekly': case 'daily': case 'boards': this.show('menu'); break;
+      case 'setup': case 'coop': case 'campaign': case 'gauntlet': case 'weekly': case 'boards': this.show('menu'); break;
+      case 'daily': this.show(this.returnTo === 'weekly' || this.returnTo === 'setup' ? this.returnTo : 'menu'); break;
       case 'briefing': this.show('campaign'); break;
       case 'saferoom': this.emit('gauntlet-save-quit', {}); break;
       case 'pause': this.emit('resume', {}); break;
@@ -423,7 +424,6 @@ export class HoldStillUI {
       ['campaign','Campaign','book'],
       ['gauntlet','Gauntlet','warn'],
       ['weekly','Weekly','credits'],
-      ['daily','Daily','credits'],
       ['solo','Play solo','solo'],
       ['coop','Play co-op','team'],
       ['prep','Prep Room','team'],
@@ -763,6 +763,7 @@ export class HoldStillUI {
       mods.map((m) => '<p><b>' + esc(m.name) + '</b> — ' + esc(m.effect) + '</p>').join('') + '</section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
       btn('start-weekly', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      btn('daily', 'Daily run', 'ghost large') +
       btn('boards', 'Leaderboards', 'ghost large') +
       '</div></div>' + this.footer('Top 10: week badge + trophy. No charm rewards.');
   }
@@ -1065,7 +1066,8 @@ export class HoldStillUI {
     };
     return this.header(hosting ? 'Co-op / Host a room' : 'Solo / Prepare to go in') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">' + (hosting ? 'Online co-op · 2–4 survivors' : 'Single player') + '</div>' +
-      '<h2>' + (dailyRun ? (hosting ? 'Host today’s daily run' : 'Today’s daily run') : (hosting ? 'Host a room' : 'Choose your descent')) + '</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
+      '<h2>' + (dailyRun ? (hosting ? 'Host today’s daily run' : 'Today’s daily run') : (hosting ? 'Host a room' : 'Choose your descent')) + '</h2></div><div class="row">' +
+      (dailyRun ? '' : btn('daily', 'Daily run', 'ghost')) + btn('back', ico('back') + ' Back','ghost') + '</div></div>' +
       (dailyRun ? '<p class="lede">Same map, monster, mission and seed for everyone today.</p>' : '') +
       '<div class="setup-grid"><section class="setup-maps"><h3 class="section-title"><span>01</span> Map</h3><div class="map-grid">' +
       this.catalog.maps.map((m) => '<button type="button" class="map-card ' + (m.id === s.map ? 'chosen' : '') + (dailyRun ? ' locked' : '') + '" data-pick="map" data-value="' + esc(m.id) + '" aria-pressed="' + (m.id === s.map) + '"' + (dailyRun ? ' disabled' : '') + '>' +
@@ -1692,7 +1694,7 @@ export class HoldStillUI {
       case 'campaign': this.show('campaign'); break;
       case 'gauntlet': this.show('gauntlet'); break;
       case 'weekly': this.show('weekly'); break;
-      case 'daily': this.show('daily'); break;
+      case 'daily': this.returnTo = this.screen === 'weekly' || this.screen === 'setup' ? this.screen : 'menu'; this.show('daily'); break;
       case 'photos': this.show('photos'); void this.loadGallery(); break;
       case 'boards': this.show('boards'); break;
       case 'board-solo': this.boardKind = 'solo'; this.render(); break;
