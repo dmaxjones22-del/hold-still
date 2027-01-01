@@ -17,7 +17,7 @@ register('data:text/javascript,' + encodeURIComponent(
 ));
 
 const { readSnapshot, writeThreatBody } = await import('../src/net/snapshot.js');
-const { resolveAnimatedSurvivorClip, resolveAnimatedMonsterClip } = await import('../src/models/animatedClips.js');
+const { resolveAnimatedSurvivorClip, resolveAnimatedMonsterClip, resetReviveClipMemory } = await import('../src/models/animatedClips.js');
 
 describe('co-op snapshot animation fields', () => {
   it('keeps sliding, revive progress, clip index and quantised time', () => {
@@ -66,12 +66,32 @@ describe('co-op snapshot animation fields', () => {
 
 describe('remote survivor clip choice', () => {
   it('plays Revive Tend while revive progress is set', () => {
+    resetReviveClipMemory();
     assert.equal(resolveAnimatedSurvivorClip({ reviveProgress: 0.4, eye: 1.65, x: 0, z: 0 }).name, 'Revive Tend');
   });
 
   it('plays Revive Helped Up on the downed revive target', () => {
+    resetReviveClipMemory();
     assert.equal(resolveAnimatedSurvivorClip({ downed: true, helped: true, eye: 0.4, x: 0, z: 0 }).name, 'Revive Helped Up');
     assert.equal(resolveAnimatedSurvivorClip({ downed: true, helped: false, eye: 0.4, x: 0, z: 0 }).name, 'Hurt');
+  });
+
+  it('plays Revive Get Up once after a tend finishes, then returns to idle', () => {
+    resetReviveClipMemory();
+    const reviver = { id: 4, eye: 1.65, x: 0, z: 0, clipNow: 10 };
+    assert.equal(resolveAnimatedSurvivorClip({ ...reviver, reviveProgress: 0.5 }).name, 'Revive Tend');
+    const rising = resolveAnimatedSurvivorClip({ ...reviver, reviveProgress: 0, clipNow: 10.2 });
+    assert.equal(rising.name, 'Revive Get Up');
+    assert.equal(rising.once, true);
+    assert.equal(resolveAnimatedSurvivorClip({ ...reviver, reviveProgress: 0, clipNow: 10.8 }).name, 'Revive Get Up');
+    assert.equal(resolveAnimatedSurvivorClip({ ...reviver, reviveProgress: 0, clipNow: 11.3 }).name, 'Idle');
+  });
+
+  it('does not play Get Up on the player who was helped up', () => {
+    resetReviveClipMemory();
+    const downed = { id: 5, downed: true, helped: true, eye: 0.4, x: 0, z: 0, clipNow: 3 };
+    assert.equal(resolveAnimatedSurvivorClip(downed).name, 'Revive Helped Up');
+    assert.equal(resolveAnimatedSurvivorClip({ id: 5, downed: false, helped: false, eye: 1.65, x: 0, z: 0, clipNow: 3.2 }).name, 'Idle');
   });
 
   it('falls back when the revive clips are not on the body yet', () => {
@@ -81,6 +101,7 @@ describe('remote survivor clip choice', () => {
   });
 
   it('plays Hurt while sliding', () => {
+    resetReviveClipMemory();
     assert.equal(resolveAnimatedSurvivorClip({ sliding: true, eye: 1.65 }).name, 'Hurt');
   });
 

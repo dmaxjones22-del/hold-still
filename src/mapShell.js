@@ -36,7 +36,7 @@ export function buildZonedShell(world) {
   const lockerAt = new Map(level.lockers.map((locker) => [level.cellAt(locker.x - locker.dirX, locker.z - locker.dirZ), locker.front]));
 
   for (const cell of level.cells) {
-    if (!world.isRoom(cell.row, cell.col)) continue;
+    if (!world.isRoom(cell.row, cell.col) || cell.phantom) continue;
     const { x, y, z, ramp } = cell;
     const zone = zoneOf(cell);
     const turn = zone.grain ? 0 : ((cell.row * 7 + cell.col * 3) % 4) * (Math.PI / 2);
@@ -50,8 +50,8 @@ export function buildZonedShell(world) {
           x + (ramp.axis === 'col' ? along : 0), y + height / 2, z + (ramp.axis === 'row' ? along : 0), 0, ramp.axis === 'col' ? Math.PI / 2 : 0,
         ));
       }
-    } else add('floor', zone.floor, 0, matrixAt(x, y, z, -Math.PI / 2, 0, turn));
-    if (!cell.sky) add('ceiling', zone.ceiling, 0, matrixAt(x, cell.top, z, Math.PI / 2, 0, turn));
+    } else if (cell.char !== '~') add('floor', zone.floor, 0, matrixAt(x, y, z, -Math.PI / 2, 0, turn));
+    if (!cell.sky && !cell.open) add('ceiling', zone.ceiling, 0, matrixAt(x, cell.top, z, Math.PI / 2, 0, turn));
 
     for (const side of SIDES) {
       const next = neighbour(cell, side);

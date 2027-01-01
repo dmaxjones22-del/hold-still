@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Level, SIDES } from '../src/level.js';
 import { MAPS } from '../src/maps.js';
 
-const allowed = new Set('#.SMX^v<>CHPFBO*NA+/,=%T-|');
+const allowed = new Set('#.SMX^v<>CHPFBO*NA+/,=%T-|~');
 const facing = { '^': SIDES[0], v: SIDES[1], '<': SIDES[2], '>': SIDES[3] };
 const label = (c) => c && (c.char + '(' + c.row + ',' + c.col + ')');
 
@@ -13,7 +13,7 @@ function bfs(level, start) {
   for (let i = 0; i < queue.length; i++) {
     const cell = queue[i];
     for (const [dr, dc] of SIDES) {
-      const next = level.at(cell.row + dr, cell.col + dc);
+      const next = level.step(cell, dr, dc);
       if (level.blocksMovement(next) || distances.has(next)) continue;
       distances.set(next, distances.get(cell) + 1);
       queue.push(next);
@@ -28,7 +28,7 @@ for (const map of Object.values(MAPS)) {
   for (const cell of level.cells) {
     assert(allowed.has(cell.char), name + ': unknown character ' + label(cell));
     const border = cell.row === 0 || cell.col === 0 || cell.row === level.rows - 1 || cell.col === level.cols - 1;
-    if (border) assert('#X^v<>%T-|=,'.includes(cell.char), name + ': open border at ' + label(cell));
+    if (border) assert('#X^v<>%T-|=,~'.includes(cell.char), name + ': open border at ' + label(cell));
   }
   const [start] = level.find('S');
   const [monster] = level.find('M');
@@ -43,7 +43,7 @@ for (const map of Object.values(MAPS)) {
     assert(fromPlayer.has(cell), name + ': player cannot reach ' + label(cell));
     assert(fromMonster.has(cell), name + ': monster cannot reach ' + label(cell));
     if (cell !== monster) {
-      const path = level.findPath(monster.x, monster.z, cell.x, cell.z);
+      const path = level.route(monster.x, monster.z, cell.x, cell.z);
       assert(path.length > 0 && path.at(-1) === cell, name + ': bad monster path to ' + label(cell));
       for (const step of path) assert(!level.blocksMovement(step), name + ': monster path crosses a solid cell');
     }
@@ -77,7 +77,7 @@ for (const map of Object.values(MAPS)) {
   level.exitOpen = true;
   const powered = bfs(level, start);
   assert(powered.has(exit), name + ': powered exit unreachable');
-  const exitPath = level.findPath(monster.x, monster.z, exit.x, exit.z);
+  const exitPath = level.route(monster.x, monster.z, exit.x, exit.z);
   assert.equal(exitPath.at(-1), exit, name + ': monster cannot path to open exit');
   level.exitOpen = false;
 

@@ -3,7 +3,7 @@
 // changes the grid, and nothing here gets in the way of walking.
 import { random, STEP } from './plan.js';
 
-const SOLID = '#^v<>CHP=%T-|X';
+const SOLID = '#^v<>CHP=%T-|~X';
 
 export function addStrays(map) {
   const { grid } = map, R = random((map.seed ?? 1) * 6151 + 17), at = (r, c) => grid[r]?.[c] ?? '#';

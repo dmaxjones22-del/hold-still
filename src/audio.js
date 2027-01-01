@@ -106,14 +106,25 @@ export class AudioEngine {
     return Math.min(1, Math.max(0, (AudioEngine.MAX_HEAR - distance) / (AudioEngine.MAX_HEAR * 0.4)));
   }
 
+  /** Where a sound comes from: overhead or underfoot, if it is on another storey than the listener. */
+  placeOf(at) {
+    const { ear, _occlusionLevel: level } = this;
+    if (!level?.storeys) return { x: at.x, y: 1.3, z: at.z };
+    const there = level.fold(at, (ear ?? at).x);
+    return { x: there.x, y: there.y + 1.3, z: at.z };
+  }
+
   /** How much of a sound at this spot reaches the listener. Before the first frame nobody is listening from anywhere yet. */
-  reach({ x, z }) {
-    const base = this.ear ? AudioEngine.audibility(Math.hypot(this.ear.x - x, this.ear.z - z)) : 1;
+  reach(at) {
+    const { x, y, z } = this.placeOf(at);
+    const rise = this._occlusionLevel?.storeys && this.ear ? (this.ear.y ?? y) - y : 0;
+    const base = this.ear ? AudioEngine.audibility(Math.hypot(this.ear.x - x, rise, this.ear.z - z)) : 1;
     const mul = this.monsterHearMul ?? 1;
     return Math.min(1, base * mul);
   }
 
-  panner({ x, z }) {
+  panner(at) {
+    const { x, y, z } = this.placeOf(at);
     return new PannerNode(this.ctx, {
       panningModel: 'HRTF',
       distanceModel: 'inverse',
@@ -121,7 +132,7 @@ export class AudioEngine {
       rolloffFactor: 1.35,
       maxDistance: AudioEngine.MAX_HEAR,
       positionX: x,
-      positionY: 1.3,
+      positionY: y,
       positionZ: z,
     });
   }
@@ -277,7 +288,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const { listener } = this.ctx;
-    this.ear = { x: camera.position.x, z: camera.position.z };
+    this.ear = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
     const ease = (param, value, time = 0.05) => param.setTargetAtTime(value, now, time);
     ease(listener.positionX, camera.position.x);
     ease(listener.positionY, camera.position.y);
@@ -286,8 +297,10 @@ export class AudioEngine {
     ease(listener.forwardY, forward.y);
     ease(listener.forwardZ, forward.z);
 
-    ease(this.voice.positionX, monster.x);
-    ease(this.voice.positionZ, monster.z);
+    const voiceAt = this.placeOf(monster);
+    ease(this.voice.positionX, voiceAt.x);
+    ease(this.voice.positionY, voiceAt.y);
+    ease(this.voice.positionZ, voiceAt.z);
     const excited = ['alert', 'hunt', 'chase', 'stunned'].includes(monster.state);
     const listening = ['listen', 'peek'].includes(monster.state);
     const voiceOcc = this.occlusionAt(monster);

@@ -69,7 +69,8 @@ export class Caller extends PartyWalker {
     const { level } = this;
     const [start] = level.find('S');
     const keepClear = [start, ...level.find('XP')];
-    const spots = level.floor.filter((cell) => cell.char === '.' && keepClear.every((other) => between(cell, other) > 8)
+    const spots = level.floor.filter((cell) => cell.char === '.' && level.storeyOf(cell.x) === level.storeyOf(start.x)
+      && keepClear.every((other) => between(cell, other) > 8)
       && (near ? between(cell, near) > 9 && between(cell, near) < 18 : between(cell, start) > LAIR_FROM_START));
     const openings = (cell) => [[0, 1], [1, 0], [0, -1], [-1, 0]].filter(([dr, dc]) => !level.blocksMovement(level.at(cell.row + dr, cell.col + dc))).length;
     const corners = spots.filter((cell) => openings(cell) <= 2);
