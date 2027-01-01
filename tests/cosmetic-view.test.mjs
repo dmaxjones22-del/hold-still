@@ -90,10 +90,12 @@ describe('survivor cosmetic GLBs', () => {
     assert.ok(feather);
   });
 
-  it('keeps the 12 survivor clips on the parts body', () => {
+  it('keeps the survivor clips on the parts body', () => {
     const inst = cloneInstance('survivor');
     const names = Object.keys(inst.actions);
-    assert.equal(names.length, 12);
-    for (const n of ['Idle', 'Walk', 'Run', 'Death', 'Throw']) assert.ok(names.includes(n), n);
+    assert.equal(names.length, 15);
+    for (const n of ['Idle', 'Walk', 'Run', 'Death', 'Throw', 'Revive Tend', 'Revive Get Up', 'Revive Helped Up']) {
+      assert.ok(names.includes(n), n);
+    }
   });
 });

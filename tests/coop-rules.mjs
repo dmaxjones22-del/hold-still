@@ -394,9 +394,11 @@ const tests = {
     check('spoof: carried and downed/escaped claims are ignored',
       seen.inventory.every((slot) => slot === null) && seen.fuses === 0 && !seen.downed && !seen.escaped && seen.locker === -1, seen);
     check('spoof: jumping across the map is refused', Math.hypot(seen.x - start.x, seen.z - start.z) < 6, seen);
-    const look = await host.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); return { pitch: r.pitch, eye: r.eye, stamina: r.stamina, selected: r.selected, held: r.hand.kind }; });
+    const look = await host.evaluate(() => { const [r] = window.holdStill.coop.remotes.values(); return { pitch: r.pitch, eye: r.eye, stamina: r.stamina, selected: r.selected, held: r.hand.kind, pockets: r.inventory.length }; });
     check('spoof: view values are clamped', look.pitch <= 1.45 && look.eye <= 1.65 && look.stamina <= 4, look);
-    check('spoof: the selected pocket is a real one, and claiming one puts nothing in their hand', look.selected === 3 && !look.held, look);
+    // Slot 3 is the flashlight pocket. A claimed index past that clamps there, and a claimed bottle never appears in the hand.
+    check('spoof: the selected pocket is a real one, and claiming items does not put them in their hand',
+      look.selected === look.pockets && look.held === 'flashlight', look);
     const heard = await host.evaluate(() => window.heard);
     check('spoof: noise is capped, throttled and heard where the player is', heard.length >= 1 && heard.length <= 6
       && heard.every((n) => n.radius > 0 && n.radius <= 35 && Math.hypot(n.x - seen.x, n.z - seen.z) < 6), heard);

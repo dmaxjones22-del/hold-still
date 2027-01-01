@@ -59,7 +59,8 @@ for (const key of [...MAIN, ...SURVIVOR_VARIANTS, ...MIMIC_VARIANTS]) {
 {
   const body = cloneInstance('survivor');
   assert.ok(body.root.getObjectByName('Survivor_Skin'), 'parts body missing Survivor_Skin');
-  assert.equal(Object.keys(body.actions).length, 12, 'survivor should keep 12 clips');
+  assert.equal(Object.keys(body.actions).length, 15, 'survivor should keep the locomotion clips and the revive pair');
+  assert.ok(body.actions['Revive Tend'] && body.actions['Revive Get Up'] && body.actions['Revive Helped Up']);
 }
 assert.ok(factories.createTaxidermyDummy(1).root, 'taxidermy pose dummy');
 
@@ -117,6 +118,24 @@ assert.ok(taxidermist.actions.Walk && taxidermist.actions['Kill 1 A good specime
 for (const key of ['lantern-man', 'twins-hunter', 'twins-watcher', 'understudy', 'warden']) {
   const inst = cloneInstance(key);
   assert.ok(inst.root.getObjectByName('PlayerCamera'), `${key} missing PlayerCamera`);
+}
+for (const key of ['wendigo-stage-1', 'wendigo-stage-2', 'wendigo-stage-3']) {
+  const inst = cloneInstance(key);
+  assert.equal(inst.root.getObjectByName('Chest')?.parent?.name, 'Hips', `${key} Chest parent`);
+  assert.equal(inst.root.getObjectByName('Neck1')?.parent?.name, 'Spine3', `${key} Neck1 parent`);
+  assert.equal(inst.root.getObjectByName('Head')?.parent?.name, 'Neck1', `${key} Head parent`);
+  assert.equal(inst.root.getObjectByName('Spine1'), undefined, `${key} still has Spine1`);
+  assert.ok(inst.actions.Walk && inst.actions['Kill 1 Drop from above'], `${key} clips`);
+  assert.ok(inst.root.getObjectByName('PlayerCamera'), `${key} missing PlayerCamera`);
+}
+{
+  const sleeper = cloneInstance('sleeper');
+  assert.equal(sleeper.root.getObjectByName('Spine1')?.parent?.name, 'Hips');
+  assert.equal(sleeper.root.getObjectByName('Chest')?.parent?.name, 'Spine2');
+  assert.equal(sleeper.root.getObjectByName('Neck1')?.parent?.name, 'Chest');
+  assert.equal(sleeper.root.getObjectByName('Head')?.parent?.name, 'Neck2');
+  assert.equal(sleeper.root.getObjectByName('Sp1'), undefined);
+  assert.ok(sleeper.actions.Walk && sleeper.actions['Kill 1 Woken hunger'] && sleeper.root.getObjectByName('PlayerCamera'));
 }
 
 const watcher = factories.createWatcherModel();
