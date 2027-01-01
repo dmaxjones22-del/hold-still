@@ -1,10 +1,12 @@
 // Co-op animation sync: clip indices, sliding/revive snapshot fields, threat states, and latency.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { register } from 'node:module';
 import { describe, it } from 'node:test';
 import {
   CLIP_SNAP_SECONDS, clipDurationOf, clipIndexOf, clipNameOf, dequantiseClipTime, quantiseClipTime,
-  readClipState, registerClipDurations, smoothClipTime, survivorClipCatalog, tickClipClock, writeClipState,
+  readClipState, registerClipDurations, smoothClipTime, survivorClipCatalog, threatClipCatalog,
+  tickClipClock, writeClipState,
 } from '../src/net/animSync.js';
 import { cleanPose, cleanSnapshot } from '../server/animRelay.mjs';
 
@@ -193,6 +195,31 @@ describe('latency and jitter: clips match on both sides', () => {
     assert.equal(mismatches.length, 0, `clip mismatches: ${JSON.stringify(mismatches.slice(0, 5))}`);
     const late = samples.filter((row) => row.settled && row.dt > 0.35 && row.dt < duration - 0.35);
     assert.ok(late.length < samples.length * 0.08, `time drift samples: ${late.length}/${samples.length}`);
+  });
+});
+
+async function glbClipNames(file) {
+  const buf = await readFile(new URL(`../assets/models/animated/${file}`, import.meta.url));
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  return (json.animations ?? []).map((clip) => clip.name);
+}
+
+describe('renamed roster clips stay in the threat catalog', () => {
+  it('round-trips every space-separated clip on lantern-man, twins, understudy and warden', async () => {
+    const files = ['lantern-man.glb', 'twins-hunter.glb', 'twins-watcher.glb', 'understudy.glb', 'warden.glb'];
+    for (const file of files) {
+      const names = await glbClipNames(file);
+      assert.ok(names.length > 0, file);
+      assert.equal(names.some((name) => name.includes('_')), false, `${file} still has underscore clip names`);
+      const catalog = threatClipCatalog({ actions: Object.fromEntries(names.map((name) => [name, {}])) });
+      assert.deepEqual(catalog, [...names].sort());
+      for (const name of names) {
+        const packed = writeClipState(name, 0.4, catalog, { once: name.includes('Kill') });
+        assert.ok(packed, `${file} ${name}`);
+        assert.equal(clipNameOf(catalog, packed.clipI), name);
+      }
+    }
   });
 });
 
