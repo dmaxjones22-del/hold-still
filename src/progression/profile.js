@@ -20,7 +20,7 @@ import {
   cleanAppearanceColors,
 } from '../cosmetics.js';
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
-import { CHAPTER_COUNT, cleanCompletedChapters } from '../campaign/progress.js';
+import { CHAPTER_COUNT, campaignUnion, cleanCampaignProgress, cleanCompletedChapters } from '../campaign/progress.js';
 import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
 import { LEGACY_GAUNTLET_IDS, reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
 import { emptyCampaignRewards, reconcileCampaignRewards, sanitizeCampaignRewards, cleanCampaignRewards } from '../campaign/rewards.js';
@@ -48,6 +48,7 @@ function defaultProfile() {
     cleanEscapes: {},
     hungTrophies: {},
     completedChapters: [],
+    campaignProgress: { solo: [], coop: [] },
     campaignRewards: emptyCampaignRewards(),
     gauntlet: emptyGauntletStats(),
     gauntletRun: null,
@@ -154,7 +155,8 @@ export function migrateProfile(raw) {
     if (n) p.cleanEscapes[k] = n;
   }
   p.hungTrophies = cleanHungTrophies(p.hungTrophies);
-  p.completedChapters = cleanCompletedChapters(p.completedChapters);
+  p.campaignProgress = cleanCampaignProgress(p.campaignProgress, p.completedChapters);
+  p.completedChapters = campaignUnion(p);
   p.gauntlet = cleanGauntletStats(p.gauntlet);
   p.gauntletRun = persistableGauntletSave(p.gauntletRun);
   reconcileGauntletUnlocks(p);
@@ -189,6 +191,7 @@ export function applyMaxedProfile(profile) {
   p.completedChallenges = [...CHALLENGE_ID_SET];
   p.cleanEscapes = maxedCleanEscapes();
   p.completedChapters = cleanCompletedChapters(Array.from({ length: CHAPTER_COUNT }, (_, i) => i + 1));
+  p.campaignProgress = { solo: [...p.completedChapters], coop: [...p.completedChapters] };
   p.gauntlet = cleanGauntletStats({ ...p.gauntlet, conqueror: p.gauntlet?.conqueror });
   p.equippedCosmetics = clampEquippedCosmetics({ ...p, level: MAX_LEVEL }, p.equippedCosmetics);
   p.appearanceColors = cleanAppearanceColors(p.appearanceColors, p.equippedCosmetics);
@@ -208,6 +211,7 @@ export function keepStoredProgress(incoming, stored) {
   next.firstEscapes = real.firstEscapes;
   next.cleanEscapes = real.cleanEscapes;
   next.completedChapters = real.completedChapters;
+  next.campaignProgress = real.campaignProgress;
   next.campaignRewards = real.campaignRewards;
   next.gauntlet = real.gauntlet;
   next.gauntletRun = real.gauntletRun;
@@ -251,7 +255,15 @@ export function mergeProfiles(local, remote) {
     appearanceColors: Object.keys(a.appearanceColors ?? {}).length ? a.appearanceColors : b.appearanceColors,
     cleanEscapes: mergeCleanEscapes(a.cleanEscapes, b.cleanEscapes),
     hungTrophies: mergeHungTrophies(a.hungTrophies, b.hungTrophies),
-    completedChapters: cleanCompletedChapters([...(a.completedChapters ?? []), ...(b.completedChapters ?? [])]),
+    campaignProgress: {
+      solo: cleanCompletedChapters([...(a.campaignProgress?.solo ?? []), ...(b.campaignProgress?.solo ?? [])]),
+      coop: cleanCompletedChapters([...(a.campaignProgress?.coop ?? []), ...(b.campaignProgress?.coop ?? [])]),
+    },
+    completedChapters: cleanCompletedChapters([
+      ...(a.completedChapters ?? []), ...(b.completedChapters ?? []),
+      ...(a.campaignProgress?.solo ?? []), ...(a.campaignProgress?.coop ?? []),
+      ...(b.campaignProgress?.solo ?? []), ...(b.campaignProgress?.coop ?? []),
+    ]),
     campaignRewards: {
       granted: !!(a.campaignRewards?.granted || b.campaignRewards?.granted),
       title: a.campaignRewards?.title || b.campaignRewards?.title || '',
@@ -427,9 +439,13 @@ export class ProfileStore {
     return this.get().unlockedCharms.includes(id);
   }
 
-  completeCampaignChapter(id) {
+  completeCampaignChapter(id, { coop = false } = {}) {
     const d = this.stored();
-    d.completedChapters = cleanCompletedChapters([...(d.completedChapters ?? []), id]);
+    const progress = cleanCampaignProgress(d.campaignProgress, d.completedChapters);
+    const track = coop ? 'coop' : 'solo';
+    progress[track] = cleanCompletedChapters([...(progress[track] ?? []), id]);
+    d.campaignProgress = progress;
+    d.completedChapters = campaignUnion({ ...d, campaignProgress: progress });
     this.save(d, { asStored: true });
     return this.get();
   }

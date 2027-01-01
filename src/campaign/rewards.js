@@ -1,5 +1,6 @@
 // Campaign completion rewards. Cosmetic only: no stat boosts.
 import { CHAPTER_COUNT } from './chapters.js';
+import { campaignCompletion } from './progress.js';
 
 export const CAMPAIGN_JACKET = Object.freeze({
   id: 'firstLightJacket',
@@ -21,7 +22,7 @@ export const CAMPAIGN_FLASHLIGHT = Object.freeze({
 export const CAMPAIGN_TITLE = 'Survivor';
 
 export const CAMPAIGN_BADGES = Object.freeze({
-  campaign_complete: { id: 'campaign_complete', name: 'Campaign Complete' },
+  campaign_solo: { id: 'campaign_solo', name: 'Campaign Solo' },
   campaign_coop: { id: 'campaign_coop', name: 'Campaign Co-op' },
 });
 
@@ -35,7 +36,8 @@ export function cleanCampaignRewards(raw) {
   const base = emptyCampaignRewards();
   const allowed = new Set(Object.keys(CAMPAIGN_BADGES));
   const badges = [];
-  for (const id of Array.isArray(raw?.badges) ? raw.badges : []) {
+  for (const rawId of Array.isArray(raw?.badges) ? raw.badges : []) {
+    const id = rawId === 'campaign_complete' ? 'campaign_solo' : rawId;
     if (allowed.has(id) && !badges.includes(id)) badges.push(id);
   }
   base.badges = badges;
@@ -50,7 +52,8 @@ function addUnique(list, id) {
 }
 
 export function campaignFinished(profile) {
-  return (profile?.completedChapters ?? []).includes(CHAPTER_COUNT);
+  const done = campaignCompletion(profile);
+  return done.solo || done.coop || (profile?.completedChapters ?? []).includes(CHAPTER_COUNT);
 }
 
 /** Grant completion cosmetics once. Safe to call again. Does not invent a co-op badge. */
@@ -63,7 +66,11 @@ export function reconcileCampaignRewards(profile) {
   const cosmetics = [...(profile.unlockedCosmetics ?? [])];
   addUnique(cosmetics, CAMPAIGN_JACKET.id);
   addUnique(cosmetics, CAMPAIGN_FLASHLIGHT.id);
-  addUnique(rewards.badges, 'campaign_complete');
+  const done = campaignCompletion(profile);
+  if (done.solo || (!done.coop && (profile.completedChapters ?? []).includes(CHAPTER_COUNT))) {
+    addUnique(rewards.badges, 'campaign_solo');
+  }
+  if (done.coop) addUnique(rewards.badges, 'campaign_coop');
   rewards.title = CAMPAIGN_TITLE;
   rewards.granted = true;
   profile.unlockedCosmetics = cosmetics;
@@ -71,12 +78,11 @@ export function reconcileCampaignRewards(profile) {
   return profile;
 }
 
-export function grantCampaignCompletion(store, { coop = false } = {}) {
+export function grantCampaignCompletion(store) {
   if (!store) return null;
   const d = store.stored();
   if (!campaignFinished(d)) return d.campaignRewards ?? emptyCampaignRewards();
   reconcileCampaignRewards(d);
-  if (coop) addUnique(d.campaignRewards.badges, 'campaign_coop');
   store.save(d, { asStored: true });
   return d.campaignRewards;
 }

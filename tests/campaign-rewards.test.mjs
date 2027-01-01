@@ -18,16 +18,18 @@ describe('campaign completion rewards', () => {
   it('grants First Light, Old Reliable, Survivor, and the completion badge once', () => {
     const s = store();
     s.completeCampaignChapter(20);
-    grantCampaignCompletion(s, { coop: false });
+    grantCampaignCompletion(s);
     const first = s.stored();
     assert.ok(first.unlockedCosmetics.includes('firstLightJacket'));
     assert.ok(first.unlockedCosmetics.includes('oldReliable'));
     assert.equal(first.campaignRewards.title, CAMPAIGN_TITLE);
-    assert.deepEqual(first.campaignRewards.badges, ['campaign_complete']);
+    assert.deepEqual(first.campaignRewards.badges, ['campaign_solo']);
+    assert.equal(first.campaignProgress.solo.includes(20), true);
+    assert.equal(first.campaignProgress.coop.includes(20), false);
     assert.equal(COSMETICS.firstLightJacket.placeholder, true);
     assert.equal(COSMETICS.oldReliable.placeholder, true);
     assert.equal(COSMETICS.oldReliable.beamColor, 0xffe2b8);
-    grantCampaignCompletion(s, { coop: false });
+    grantCampaignCompletion(s);
     assert.equal(s.stored().unlockedCosmetics.filter((id) => id === 'firstLightJacket').length, 1);
     assert.equal(buildPerkModifiers([]).maxStaminaMul, 1);
   });
@@ -43,9 +45,11 @@ describe('campaign completion rewards', () => {
     };
     applyRunRewards(s, game, { escaped: true, seconds: 40 });
     const p = s.stored();
-    assert.ok(p.completedChapters.includes(20));
-    assert.ok(p.campaignRewards.badges.includes('campaign_complete'));
+    assert.ok(p.campaignProgress.coop.includes(20));
+    assert.equal(p.campaignProgress.solo.includes(20), false);
     assert.ok(p.campaignRewards.badges.includes('campaign_coop'));
+    assert.equal(p.campaignRewards.badges.includes('campaign_solo'), false);
+    assert.ok(p.unlockedCosmetics.includes('firstLightJacket'));
   });
 
   it('migrates a profile that already finished the campaign', () => {
@@ -53,8 +57,10 @@ describe('campaign completion rewards', () => {
     assert.ok(migrated.unlockedCosmetics.includes('firstLightJacket'));
     assert.ok(migrated.unlockedCosmetics.includes('oldReliable'));
     assert.equal(migrated.campaignRewards.title, 'Survivor');
-    assert.ok(migrated.campaignRewards.badges.includes('campaign_complete'));
+    assert.ok(migrated.campaignRewards.badges.includes('campaign_solo'));
     assert.equal(migrated.campaignRewards.badges.includes('campaign_coop'), false);
+    assert.deepEqual(migrated.campaignProgress.solo, [20]);
+    assert.deepEqual(migrated.campaignProgress.coop, []);
     assert.deepEqual(leaderboardTitles(migrated), ['Survivor']);
   });
 
@@ -62,10 +68,23 @@ describe('campaign completion rewards', () => {
     const clean = sanitizeCampaignRewards({
       unlockedCosmetics: ['firstLightJacket', 'oldReliable'],
       completedChapters: [3],
-      campaignRewards: { granted: true, title: 'Survivor', badges: ['campaign_complete', 'campaign_coop'] },
+      campaignRewards: { granted: true, title: 'Survivor', badges: ['campaign_solo', 'campaign_coop'] },
     }, { unlockedCosmetics: [], completedChapters: [3], campaignRewards: {} });
     assert.equal(clean.unlockedCosmetics.includes('firstLightJacket'), false);
     assert.equal(clean.unlockedCosmetics.includes('oldReliable'), false);
     assert.equal(clean.campaignRewards.title, '');
+  });
+
+  it('does not grant the cosmetics again when the other track finishes later', () => {
+    const s = store();
+    s.completeCampaignChapter(20, { coop: false });
+    grantCampaignCompletion(s);
+    const marks = s.stored().unlockedCosmetics.filter((id) => id === 'firstLightJacket' || id === 'oldReliable').length;
+    s.completeCampaignChapter(20, { coop: true });
+    grantCampaignCompletion(s);
+    const later = s.stored();
+    assert.equal(later.unlockedCosmetics.filter((id) => id === 'firstLightJacket' || id === 'oldReliable').length, marks);
+    assert.ok(later.campaignRewards.badges.includes('campaign_solo'));
+    assert.ok(later.campaignRewards.badges.includes('campaign_coop'));
   });
 });

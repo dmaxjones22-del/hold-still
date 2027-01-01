@@ -24,11 +24,12 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const chapterId = Number(game?.campaignChapter) || 0;
   const chapter = chapterById(chapterId);
   const teamWin = shouldUnlockChapterOnResult(result);
-  summary.firstClearChapter = !!(teamWin && chapter && !(profile.completedChapters ?? []).includes(chapter.id));
-  if (teamWin && chapter) store.completeCampaignChapter(chapter.id);
+  const coopClear = !!(game?.coop?.active);
+  const trackDone = coopClear ? (profile.campaignProgress?.coop ?? []) : (profile.campaignProgress?.solo ?? profile.completedChapters ?? []);
+  summary.firstClearChapter = !!(teamWin && chapter && !trackDone.includes(chapter.id));
+  if (teamWin && chapter) store.completeCampaignChapter(chapter.id, { coop: coopClear });
   if (teamWin && chapter?.id === 20) {
-    const party = game?.coop?.roster?.length || (game?.coop?.active ? 2 : 1);
-    summary.campaignRewards = grantCampaignCompletion(store, { coop: party > 1 });
+    summary.campaignRewards = grantCampaignCompletion(store);
   }
 
   const skipChallengeRewards = !!(game?.gauntletRun || game?.weekly);

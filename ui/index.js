@@ -16,7 +16,7 @@ import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS } from '../src
 import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
-import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
+import { CHAPTERS, chapterById, campaignCompletion, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
 import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import { saferoomState, tickSaferoom } from '../src/gauntlet/saferoom.js';
@@ -678,21 +678,27 @@ export class HoldStillUI {
 
   renderCampaign() {
     const snap = this.profileSnapshot();
-    const done = new Set(snap.completedChapters ?? []);
+    const completion = campaignCompletion(snap);
+    const soloDone = new Set(completion.soloChapters);
+    const coopDone = new Set(completion.coopChapters);
     const cards = CHAPTERS.map((ch) => {
-      const unlocked = isChapterUnlocked(snap, ch.id);
+      const soloOpen = isChapterUnlocked(snap, ch.id, { mode: 'solo' });
+      const coopOpen = isChapterUnlocked(snap, ch.id, { mode: 'coop' });
+      const unlocked = soloOpen || coopOpen;
       const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
       const mission = this.catalog.missions.find((m) => m.id === ch.mission);
-      const status = !unlocked ? 'Locked' : (done.has(ch.id) ? 'Cleared' : 'Open');
+      const soloStatus = !soloOpen ? 'Solo locked' : (soloDone.has(ch.id) ? 'Solo cleared' : 'Solo open');
+      const coopStatus = !coopOpen ? 'Co-op locked' : (coopDone.has(ch.id) ? 'Co-op cleared' : 'Co-op open');
       const boss = ch.boss ? ' · Boss' : '';
-      return '<button type="button" class="choice-card chapter-card ' + (unlocked ? '' : 'locked') + (done.has(ch.id) ? ' chosen' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
+      return '<button type="button" class="choice-card chapter-card ' + (unlocked ? '' : 'locked') + (soloDone.has(ch.id) || coopDone.has(ch.id) ? ' chosen' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
         (unlocked ? '' : 'disabled ') + '><span class="choice-radio" aria-hidden="true"></span><span class="choice-text"><b>' +
-        ch.id + '. ' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + ' · ' + status + boss + '</small></span></button>';
+        ch.id + '. ' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + ' · ' + soloStatus + ' · ' + coopStatus + boss + '</small></span></button>';
     }).join('');
     return this.header('Campaign') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">Main campaign · 20 chapters</div>' +
       '<h2>Find Nell</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
-      '<p class="lede small-lede">Clear a chapter to unlock its monster, mode and the next night. Fail and retry. Chapters 10, 15 and 20 are boss nights.</p>' +
+      '<p class="lede small-lede">Clear a chapter to unlock its monster, mode and the next night. Fail and retry. Chapters 10, 15 and 20 are boss nights. Solo and co-op progress are tracked separately.</p>' +
+      '<p class="muted">Solo campaign: ' + (completion.solo ? 'complete' : 'in progress') + ' · Co-op campaign: ' + (completion.coop ? 'complete' : 'in progress') + '</p>' +
       '<div class="choice-list chapter-list">' + cards + '</div></div></div>' +
       this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
   }
@@ -805,6 +811,9 @@ export class HoldStillUI {
 
   renderBriefing() {
     const ch = chapterById(this.briefingChapter) ?? CHAPTERS[0];
+    const snap = this.profileSnapshot();
+    const soloOpen = isChapterUnlocked(snap, ch.id, { mode: 'solo' });
+    const coopOpen = isChapterUnlocked(snap, ch.id, { mode: 'coop' });
     const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
     const mission = this.catalog.missions.find((m) => m.id === ch.mission);
     const map = this.catalog.maps.find((m) => m.id === ch.mapId);
@@ -817,8 +826,8 @@ export class HoldStillUI {
       '<p class="muted">' + esc(ch.mapBlurb) + '</p>' +
       '<p><b>Remember:</b> ' + esc(ch.teaches) + '</p></section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
-      btn('start-campaign', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') +
-      btn('host-campaign', 'Host co-op', 'ghost large') +
+      (soloOpen ? btn('start-campaign', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') : '') +
+      (coopOpen ? btn('host-campaign', 'Host co-op', soloOpen ? 'ghost large' : 'primary large', soloOpen ? '' : 'data-autofocus') : '') +
       '</div></div>' + this.footer('Retry on fail. Progress saves to your profile.');
   }
 
