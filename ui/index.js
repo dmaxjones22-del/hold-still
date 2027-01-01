@@ -19,7 +19,12 @@ import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfi
 import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
 import { canResumeGauntlet, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
+import {
+  SAFE_ROOM_URGENCY_SECONDS, canRefillBattery, canRestockItem, carriedInventory,
+  restockBuyItem, restockOpenForRun, restockRefillBattery, restockSlotCount,
+} from '../src/gauntlet/restock.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
+import { RunReceived, collectRunReceived, renderItemsReceived } from './itemReceived.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
@@ -83,7 +88,7 @@ export class HoldStillUI {
     this.fontStyle.textContent = fonts;
     if (!document.getElementById('hold-still-ui-fonts')) document.head.append(this.fontStyle);
 
-    for (const file of ['theme.css','ui.css']) {
+    for (const file of ['theme.css','ui.css','itemReceived.css']) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = new URL('./' + file, import.meta.url).href;
@@ -99,6 +104,7 @@ export class HoldStillUI {
     this.view = hs.querySelector('.screen-view');
     this.modal = hs.querySelector('.modal-layer');
     this.hud = new GameHud(this, this.hudView);
+    this.runReceived = new RunReceived();
 
     // Change and submit events do not cross the shadow root to the host.
     this.root.addEventListener('click', (e) => this.onClick(e));
@@ -215,6 +221,14 @@ export class HoldStillUI {
     return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0;
   }
 
+  noteRunPickup(item) {
+    return this.runReceived.add(this, item);
+  }
+
+  collectRunReceived(progression) {
+    return collectRunReceived(this, progression);
+  }
+
   show(name, data = {}) {
     if (name === 'host') data = { mode:'host', ...data };
     name = ALIASES[name] ?? name;
@@ -233,6 +247,8 @@ export class HoldStillUI {
     this.errorText = '';
     this.render();
     this.emit('screen', { screen:name, previous:this.previous });
+    if (name === 'saferoom') this.startSaferoomClock();
+    else this.stopSaferoomClock();
     if (name !== 'hud' && name !== 'none' && name !== 'loading') {
       const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.content') ?? this.view.querySelector('.page');
       target?.focus({ preventScroll:true });
@@ -393,6 +409,7 @@ export class HoldStillUI {
     const log = this.view.querySelector('.lobby-chat-log');
     if (log) log.scrollTop = log.scrollHeight;
     this.syncStages();
+    if (name === 'saferoom') this._paintSaferoomClock();
   }
 
   renderMenu() {
@@ -736,14 +753,198 @@ export class HoldStillUI {
       '</div></div>' + this.footer('Top 10: week badge + trophy. No charm rewards.');
   }
 
+  saferoomState() {
+    const snap = this.profileSnapshot();
+    const run = snap.gauntletRun ?? {};
+    const s = this.saferoom ?? {};
+    const total = Number(s.seconds) > 0 ? Number(s.seconds) : SAFE_ROOM_SECONDS;
+    const left = Math.max(0, Math.ceil(s.left ?? total));
+    const inventory = carriedInventory({ inventory: s.inventory ?? run.inventory });
+    const slots = restockSlotCount({ inventorySlots: s.inventorySlots ?? run.inventorySlots, inventory });
+    const battery = Number.isFinite(s.battery) ? s.battery : (Number.isFinite(run.battery) ? run.battery : 1);
+    const weekly = !!(s.weekly ?? run.weekly);
+    const modifiers = s.modifiers ?? run.modifiers ?? [];
+    const party = s.party ?? run.party ?? [];
+    const coop = !!(s.coop || party.length > 1);
+    return {
+      ...s, depth: s.depth ?? run.depth ?? 0, next: s.next ?? ((run.depth ?? 0) + 1),
+      seconds: total, left, inventory, slots, battery, weekly, modifiers, party, coop,
+      marks: snap.marks ?? 0, level: snap.level ?? 1, ready: !!s.ready,
+    };
+  }
+
+  stopSaferoomClock() {
+    if (this._saferoomTick) {
+      clearInterval(this._saferoomTick);
+      this._saferoomTick = null;
+    }
+  }
+
+  startSaferoomClock() {
+    this.stopSaferoomClock();
+    const s = this.saferoom ?? (this.saferoom = {});
+    const total = Number(s.seconds) > 0 ? Number(s.seconds) : SAFE_ROOM_SECONDS;
+    s.seconds = total;
+    if (s.left == null) s.left = total;
+    if (this.options.freezeTimers) {
+      this._paintSaferoomClock();
+      return;
+    }
+    s.endsAt = Date.now() + Math.max(0, s.left) * 1000;
+    this._paintSaferoomClock();
+    this._saferoomTick = setInterval(() => {
+      if (this.screen !== 'saferoom') {
+        this.stopSaferoomClock();
+        return;
+      }
+      s.left = Math.max(0, Math.ceil((s.endsAt - Date.now()) / 1000));
+      this._paintSaferoomClock();
+      if (s.left <= 0) {
+        this.stopSaferoomClock();
+        this.emit('gauntlet-continue', {});
+      }
+    }, 250);
+  }
+
+  _paintSaferoomClock() {
+    const s = this.saferoomState();
+    const page = this.view.querySelector('.page-saferoom');
+    if (!page) return;
+    page.classList.toggle('is-urgent', s.left <= SAFE_ROOM_URGENCY_SECONDS);
+    const clock = page.querySelector('[data-saferoom-left]');
+    if (clock) clock.textContent = String(s.left);
+    const label = page.querySelector('[data-saferoom-clock-label]');
+    if (label) label.textContent = s.left <= SAFE_ROOM_URGENCY_SECONDS ? 'Night starting' : 'Until next night';
+    const bar = page.querySelector('[data-saferoom-bar]');
+    if (bar) bar.style.width = Math.round((s.left / Math.max(1, s.seconds)) * 100) + '%';
+  }
+
+  restockSaferoomItem(itemId) {
+    const store = this.profile;
+    const run = store?.get()?.gauntletRun;
+    if (!store || !run) {
+      this.toast('No Gauntlet save to restock.', 'danger');
+      return;
+    }
+    const result = restockBuyItem(store, run, itemId);
+    if (!result.ok) {
+      const why = result.reason === 'marks' ? 'Not enough Marks'
+        : result.reason === 'level' ? 'Level too low'
+        : result.reason === 'full' ? 'Inventory is full'
+        : result.reason === 'weekly' ? 'Weekly loadout is fixed'
+        : result.reason === 'coldStop' ? 'Cold Stop: restock is closed this break'
+        : 'Cannot buy';
+      this.toast(why, 'danger');
+      this.render();
+      return;
+    }
+    const label = this.catalog.items[itemId]?.label ?? itemId;
+    this.saferoom = { ...(this.saferoom ?? {}), inventory: [...(result.run.inventory ?? [])], inventorySlots: result.run.inventorySlots, battery: result.run.battery };
+    this.toast(label + ' added · ' + (unlockAllEnabled() ? 'free' : result.cost + ' Marks'), 'info');
+    this.render();
+  }
+
+  restockSaferoomBattery() {
+    const store = this.profile;
+    const run = store?.get()?.gauntletRun;
+    if (!store || !run) {
+      this.toast('No Gauntlet save to restock.', 'danger');
+      return;
+    }
+    const result = restockRefillBattery(store, run);
+    if (!result.ok) {
+      const why = result.reason === 'marks' ? 'Not enough Marks'
+        : result.reason === 'full' ? 'Flashlight is already full'
+        : result.reason === 'weekly' ? 'Weekly loadout is fixed'
+        : result.reason === 'coldStop' ? 'Cold Stop: restock is closed this break'
+        : 'Cannot refill';
+      this.toast(why, 'danger');
+      this.render();
+      return;
+    }
+    this.saferoom = { ...(this.saferoom ?? {}), battery: 1, inventory: [...(result.run.inventory ?? this.saferoom?.inventory ?? [])] };
+    this.toast('Flashlight refilled · ' + (unlockAllEnabled() ? 'free' : result.cost + ' Marks'), 'info');
+    this.render();
+  }
+
   renderSaferoom() {
-    const s = this.saferoom ?? { depth: 0, next: 1, seconds: SAFE_ROOM_SECONDS };
+    const s = this.saferoomState();
+    const snap = this.profileSnapshot();
+    const run = { ...(snap.gauntletRun ?? {}), inventory: s.inventory, inventorySlots: s.slots, battery: s.battery, weekly: s.weekly, modifiers: s.modifiers, depth: s.depth };
+    const open = restockOpenForRun(run);
+    const urgent = s.left <= SAFE_ROOM_URGENCY_SECONDS;
+    const pct = Math.round((s.battery ?? 1) * 100);
+    const slots = Array.from({ length: s.slots }, (_, i) => {
+      const kind = s.inventory[i];
+      const label = kind ? (this.catalog.items[kind]?.label ?? kind) : 'Empty';
+      return '<li class="saferoom-slot' + (kind ? '' : ' is-empty') + '">' + (kind ? ico(kind) : '') +
+        '<span><b>' + esc(label) + '</b><small>' + (kind ? 'Carried' : 'Open pocket') + '</small></span></li>';
+    }).join('');
+    const refill = canRefillBattery({ ...snap, level: snap.level }, run);
+    const refillCost = unlockAllEnabled() ? 0 : (SHOP_ITEMS.battery?.marks ?? 0);
+    const shop = Object.entries(SHOP_ITEMS).filter(([id]) => itemInPlay(id)).map(([id, spec]) => {
+      const label = this.catalog.items[id]?.label ?? id;
+      const can = canRestockItem({ ...snap, level: snap.level }, run, id);
+      const locked = snap.level < spec.level && !unlockAllEnabled();
+      const cost = unlockAllEnabled() ? 0 : spec.marks;
+      const reason = !open.ok ? open.reason
+        : locked ? 'level'
+        : !can.ok ? can.reason : '';
+      const note = reason === 'level' ? 'Lv ' + spec.level
+        : reason === 'full' ? 'Pockets full'
+        : reason === 'marks' ? 'Need Marks'
+        : reason === 'weekly' ? 'Weekly'
+        : reason === 'coldStop' ? 'Closed'
+        : cost + ' Marks';
+      return '<div class="saferoom-shop-row' + (can.ok ? '' : ' is-disabled') + '">' +
+        '<span class="saferoom-shop-icon">' + ico(id) + '</span>' +
+        '<span class="saferoom-shop-copy"><b>' + esc(label) + '</b><small>' + esc(this.catalog.items[id]?.description ?? '') + '</small></span>' +
+        '<span class="saferoom-shop-cost mono">' + esc(note) + '</span>' +
+        '<button type="button" class="btn small" data-saferoom-buy="' + esc(id) + '"' + (can.ok ? '' : ' disabled') + '>Buy</button></div>';
+    }).join('');
+    const restockNote = open.ok
+      ? 'Spend Marks to fill empty pockets. Prices match the Prep Room shop.'
+      : open.reason === 'weekly' ? 'Weekly runs keep the fixed loadout. Restock is closed.'
+      : open.reason === 'coldStop' ? 'Cold Stop: restock opens only every other night.'
+      : 'Restock is closed.';
+    const party = (s.party ?? []).filter((p) => p && (p.name || p.id != null));
+    const partyHtml = s.coop && party.length
+      ? '<section class="panel saferoom-party"><div class="eyebrow">Party</div><ul>' +
+        party.map((p) => {
+          const mine = !s.coop || p.id === this.lobby?.playerId || p.id === 0;
+          const ready = mine ? s.ready : false;
+          return '<li><b>' + esc(p.name || 'Survivor') + '</b><span class="badge ' + (ready ? 'amber' : '') + '">' +
+            (ready ? 'Ready' : (mine ? 'Not ready' : 'Waiting')) + '</span></li>';
+        }).join('') + '</ul><p class="muted">Ready is local. The night still starts when the clock hits zero.</p></section>'
+      : '';
+    const receivedSlot = '<div class="saferoom-received-slot" data-saferoom-received>' +
+      renderItemsReceived(s.received) +
+      '</div>';
     return this.header('Safe room') +
-      '<div class="content narrow"><div class="page-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared</div>' +
-      '<h2>Restock</h2></div></div>' +
-      '<p class="lede">Inventory carries into night ' + s.next + '. Save and quit only here — quitting mid-night counts as a death.</p>' +
-      '<div class="setup-bottom panel">' +
-      btn('gauntlet-continue', 'Next night ' + ico('arrow'), 'primary large', 'data-autofocus') +
+      '<div class="content saferoom-shell">' +
+      '<div class="page-heading saferoom-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared · next is night ' + s.next + '</div>' +
+      '<h2>Safe room</h2></div>' +
+      '<div class="saferoom-clock panel' + (urgent ? ' is-urgent' : '') + '" role="timer" aria-live="polite" aria-atomic="true">' +
+      '<span class="eyebrow" data-saferoom-clock-label>' + (urgent ? 'Night starting' : 'Until next night') + '</span>' +
+      '<b class="saferoom-clock-value mono" data-saferoom-left>' + s.left + '</b>' +
+      '<span class="saferoom-clock-unit">seconds</span>' +
+      '<div class="saferoom-clock-track"><i data-saferoom-bar style="width:' + Math.round((s.left / Math.max(1, s.seconds)) * 100) + '%"></i></div>' +
+      '</div></div>' +
+      '<p class="lede small-lede">Inventory carries into night ' + s.next + '. Ready to skip the wait. Save and quit only here — quitting mid-night counts as a death.</p>' +
+      '<div class="saferoom-scroll"><div class="saferoom-grid">' +
+      '<section class="panel saferoom-carry"><div class="panel-title"><h3>Carried</h3><span class="mono">' + s.marks + ' Marks</span></div>' +
+      '<ul class="saferoom-slots">' + slots + '</ul>' +
+      '<div class="saferoom-battery"><div><span class="eyebrow">Flashlight</span><b class="mono">' + pct + '%</b></div>' +
+      '<button type="button" class="btn small" data-saferoom-refill' + (refill.ok ? '' : ' disabled') + '>' +
+      (s.battery >= 0.999 ? 'Battery full' : ('Refill · ' + refillCost + ' Marks')) + '</button></div>' +
+      partyHtml + '</section>' +
+      '<section class="panel saferoom-shop"><div class="panel-title"><h3>Restock</h3><span class="mono">' + s.inventory.length + ' / ' + s.slots + '</span></div>' +
+      '<p class="muted saferoom-shop-note">' + esc(restockNote) + '</p>' +
+      '<div class="saferoom-shop-list">' + shop + '</div></section></div>' +
+      receivedSlot +
+      '</div>' +
+      '<div class="setup-bottom panel saferoom-actions">' +
+      btn('gauntlet-ready', (s.ready ? 'Continue now ' : 'Ready — continue now ') + ico('arrow'), 'primary large', 'data-autofocus') +
       btn('gauntlet-save-quit', 'Save and quit', 'ghost large') +
       btn('abandon', 'End the run', 'ghost large') +
       '</div></div>' + this.footer('One save per profile. A death or a new run deletes it.');
@@ -1182,6 +1383,7 @@ export class HoldStillUI {
       (r.isNewBest && escaped ? '<div class="new-best">✓ New best time for this run</div>' : '') +
       (coop && team.length ? '<div class="result-team">' + team.map((p) => '<div><span class="team-avatar">'+esc((p.name||'?').slice(0,1).toUpperCase())+'</span><b>'+esc(p.name)+'</b><span class="team-status '+esc(p.status)+'">'+esc(( {escaped:'Escaped',downed:'Down',active:'Survived',hiding:'Survived',creeping:'Survived'})[p.status] ?? p.status)+'</span></div>').join('') + '</div>' : '') +
       this.renderProgressionRewards(r.progression) +
+      renderItemsReceived(r.received) +
       '</div><div class="result-actions">' + primary +
       (!coop ? btn('change-run','Choose another run') : '') +
       (!(coop && r.disconnected) ? btn('results-menu',coop ? 'Leave co-op' : 'Main menu','ghost') : '') + '</div></div>';
@@ -1308,6 +1510,8 @@ export class HoldStillUI {
     if (el.dataset.profileTab) { this.profileTab = el.dataset.profileTab; this.render(); return; }
     if (el.dataset.authMode) { this.authMode = el.dataset.authMode; this.authError = ''; this.render(); return; }
     if (el.dataset.buyPerk) { this.emit('profile-buy-perk', { perkId: el.dataset.buyPerk }); return; }
+    if (el.dataset.saferoomBuy) { this.restockSaferoomItem(el.dataset.saferoomBuy); return; }
+    if (el.hasAttribute('data-saferoom-refill')) { this.restockSaferoomBattery(); return; }
     if (el.dataset.buyItem) { this.emit('profile-buy-item', { itemId: el.dataset.buyItem }); return; }
     if (el.dataset.setting && el.getAttribute('role') === 'switch') {
       const on = el.getAttribute('aria-checked') !== 'true';
@@ -1443,7 +1647,12 @@ export class HoldStillUI {
         this.emit('solo', { ...this.selection });
         break;
       }
-      case 'gauntlet-continue': this.emit('gauntlet-continue', {}); break;
+      case 'gauntlet-continue':
+      case 'gauntlet-ready':
+        if (this.saferoom) this.saferoom.ready = true;
+        this.stopSaferoomClock();
+        this.emit('gauntlet-continue', {});
+        break;
       case 'briefing': {
         this.briefingChapter = Number(el.dataset.chapter) || 1;
         this.show('briefing', { chapter: this.briefingChapter });
@@ -1594,7 +1803,8 @@ export class HoldStillUI {
         : this._prepStage.mount(canvas, look);
       host.closest('[data-prep-root]')?.classList.add('hpr-full-stage');
       this._prepStage.setCamera?.(this.prepPanel || 'overview');
-      Promise.resolve(run).catch(() => {});
+      this._prepStage.resize?.();
+      Promise.resolve(run).then(() => this._prepStage?.resize?.()).catch(() => {});
       return;
     }
     if (this.screen === 'lobby') {
@@ -1839,6 +2049,7 @@ export class HoldStillUI {
     window.removeEventListener('storage',this._storage);
     document.removeEventListener('fullscreenchange',this._fullscreen);
     this.unsubscribe();
+    this.stopSaferoomClock();
     clearTimeout(this.toastTimer);
     this.hud.destroy();
     this.audioCtx?.close().catch(()=>{});

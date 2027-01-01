@@ -79,6 +79,8 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
   let camStart = null;
   let desiredYaw = null;
   let initializedCamera = false;
+  let lastCssW = 0;
+  let lastCssH = 0;
 
   const onDown = (e) => {
     desiredYaw = null;
@@ -95,9 +97,11 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
   const onUp = () => { dragging = false; };
 
   function resize() {
-    if (!renderer || !canvas) return;
+    if (!renderer || !canvas || !canvas.isConnected) return;
     const w = Math.max(64, canvas.clientWidth || 400);
     const h = Math.max(64, canvas.clientHeight || 400);
+    lastCssW = w;
+    lastCssH = h;
     const pr = Math.min(maxPixelRatio, window.devicePixelRatio || 1);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
@@ -109,6 +113,8 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     if (!renderer) return;
     raf = requestAnimationFrame(tick);
     if (document.hidden) return;
+    if (!canvas?.isConnected) return;
+    if (canvas.clientWidth !== lastCssW || canvas.clientHeight !== lastCssH) resize();
     const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
     last = now;
     const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -192,10 +198,14 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     const inst = cloneInstance(jacket);
     if (!inst?.root) return;
     playIdle(inst);
-    mixer = inst.mixer;
+    // Attach cosmetics on the bind/idle start pose. The mixer must not advance
+    // until the look is on the pivot, or rigid face/hair meshes bind to a walked pose.
     await applySurvivorLook(inst.root, look);
+    if (lookKey !== key) return;
     pivot.add(inst.root);
     pivot.rotation.y = yaw;
+    mixer = inst.mixer;
+    resize();
   }
 
   function unmount() {
@@ -205,6 +215,8 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('resize', resize);
+    lastCssW = 0;
+    lastCssH = 0;
     lookKey = '';
     if (renderer) {
       renderer.dispose();
@@ -233,10 +245,12 @@ export function createStage({ maxPixelRatio = 1.25 } = {}) {
     camFrom = { ...cam };
     camStart = null;
     // Re-apply the look shot whenever appearance is picked so a leftover close-up cannot stay.
+    // Face / head picks rebuild the survivor; keep the same full-body framing.
     if (next === 'look') {
       camFrom = { ...dest };
       cam = { ...dest };
     }
+    resize();
     if (next === 'backpack') desiredYaw = Math.PI - 0.35;
     else if (['charms', 'perks'].includes(next)) desiredYaw = 0.15;
     else desiredYaw = null;
