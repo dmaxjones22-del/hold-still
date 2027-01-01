@@ -42,7 +42,7 @@ assert.ok(isCoopPairedKillsLoaded());
 assert.ok(pairedSurvivorClipForKill('watcher', CLEAN_KILL_CLIPS.watcher[0]));
 
 const MAIN = [
-  'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'taxidermist', 'grinner',
+  'watcher', 'still', 'hollow', 'crawler', 'tally', 'moth', 'lullaby', 'anesthetist', 'taxidermist', 'grinner',
   'collector', 'puppeteer', 'hunger', 'tenant', 'hostess', 'echo', 'hush', 'shadow', 'swarm',
   ...FACELESS_VARIANTS,
   'wraith', 'mourner', 'cold', 'inquisitor', 'sleeper', 'rot', 'caller', 'illusioner', 'illusioner-exposed', ...REFLECTION_VARIANTS,

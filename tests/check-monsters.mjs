@@ -33,6 +33,7 @@ const { Mimic } = await import('../src/monsters/mimic.js');
 const { Tally, updateLungs } = await import('../src/monsters/tally.js');
 const { Moth } = await import('../src/monsters/moth.js');
 const { Lullaby } = await import('../src/monsters/lullaby.js');
+const { Anesthetist } = await import('../src/monsters/anesthetist.js');
 const { Hunger, feedValue, HUNGER_BANISH_FEED } = await import('../src/monsters/hunger.js');
 const { Hostess, HOSTESS_CATCHES } = await import('../src/monsters/hostess.js');
 const { Echo } = await import('../src/monsters/echo.js');
@@ -96,7 +97,7 @@ const { Settings, DEFAULTS } = await import('../ui/settings.js');
 
 const KINDS = {
   watcher: Watcher, lantern: LanternMan, still: StillOne, crawler: Crawler,
-  mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby,
+  mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby, anesthetist: Anesthetist,
   taxidermist: Taxidermist, twins: Twins, hollow: Hollow, grinner: Grinner, shuck: BlackShuck,
   wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot,
   echo: Echo, wendigo: Wendigo, understudy: Understudy, gashadokuro: Gashadokuro,
@@ -329,9 +330,9 @@ function findWallAndDoor(level, loudness = 18) {
   throw new Error('no listener with a muting wall and a heard doorway');
 }
 
-check('roster is nineteen selectable mains', () => {
+check('roster is twenty selectable mains', () => {
   assert.deepEqual(ACTIVE_ROSTER.map((e) => e.id), [
-    'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist', 'grinner',
+    'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'anesthetist', 'taxidermist', 'grinner',
     'wraith', 'mourner', 'lantern', 'inquisitor', 'sleeper', 'rot', 'echo',
     'wendigo', 'understudy', 'gashadokuro',
   ]);
@@ -375,13 +376,14 @@ check('a new run starts calm', () => {
 
 check('specials match the monster', () => {
   const kinds = ['musicbox', 'soundgrenade', 'flare', 'snare', 'salts', 'mirror', 'worklamp', 'adrenaline', 'battery', 'bottle',
-    'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'smokebomb', 'bandage'];
+    'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'smokebomb', 'bandage', 'sheet'];
   const items = [0, 1, 2, 3].flatMap((specialSpot) => kinds.map((kind) => ({ kind, specialSpot, taken: false })));
   const world = { items: [...items, { kind: 'bottle', taken: false }], setTaken(item, taken) { item.taken = taken; } };
   // First special spot is the primary counter for that main.
   const wanted = {
     watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
     mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
+    anesthetist: ['salts', 'sheet'],
     taxidermist: ['worklamp'], grinner: ['salts'],
     wraith: ['salt'], mourner: ['airfreshener'], cold: ['soulcandle'], inquisitor: ['soundgrenade'],
     sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
@@ -885,9 +887,9 @@ check('watcher sight: nothing behind the creature', () => {
   assert.ok(!watcherSeesPlayer(monster, player, level));
 });
 
-check('eighteen wildcards in the pool; nineteen selectable mains', () => {
+check('eighteen wildcards in the pool; twenty selectable mains', () => {
   assert.equal(WILDCARD_POOL.length, 18);
-  assert.equal(ACTIVE_ROSTER.length, 19);
+  assert.equal(ACTIVE_ROSTER.length, 20);
   assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
   assert.equal(homeChance('hush', 'lodge', 'fuses'), 0.4);
   assert.equal(homeChance('shadow', 'mine', 'fuses'), null);

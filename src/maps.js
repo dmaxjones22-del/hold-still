@@ -90,7 +90,7 @@ const MONSTER_BLURB_NAMES = {
   hollow: 'the Hollow', moth: 'the Moth', rot: 'the Rot', still: 'the Still One',
   gashadokuro: 'the Gashadokuro', understudy: 'the Understudy', mourner: 'the Mourner',
   taxidermist: 'the Taxidermist', grinner: 'the Grinner', twins: 'the Twins',
-  lullaby: 'the Lullaby', wraith: 'the Wraith', lantern: 'the Lantern Man',
+  lullaby: 'the Lullaby', anesthetist: 'the Anesthetist', wraith: 'the Wraith', lantern: 'the Lantern Man',
   mimic: 'the Mimic', inquisitor: 'the Inquisitor', crawler: 'the Crawler',
   echo: 'the Echo', sleeper: 'the Sleeper', wendigo: 'the Wendigo',
 };

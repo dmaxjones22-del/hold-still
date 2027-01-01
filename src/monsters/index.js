@@ -1,6 +1,6 @@
 // The monster roster and the picker.
 //
-// Selectable (?monster=): hollow | still | crawler | mimic | twins | moth | lullaby | taxidermist | grinner
+// Selectable (?monster=): hollow | still | crawler | mimic | twins | moth | lullaby | anesthetist | taxidermist | grinner
 //   | wraith | mourner | lantern | inquisitor | sleeper | rot | echo | wendigo | understudy | gashadokuro
 // Cut but still loadable: tally, cold, shuck, watcher.  Legacy: listener → hollow.  Wildcard ids as ?monster= → hollow
 // Wildcards (not in the picker): hunger, faceless, warden, collector, hostess,
@@ -22,7 +22,7 @@ import { Watcher } from './watcher.js';
 import {
   createWatcherModel, createStillOneModel, createHollowModel, createCrawlerModel,
   createMimicModel, createTallyModel, createMothModel, createLullabyModel,
-  createTaxidermistModel, createGrinnerModel,
+  createTaxidermistModel, createGrinnerModel, createAnesthetistModel,
   createCollectorModel, createPuppeteerModel, createHungerModel,
   createFacelessModel, createTenantModel, createHostessModel, createEchoModel,
   createHushModel, createShadowModel, createSwarmModel,
@@ -42,6 +42,7 @@ import { Moth } from './moth.js';
 import { Echo } from './echo.js';
 import { Collector } from './collector.js';
 import { Lullaby } from './lullaby.js';
+import { Anesthetist } from './anesthetist.js';
 import { Tenant } from './tenant.js';
 import { Faceless } from './faceless.js';
 import { Hush } from './hush.js';
@@ -141,6 +142,12 @@ export const ROSTER = [
     name: 'The Lullaby',
     blurb: 'A music box somewhere keeps it calm. Wind the box before the tune dies — when the music stops, it hunts.',
     make: (options) => new Lullaby({ ...options, model: createLullabyModel() }),
+  },
+  {
+    id: 'anesthetist',
+    name: 'The Anesthetist',
+    blurb: 'A masked doctor floods connected rooms with sleeping gas. Leave the haze. An Old Sheet slows the drowse; Smelling Salts wake anyone who falls asleep.',
+    make: (options) => new Anesthetist({ ...options, model: createAnesthetistModel() }),
   },
   {
     id: 'taxidermist',

@@ -136,6 +136,7 @@ export const MONSTER_DIFFICULTY = {
   moth: 1.05,
   still: 1.08,
   lullaby: 1.1,
+  anesthetist: 1.12,
   crawler: 1.12,
   taxidermist: 1.14,
   hollow: 1.16,

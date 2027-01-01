@@ -35,6 +35,7 @@ export const SPECIALS = {
   twins: ['mirror', 'salts', 'flare', 'soundgrenade'],
   understudy: ['bottle', 'snare', 'smokebomb', 'adrenaline'],
   lullaby: ['musicbox', 'soundgrenade', 'bottle', 'adrenaline'],
+  anesthetist: ['salts', 'sheet', 'bottle', 'adrenaline'],
   taxidermist: ['worklamp', 'bottle', 'flare', 'mirror'],
   grinner: ['salts', 'mirror', 'battery', 'flare'],
   wraith: ['salt', 'soulcandle', 'bottle', 'salts'],
@@ -582,6 +583,7 @@ export function useSelectedItem(game) {
   };
 
   if (!kind) return deny();
+  if (player.asleep && kind !== 'salts') return deny('You are asleep. Use Smelling Salts.');
   if (player.locker && kind !== 'battery') return deny('Get out of the locker to use that.');
   if (isNewItem(kind)) return useNewItem(game, deny);
 

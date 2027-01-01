@@ -5,7 +5,7 @@ import { parentOf } from './monsters/families.js';
 import { senseForKind as senseFromTable } from './senses.js';
 
 const HEARING = new Set([
-  'watcher', 'hollow', 'crawler', 'mimic', 'tally', 'lullaby', 'sleeper',
+  'watcher', 'hollow', 'crawler', 'mimic', 'tally', 'lullaby', 'anesthetist', 'sleeper',
   'inquisitor', 'echo', 'understudy', 'twins',
 ]);
 const SIGHT = new Set(['still', 'moth', 'lantern', 'grinner', 'taxidermist']);
@@ -21,6 +21,7 @@ const KIND_NAMES = {
   twins: 'the Twins',
   moth: 'the Moth',
   lullaby: 'the Lullaby',
+  anesthetist: 'the Anesthetist',
   taxidermist: 'the Taxidermist',
   grinner: 'the Grinner',
   wraith: 'the Wraith',
@@ -159,6 +160,7 @@ export function formatDeathRecap(ctx) {
   if (ctx.reason === 'drop') lines.push(`${name[0].toUpperCase()}${name.slice(1)} dropped onto you.`);
   if (ctx.reason === 'bleed') lines.push('You bled out before anyone reached you.');
   if (ctx.reason === 'survivor') lines.push('It found the survivor.');
+  if (ctx.reason === 'sleep') lines.push(`You fell asleep in the gas, and ${name} followed the snoring.`);
   if (ctx.reason === 'chase' && !lines.length) {
     if (dist) lines.push(`${name[0].toUpperCase()}${name.slice(1)} caught you ${dist} away.`);
     else lines.push(`${name[0].toUpperCase()}${name.slice(1)} caught you.`);

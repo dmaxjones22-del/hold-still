@@ -22,6 +22,7 @@ export const MONSTERS = [
   { id: 'twins', name: 'The Twins', description: 'Watcher and Hunter. Keep eyes on the Watcher. Mirror or stun it to blind the link.' },
   { id: 'moth', name: 'The Moth', description: 'Drawn to light. Kill your beam, or throw a flare as a decoy or place a work lamp as bait.' },
   { id: 'lullaby', name: 'The Lullaby', description: 'A music box keeps it calm. Wind the main box, or set down a spare for about 18 seconds.' },
+  { id: 'anesthetist', name: 'The Anesthetist', description: 'Floods connected rooms with sleeping gas. Leave the haze. An Old Sheet slows the drowse; Smelling Salts wake a sleeper.' },
   { id: 'taxidermist', name: 'The Taxidermist', description: 'Posed figures; one moves only in the flicker. A work lamp steadies the lights so it cannot move.' },
   { id: 'grinner', name: 'The Grinner', description: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.' },
   { id: 'wraith', name: 'The Wraith', description: 'Deaf, blind, and walls don’t stop it. It feels souls nearby, draws itself up, then flies. Pour salt, step aside late, or light a soul candle.' },
@@ -112,7 +113,7 @@ export const ITEMS = {
   musicbox: { label: 'Music Box', description: 'Lures noise-seekers; keeps the Lullaby calm; pleases La Llorona' },
   flare: { label: 'Flare', description: 'Freezes the Still One; thrown, decoys the Moth; burns the Jorogumo nest' },
   snare: { label: 'Snare', description: 'Floor jaws — holds any monster that steps on them' },
-  salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — or throw a stun-then-frenzy cloud' },
+  salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — wake a sleeper, or throw a stun-then-frenzy cloud' },
   mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic; answers Kuchisake-onna' },
   worklamp: { label: 'Work Lamp', description: 'Steadies lights — stops the Taxidermist; baits the Moth' },
   salt: { label: 'Salt', uses: 3, description: 'Pour a line spirits can’t cross; offering for La Llorona; salts the Krasue’s body' },
@@ -121,7 +122,7 @@ export const ITEMS = {
   handwarmer: { label: 'Hand Warmer', uses: 3, description: 'Keeps you warm on the move — but the Rot likes warmth too' },
   airfreshener: { label: 'Air Freshener', uses: 3, description: 'Wipes your scent trail and confuses anything that walks in' },
   walkietalkie: { label: 'Walkie-Talkie', uses: 4, description: 'Check on your team, or listen for how close it is; exposes the Caller' },
-  sheet: { label: 'Old Sheet', uses: 3, description: 'Cover a mirror, hide under it while still, or please the Banshee' },
+  sheet: { label: 'Old Sheet', uses: 3, description: 'Cover a mirror, hide under it while still, slow Anesthetist gas, or please the Banshee' },
   ducttape: { label: 'Duct Tape', uses: 4, description: 'Tapes a doorway shut, seals a vent, patches worn gear' },
   smokebomb: { label: 'Smoke Bomb', uses: 2, description: 'Thrown smoke hides you, wipes scent and confuses' },
   bandage: { label: 'Bandage', uses: 2, description: 'Gets a downed teammate straight up; steadies you and clears the Rot' },
@@ -186,6 +187,7 @@ export const MAIN_FAMILIES = [
   { id: 'trackers', name: 'Trackers', role: 'main', rule: 'It follows your path. Change routes.', tell: 'Weeping, a late footstep, or steps that copy yours.', counter: 'Smoke Bomb', counterId: 'smokebomb', icon: 'smokebomb' },
   { id: 'ambushers', name: 'Ambushers', role: 'main', rule: 'Do not stand where it strikes.', tell: 'A scrape overhead, or teeth outside the walls.', counter: 'Snare', counterId: 'snare', icon: 'snare' },
   { id: 'cold', name: 'Cold', role: 'main', rule: 'Keep warm. Heat holds it off.', tell: 'Frost on the breath, and rooms going cold.', counter: 'Hand Warmer', counterId: 'handwarmer', icon: 'breath' },
+  { id: 'afflictions', name: 'Afflictions', role: 'main', rule: 'Do not stay in what it leaves behind.', tell: 'Hissing vents and a green haze.', counter: 'Smelling Salts', counterId: 'salts', icon: 'salts' },
 ];
 
 export const STRAY_FAMILIES = [
@@ -236,6 +238,7 @@ export const MONSTER_FAMILY = {
   mimic: { family: 'impostors', parent: null, twist: null },
   wraith: { family: 'spirits', parent: null, twist: null },
   lullaby: { family: 'rites', parent: null, twist: null },
+  anesthetist: { family: 'afflictions', parent: null, twist: null },
   rot: { family: 'spreaders', parent: null, twist: null },
   mourner: { family: 'trackers', parent: null, twist: null },
   echo: { family: 'trackers', parent: null, twist: null },

@@ -111,6 +111,9 @@ export class Player {
     this.sheetFor = 0; // under the Old Sheet
     this.swing = null; // a Crowbar swing in progress, see itemUse.js
     this.infection = 0; // 0..1, how far the Rot has got into them
+    this.sleepiness = 0; // 0..1, Anesthetist gas
+    this.asleep = false;
+    this.snoring = false;
     this.slowMul = 1; // set each frame by whatever is underfoot
     this._shadowDrainImmune = false;
     this.slideFor = 0;
@@ -146,6 +149,7 @@ export class Player {
 
   /** `rawDx` and `rawDy` are the movement before mouse sensitivity, which mustn't change how much the monster notices. */
   look(dx, dy, rawDx = dx, rawDy = dy) {
+    if (this.asleep) return;
     if (this.locker && this.tuck < 1) return;
     this.yaw -= dx * SENSITIVITY;
     this.pitch = clamp(this.pitch - dy * SENSITIVITY, -1.45, 1.45);
@@ -185,8 +189,9 @@ export class Player {
       if (this.battery === 0) this.flashlightOn = false;
     }
     this.stillFor += dt;
+    this.slowMul = 1;
     if (this.locker) this.recover(dt);
-    else if (this.heldFor > 0) {
+    else if (this.heldFor > 0 || this.asleep) {
       this.velocity = { x: 0, z: 0 };
       this.recover(dt);
     } else this.move(dt, keys);

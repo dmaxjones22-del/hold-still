@@ -35,6 +35,7 @@ export const TARGET_HEIGHT = {
   tally: 2.28,
   moth: 1.67,
   lullaby: 1.93,
+  anesthetist: 2.05,
   taxidermist: 2.05,
   grinner: 2.43,
   survivor: 1.77,
@@ -90,6 +91,7 @@ export const REFLECTION_VARIANTS = ['reflection', 'reflection-grey', 'reflection
 /** Models whose own see-through, cut-out and glowing materials are kept. The rest are flattened to opaque. */
 const KEEPS_MATERIALS = new Set([
   'wraith', 'mourner', 'cold', 'inquisitor', 'caller', 'sleeper', 'illusioner', 'illusioner-exposed', 'rot',
+  'anesthetist',
   ...REFLECTION_VARIANTS,
   'shuck-half', 'hungryghost', 'krasue', 'banshee', 'llorona', 'llorona-angry', 'wendigo-stage-1', 'wendigo-stage-2',
   'wendigo-stage-3', 'gashadokuro', 'jorogumo',
@@ -225,7 +227,7 @@ function prepareObject3D(object, { skinMap = isBrowser, keepMaterials = false, t
         plain.emissiveMap = m.emissiveMap;
         plain.emissiveIntensity = m.emissiveIntensity;
         // Flat overlays never hide what is behind them, but a see-through body has to hide its own back.
-        plain.depthWrite = !['Frost', 'Mist'].includes(m.name);
+        plain.depthWrite = !['Frost', 'Mist', 'veil', 'haze'].includes(m.name);
       }
       return plain;
     });

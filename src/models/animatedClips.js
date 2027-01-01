@@ -302,6 +302,16 @@ export function resolveAnimatedMonsterClip(kind, threat) {
       if (st === 'windDown') return { name: 'Winds down' };
       if (st === 'entranced') return { name: 'Dance' };
       return move(threat, IDLE, WALK, RUN);
+    case 'anesthetist':
+      if (threat._playKill) return { name: 'Kill', once: true };
+      if (st === 'release') return { name: 'Release gas', once: true };
+      if (st === 'stunned') return { name: IDLE, speed: 0.35 };
+      if (st === 'stalk' || st === 'hunt') {
+        return { name: 'Stalk', speed: Math.min(2, (threat.speed ?? 1.4) / 1.39) };
+      }
+      if (st === 'alert' || st === 'search') return { name: 'Investigate', once: true };
+      if ((threat.speed ?? 0) > WALK_AT) return { name: 'Patrol', speed: Math.min(2, (threat.speed ?? 1.25) / 0.28) };
+      return { name: IDLE };
     case 'taxidermist':
       if (st === 'work' || threat.working) return { name: 'Working' };
       if (st === 'attack') return { name: ATTACK };
@@ -407,6 +417,7 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   if (remote.reviveProgress > 0) return { name: 'Revive Tend' };
   if (reviveMem.getUpUntil > clipNow(remote)) return { name: GET_UP, once: true };
   if (remote.hidden) return { name: 'Hide in locker' };
+  if (remote.asleep) return { name: 'Hold still' };
   if (remote.holdingBreath) return { name: 'Hold still' };
   const holdingTorch = remote.selected === (remote.inventory?.length ?? 3);
   const crouch = (remote.eye ?? 1.65) < 1.2;

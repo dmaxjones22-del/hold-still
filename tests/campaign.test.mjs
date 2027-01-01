@@ -37,6 +37,10 @@ describe('campaign chapters', () => {
     ]);
     assert.deepEqual(BOSS_CHAPTERS, [10, 15, 20]);
     assert.equal(CHAPTERS[9].boss && CHAPTERS[14].boss && CHAPTERS[19].boss, true);
+    assert.equal(CHAPTERS[10].monster, 'anesthetist');
+    assert.equal(CHAPTERS[10].mapId, 'hospital');
+    assert.match(CHAPTERS[10].teaches, /sleeping gas/);
+    assert.match(CHAPTERS[10].story, /Smelling Salts/);
     assert.equal(CHAPTERS[11].extraItem, 'salt');
     assert.equal(CHAPTERS[8].extraItem, 'mirror');
     const missions = CHAPTERS.map((ch) => ch.mission);

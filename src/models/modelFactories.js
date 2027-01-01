@@ -205,6 +205,7 @@ export function createCrawlerModel() { return createBody('crawler', { crawler: t
 export function createTallyModel() { return createBody('tally'); }
 export function createMothModel() { return createBody('moth', { hover: true }); }
 export function createLullabyModel() { return createBody('lullaby'); }
+export function createAnesthetistModel() { return createBody('anesthetist', { kind: 'anesthetist' }); }
 export function createGrinnerModel() { return createBody('grinner'); }
 
 export function createTaxidermistModel() {
@@ -1064,6 +1065,7 @@ const MODEL_FACTORIES = {
   tally: createTallyModel,
   moth: createMothModel,
   lullaby: createLullabyModel,
+  anesthetist: createAnesthetistModel,
   taxidermist: createTaxidermistModel,
   grinner: createGrinnerModel,
   lantern: createLanternManModel,

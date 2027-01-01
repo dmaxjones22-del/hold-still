@@ -94,8 +94,8 @@ export const ITEMS = {
   },
   salts: {
     label: 'Smelling Salts',
-    description: 'Self buff, or throw a pungent cloud that stuns then frenzies',
-    hint: 'Use smelling salts for 20 seconds: no blinking (against the Grinner), stamina holds, and slows or drains shake off. Throw them to shatter a pungent cloud — monsters inside gag for ~2s, then frenzy for ~15s (immune to salts for ~25s after). If you are downed with salts in a slot, use them to get back up once.',
+    description: 'Self buff, wake a sleeper, or throw a pungent cloud that stuns then frenzies',
+    hint: 'Use smelling salts for 20 seconds: no blinking (against the Grinner), stamina holds, and slows or drains shake off. They also wake anyone asleep from Anesthetist gas. Throw them to shatter a pungent cloud — monsters inside gag for ~2s, then frenzy for ~15s (immune to salts for ~25s after). If you are downed with salts in a slot, use them to get back up once.',
     icon: svg('<path d="M11 4h10v6l-2 4v14H13V14l-2-4zM13 8h6M14 18h4M14 22h4"/>'),
   },
   mirror: {
@@ -155,8 +155,8 @@ export const ITEMS = {
   sheet: {
     label: 'Old Sheet',
     uses: 3,
-    description: 'Cover a mirror, or hide under it while you hold still',
-    hint: 'Throw the sheet over a mirror, window or puddle to shut the Reflection out of it. Away from one, it goes over you: hold still and nothing can see you.',
+    description: 'Cover a mirror, hide under it while still, or slow Anesthetist gas',
+    hint: 'Throw the sheet over a mirror, window or puddle to shut the Reflection out of it. Away from one, it goes over you: hold still and nothing can see you. Under it, sleeping gas builds more slowly.',
     icon: svg('<path d="M6 7c6-3 14-3 20 0v19l-4-3-3 4-3-4-3 4-3-4-4 3zM12 12c0 4-1 6-2 8M19 12c0 4 1 6 2 8"/>'),
   },
   ducttape: {

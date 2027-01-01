@@ -11,6 +11,7 @@ export const ANIMATED_FILE = {
   tally: 'animated/tally.glb',
   moth: 'animated/moth.glb',
   lullaby: 'animated/lullaby.glb',
+  anesthetist: 'animated/anesthetist.glb',
   taxidermist: 'animated/taxidermist.glb',
   grinner: 'animated/grinner.glb',
   // Jacket colour is a dye on one parts mesh; mimic still keys off the old variant names.

@@ -6,8 +6,21 @@ import {
 } from './inventory.js';
 import { applyItemStun } from './monsters/hits.js';
 import { maxStaminaOf } from './stamina.js';
+import { wakeFromSalts, ANESTHETIST } from './monsters/anesthetist.js';
 
 const clouds = []; // { x, z, elapsed, mesh, light, hit: Set }
+
+function wakeNearbySleepers(who, game) {
+  if (!who || !game) return;
+  const party = game.coop?.livingSurvivors?.() ?? [game.player];
+  for (const other of party) {
+    if (!other || other === who || !other.asleep) continue;
+    const ax = other.x ?? other.at?.x;
+    const az = other.z ?? other.at?.z;
+    if (!Number.isFinite(ax) || !Number.isFinite(az)) continue;
+    if (Math.hypot(ax - who.x, az - who.z) <= ANESTHETIST.wakeRange) wakeFromSalts(other);
+  }
+}
 
 /** Apply the personal salts buff to a survivor. */
 export function applySalts(player, game, { seconds = SALTS_SECONDS } = {}) {
@@ -15,6 +28,8 @@ export function applySalts(player, game, { seconds = SALTS_SECONDS } = {}) {
   const dur = seconds * (player.perkMods?.stimDurationMul ?? 1);
   player.saltsFor = Math.max(player.saltsFor ?? 0, dur);
   player.rotSlow = 1;
+  wakeFromSalts(player);
+  wakeNearbySleepers(player, game);
   player.stamina = Math.max(player.stamina ?? 0, maxStaminaOf(player) * 0.35);
   player.exhausted = false;
   player._shadowDrainImmune = true;
@@ -123,6 +138,14 @@ export function tickSaltsClouds(game, dt) {
         const key = threat;
         if (cloud.hit.has(key)) continue;
         if (exposeToSalts(threat, game)) cloud.hit.add(key);
+      }
+      const party = game.coop?.livingSurvivors?.() ?? (game.player ? [game.player] : []);
+      for (const who of party) {
+        if (!who?.asleep) continue;
+        const ax = who.x ?? who.at?.x;
+        const az = who.z ?? who.at?.z;
+        if (!Number.isFinite(ax) || !Number.isFinite(az)) continue;
+        if (Math.hypot(ax - cloud.x, az - cloud.z) <= SALTS_CLOUD_RANGE) applySalts(who, game);
       }
     }
 

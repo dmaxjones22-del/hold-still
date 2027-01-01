@@ -240,6 +240,19 @@ const TELLS = {
     },
   },
 
+  anesthetist: {
+    blurb: 'Hissing vents, then a green haze that fills the rooms they feed.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.2 - strength, 4.6 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 4.2);
+      softBurst(audio, at, {
+        duration: 0.45, freq: 1600, sweepTo: 700, type: 'bandpass', q: 0.7,
+        gain: 0.12 + strength * 0.16, echo: 0.45,
+      });
+    },
+  },
+
   taxidermist: {
     blurb: 'Sawdust sift and a soft needle tick of stuffing settling.',
     update(ctx) {

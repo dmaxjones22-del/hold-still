@@ -102,6 +102,12 @@ export const Sounds = {
   lullabyTune(audio, monster, weight = 1) {
     audio.tone({ at: at(monster), type: 'triangle', from: 660, to: 440, duration: 0.7, gain: 0.35 * weight, echo: 0.8 });
   },
+  gasHiss(audio, monster, weight = 1) {
+    audio?.burst?.({ at: at(monster), duration: 0.55, freq: 1800, sweepTo: 700, type: 'bandpass', q: 0.8, gain: 0.55 * weight, echo: 0.4 });
+  },
+  snore(audio, monster, weight = 1) {
+    audio?.tone?.({ at: at(monster), type: 'sawtooth', from: 90, to: 55, duration: 0.45, gain: 0.18 * weight, echo: 0.25 });
+  },
   lullabyWind(audio, monster, weight = 1) {
     audio.burst({ at: at(monster), duration: 0.15, freq: 400, type: 'bandpass', gain: 1.2 * weight, echo: 0.3 });
   },
@@ -331,7 +337,7 @@ for (const kind of [
   'wallScrape', 'ceilingTap', 'wallFall',
   'mimicWhisper', 'rotDrip', 'rotCreak', 'hungerPulse', 'tallyInhale', 'tallyGasp',
   'hostessHum', 'mothFlutter', 'echoGlitch', 'collectorClick',
-  'lullabyTune', 'lullabyWind', 'tenantJingle', 'tenantLock', 'facelessShriek', 'banishSting',
+  'lullabyTune', 'lullabyWind', 'gasHiss', 'snore', 'tenantJingle', 'tenantLock', 'facelessShriek', 'banishSting',
   'hushRing', 'hushShatter', 'shadowPeel', 'shadowMerge',
   'puppetCall', 'puppetSnap', 'puppetCut',
   'taxidermistBuzz', 'taxidermistScrape', 'grinnerGlint',

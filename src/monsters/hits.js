@@ -130,6 +130,9 @@ export function applyThrownHit(threat, kind, seconds, { at, game, onWall = false
     threat.wound = Math.max(threat.wound ?? 0, 0.85);
     threat.calmFromBox = Math.max(threat.calmFromBox ?? 0, 20);
   }
+  if (kind === 'salts' && threat.kind === 'anesthetist') {
+    applyItemStun(threat, Math.max(seconds, 1.6));
+  }
 
   playHitFeedback(threat, kind, at, game);
   if (!game?._applyingHitEvent) noteMonsterStun(game);

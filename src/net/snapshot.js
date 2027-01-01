@@ -23,6 +23,7 @@ const MONSTER_STATES = new Set([
   'follow', 'echo', // Echo
   'watch', 'snatch', 'bait', 'retreat', // Collector
   'wander', 'windDown', // Lullaby
+  'release', // Anesthetist
   'herd', 'ambush', // Tenant (ambush shared)
   'idle', 'calm', 'revealed', 'charge', // Faceless
   'windup', 'fly', 'lunge', 'rest', // Wraith, Illusioner
@@ -243,6 +244,9 @@ function readPlayer(raw) {
     reviving,
     helped: raw.helped === true,
     checkpointWake: raw.checkpointWake === true,
+    sleepiness: number(raw.sleepiness, 0, 1),
+    asleep: raw.asleep === true,
+    snoring: raw.snoring === true,
   };
   const clip = readClipState(raw);
   if (clip) Object.assign(player, clip);

@@ -17,6 +17,7 @@ export const HEARING = {
   mimic: { mul: 0.55, note: 'Listens enough to learn habits; not a pure sound-hunter.' },
   tally: { mul: 0.45, breath: 1, note: 'Breath over footsteps; still notices a nearby smash.' },
   lullaby: { mul: 0.5, note: 'Drawn to music; dull to other noise while calm.' },
+  anesthetist: { mul: 0.85, note: 'Hears snoring across the ward; otherwise ordinary ears.' },
   collector: { mul: 0.5, note: 'Notices loud thefts and smashed glass nearby.' },
   tenant: { mul: 0.4, note: 'Keys and doors; short ears for footfalls.' },
   // Sight / presence based — short range only.

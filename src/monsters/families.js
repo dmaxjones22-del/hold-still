@@ -112,6 +112,16 @@ export const MAIN_FAMILIES = [
     counterId: 'handwarmer',
     icon: 'breath',
   },
+  {
+    id: 'afflictions',
+    name: 'Afflictions',
+    role: 'main',
+    rule: 'Do not stay in what it leaves behind.',
+    tell: 'Hissing vents and a green haze.',
+    counter: 'Smelling Salts',
+    counterId: 'salts',
+    icon: 'salts',
+  },
 ];
 
 export const STRAY_FAMILIES = [
@@ -238,6 +248,7 @@ export const MONSTER_MEMBERS = {
   mimic: member('impostors', 'main'),
   wraith: member('spirits', 'main'),
   lullaby: member('rites', 'main'),
+  anesthetist: member('afflictions', 'main'),
   rot: member('spreaders', 'main'),
   mourner: member('trackers', 'main'),
   echo: member('trackers', 'main'),

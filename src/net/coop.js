@@ -7,6 +7,7 @@ import {
 } from '../inventory.js';
 import { DEPLOYABLE, SELF_USE, THROWABLE } from '../items.js';
 import { applySalts } from '../salts.js';
+import { applySleepNet, sleepNetFields } from '../monsters/anesthetist.js';
 import { fillStamina } from '../stamina.js';
 import { isNewItem, useNewItemFor } from '../itemUse.js';
 import { GRACE_SECONDS } from '../monster.js';
@@ -448,6 +449,7 @@ export class CoopSession {
         reviving: reviving(this.playerId),
         helped: this.helped === true,
         checkpointWake: this._checkpointWake?.has(this.playerId) === true,
+        ...sleepNetFields(player),
         ...this._clipFields(this._localClip),
       }),
       ...[...this.remotes.values()].map((remote) => describe(remote, {
@@ -467,6 +469,7 @@ export class CoopSession {
         reviving: reviving(remote.id),
         helped: remote.helped === true,
         checkpointWake: this._checkpointWake?.has(remote.id) === true,
+        ...sleepNetFields(remote),
         ...this._remoteClipFields(remote),
       })),
     ];
@@ -846,6 +849,12 @@ export class CoopSession {
         if (locker) player.hideIn(locker);
         else player.leaveLocker();
       }
+    }
+    // A guest who just used salts stays awake until the host snapshot catches up.
+    if ((player.saltsFor ?? 0) > 0 && !player.asleep && state.asleep) {
+      /* keep the local wake */
+    } else {
+      applySleepNet(player, state);
     }
     this._correctDrift(state);
   }

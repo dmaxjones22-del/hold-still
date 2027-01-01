@@ -22,7 +22,7 @@ export const SENSE_CATEGORIES = Object.freeze([
 /** Primary sense per kind. Variants fall back to the parent. */
 export const KIND_SENSE = Object.freeze({
   watcher: 'hearing', hollow: 'hearing', crawler: 'hearing', mimic: 'deception',
-  tally: 'hearing', lullaby: 'hearing', sleeper: 'hearing', inquisitor: 'physical',
+  tally: 'hearing', lullaby: 'hearing', anesthetist: 'hearing', sleeper: 'hearing', inquisitor: 'physical',
   still: 'sight', moth: 'sight', lantern: 'sight', grinner: 'sight', taxidermist: 'sight',
   twins: 'sight', mourner: 'scent', wendigo: 'scent', echo: 'scent', understudy: 'scent',
   wraith: 'soul', hungryghost: 'soul', krasue: 'soul',

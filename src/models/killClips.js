@@ -10,6 +10,7 @@ export const CLEAN_KILL_CLIPS = {
   grinner: ['Kill 1 Dont blink', 'Kill 2 Smile', 'Kill 3 Funny'],
   tally: ['Kill 1 Counting your breaths', 'Kill 2 Borrowed air', 'Kill 3 The last mark'],
   lullaby: ['Kill 1 Last dance', 'Kill 2 Go to sleep', 'Kill 3 Overwound'],
+  anesthetist: ['Kill'],
   mimic: ['Kill 1 Just a teammate', 'Kill 2 Around the corner of you', 'Kill 3 Taking your face'],
   moth: ['Kill 1 Wrapped in wings', 'Kill 2 Carried up', 'Kill 3 On the floor with it'],
   lantern: ['Kill 1 Snuffed out'],
