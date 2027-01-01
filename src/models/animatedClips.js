@@ -340,7 +340,9 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   }
   if (remote._playDeath) return { name: 'Death', once: true };
   if (remote.sliding) return { name: 'Hurt', speed: 0.35 };
-  const spd = Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
+  const spd = Number.isFinite(remote.moveSpeed)
+    ? remote.moveSpeed
+    : Math.hypot((remote._tx ?? remote.x) - remote.x, (remote._tz ?? remote.z) - remote.z) / 0.05;
   if (remote.downed) {
     if (spd > 0.2) return { name: 'Crouch walk', speed: 0.45 };
     return { name: 'Hurt', speed: 0.2 };
@@ -354,7 +356,8 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
     if (spd > 0.5) return { name: 'Crouch walk', speed: Math.min(1.8, spd / 2) };
     return { name: 'Crouch' };
   }
-  if (spd > 4) return { name: 'Run', speed: Math.min(2, spd / 5) };
+  // Survivor bodies have Run as the sprint gait; there is no separate Sprint clip.
+  if (remote.sprinting || spd > 4) return { name: 'Run', speed: Math.min(2, Math.max(spd, 4.2) / 5) };
   if (spd > 0.35) return { name: 'Walk', speed: Math.min(1.8, spd / 2.7) };
   if (holdingTorch) return { name: 'Flashlight' };
   return { name: IDLE };

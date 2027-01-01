@@ -6,6 +6,7 @@ import { animatedPathForKey, ROT_KEYS, JOROGUMO_PROP_KEYS } from './animatedKeys
 import { isCoopPairedKillsLoaded, loadCoopPairedKills } from './coopPairedKills.js';
 import { isCoopPossessedLoaded, loadCoopPossessed } from './coopPossessed.js';
 import { skinTexture } from '../textures.js';
+import { registerClipDurations } from '../net/animSync.js';
 import { WILDCARD_POOL } from '../monsters/wildcard.js';
 import { MAIN_IDS } from '../gauntlet/config.js';
 
@@ -275,6 +276,7 @@ function registerTemplate(key, gltf, rigged, { animated = false } = {}) {
     rigged: rigged && (gltf.animations?.length > 0),
     animated: Boolean(animated),
   });
+  registerClipDurations(gltf.animations);
   logModelResolution(key);
 }
 
