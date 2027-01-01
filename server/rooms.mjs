@@ -192,6 +192,9 @@ export class RoomHub {
       name: 'Survivor',
       code: null,
       messages: new TokenBucket(90, 180),
+      pings: new TokenBucket(2, 3),
+      shares: new TokenBucket(4, 5),
+      mics: new TokenBucket(8, 10),
       joins: new SlidingWindow(6, 10_000),
       creates: new SlidingWindow(5, 60_000),
       dropped: 0,
@@ -571,7 +574,8 @@ export class RoomHub {
       case 'action':
         if (playing && !isHost && typeof msg.action === 'string') {
           const data = isPlainObject(msg.data) ? msg.data : {};
-          this.#relay(room, { type: 'action', from: conn.playerId, action: msg.action, data }, (p) => p.id === room.hostId);
+          if (!this.#allowShareAction(conn, msg.action)) return undefined;
+          this.#relay(room, { type: 'action', from: conn.playerId, action: msg.action, data: this.#cleanActionData(msg.action, data) }, (p) => p.id === room.hostId);
         }
         return undefined;
       case 'state':
@@ -582,6 +586,42 @@ export class RoomHub {
     }
     if (isHost) await this.#hostCommand(conn, msg);
     return undefined;
+  }
+
+  /** Extra buckets for pings, item sharing and mic reports. Other actions keep the general message limit. */
+  #allowShareAction(conn, action) {
+    if (action === 'ping') return conn.pings.take();
+    if (action === 'drop' || action === 'hand') return conn.shares.take();
+    if (action === 'mic') return conn.mics.take();
+    return true;
+  }
+
+  /** Drop anything that is not a small number or short word. Mic reports keep only a level. */
+  #cleanActionData(action, data) {
+    if (action === 'mic') {
+      const level = Number(data.level);
+      return { level: Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0, seq: Number.isInteger(data.seq) ? data.seq : undefined };
+    }
+    if (action === 'ping') {
+      const kind = data.kind === 'monster' || data.kind === 'freeze' || data.kind === 'come' ? data.kind : '';
+      return { kind, seq: Number.isInteger(data.seq) ? data.seq : undefined };
+    }
+    if (action === 'drop' || action === 'hand' || action === 'use') {
+      return {
+        slot: Number.isInteger(data.slot) ? data.slot : undefined,
+        kind: typeof data.kind === 'string' ? data.kind.slice(0, 24) : undefined,
+        to: Number.isInteger(data.to) ? data.to : undefined,
+        seq: Number.isInteger(data.seq) ? data.seq : undefined,
+      };
+    }
+    if (action === 'interact') {
+      return {
+        what: typeof data.what === 'string' ? data.what.slice(0, 24) : undefined,
+        index: Number.isInteger(data.index) ? data.index : undefined,
+        seq: Number.isInteger(data.seq) ? data.seq : undefined,
+      };
+    }
+    return data;
   }
 
   /** Lobby and round changes. Checked again on the stored room, which may have changed since. */

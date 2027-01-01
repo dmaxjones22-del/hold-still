@@ -113,6 +113,19 @@ const applySettings = () => {
   applyGameSettings(ui.settings.values, { game, renderer, post, audio });
   game.wildcardMax = ui.settings.values.wildcardMax ?? 1;
   game.wildcardChance = (ui.settings.values.wildcardChance ?? 35) / 100;
+  game.micSensitivity = ui.settings.values.micSensitivity ?? 55;
+  const wantMic = ui.settings.values.micAttract === true;
+  game.micAttract = wantMic;
+  if (wantMic) {
+    void game.mic.setEnabled(true).then((ok) => {
+      if (ok) return;
+      game.micAttract = false;
+      if (ui.settings.values.micAttract) ui.settings.set('micAttract', false);
+      ui.toast?.('Microphone permission is needed for that option.', 'danger');
+    });
+  } else {
+    void game.mic.setEnabled(false);
+  }
 };
 applySettings();
 ui.on('settings', applySettings);
@@ -771,6 +784,12 @@ function step(now) {
   const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
   last = now;
   // Two frames can share a timestamp, and speeds are worked out by dividing by dt.
+  const meter = ui.root?.querySelector?.('[data-mic-meter] i');
+  if (meter) {
+    const level = game.micAttract ? game.mic.sample() : 0;
+    meter.style.width = `${Math.round(level * 100)}%`;
+    meter.parentElement?.setAttribute('aria-valuenow', String(Math.round(level * 100)));
+  }
   if (isPaused() || dt === 0) return;
   game.update(dt, input.keys);
   if (game.mode === 'caught' && ui.screen === 'hud') ui.show('none');
