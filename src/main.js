@@ -23,7 +23,6 @@ import {
   beginGauntletNight, canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck,
   gauntletRoomSettings, persistableGauntletSave, runFromGauntletSettings, startGauntletRun,
 } from './gauntlet/run.js';
-import { restockBattery, restockTake, saferoomState } from './gauntlet/saferoom.js';
 import { SAFE_ROOM_SECONDS } from './gauntlet/config.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
 
@@ -215,20 +214,27 @@ function showEnd(result) {
   if (store) {
     progression = applyRunRewards(store, game, result, { coopPlayerId: coop.playerId });
   }
+  const received = ui.collectRunReceived?.(progression) ?? null;
   const g = progression?.summary?.gauntlet;
   if (g && result.escaped && !g.ended) {
-    ui.saferoom = saferoomState({
+    const run = game.gauntletRun ?? store?.get()?.gauntletRun;
+    ui.saferoom = {
       depth: g.depth,
+      next: g.depth + 1,
+      seconds: SAFE_ROOM_SECONDS,
       weekly: g.weekly,
-      modifiers: g.modifiers ?? game.gauntletRun?.modifiers ?? [],
-      inventory: game.gauntletRun?.inventory ?? [],
-      battery: game.gauntletRun?.battery ?? 1,
-      secondsLeft: SAFE_ROOM_SECONDS,
-    });
+      inventory: [...(run?.inventory ?? [])],
+      inventorySlots: run?.inventorySlots,
+      battery: run?.battery,
+      modifiers: [...(run?.modifiers ?? g.modifiers ?? [])],
+      party: [...(run?.party ?? [])],
+      coop: !!game.coop?.active,
+      received,
+    };
     ui.show('saferoom');
     return;
   }
-  ui.showResults(resultData(ui, game, hud.run, result, { progression }));
+  ui.showResults({ ...resultData(ui, game, hud.run, result, { progression }), received });
 }
 
 let hadPointerLock = false;
@@ -437,15 +443,17 @@ function persistSaferoomRun() {
   const store = ui.profile ?? window.holdStillProfile;
   if (!game.gauntletRun) return;
   store?.saveGauntletRun?.(persistableGauntletSave(game.gauntletRun));
-  ui.saferoom = saferoomState({
+  ui.saferoom = {
     ...(ui.saferoom ?? {}),
     depth: game.gauntletRun.depth,
+    next: (game.gauntletRun.depth || 0) + 1,
     weekly: game.gauntletRun.weekly,
-    modifiers: game.gauntletRun.modifiers,
-    inventory: game.gauntletRun.inventory,
+    modifiers: [...(game.gauntletRun.modifiers ?? [])],
+    inventory: [...(game.gauntletRun.inventory ?? [])],
+    inventorySlots: game.gauntletRun.inventorySlots,
     battery: game.gauntletRun.battery,
-    secondsLeft: ui.saferoom?.secondsLeft,
-  });
+    party: [...(game.gauntletRun.party ?? [])],
+  };
   ui.render();
 }
 
@@ -629,22 +637,23 @@ ui.setHandlers({
     ui.selection.gauntlet = true;
     ui.selection.freshGauntlet = false;
     ui.selection.weekly = !!game.weekly || !!ui.selection.weekly;
+    const store = ui.profile ?? window.holdStillProfile;
+    const saved = store?.get()?.gauntletRun;
+    if (saved && game.gauntletRun) {
+      game.gauntletRun = { ...game.gauntletRun, inventory: [...(saved.inventory ?? [])], battery: saved.battery, inventorySlots: saved.inventorySlots };
+    }
     if (!loadPickedMap({ ...ui.selection, map: currentGauntletLevel(game.gauntletRun)?.mapId ?? ui.selection.map }, 'solo')) {
       playSolo();
     }
   },
+  'saferoom-restock'({ itemId } = {}) {
+    ui.restockSaferoomItem?.(itemId);
+  },
+  'saferoom-refill-battery'() {
+    ui.restockSaferoomBattery?.();
+  },
   'gauntlet-save-quit'() {
     toMainMenu();
-  },
-  'gauntlet-restock-battery'() {
-    if (!ui.saferoom?.restock || !game.gauntletRun) return;
-    game.gauntletRun = restockBattery(game.gauntletRun);
-    persistSaferoomRun();
-  },
-  'gauntlet-restock-item'({ kind } = {}) {
-    if (!ui.saferoom?.restock || !game.gauntletRun) return;
-    game.gauntletRun = restockTake(game.gauntletRun, kind);
-    persistSaferoomRun();
   },
   'change-run'() {
     toMainMenu();

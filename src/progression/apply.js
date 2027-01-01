@@ -59,6 +59,7 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
     }
     if (game.player?.inventory?.slots) {
       next.inventory = stripFlashlightFromList(game.player.inventory.slots.filter(Boolean));
+      next.inventorySlots = game.player.inventory.slots.length;
     }
     if (game.player?.battery != null) next.battery = game.player.battery;
     let nightRewards = null;
