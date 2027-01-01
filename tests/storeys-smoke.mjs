@@ -23,6 +23,7 @@ try {
     renderer.setAnimationLoop(null);
     window.brain = { update: game.monster.update };
     game.monster.update = () => {};
+    game.gates.openAll();
     window.draw = () => { const back = game.world.foldStoreys(game.scene, game.camera); post.render(game.scene, game.camera, game.time, game.look, null); back(); };
     // Walks the way a person does: turns towards the next cell and holds W.
     window.walk = (goal, limit = 400, until = () => false) => {

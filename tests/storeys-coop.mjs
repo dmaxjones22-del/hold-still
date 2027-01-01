@@ -29,7 +29,7 @@ try {
   await Promise.all(started);
   for (const page of [host, guest]) await page.waitForFunction(() => window.holdStill.game.mode === 'playing', null, { timeout: 120_000 });
   // The monster is kept out of it; this is about the players.
-  await host.evaluate(() => { const { game } = window.holdStill; game.monster.update = () => {}; let last = performance.now(); setInterval(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game.update(dt, new Set()); }, 33); });
+  await host.evaluate(() => { const { game } = window.holdStill; game.gates.openAll(); game.monster.update = () => {}; let last = performance.now(); setInterval(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game.update(dt, new Set()); }, 33); });
   await guest.evaluate(() => {
     const { game } = window.holdStill, { player, level } = game;
     window.goal = null; let path = [], last = performance.now();

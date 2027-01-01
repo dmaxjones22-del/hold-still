@@ -38,6 +38,8 @@ import { createRunStats, noteStrayRemoved } from './progression/runStats.js';
 import { taintCleanEscape } from './trophies.js';
 import { SLIDE_NOISE } from './slide.js';
 import { clearCameraFromRagdolls } from './models/ragdollCam.js';
+import { FloorGates, needsFaceless } from './minigames/index.js';
+import { createFacelessModel } from './models/modelFactories.js';
 import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
 import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById } from './campaign/chapters.js';
@@ -126,6 +128,7 @@ export class Game {
     this.tutorialHints = true;
     this.time = 0;
     this.objectives = new Objectives(this);
+    this.gates = new FloorGates(this);
     /** Set by main.js when a co-op session is active. */
     this.coop = null;
     this._coopPrompt = null;
@@ -259,6 +262,7 @@ export class Game {
     applyHandicapToGame(this, this.handicap);
     stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
     stockSpecials(this.world, this.monster.kind);
+    this.gates.start(seed ?? this.level.map?.seed ?? 1);
     this.bindInteractables();
     setCharmSpotProvider((level) => getCharmSpawnSpots(level, this.world.containers ?? []));
     disposeCharmPickups(this);
@@ -287,6 +291,10 @@ export class Game {
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
+    if (needsFaceless(this.level.map)) {
+      await loadKeys(['faceless']);
+      await this.gates.showFigures();
+    }
     await ensureKillClipCatalog();
     if (goreSettingOn()) await ensureGoreAssetsLoaded(this.monster?.kind ?? 'watcher');
     this.objectives.setupMissionProps();
@@ -555,6 +563,8 @@ export class Game {
     coop?.update(dt, keys);
     if (this.mode !== 'playing') return; // the team's round ended during that step
     if (isAuthority) this.objectives.update(dt, keys);
+    this.gates.update(dt);
+    this.gates.poseFigures(dt);
     if (this.mode !== 'playing') return;
     look.fade = damp(look.fade, 0, 1.6, dt);
     if (coop) this.player.downed = !!coop.downed;
@@ -711,6 +721,7 @@ export class Game {
     return [
       ...this.interactables.filter((thing) => !thing.disabled),
       ...this.objectives.interactables(),
+      ...(this.gates?.interactables() ?? []),
       ...extras,
     ];
   }
@@ -718,6 +729,8 @@ export class Game {
   promptFor(target) {
     const custom = this.objectives.promptFor(target);
     if (custom !== undefined) return custom;
+    const gate = this.gates.prompt(target);
+    if (gate !== undefined) return gate;
     const { player } = this;
     for (const threat of this.threats()) {
       if (threat?.boxPrompt) return '[E] Wind the music box';
@@ -797,6 +810,8 @@ export class Game {
       else if (thing.kind === 'locker' && thing.locker?.locked && tenant) tenant.forceLock(thing.locker, step);
       else if (thing.kind === 'container' && !thing.searched && !thing.disabled) {
         if (thing.hold.tick(step, actor, this)) this._finishSearch(thing);
+      } else if (this.gates.holding(thing)) {
+        this.gates.hold(thing, step, actor);
       }
     }
   }
@@ -821,6 +836,11 @@ export class Game {
       if (coop?.interceptInteract(this.target)) return;
       if (this.target?.kind === 'collectorNest' || this.target?.kind === 'puppetPerch') return;
       if (this.target?.kind === 'container' && !this.target.searched) return;
+      if (this.gates.holding(this.target)) return;
+      if (this.target?.kind === 'minigame') {
+        this.gates.interact(this.target);
+        return;
+      }
       this.interact();
     } else if (action === 'crouch') {
       const keys = this._keys ?? new Set();

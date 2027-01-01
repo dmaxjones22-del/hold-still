@@ -51,6 +51,8 @@ export class Level {
     this.sealed = null;
     /** Doorways taped or wedged shut, and smoke nothing sees through. Also only set while the monster moves, see worldEffects.js. */
     this.barred = null;
+    /** Stair doors and section gates held shut by an unfinished mini game. */
+    this.gated = null;
     this.smoke = null;
 
     this.cells = layout.flatMap((line, row) => {
@@ -237,12 +239,13 @@ export class Level {
   }
 
   blocksMovement(cell) {
-    if (!cell || this.sealed?.has(cell) || this.barred?.has(cell)) return true;
+    if (!cell || this.sealed?.has(cell) || this.barred?.has(cell) || this.gated?.has(cell)) return true;
     return cell.char === 'X' ? !this.exitOpen : SOLID.includes(cell.char);
   }
 
   blocksSight(cell) {
     if (!cell) return true;
+    if (this.gated?.has(cell)) return true;
     return cell.char === 'X' ? !this.exitOpen : OPAQUE.includes(cell.char);
   }
 
