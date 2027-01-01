@@ -206,6 +206,7 @@ function showEnd(result) {
   if (store) {
     progression = applyRunRewards(store, game, result, { coopPlayerId: coop.playerId });
   }
+  const received = ui.collectRunReceived?.(progression) ?? null;
   const g = progression?.summary?.gauntlet;
   if (g && result.escaped && !g.ended) {
     const run = game.gauntletRun ?? store?.get()?.gauntletRun;
@@ -220,11 +221,12 @@ function showEnd(result) {
       modifiers: [...(run?.modifiers ?? g.modifiers ?? [])],
       party: [...(run?.party ?? [])],
       coop: !!game.coop?.active,
+      received,
     };
     ui.show('saferoom');
     return;
   }
-  ui.showResults(resultData(ui, game, hud.run, result, { progression }));
+  ui.showResults({ ...resultData(ui, game, hud.run, result, { progression }), received });
 }
 
 let hadPointerLock = false;

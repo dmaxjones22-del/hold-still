@@ -104,14 +104,55 @@ export function readGameState(game, run) {
   return state;
 }
 
+const slotCounts = (slots = []) => {
+  const counts = {};
+  for (const kind of slots) if (kind) counts[kind] = (counts[kind] || 0) + 1;
+  return counts;
+};
+
+/** Record newly granted in-run items. Starting loadout is ignored on the first synced frame. */
+function noticePickups(ui, game, before, next) {
+  if (ui.screen !== 'hud' || !ui.noteRunPickup) return;
+  const prev = slotCounts(before.inventory?.slots);
+  const now = slotCounts(next.inventory?.slots);
+  for (const [kind, n] of Object.entries(now)) {
+    const gained = n - (prev[kind] || 0);
+    if (gained > 0) ui.noteRunPickup({ id: kind, qty: gained });
+  }
+  if ((next.carried || 0) > (before.carried || 0)) {
+    ui.noteRunPickup({ id: 'fuse', qty: next.carried - before.carried });
+  }
+  if (next.hasCard && !before.hasCard) ui.noteRunPickup({ id: 'keycard' });
+  if ((next.notesFound || 0) > (before.notesFound || 0)) {
+    ui.noteRunPickup({ id: 'note', qty: next.notesFound - before.notesFound });
+  }
+  if (next.carryingRadio && !before.carryingRadio) ui.noteRunPickup({ id: 'radio' });
+  const held = game?.player?.runFoundCharms ?? [];
+  const seen = ui._seenCharms ?? [];
+  for (const id of held) {
+    if (!seen.includes(id)) ui.noteRunPickup({ id, type: 'Charm' });
+  }
+  ui._seenCharms = [...held];
+}
+
 /** Brings the HUD up to date. `extra` holds what only the game's own frame knows: the prompt and the warning. */
 export function syncGame(ui, game, run, extra = {}, dt = 0) {
-  const before = ui.hud.state;
+  const state = ui.hud.state;
+  const before = {
+    ...state,
+    inventory: { slots: [...(state.inventory?.slots ?? [])] },
+    team: [...(state.team ?? [])],
+  };
   const next = { ...readGameState(game, run), ...extra };
   if (next.localStatus !== 'active') next.prompt = ''; // the banner says it instead
   ui.hud.update(next, dt);
 
-  if (!before.seconds || before.seconds > next.seconds) return; // the first frame of a run
+  if (!before.seconds || before.seconds > next.seconds) {
+    ui.runReceived?.reset?.();
+    ui._seenCharms = [...(game?.player?.runFoundCharms ?? [])];
+    return; // the first frame of a run
+  }
+  noticePickups(ui, game, before, next);
   for (const m of next.team) {
     const old = before.team.find((p) => p.id === m.id);
     if (!old || old.status === m.status || m.self) continue;

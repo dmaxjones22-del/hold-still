@@ -24,6 +24,7 @@ import {
   restockBuyItem, restockOpenForRun, restockRefillBattery, restockSlotCount,
 } from '../src/gauntlet/restock.js';
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
+import { RunReceived, collectRunReceived, renderItemsReceived } from './itemReceived.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
@@ -87,7 +88,7 @@ export class HoldStillUI {
     this.fontStyle.textContent = fonts;
     if (!document.getElementById('hold-still-ui-fonts')) document.head.append(this.fontStyle);
 
-    for (const file of ['theme.css','ui.css']) {
+    for (const file of ['theme.css','ui.css','itemReceived.css']) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = new URL('./' + file, import.meta.url).href;
@@ -103,6 +104,7 @@ export class HoldStillUI {
     this.view = hs.querySelector('.screen-view');
     this.modal = hs.querySelector('.modal-layer');
     this.hud = new GameHud(this, this.hudView);
+    this.runReceived = new RunReceived();
 
     // Change and submit events do not cross the shadow root to the host.
     this.root.addEventListener('click', (e) => this.onClick(e));
@@ -217,6 +219,14 @@ export class HoldStillUI {
 
   get blocksInput() {
     return this.screen !== 'hud' || this.hud.chatOpen || !!this.capturing || this.modal.childElementCount > 0;
+  }
+
+  noteRunPickup(item) {
+    return this.runReceived.add(this, item);
+  }
+
+  collectRunReceived(progression) {
+    return collectRunReceived(this, progression);
   }
 
   show(name, data = {}) {
@@ -908,10 +918,10 @@ export class HoldStillUI {
         }).join('') + '</ul><p class="muted">Ready is local. The night still starts when the clock hits zero.</p></section>'
       : '';
     const receivedSlot = '<div class="saferoom-received-slot" data-saferoom-received>' +
-      (s.received ? '<!-- Items received summary mounts here (PR #60). -->' : '') +
+      renderItemsReceived(s.received) +
       '</div>';
     return this.header('Safe room') +
-      '<div class="content saferoom-shell"><div class="saferoom-scroll">' +
+      '<div class="content saferoom-shell">' +
       '<div class="page-heading saferoom-heading"><div><div class="eyebrow">Night ' + s.depth + ' cleared · next is night ' + s.next + '</div>' +
       '<h2>Safe room</h2></div>' +
       '<div class="saferoom-clock panel' + (urgent ? ' is-urgent' : '') + '" role="timer" aria-live="polite" aria-atomic="true">' +
@@ -921,7 +931,7 @@ export class HoldStillUI {
       '<div class="saferoom-clock-track"><i data-saferoom-bar style="width:' + Math.round((s.left / Math.max(1, s.seconds)) * 100) + '%"></i></div>' +
       '</div></div>' +
       '<p class="lede small-lede">Inventory carries into night ' + s.next + '. Ready to skip the wait. Save and quit only here — quitting mid-night counts as a death.</p>' +
-      '<div class="saferoom-grid">' +
+      '<div class="saferoom-scroll"><div class="saferoom-grid">' +
       '<section class="panel saferoom-carry"><div class="panel-title"><h3>Carried</h3><span class="mono">' + s.marks + ' Marks</span></div>' +
       '<ul class="saferoom-slots">' + slots + '</ul>' +
       '<div class="saferoom-battery"><div><span class="eyebrow">Flashlight</span><b class="mono">' + pct + '%</b></div>' +
@@ -1373,6 +1383,7 @@ export class HoldStillUI {
       (r.isNewBest && escaped ? '<div class="new-best">✓ New best time for this run</div>' : '') +
       (coop && team.length ? '<div class="result-team">' + team.map((p) => '<div><span class="team-avatar">'+esc((p.name||'?').slice(0,1).toUpperCase())+'</span><b>'+esc(p.name)+'</b><span class="team-status '+esc(p.status)+'">'+esc(( {escaped:'Escaped',downed:'Down',active:'Survived',hiding:'Survived',creeping:'Survived'})[p.status] ?? p.status)+'</span></div>').join('') + '</div>' : '') +
       this.renderProgressionRewards(r.progression) +
+      renderItemsReceived(r.received) +
       '</div><div class="result-actions">' + primary +
       (!coop ? btn('change-run','Choose another run') : '') +
       (!(coop && r.disconnected) ? btn('results-menu',coop ? 'Leave co-op' : 'Main menu','ghost') : '') + '</div></div>';
@@ -1792,7 +1803,8 @@ export class HoldStillUI {
         : this._prepStage.mount(canvas, look);
       host.closest('[data-prep-root]')?.classList.add('hpr-full-stage');
       this._prepStage.setCamera?.(this.prepPanel || 'overview');
-      Promise.resolve(run).catch(() => {});
+      this._prepStage.resize?.();
+      Promise.resolve(run).then(() => this._prepStage?.resize?.()).catch(() => {});
       return;
     }
     if (this.screen === 'lobby') {
