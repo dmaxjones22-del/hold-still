@@ -12,11 +12,11 @@ import { isPerkSelectable, selectablePerkIds, charmEquipSlots, perkEquipSlots } 
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { charmLabel } from '../src/charms.js';
 import { canUnlockCosmetic, purchaseCosmetic } from '../src/progression/purchases.js';
-import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS } from '../src/cosmetics.js';
+import { cleanEquippedCosmetics, cleanAppearanceColors, COSMETICS, equipCosmeticPair } from '../src/cosmetics.js';
 import { cleanHungTrophies, hangTrophy, unhangAt } from '../src/trophies.js';
 import { createStage, createLobbyLineup } from '../src/prepRoom.js';
 import { renderPrepRoom, renderLobbyPreviewSlot, renderCreditsBlock, renderProfilePage } from './prepRoomView.js';
-import { CHAPTERS, chapterById, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
+import { CHAPTERS, chapterById, campaignCompletion, isChapterUnlocked, isMonsterUnlocked, isMissionUnlocked } from '../src/campaign/progress.js';
 import { canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck, isGauntletUnlocked } from '../src/gauntlet/run.js';
 import { GAUNTLET_LEVELS, SAFE_ROOM_SECONDS } from '../src/gauntlet/config.js';
 import {
@@ -259,10 +259,10 @@ export class HoldStillUI {
     this.previous = this.screen;
     this.screen = name;
     this.errorText = '';
+    if (this.previous === 'saferoom' && name !== 'saferoom') this.stopSaferoomClock();
     this.render();
-    this.emit('screen', { screen:name, previous:this.previous });
     if (name === 'saferoom') this.startSaferoomClock();
-    else this.stopSaferoomClock();
+    this.emit('screen', { screen:name, previous:this.previous });
     if (name !== 'hud' && name !== 'none' && name !== 'loading') {
       const target = this.view.querySelector('[data-autofocus]') ?? this.view.querySelector('.content') ?? this.view.querySelector('.page');
       target?.focus({ preventScroll:true });
@@ -786,7 +786,8 @@ export class HoldStillUI {
     const preview = { ...this.previewCosmetics };
     delete preview[spec.slot];
     this.previewCosmetics = preview;
-    const next = { ...cleanEquippedCosmetics(this.equippedCosmetics), [spec.slot]: id };
+    const wins = this.profileSnapshot()?.gauntlet?.unbrokenWin || 0;
+    const next = equipCosmeticPair(this.equippedCosmetics, id, wins);
     this.setEquippedCosmetics(next);
   }
 
@@ -919,15 +920,22 @@ export class HoldStillUI {
 
   renderCampaign() {
     const snap = this.profileSnapshot();
-    const done = new Set(snap.completedChapters ?? []);
+    const completion = campaignCompletion(snap);
+    const soloDone = new Set(completion.soloChapters);
+    const coopDone = new Set(completion.coopChapters);
     const cards = CHAPTERS.map((ch) => {
-      const unlocked = isChapterUnlocked(snap, ch.id);
+      const soloOpen = isChapterUnlocked(snap, ch.id, { mode: 'solo' });
+      const coopOpen = isChapterUnlocked(snap, ch.id, { mode: 'coop' });
+      const unlocked = soloOpen || coopOpen;
       const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
       const mission = this.catalog.missions.find((m) => m.id === ch.mission);
-      const state = !unlocked ? 'locked' : (done.has(ch.id) ? 'cleared' : 'open');
+      const cleared = soloDone.has(ch.id) || coopDone.has(ch.id);
+      const state = !unlocked ? 'locked' : (cleared ? 'cleared' : 'open');
       const status = state === 'locked' ? 'Locked' : state === 'cleared' ? 'Cleared' : 'Open';
+      const soloStatus = !soloOpen ? 'Solo locked' : (soloDone.has(ch.id) ? 'Solo cleared' : 'Solo open');
+      const coopStatus = !coopOpen ? 'Co-op locked' : (coopDone.has(ch.id) ? 'Co-op cleared' : 'Co-op open');
       return '<button type="button" class="choice-card chapter-card level-card is-' + state + (ch.boss ? ' is-boss' : '') + '" data-action="briefing" data-chapter="' + ch.id + '" ' +
-        (unlocked ? '' : 'disabled ') + (ch.id === 1 ? ' data-autofocus' : '') + '>' +
+        (unlocked ? '' : 'disabled ') + (ch.id === 1 ? ' data-autofocus' : '') + ' title="' + soloStatus + ' · ' + coopStatus + '">' +
         '<span class="level-index">' + String(ch.id).padStart(2, '0') + '</span>' +
         '<span class="choice-text"><b>' + esc(monster?.name ?? ch.monster) + '</b><small>' + esc(mission?.name ?? ch.mission) + (ch.boss ? ' · Boss' : '') + '</small></span>' +
         '<span class="level-state">' + status + '</span></button>';
@@ -935,7 +943,8 @@ export class HoldStillUI {
     return this.header('Campaign') +
       '<div class="content setup-shell"><div class="setup-scroll"><div class="page-heading"><div><div class="eyebrow">Level select · 20 chapters</div>' +
       '<h2>Find Nell</h2></div>' + btn('back', ico('back') + ' Back','ghost') + '</div>' +
-      '<p class="lede small-lede">Pick a chapter, then start from the lobby. Chapters 10, 15 and 20 are boss nights.</p>' +
+      '<p class="lede small-lede">Pick a chapter, then start from the lobby. Chapters 10, 15 and 20 are boss nights. Solo and co-op progress are tracked separately.</p>' +
+      '<p class="muted">Solo campaign: ' + (completion.solo ? 'complete' : 'in progress') + ' · Co-op campaign: ' + (completion.coop ? 'complete' : 'in progress') + '</p>' +
       '<div class="choice-list chapter-list level-select">' + cards + '</div></div></div>' +
       this.footer('Co-op: anyone who started the chapter unlocks it if someone escapes.');
   }
@@ -952,7 +961,9 @@ export class HoldStillUI {
         ? '<p class="lede">Reach and escape night ' + GAUNTLET_LEVELS + '. Full missions. Items carry. Dead co-op players are out until the run ends. Challenges grant no extra items.</p>'
         : '<p class="lede">Unlocks after you clear campaign chapter 20.</p>') +
       '<section class="panel coop-card"><div class="eyebrow">Best depth</div><p>Solo ' + depth +
-      ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p></section>' +
+      ' · Duo ' + (snap.gauntlet?.bestDepth?.duo || 0) + ' · Squad ' + (snap.gauntlet?.bestDepth?.squad || 0) + '</p>' +
+      (snap.gauntlet?.title ? '<p><b>Title:</b> ' + esc(snap.gauntlet.title) + '</p>' : '') +
+      '<p class="muted">Badges: ' + ((snap.gauntlet?.badges ?? []).length ? esc((snap.gauntlet.badges ?? []).join(', ')) : 'none yet') + '</p></section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
       (open ? (
         (resume ? btn('resume-gauntlet', 'Continue Gauntlet · night ' + ((snap.gauntletRun.index || 0) + 1), 'primary large', 'data-autofocus') : '') +
@@ -1179,6 +1190,14 @@ export class HoldStillUI {
       '</div></div>' + this.footer('One save per profile. A death or a new run deletes it.');
   }
 
+  leaderboardTitleHtml(titles) {
+    const list = titles ?? [];
+    if (!list.length) return '';
+    return list.map((title) => title === 'Survivor'
+      ? ' · <img class="campaign-title-tag" src="/assets/models/cosmetics/campaign/titles/survivor_leaderboard_2x.png" alt="Survivor" style="image-rendering:pixelated;height:16px;vertical-align:middle">'
+      : ' · ' + esc(title)).join('');
+  }
+
   renderBoards() {
     const rows = this.boardRows ?? [];
     const board = this.boardKind ?? 'solo';
@@ -1189,12 +1208,15 @@ export class HoldStillUI {
       ['solo','duo','squad'].map((b) => btn('board-' + b, b, b === board ? 'primary' : 'ghost')).join('') +
       '</div>' +
       '<section class="panel coop-card" style="margin-top:16px">' +
-      (rows.length ? rows.map((r) => '<p>#' + (r.rank || '') + ' ' + esc(r.username || r.accountId) + ' · depth ' + (r.depth || 0) + '</p>').join('') : '<p class="muted">No scores yet.</p>') +
+      (rows.length ? rows.map((r) => '<p>#' + (r.rank || '') + ' ' + esc(r.username || r.accountId) + leaderboardTitleHtml(r.titles) + ' · depth ' + (r.depth || 0) + '</p>').join('') : '<p class="muted">No scores yet.</p>') +
       '</section></div>' + this.footer('Signed-in scores land on the Render server.');
   }
 
   renderBriefing() {
     const ch = chapterById(this.briefingChapter) ?? CHAPTERS[0];
+    const snap = this.profileSnapshot();
+    const soloOpen = isChapterUnlocked(snap, ch.id, { mode: 'solo' });
+    const coopOpen = isChapterUnlocked(snap, ch.id, { mode: 'coop' });
     const monster = this.catalog.monsters.find((m) => m.id === ch.monster);
     const mission = this.catalog.missions.find((m) => m.id === ch.mission);
     const map = this.catalog.maps.find((m) => m.id === ch.mapId);
@@ -1207,8 +1229,8 @@ export class HoldStillUI {
       '<p class="muted">' + esc(ch.mapBlurb) + '</p>' +
       '<p><b>Remember:</b> ' + esc(ch.teaches) + '</p></section>' +
       '<div class="setup-bottom panel" style="margin-top:20px">' +
-      btn('start-campaign', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') +
-      btn('host-campaign', 'Host co-op', 'ghost large') +
+      (soloOpen ? btn('start-campaign', 'Go in ' + ico('arrow'), 'primary large', 'data-autofocus') : '') +
+      (coopOpen ? btn('host-campaign', 'Host co-op', soloOpen ? 'ghost large' : 'primary large', soloOpen ? '' : 'data-autofocus') : '') +
       '</div></div>' + this.footer('Retry on fail. Progress saves to your profile.');
   }
 
@@ -1520,7 +1542,7 @@ export class HoldStillUI {
 
   renderPrep() {
     const snap = this.profileSnapshot();
-    const equipped = cleanEquippedCosmetics(this.equippedCosmetics ?? snap.equippedCosmetics);
+    const equipped = cleanEquippedCosmetics(this.equippedCosmetics ?? snap.equippedCosmetics, snap);
     const unlocks = {};
     for (const id of Object.keys(COSMETICS)) {
       unlocks[id] = canUnlockCosmetic({ ...snap, level: snap.level }, id);
@@ -2056,7 +2078,7 @@ export class HoldStillUI {
   }
 
   currentPrepLook() {
-    const cosmetics = cleanEquippedCosmetics({ ...this.equippedCosmetics, ...this.previewCosmetics });
+    const cosmetics = cleanEquippedCosmetics({ ...this.equippedCosmetics, ...this.previewCosmetics }, this.profileSnapshot());
     return {
       cosmetics,
       charmIds: this.equippedCharms ?? [],

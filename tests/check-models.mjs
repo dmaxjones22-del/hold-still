@@ -82,6 +82,14 @@ assert.ok(pairedSurvivorClipForKill('inquisitor', 'Interrogate') === 'Coop Inqui
 const { isCoopPossessedLoaded } = await import('../src/models/coopPossessed.js');
 assert.ok(isCoopPossessedLoaded());
 
+const taxidermist = factories.createTaxidermistModel();
+assert.ok(taxidermist.usesAnimated && taxidermist._playerCamera, 'taxidermist uses the animated body');
+assert.ok(taxidermist.actions.Walk && taxidermist.actions['Kill 1 A good specimen'], 'taxidermist clips loaded');
+for (const key of ['lantern-man', 'twins-hunter', 'twins-watcher', 'understudy', 'warden']) {
+  const inst = cloneInstance(key);
+  assert.ok(inst.root.getObjectByName('PlayerCamera'), `${key} missing PlayerCamera`);
+}
+
 const watcher = factories.createWatcherModel();
 assert.ok(watcher.usesAnimated && watcher._playerCamera);
 assert.equal(watcher._eyelids?.visible, false);
@@ -110,6 +118,15 @@ watcher.setKillView(false, false);
 const mimic = factories.createMimicModel();
 mimic.setDisguise({ name: 'Test', variant: 1 });
 mimic.setRevealed(true);
+assert.equal(mimic.assetKey, 'mimic-grey');
+assert.ok(mimic._playerCamera && mimic._playerCamera === mimic.mesh.getObjectByName('PlayerCamera'), 'revealed mimic keeps PlayerCamera');
+assert.ok(mimic._gore && mimic._gore === mimic.mesh.getObjectByName('Gore'), 'revealed mimic keeps Gore');
+assert.equal(mimic._current, null);
+assert.equal(mimic.label.visible, false, 'revealed mimic hides the Survivor nameplate');
+mimic.setKillView(true, true);
+assert.equal(mimic._gore?.visible, true);
+const mimicGoreLens = mimic.mesh.getObjectByName('Gore_2')?.material;
+assert.ok((mimicGoreLens?.alphaTest ?? 0) >= 0.5, 'mimic gore lens keeps alphaTest');
 assert.ok(factories.createSwarmModel().usesGlb && !factories.createSwarmModel().bugs);
 assert.ok(factories.createTenantModel().usesGlb);
 assert.ok(factories.createHushModel().usesGlb);

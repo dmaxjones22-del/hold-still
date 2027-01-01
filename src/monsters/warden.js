@@ -113,7 +113,7 @@ export class Warden extends Walker {
       locker.locked = true;
       locker.open = false;
       this.sealed.push({ type: 'door', locker });
-      this._sealClip = 'Lock_Door';
+      this._sealClip = 'Lock Door';
       this._sealUntil = 1.6;
     }
     const lamps = (this.world?.lamps ?? []).filter((l) => !l._wardenDim);
@@ -124,7 +124,7 @@ export class Warden extends Walker {
       lamp._wardenDim = true;
       this.sealed.push({ type: 'lamp', lamp });
       if (!this._sealClip) {
-        this._sealClip = 'Snuff_Light';
+        this._sealClip = 'Snuff Light';
         this._sealUntil = 1.6;
       }
     }

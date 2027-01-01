@@ -15,6 +15,9 @@ export const CHARM_IDS = [
   'veiledLocket',
   'duskCloak',
   'lastBreath',
+  'emberKeeper',
+  'slipFree',
+  'ghostTread',
 ];
 
 export const CHARMS = {
@@ -91,6 +94,33 @@ export const CHARMS = {
     weight: 6,
     depth: 0.92,
   },
+  emberKeeper: {
+    id: 'emberKeeper',
+    name: 'Ember Keeper',
+    idea: 'gauntlet',
+    blurb: 'Flashlight drains 20% slower, and the low-battery flicker lasts twice as long. Same in every mode.',
+    weight: 0,
+    depth: 1,
+    gauntletOnly: true,
+  },
+  slipFree: {
+    id: 'slipFree',
+    name: 'Slip Free',
+    idea: 'gauntlet',
+    blurb: 'Once per round, break a catch that nothing else stopped, then sprint for 3 seconds with no stamina drain. Same in every mode.',
+    weight: 0,
+    depth: 1,
+    gauntletOnly: true,
+  },
+  ghostTread: {
+    id: 'ghostTread',
+    name: 'Ghost Tread',
+    idea: 'gauntlet',
+    blurb: 'Sprinting is 40% quieter and crouching is nearly silent. Sound-hunters struggle to track you. Same in every mode.',
+    weight: 0,
+    depth: 1,
+    gauntletOnly: true,
+  },
 };
 
 export function cleanCharmId(value) {
@@ -111,6 +141,11 @@ const emptyCharmMods = () => ({
   },
   trailFadeMul: 1,
   maxStaminaMul: 1,
+  batteryDrainMul: 1,
+  lowBatteryWarnMul: 1,
+  slipFree: false,
+  sprintNoiseMul: 1,
+  crouchNoiseMul: 1,
 });
 
 /** Per-player (not team-merged). */
@@ -149,6 +184,18 @@ export function buildCharmModifiers(ids) {
       case 'lastBreath':
         mods.lastBreath = true;
         break;
+      case 'emberKeeper':
+        mods.batteryDrainMul *= 0.8;
+        mods.lowBatteryWarnMul *= 2;
+        break;
+      case 'slipFree':
+        mods.slipFree = true;
+        break;
+      case 'ghostTread':
+        mods.sprintNoiseMul *= 0.6;
+        mods.crouchNoiseMul *= 0.12;
+        mods.sense.hearing *= 0.5;
+        break;
       default:
         break;
     }
@@ -163,6 +210,8 @@ export function applyCharmsToPlayer(player, charmIds) {
   player.charmIds = ids;
   player.charmMods = mods;
   player.lastBreathLeft = mods.lastBreath ? 1 : 0;
+  player.slipFreeLeft = mods.slipFree ? 1 : 0;
+  player.batteryDrainMul = (player.perkMods?.batteryDrainMul ?? 1) * (mods.batteryDrainMul ?? 1);
   const max = maxStaminaOf(player);
   if ((player.stamina ?? 0) > max) player.stamina = max;
   else if (player.stamina == null) player.stamina = max;
@@ -176,6 +225,27 @@ export function tryLastBreath(player, game) {
   player.fidget = 0;
   player.velocity = { x: 0, z: 0 };
   game?.hud?.say?.('The Last Breath — it missed. Once only.', 3.6);
+  return true;
+}
+
+/**
+ * Catch protection order, first match wins:
+ * 1. Objective / mission protection
+ * 2. Second Wind — consumes its charge, then limp and a blood trail
+ * 3. The Last Breath — the grab misses
+ * 4. Smelling salts — consumes the item
+ * 5. Slip Free — only if none of the above stopped the catch. Once per round.
+ *    Breaks free and grants a 3-second sprint with no stamina drain. No limp.
+ * Slip Free never replaces Second Wind, and Second Wind never spends Slip Free.
+ */
+export function trySlipFree(player, game) {
+  if (!player?.slipFreeLeft) return false;
+  player.slipFreeLeft -= 1;
+  player.fidget = 0;
+  player.exhausted = false;
+  player.slipFreeFor = 3;
+  player.stamina = Math.max(player.stamina ?? 0, 0.2);
+  game?.hud?.say?.('Slip Free — you break loose. Sprint for 3 seconds.', 3.4);
   return true;
 }
 
@@ -193,13 +263,14 @@ export function pickCharmForSpot({ difficulty = 0.4, risk = 0.3, rng = Math.rand
   const depth = Math.max(0, Math.min(1, difficulty));
   const pool = [];
   for (const charm of Object.values(CHARMS)) {
+    if (charm.gauntletOnly) continue;
     const depthOk = depth + 0.08 >= charm.depth || charm.depth < 0.25;
     const riskOk = risk + 0.15 >= charm.depth * 0.7 || charm.weight >= 50;
     if (!depthOk && !riskOk) continue;
     const boost = depth >= charm.depth ? 1 + (depth - charm.depth) : 0.28;
     pool.push({ id: charm.id, w: charm.weight * boost });
   }
-  const list = pool.length ? pool : Object.values(CHARMS).map((c) => ({ id: c.id, w: c.weight }));
+  const list = pool.length ? pool : Object.values(CHARMS).filter((c) => !c.gauntletOnly).map((c) => ({ id: c.id, w: c.weight }));
   const total = list.reduce((s, x) => s + x.w, 0);
   let n = rng() * total;
   for (const row of list) {

@@ -149,6 +149,7 @@ export const PERKS = [
   { id: 'steadyHands', name: 'Steady Hands', upside: 'Hold-[E] interactions are much quieter', downside: 'Those interactions take longer' },
   { id: 'lucky', name: 'Lucky', upside: 'Better container loot', downside: 'Fewer containers' },
   { id: 'ironGut', name: 'Iron Gut', upside: 'Adrenaline and Smelling Salts last longer', downside: 'Harder crash after' },
+  { id: 'unbroken', name: 'Unbroken', upside: '+20% max stamina, faster regen, slower fear, longer breath', downside: 'Gauntlet night 20 only' },
 ];
 
 export const CHARMS = [
@@ -161,6 +162,9 @@ export const CHARMS = [
   { id: 'veiledLocket', name: 'Veiled Locket', blurb: 'Spirits struggle to feel your soul.' },
   { id: 'duskCloak', name: 'Dusk Cloak', blurb: 'Sight-hunters take longer to spot you.' },
   { id: 'lastBreath', name: 'The Last Breath', blurb: 'Once per match, a killing grab misses.' },
+  { id: 'emberKeeper', name: 'Ember Keeper', blurb: 'Flashlight drains 20% slower. Low-battery flicker lasts twice as long.' },
+  { id: 'slipFree', name: 'Slip Free', blurb: 'Once per round, break a catch nothing else stopped and sprint for 3 seconds.' },
+  { id: 'ghostTread', name: 'Ghost Tread', blurb: 'Sprinting is 40% quieter. Crouching is nearly silent.' },
 ];
 
 export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';

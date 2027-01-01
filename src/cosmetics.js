@@ -5,14 +5,31 @@ const SLOT_FROM_JSON = { pack: 'backpack', charm: 'charm' };
 
 export const COSMETIC_SLOTS = [
   'head', 'hair', 'face', 'hat', 'glasses', 'jacket', 'pants', 'shoes', 'gloves',
-  'backpack', 'neck', 'cloak', 'chest', 'shoulder', 'arm',
+  'backpack', 'neck', 'cloak', 'chest', 'shoulder', 'arm', 'torch',
 ];
 export const COLOR_SLOTS = ['head', 'hair', 'jacket', 'pants', 'shoes', 'hat', 'backpack', 'gloves', 'face'];
 export const SLOT_NAMES = {
   head: 'Face / Head', hair: 'Hair', face: 'Face', hat: 'Hat', glasses: 'Glasses',
   jacket: 'Jacket', pants: 'Pants', shoes: 'Shoes', gloves: 'Gloves',
   backpack: 'Pack', neck: 'Neck', cloak: 'Cloak', chest: 'Chest', shoulder: 'Shoulder', arm: 'Arm',
+  torch: 'Torch',
 };
+
+/** Earlier reward ids, kept so old saves still equip the delivered pieces. */
+export const LEGACY_REWARD_COSMETIC_IDS = Object.freeze({
+  unbrokenMask: 'unbroken_half_mask_win1',
+  unbrokenCoat: 'unbroken_field_coat_win1',
+  unbrokenGloves: 'unbroken_gloves_win1',
+  unbrokenTrousers: 'unbroken_cargo_trousers_win1',
+  unbrokenBoots: 'unbroken_boots_win1',
+  unbrokenTorch: 'unbroken_bronze_lantern_win1',
+  firstLightJacket: 'first_light_jacket',
+  oldReliable: 'old_reliable_flashlight',
+  flashlight_standard: 'torch_standard',
+});
+
+export const UNBROKEN_SET = catalog.sets?.unbroken ?? null;
+export const CAMPAIGN_ART = catalog.campaign ?? null;
 
 function hexTint(presets) {
   const first = presets && Object.values(presets)[0];
@@ -35,6 +52,7 @@ function fromJsonItem(item) {
     bone: item.bone,
     colorable: item.colorable !== false && !!item.presets,
     hides: item.hides ?? [],
+    placeholderFile: item.placeholderFile,
     presets: item.presets,
     materials: item.materials,
     blocks: item.blocks ?? [],
@@ -42,6 +60,16 @@ function fromJsonItem(item) {
     use_hair: item.use_hair,
     use_instead_when_hat_worn: item.use_instead_when_hat_worn,
     push_belt_charms_out: item.push_belt_charms_out,
+    only_with: item.only_with ?? null,
+    set: item.set ?? null,
+    from_win: item.from_win ?? null,
+    attach: item.attach ?? null,
+    lens: item.lens ?? null,
+    beam_color: item.beam_color ?? null,
+    embers: item.embers ?? 0,
+    beamColor: typeof item.beam_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.beam_color)
+      ? parseInt(item.beam_color.slice(1), 16)
+      : undefined,
     tint: hexTint(item.presets),
     signature: item.id.startsWith('signature_'),
     unlock: item.id.startsWith('signature_')
@@ -113,7 +141,9 @@ export const COSMETICS = {
   chest_none: { id: 'chest_none', slot: 'chest', name: 'Nothing', unlock: { type: 'free' } },
   shoulder_none: { id: 'shoulder_none', slot: 'shoulder', name: 'Nothing', unlock: { type: 'free' } },
   arm_none: { id: 'arm_none', slot: 'arm', name: 'Nothing', unlock: { type: 'free' } },
+  torch_standard: { id: 'torch_standard', slot: 'torch', name: 'Standard torch', unlock: { type: 'free' }, beamColor: 0xffefd2, embers: 0 },
 };
+COSMETICS.flashlight_standard = { ...COSMETICS.torch_standard, id: 'flashlight_standard' };
 
 for (const item of catalog.items) {
   if (item.slot === 'charm') continue;
@@ -123,6 +153,32 @@ for (const item of catalog.items) {
   else if (!spec.signature) spec.unlock = { type: 'marks', marks: 80, level: 6 };
   COSMETICS[spec.id] = spec;
 }
+
+for (const spec of Object.values(COSMETICS)) {
+  if (spec.set === 'unbroken') spec.unlock = { type: 'gauntlet' };
+  if (spec.set === 'campaign') spec.unlock = { type: 'campaign' };
+}
+
+function placeholderCosmetic(id, slot, name, baseId) {
+  const base = COSMETICS[baseId];
+  if (!base) return;
+  COSMETICS[id] = {
+    ...base,
+    id,
+    slot,
+    name: `${name} (placeholder)`,
+    placeholder: true,
+    unlock: { type: 'gauntlet' },
+  };
+}
+
+placeholderCosmetic('gauntlet_mask_ward', 'face', 'Ward Mask', 'face_dust_mask');
+placeholderCosmetic('gauntlet_jacket_night', 'jacket', 'Nightwatch Jacket', 'jacket_survivor');
+placeholderCosmetic('gauntlet_lens_ember', 'glasses', 'Ember Lens', 'glasses_round');
+placeholderCosmetic('weekly_depth_pin', 'neck', 'Week Depth Pin', 'neck_none');
+placeholderCosmetic('weekly_depth_wrap', 'arm', 'Week Depth Wrap', 'arm_none');
+placeholderCosmetic('weekly_depth_cap', 'hat', 'Week Depth Cap', 'hat_beanie');
+placeholderCosmetic('weekly_depth_scarf', 'neck', 'Week Depth Scarf', 'neck_none');
 
 for (const [id, dye] of Object.entries(JACKET_DYE)) {
   const base = COSMETICS.jacket_survivor;
@@ -176,10 +232,64 @@ export const DEFAULT_COSMETICS = {
   chest: 'chest_none',
   shoulder: 'shoulder_none',
   arm: 'arm_none',
+  torch: 'torch_standard',
 };
 
-export function cosmeticsForSlot(slot) {
-  return COSMETIC_IDS.filter((id) => COSMETICS[id].slot === slot && id !== 'hair_curls_under_hat').map((id) => COSMETICS[id]);
+export function gauntletWinCount(profile) {
+  const clears = profile?.gauntlet?.fullClears ?? {};
+  const sum = ['solo', 'duo', 'squad'].reduce((n, board) => n + Math.max(0, Math.floor(Number(clears[board]) || 0)), 0);
+  if (sum > 0) return sum;
+  const depth = Math.max(
+    profile?.gauntlet?.bestDepth?.solo || 0,
+    profile?.gauntlet?.bestDepth?.duo || 0,
+    profile?.gauntlet?.bestDepth?.squad || 0,
+  );
+  if (profile?.gauntlet?.conqueror || depth >= 20) return 1;
+  return 0;
+}
+
+/** Win level shown on the Unbroken set. 0 means the set is not earned. Caps at 5. */
+export function unbrokenWinLevel(profile) {
+  const wins = gauntletWinCount(profile);
+  if (wins < 1) return 0;
+  return Math.min(5, wins);
+}
+
+export function unbrokenPiecesForWin(wins) {
+  const level = Math.min(5, Math.max(1, Math.floor(Number(wins) || 1)));
+  return UNBROKEN_SET?.wins?.[String(level)] ?? UNBROKEN_SET?.wins?.['1'] ?? null;
+}
+
+export function migrateCosmeticId(id) {
+  return LEGACY_REWARD_COSMETIC_IDS[id] ?? id;
+}
+
+function onlyWithMatch(need, id) {
+  if (!need || !id) return false;
+  return id === need || id.startsWith(`${need}_`);
+}
+
+function partnerFor(spec, wins) {
+  if (!spec?.only_with) return null;
+  const pieces = unbrokenPiecesForWin(wins || 1);
+  if (pieces) {
+    for (const id of Object.values(pieces)) {
+      if (onlyWithMatch(spec.only_with, id)) return COSMETICS[id] ?? null;
+    }
+  }
+  return Object.values(COSMETICS).find((other) => onlyWithMatch(spec.only_with, other.id)) ?? null;
+}
+
+export function cosmeticsForSlot(slot, { wins = 0 } = {}) {
+  const level = wins > 0 ? Math.min(5, wins) : 0;
+  const current = level ? unbrokenPiecesForWin(level) : null;
+  return COSMETIC_IDS.filter((id) => {
+    const spec = COSMETICS[id];
+    if (!spec || spec.slot !== slot || id === 'hair_curls_under_hat' || id === 'flashlight_standard') return false;
+    if (spec.set !== 'unbroken') return true;
+    if (!current) return false;
+    return current[slot] === id;
+  }).map((id) => COSMETICS[id]);
 }
 
 export function isFreeCosmetic(id) {
@@ -218,6 +328,12 @@ export function cosmeticUnlockOk(profile, id, { unlockAll = false } = {}) {
     if ((profile?.marks ?? 0) < u.marks) return { ok: false, reason: 'marks', need: u.marks };
     return { ok: true, cost: u.marks };
   }
+  if (u.type === 'gauntlet') {
+    return { ok: false, reason: 'gauntlet' };
+  }
+  if (u.type === 'campaign') {
+    return { ok: false, reason: 'campaign' };
+  }
   if (u.type === 'conquer') {
     const trophy = Object.values(TROPHY_DEFS).find((t) => t.unlocks === id);
     const kind = trophy ? trophyKind(trophy) : null;
@@ -249,20 +365,35 @@ export const TROPHY_KIND = {
 export const KIND_TO_TROPHY = Object.fromEntries(Object.entries(TROPHY_KIND).map(([id, k]) => [k, id]));
 
 export function cleanCosmeticId(id) {
-  return typeof id === 'string' && COSMETIC_ID_SET.has(id) ? id : null;
+  const mapped = migrateCosmeticId(id);
+  return typeof mapped === 'string' && COSMETIC_ID_SET.has(mapped) ? mapped : null;
 }
 
-export function cleanEquippedCosmetics(raw) {
+export function cleanEquippedCosmetics(raw, profile = null) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const out = { ...DEFAULT_COSMETICS };
+  const incoming = { ...src };
+  if (incoming.torch == null && incoming.flashlight != null) incoming.torch = incoming.flashlight;
   for (const slot of COSMETIC_SLOTS) {
-    const id = cleanCosmeticId(src[slot]);
-    if (id && COSMETICS[id].slot === slot) out[slot] = id;
+    const id = cleanCosmeticId(incoming[slot]);
+    if (id && COSMETICS[id]?.slot === slot) out[slot] = id;
   }
-  return resolveBlocks(out);
+  const wins = profile ? unbrokenWinLevel(profile) : 0;
+  if (wins > 0) applyUnbrokenWin(out, wins);
+  return resolveBlocks(out, wins);
 }
 
-function resolveBlocks(look) {
+function applyUnbrokenWin(look, wins) {
+  const pieces = unbrokenPiecesForWin(wins);
+  if (!pieces) return look;
+  for (const slot of COSMETIC_SLOTS) {
+    const spec = COSMETICS[look[slot]];
+    if (spec?.set === 'unbroken' && pieces[slot] && COSMETICS[pieces[slot]]) look[slot] = pieces[slot];
+  }
+  return look;
+}
+
+function resolveBlocks(look, wins = 0) {
   const worn = COSMETIC_SLOTS.map((s) => COSMETICS[look[s]]).filter(Boolean);
   for (const spec of worn) {
     for (const slot of spec.blocks_slots ?? []) {
@@ -273,7 +404,38 @@ function resolveBlocks(look) {
       if (other && look[other.slot] === id) look[other.slot] = DEFAULT_COSMETICS[other.slot];
     }
   }
+  for (const slot of COSMETIC_SLOTS) {
+    const spec = COSMETICS[look[slot]];
+    if (!spec?.only_with) continue;
+    const partner = partnerFor(spec, wins);
+    if (!partner) continue;
+    if (!onlyWithMatch(spec.only_with, look[partner.slot])) {
+      look[slot] = DEFAULT_COSMETICS[slot];
+      if (COSMETICS[look[partner.slot]]?.only_with) look[partner.slot] = DEFAULT_COSMETICS[partner.slot];
+    }
+  }
   return look;
+}
+
+/** Equip or clear a paired piece so trousers and boots stay together. */
+export function equipCosmeticPair(look, id, wins = 0) {
+  const spec = COSMETICS[id];
+  if (!spec) return cleanEquippedCosmetics(look);
+  const next = { ...cleanEquippedCosmetics(look), [spec.slot]: id };
+  const partner = partnerFor(spec, wins);
+  if (partner) next[partner.slot] = partner.id;
+  return cleanEquippedCosmetics(next);
+}
+
+export function unequipCosmeticPair(look, slot) {
+  const next = { ...cleanEquippedCosmetics(look) };
+  const spec = COSMETICS[next[slot]];
+  next[slot] = DEFAULT_COSMETICS[slot];
+  if (spec?.only_with) {
+    const partner = partnerFor(spec, 1);
+    if (partner) next[partner.slot] = DEFAULT_COSMETICS[partner.slot];
+  }
+  return cleanEquippedCosmetics(next);
 }
 
 export function cosmeticConflicts(look, nextId) {
@@ -293,24 +455,25 @@ export function cosmeticConflicts(look, nextId) {
 export function cleanUnlockedCosmetics(list) {
   const out = [];
   const seen = new Set();
-  for (const id of Array.isArray(list) ? list : []) {
+  for (const rawId of Array.isArray(list) ? list : []) {
+    const id = migrateCosmeticId(rawId);
     if (!COSMETIC_ID_SET.has(id) || seen.has(id) || isFreeCosmetic(id)) continue;
     seen.add(id);
     out.push(id);
-    if (out.length >= 200) break;
+    if (out.length >= 400) break;
   }
   return out;
 }
 
 export function clampEquippedCosmetics(profile, equipped) {
-  const next = cleanEquippedCosmetics(equipped);
+  const next = cleanEquippedCosmetics(equipped, profile);
   const snap = { ...profile, level: profile?.level ?? 1 };
   for (const slot of COSMETIC_SLOTS) {
     const id = next[slot];
     const check = cosmeticUnlockOk(snap, id, { unlockAll: maxedProfileEnabled() });
     if (!check.ok && !isFreeCosmetic(id)) next[slot] = DEFAULT_COSMETICS[slot];
   }
-  return next;
+  return cleanEquippedCosmetics(next, profile);
 }
 
 export function defaultColorForSlot(equipped, slot) {

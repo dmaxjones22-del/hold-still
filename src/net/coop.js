@@ -16,7 +16,7 @@ import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
-import { applyCharmsToPlayer, tryLastBreath } from '../charms.js';
+import { applyCharmsToPlayer, tryLastBreath, trySlipFree } from '../charms.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { chapterById } from '../campaign/chapters.js';
@@ -258,11 +258,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, gauntletParty, gauntlet });
   }
 
   joinGame({ code, name }) {
@@ -469,6 +469,12 @@ export class CoopSession {
       wildcard: game.wildcardId || null,
       wildcards: [...(game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []))].slice(0, 24),
       extraMains: [...(game.extraMainIds ?? [])].slice(0, 8),
+      gauntlet: game.gauntletRun ? {
+        seed: game.gauntletRun.seed,
+        index: game.gauntletRun.index,
+        depth: game.gauntletRun.depth,
+        weekly: !!game.gauntletRun.weekly,
+      } : null,
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
       mapId: game.level.map?.id ?? 'original',
@@ -496,8 +502,10 @@ export class CoopSession {
       ? state.wildcards
       : (state.wildcard ? [state.wildcard] : []);
     const cur = game.wildcardIds ?? (game.wildcardId ? [game.wildcardId] : []);
+    const prevExtras = [...(game.extraMainIds ?? [])];
     if (Array.isArray(state.extraMains)) game.extraMainIds = state.extraMains;
-    if (nextWild.join() !== cur.join()) void game.applyWildcardIds(nextWild);
+    const extrasChanged = (game.extraMainIds ?? []).join() !== prevExtras.join();
+    if (nextWild.join() !== cur.join() || extrasChanged) void game.applyWildcardIds(nextWild);
     if (Array.isArray(state.banished)) game.applyBanished(state.banished);
     this._applyThreatBody(game.monster, state.monster, { main: true });
     for (const body of state.wildcardBodies ?? []) {
@@ -532,6 +540,10 @@ export class CoopSession {
     for (const event of state.events) {
       if (event.to && event.to !== this.playerId) continue;
       if (event.denied) game.audio.denied();
+      if (event.slipFree) {
+        game.player.slipFreeFor = 3;
+        game.player.exhausted = false;
+      }
       game.hud.say(event.text, event.seconds);
     }
   }
@@ -958,6 +970,7 @@ export class CoopSession {
     if (this.grabs.has(this.playerId)) return true;
     if (trySecondWind(this.game)) return true;
     if (tryLastBreath(this.game.player, this.game)) return true;
+    if (trySlipFree(this.game.player, this.game)) return true;
     if (reason === 'survivor') {
       const [title, note] = this.game.objectives.ending(false, reason);
       this._finish({ escaped: false, reason, title, note });
@@ -992,6 +1005,11 @@ export class CoopSession {
     }
     if (tryLastBreath(remote, this.game)) {
       this._sayToAll(`${remote.name}: The Last Breath — it missed.`, 3.5);
+      return;
+    }
+    if (trySlipFree(remote, this.game)) {
+      this._sayToAll(`${remote.name} slipped free.`, 3.5);
+      this.events.push({ to: id, text: 'Slip Free — you break loose. Sprint for 3 seconds.', seconds: 3.4, slipFree: true });
       return;
     }
     if (remote.locker) {

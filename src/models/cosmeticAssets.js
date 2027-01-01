@@ -46,6 +46,7 @@ function ownMaterials(mesh) {
       clone.alphaTest = 0.45;
       clone.depthWrite = true;
     }
+    if (m.name === 'cloth_outer' || m.name === 'cloth_lining') clone.side = THREE.FrontSide;
     return clone;
   });
   mesh.material = Array.isArray(mesh.material) ? next : next[0];

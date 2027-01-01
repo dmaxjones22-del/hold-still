@@ -41,6 +41,8 @@ export function handicapForPlayers(count) {
 
 /** Living roster size at the start of a level (deaths later do not shrink this). */
 export function startingPlayerCount(game) {
+  // Gauntlet keeps the starting party size: dead teammates stay out, they do not make later nights easier.
+  if (game?.gauntletRun?.players) return clampPlayerCount(game.gauntletRun.players);
   if (!game?.coop?.active) return 1;
   const roster = game.coop.roster ?? [];
   const living = roster.filter((p) => p && !p.dead && !p.gone);
