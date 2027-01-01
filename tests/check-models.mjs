@@ -86,9 +86,56 @@ assert.ok(isCoopPossessedLoaded());
 const taxidermist = factories.createTaxidermistModel();
 assert.ok(taxidermist.usesAnimated && taxidermist._playerCamera, 'taxidermist uses the animated body');
 assert.ok(taxidermist.actions.Walk && taxidermist.actions['Kill 1 A good specimen'], 'taxidermist clips loaded');
+{
+  const { skinnedMinY } = await import('../src/models/floorClamp.js');
+  const holdClip = (model, clip) => {
+    model.playClip(clip, { once: true, fade: 0 });
+    const dur = model.actions[clip].getClip().duration;
+    while ((model._current?.time ?? 0) < dur - 0.03) model.update(1 / 30, {});
+    model.update(0, {});
+    model.root.updateMatrixWorld(true);
+    return skinnedMinY(model.mesh);
+  };
+  const faceless = factories.createFacelessModel();
+  faceless.setDisguise({ name: 'Stranger', variant: 1 });
+  faceless.setKillView(true, false);
+  assert.ok(holdClip(faceless, 'Kill 2 Tear') >= -0.01, 'faceless variant Kill 2 stays above the floor');
+  const collector = factories.createCollectorModel();
+  collector.setKillView(true, true);
+  assert.ok(holdClip(collector, 'Kill 2 The other button') >= -0.01, 'collector Kill 2 stays above the floor');
+  taxidermist.setKillView(true, false);
+  holdClip(taxidermist, 'Kill 2 Stitches');
+  const drop = taxidermist.mesh.getObjectByName('Drop1');
+  taxidermist.mesh.updateMatrixWorld(true);
+  assert.ok(drop.matrixWorld.elements[13] >= 0.015, 'taxidermist clean kill drops stay above the floor');
+  const wendigo = factories.createWendigoModel();
+  wendigo.setStage(3);
+  wendigo.playClip('Idle', { fade: 0 });
+  for (let i = 0; i < 48; i++) wendigo.update(1 / 24, {});
+  wendigo.root.updateMatrixWorld(true);
+  assert.ok(skinnedMinY(wendigo.mesh) >= -0.01, 'wendigo stage 3 idle stays above the floor');
+}
 for (const key of ['lantern-man', 'twins-hunter', 'twins-watcher', 'understudy', 'warden']) {
   const inst = cloneInstance(key);
   assert.ok(inst.root.getObjectByName('PlayerCamera'), `${key} missing PlayerCamera`);
+}
+for (const key of ['wendigo-stage-1', 'wendigo-stage-2', 'wendigo-stage-3']) {
+  const inst = cloneInstance(key);
+  assert.equal(inst.root.getObjectByName('Chest')?.parent?.name, 'Hips', `${key} Chest parent`);
+  assert.equal(inst.root.getObjectByName('Neck1')?.parent?.name, 'Spine3', `${key} Neck1 parent`);
+  assert.equal(inst.root.getObjectByName('Head')?.parent?.name, 'Neck1', `${key} Head parent`);
+  assert.equal(inst.root.getObjectByName('Spine1'), undefined, `${key} still has Spine1`);
+  assert.ok(inst.actions.Walk && inst.actions['Kill 1 Drop from above'], `${key} clips`);
+  assert.ok(inst.root.getObjectByName('PlayerCamera'), `${key} missing PlayerCamera`);
+}
+{
+  const sleeper = cloneInstance('sleeper');
+  assert.equal(sleeper.root.getObjectByName('Spine1')?.parent?.name, 'Hips');
+  assert.equal(sleeper.root.getObjectByName('Chest')?.parent?.name, 'Spine2');
+  assert.equal(sleeper.root.getObjectByName('Neck1')?.parent?.name, 'Chest');
+  assert.equal(sleeper.root.getObjectByName('Head')?.parent?.name, 'Neck2');
+  assert.equal(sleeper.root.getObjectByName('Sp1'), undefined);
+  assert.ok(sleeper.actions.Walk && sleeper.actions['Kill 1 Woken hunger'] && sleeper.root.getObjectByName('PlayerCamera'));
 }
 
 const watcher = factories.createWatcherModel();

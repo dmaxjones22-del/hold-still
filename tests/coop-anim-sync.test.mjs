@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { register } from 'node:module';
 import { describe, it } from 'node:test';
 import {
-  CLIP_SNAP_SECONDS, clipDurationOf, clipIndexOf, clipNameOf, dequantiseClipTime, quantiseClipTime,
-  readClipState, registerClipDurations, smoothClipTime, survivorClipCatalog, threatClipCatalog,
+  CLIP_SNAP_SECONDS, clipDurationOf, clipIndexOf, clipNameOf, dequantiseClipTime, killClipShouldRestart,
+  quantiseClipTime, readClipState, registerClipDurations, smoothClipTime, survivorClipCatalog, threatClipCatalog,
   tickClipClock, writeClipState,
 } from '../src/net/animSync.js';
 import { cleanPose, cleanSnapshot } from '../server/animRelay.mjs';
@@ -16,7 +16,7 @@ register('data:text/javascript,' + encodeURIComponent(
 ));
 
 const { readSnapshot, writeThreatBody } = await import('../src/net/snapshot.js');
-const { resolveAnimatedSurvivorClip } = await import('../src/models/animatedClips.js');
+const { resolveAnimatedSurvivorClip, resolveAnimatedMonsterClip } = await import('../src/models/animatedClips.js');
 
 describe('co-op snapshot animation fields', () => {
   it('keeps sliding, revive progress, clip index and quantised time', () => {
@@ -76,6 +76,62 @@ describe('remote survivor clip choice', () => {
       eye: 1.65, moveSpeed: 5.2, sprinting: true, x: 0, z: 0, _tx: 0.01, _tz: 0,
     });
     assert.equal(clip.name, 'Run');
+  });
+
+  it('plays Run as soon as sprinting is set, before speed reaches the run gait', () => {
+    const clip = resolveAnimatedSurvivorClip({
+      eye: 1.65, moveSpeed: 1.2, sprinting: true, x: 0, z: 0,
+    });
+    assert.equal(clip.name, 'Run');
+  });
+});
+
+describe('kill clip restart', () => {
+  it('does not restart a kill that is already playing for the same victim', () => {
+    assert.equal(killClipShouldRestart({
+      playing: true, currentName: 'Kill 1 Lights out', nextName: 'Kill 1 Lights out',
+      clipTime: 3.03, currentVictim: 2, nextVictim: 2,
+    }), false);
+  });
+
+  it('restarts when the kill clip is not already underway', () => {
+    assert.equal(killClipShouldRestart({
+      playing: false, currentName: 'Kill 1 Lights out', nextName: 'Kill 1 Lights out',
+      clipTime: 0, currentVictim: 2, nextVictim: 2,
+    }), true);
+  });
+});
+
+describe('illusioner haze catalog', () => {
+  it('keeps haze and exposed clip indices from being read on the wrong body', async () => {
+    const masked = await glbClipNames('illusioner.glb');
+    const exposed = await glbClipNames('illusioner-exposed.glb');
+    const maskedCatalog = threatClipCatalog({ actions: Object.fromEntries(masked.map((name) => [name, {}])) });
+    const exposedCatalog = threatClipCatalog({ actions: Object.fromEntries(exposed.map((name) => [name, {}])) });
+    const idle = writeClipState('Idle', 0.05, exposedCatalog);
+    assert.equal(clipNameOf(exposedCatalog, idle.clipI), 'Idle');
+    assert.equal(clipNameOf(maskedCatalog, idle.clipI), 'Glide');
+    assert.equal(resolveAnimatedMonsterClip('illusioner', { state: 'haze', speed: 0 }).name, 'Haze drops');
+    assert.equal(resolveAnimatedMonsterClip('illusioner', { state: 'haze', speed: 0, model: { exposed: true } }).name, 'Idle');
+  });
+
+  it('sends stateTime and the exposed flag so the guest can swap bodies with the host', () => {
+    const threat = {
+      x: 1, z: 2, heading: 0, state: 'haze', stateTime: 1.2, speed: 0, anger: 0, kind: 'illusioner', wildcard: true,
+      model: {
+        exposed: true,
+        actions: { Attack: {}, Idle: {}, Run: {}, Walk: {} },
+        _lastClipName: 'Idle',
+        _current: { time: 0.05, getClip: () => ({ name: 'Idle', duration: 1 }) },
+      },
+    };
+    const body = writeThreatBody(threat, { lockers: [] });
+    assert.equal(body.exposed, true);
+    assert.equal(body.stateTime, 1.2);
+    const read = readSnapshot({ wildcardBodies: [body] }).wildcardBodies[0];
+    assert.equal(read.exposed, true);
+    assert.equal(read.stateTime, 1.2);
+    assert.equal(read.clipI, body.clipI);
   });
 });
 
