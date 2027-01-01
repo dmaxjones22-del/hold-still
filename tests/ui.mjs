@@ -759,8 +759,8 @@ const tests = {
     await press(guest, 'resume');
 
     const start = await host.evaluate(() => { const { x, z } = window.holdStill.game.level.find('S')[0]; return { x, z }; });
-    await host.evaluate((spot) => Object.assign(window.holdStill.game.player, spot), start);
-    await guest.evaluate(({ x, z }) => Object.assign(window.holdStill.game.player, { x: x + 1, z }), start);
+    await host.evaluate((spot) => { Object.assign(window.holdStill.game.player, spot); }, start);
+    await guest.evaluate(({ x, z }) => { Object.assign(window.holdStill.game.player, { x: x + 1, z }); }, start);
     await host.evaluate(({ x, z }) => {
       const { coop } = window.holdStill;
       const [remote] = coop.remotes.values();
@@ -787,7 +787,7 @@ const tests = {
     const exit = await host.evaluate(() => { const { x, z } = window.holdStill.game.level.find('X')[0]; return { x, z }; });
     const leave = async (page) => {
       if (page === guest) await host.evaluate(({ x, z }) => [...window.holdStill.coop.remotes.values()][0].moveTo(x, z), exit);
-      await page.evaluate((spot) => Object.assign(window.holdStill.game.player, spot), exit);
+      await page.evaluate((spot) => { Object.assign(window.holdStill.game.player, spot); }, exit);
     };
     await leave(host);
     check('co-op: out first, and waiting', await hudShows(host, 'center', 'Waiting for the rest'));

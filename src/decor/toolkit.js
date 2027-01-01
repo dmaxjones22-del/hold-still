@@ -67,6 +67,9 @@ export class Dresser {
     return this.level.cells.filter((cell) => list.includes(this.type(cell)) && (!chars || chars.includes(cell.char)));
   }
 
+  /** Water, pits and things that turn: solid from edge to edge whatever can be measured there. See hitboxes.js. */
+  whole(cells) { for (const cell of cells) if (cell) (this.level.whole ??= new Set()).add(cell); }
+
   /** Visits each solid prop cell once: the map file decides what an '=' is, room by room. */
   props(chars, types, build) {
     for (const cell of this.cells(types, chars)) {
@@ -117,7 +120,9 @@ export class Dresser {
       if (kept.length >= n) break;
       if (kept.some((o) => Math.hypot(o.x - cell.x, o.z - cell.z) < gap)) continue;
       kept.push(cell);
-      build(this.kit.at(cell.x + this.R(-0.5, 0.5), cell.y, cell.z + this.R(-0.5, 0.5), this.R(0, 6.28)), cell);
+      const kit = this.kit.at(cell.x + this.R(-0.5, 0.5), cell.y, cell.z + this.R(-0.5, 0.5), this.R(0, 6.28));
+      kit.group.userData.loose = true; // walked through, so it is no part of any hitbox
+      build(kit, cell);
     }
   }
 

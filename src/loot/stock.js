@@ -6,6 +6,7 @@ import {
 import { displaySurfaceFor, planContainers } from './place.js';
 import { getCharmSpawnSpots, spawnCharm } from './hidden.js';
 import { buildContainer, buildTable, buildWorkbench } from './models.js';
+import { cloneFurniture, LOOT_MODEL, poseFurniture } from '../furniture/loader.js';
 
 const SLOT_Y = { drawer: 0.28, locker: 0.7, cabinet: 0.55, medicineCabinet: 1.32, firstAid: 1.12, toolbox: 0.28, crate: 0.28, fridge: 0.7, pantry: 0.7, linenCloset: 0.7, shrine: 0.95, chapel: 0.95, kitchen: 0.55, garage: 0.7, workshop: 0.28, bedroom: 0.28 };
 
@@ -19,7 +20,8 @@ export function placeLootFurniture(world) {
     if (seen.has(key)) continue;
     seen.add(key);
     const kind = displaySurfaceFor(item.kind);
-    const bench = kind === 'workbench' ? buildWorkbench() : buildTable();
+    const made = cloneFurniture(kind === 'workbench' ? 'display_workbench' : 'display_table');
+    const bench = made ? made.group : (kind === 'workbench' ? buildWorkbench() : buildTable());
     world.place(bench, cell.x, cell.y, cell.z);
   }
 }
@@ -27,7 +29,9 @@ export function placeLootFurniture(world) {
 export function placeContainers(world) {
   const plans = planContainers(world.level, world.items);
   world.containers = plans.map((plan, index) => {
-    const { group, lid } = buildContainer(plan.type);
+    const made = cloneFurniture(LOOT_MODEL[plan.type] ?? 'loot_cabinet');
+    const built = made ? { group: made.group, lid: made.moves[0]?.node ?? made.group, moves: made.moves } : buildContainer(plan.type);
+    const { group, lid } = built;
     world.place(group, plan.x, plan.y, plan.z, plan.yaw, world.group);
     const spec = containerSpec(plan.type);
     const box = {
@@ -39,6 +43,9 @@ export function placeContainers(world) {
       label: spec.label,
       group,
       lid,
+      moves: built.moves ?? null,
+      furnitureId: made?.spec.id ?? null,
+      hide: false,
       open: false,
       searched: false,
       openness: 0,
@@ -180,6 +187,11 @@ export function revealContainer(world, box, game = null) {
 
 export function animateContainers(world, dt) {
   for (const box of world.containers ?? []) {
+    if (box.moves) {
+      poseFurniture(box.moves, box.open, dt);
+      box.openness = box.open ? 1 : 0;
+      continue;
+    }
     const target = box.open ? -1.35 : 0;
     if (!box.lid) continue;
     box.lid.rotation.y += (target - box.lid.rotation.y) * (1 - Math.exp(-10 * dt));

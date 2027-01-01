@@ -148,7 +148,7 @@ try {
   for (const page of [guest, host]) {
     const exit = await page.evaluate(() => { const { x, z } = window.holdStill.game.level.find('X')[0]; return { x, z }; });
     if (page === guest) await host.evaluate(({ x, z }) => [...window.holdStill.coop.remotes.values()][0].moveTo(x, z), exit);
-    await page.evaluate((spot) => Object.assign(window.holdStill.game.player, spot), exit);
+    await page.evaluate((spot) => { Object.assign(window.holdStill.game.player, spot); }, exit);
     await until(page, () => window.holdStill.coop.escaped || window.holdStill.game.mode === 'over');
   }
   const won = await Promise.all([host, guest].map(async (page) => await onScreen(page, 'results') && page.evaluate(() => window.holdStill.ui.result.escaped)));

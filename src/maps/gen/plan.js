@@ -5,7 +5,7 @@
 export const STEP = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 const RING = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]];
 const LOCKER = { '-1,0': '^', '1,0': 'v', '0,-1': '<', '0,1': '>' };
-const SOLID = '#^v<>CHP=%T-|X';
+const SOLID = '#^v<>CHP=%T-|~X';
 
 export function random(seed) {
   let s = (seed >>> 0) || 1;
@@ -275,7 +275,7 @@ export class Plan {
       ...map, startYaw: map.startYaw ?? 0,
       scrawls: this.scrawls,
       smears: smears.map((where) => [where, this.free(where)]).filter(([, spots]) => spots.length).map(([, spots]) => { const [r, c] = this.R.pick(spots); return [c * 2 + 1, r * 2 + 1, this.R.next() * 1.2 - 0.6]; }),
-      anchors: this.missions(missions),
+      anchors: missions ? this.missions(missions) : {},
       zones: [{ at: [0, 0, this.rows - 1, this.cols - 1], y: 0, ...base }, ...areas, ...zones],
       ramps: this.ramps, rooms: this.rooms, doors: this.doors, windows: this.windows, extra: this.extra,
       grid: this.g.map((row) => row.join('')),

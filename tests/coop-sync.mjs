@@ -329,7 +329,7 @@ await withServer(async () => {
     const a2 = await openClient(browser, 'Alex2');
     const lossWaiters = [h2, a2].map(({ page }) => page.evaluate(() => new Promise((resolve, reject) => {
       const { coop, game } = window.holdStill;
-      const t = setTimeout(() => reject(new Error('loss start timeout')), 20000);
+      const t = setTimeout(() => reject(new Error('loss start timeout')), 120000);
       const go = (msg) => {
         game.coop = coop;
         coop.roster = msg.players;

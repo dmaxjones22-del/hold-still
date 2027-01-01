@@ -7,6 +7,7 @@ import { resolveModeAnchors } from '../modeAnchors.js';
 import { applyTaken, inventoryFor, mat, mesh, pickUp, returnLost, takeFromInventory, teamInventories } from './common.js';
 import { between } from './placement.js';
 import { SUPPLY_NEEDED } from './logic.js';
+import { cloneFurniture } from '../furniture/loader.js';
 
 /** Where the monsters keep the places they are heading for. One inside the safe room would leave them stuck at its door. */
 const GOALS = ['goal', 'prowlGoal', 'chaseGoal', 'lureSpot', 'wanderGoal', 'away', 'grate', 'tune'];
@@ -62,7 +63,8 @@ export function setup(o) {
   o.safeRoom = safeRoom;
   o.delivered = 0;
   o.checkpoint = false;
-  o.placeProp(buildSafeMarker(), safeRoom.cell);
+  const drop = cloneFurniture('safe_room_drop');
+  o.placeProp(drop ? drop.group : buildSafeMarker(), safeRoom.cell);
   o.group.add(buildSafeFloor(safeRoom.cells));
   o.glow(safeRoom.cell, 0x6dff8a, 1.4);
   o.dropThing = o.addThing({ kind: 'safeDrop', x: safeRoom.cell.x, z: safeRoom.cell.z, reach: 2.4 });

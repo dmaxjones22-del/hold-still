@@ -6,7 +6,7 @@ export function dressLighthouse(D, scene) {
   const { kit, level, map, R } = D, all = ['shore', 'cottage', 'boathouse', 'wreck', 'engine', 'gulls', 'start'];
   nightSky(kit.world, scene, 'cool', { fog: map.theme.fogDensity, strength: 0.75 }); kit.world.outdoorSkyFill = 0.4; huts(D, C.dark, C.wood);
   // The sea: one sheet of black water that heaves, covering every '=' that is not a prop.
-  const sea = new Set(level.cells.filter((c) => c.char === '=' && all.includes(D.type(c)))); sea.forEach((c) => D.done.add(c));
+  const sea = new Set(level.cells.filter((c) => c.char === '=' && all.includes(D.type(c)))); sea.forEach((c) => D.done.add(c)); D.whole(sea);
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128; const ctx = canvas.getContext('2d'); ctx.fillStyle = '#0c1a22'; ctx.fillRect(0, 0, 128, 128); for (let i = 0; i < 110; i++) { ctx.fillStyle = `rgba(${110 + (i % 50)},150,165,${0.08 + (i % 5) * 0.05})`; ctx.fillRect((i * 47) % 128, (i * 31) % 128, 6 + (i % 14), 1 + (i % 2)); }
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(46, 42); kit.world.water = tex;
   const plane = D.mover(level.cols, 0, level.rows, 0, (k) => k.sheet(level.cols * 2 + 170, level.rows * 2 + 170, new THREE.MeshStandardMaterial({ map: tex, color: 0x9ab4bc, roughness: 0.12, metalness: 0.4 }), 0, 0, 0)); D.tick((dt, t) => { plane.position.y = 0.05 + Math.sin(t * 0.7) * 0.035; });
