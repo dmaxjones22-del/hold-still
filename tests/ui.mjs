@@ -310,6 +310,12 @@ const tests = {
     await page.keyboard.press('Escape');
     await press(page, 'freeplay');
     check('play: free play opens the mode page', await screen(page) === 'mode' && (await page.textContent('.page-mode')).includes('Free Play rewards only Marks and XP'));
+    const freeStrays = await page.evaluate(() => ({
+      on: [...window.holdStill.ui.root.querySelectorAll('[data-strays]')].map((b) => b.textContent + ':' + b.className),
+      settingsOn: window.holdStill.ui.settings.values.wildcardOn,
+    }));
+    check('free play: Strays toggle follows the Settings switch', freeStrays.settingsOn !== false
+      && freeStrays.on.some((s) => s.startsWith('On:') && s.includes('primary')), freeStrays);
     await page.keyboard.press('Escape');
     check('play: free play Esc goes back', await screen(page) === 'play');
     await page.keyboard.press('Escape');
@@ -449,6 +455,49 @@ const tests = {
     const swapped = await page.textContent('[data-bind="crouch"][data-index="0"]');
     check('settings: taking a used key swaps the two', swapped === 'F', swapped);
 
+    await page.click('[data-tab="gameplay"]');
+    await slide('wildcardMax', 2);
+    await slide('wildcardChance', 60);
+    const straysOn = await page.evaluate(() => {
+      const root = window.holdStill.ui.root;
+      return {
+        on: root.querySelector('#hs-set-wildcardOn')?.getAttribute('aria-checked'),
+        maxDisabled: root.querySelector('#hs-set-wildcardMax')?.disabled,
+        chanceDisabled: root.querySelector('#hs-set-wildcardChance')?.disabled,
+        max: root.querySelector('#hs-set-wildcardMax')?.value,
+        chance: root.querySelector('#hs-set-wildcardChance')?.value,
+      };
+    });
+    check('settings: Strays start on, with the sliders usable', straysOn.on === 'true' && !straysOn.maxDisabled && !straysOn.chanceDisabled
+      && straysOn.max === '2' && straysOn.chance === '60', straysOn);
+    await page.click('#hs-set-wildcardOn');
+    const straysOff = await page.evaluate(() => {
+      const root = window.holdStill.ui.root;
+      const maxRow = root.querySelector('#hs-set-wildcardMax')?.closest('.setting-row');
+      return {
+        on: root.querySelector('#hs-set-wildcardOn')?.getAttribute('aria-checked'),
+        maxDisabled: root.querySelector('#hs-set-wildcardMax')?.disabled,
+        chanceDisabled: root.querySelector('#hs-set-wildcardChance')?.disabled,
+        grey: maxRow?.classList.contains('is-disabled'),
+        max: window.holdStill.ui.settings.values.wildcardMax,
+        chance: window.holdStill.ui.settings.values.wildcardChance,
+        saved: JSON.parse(localStorage.getItem('holdStill.ui.settings.v1') || '{}'),
+      };
+    });
+    check('settings: Strays off greys the sliders and keeps their values', straysOff.on === 'false' && straysOff.maxDisabled && straysOff.chanceDisabled
+      && straysOff.grey && straysOff.max === 2 && straysOff.chance === 60 && straysOff.saved.wildcardOn === false
+      && straysOff.saved.wildcardMax === 2 && straysOff.saved.wildcardChance === 60, straysOff);
+    await page.click('#hs-set-wildcardOn');
+    const straysBack = await page.evaluate(() => ({
+      on: window.holdStill.ui.root.querySelector('#hs-set-wildcardOn')?.getAttribute('aria-checked'),
+      maxDisabled: window.holdStill.ui.root.querySelector('#hs-set-wildcardMax')?.disabled,
+      max: window.holdStill.ui.settings.values.wildcardMax,
+      chance: window.holdStill.ui.settings.values.wildcardChance,
+    }));
+    check('settings: turning Strays back on restores the sliders', straysBack.on === 'true' && !straysBack.maxDisabled
+      && straysBack.max === 2 && straysBack.chance === 60, straysBack);
+    await page.click('#hs-set-wildcardOn');
+
     await page.reload();
     await until(page, () => window.isReady, null, 30000);
     await goIn(page);
@@ -463,6 +512,14 @@ const tests = {
     });
     check('settings: survive a reload and reach the game', applied.fov === 90 && !applied.shadows && Math.abs(applied.master - 0.425) < 0.01
       && Math.abs(applied.music - 0.1) < 0.02 && applied.motion === 0.2 && applied.calm && applied.scale === '0.9' && !applied.grain, applied);
+    const straysSaved = await page.evaluate(() => ({
+      on: window.holdStill.ui.settings.values.wildcardOn,
+      max: window.holdStill.ui.settings.values.wildcardMax,
+      chance: window.holdStill.ui.settings.values.wildcardChance,
+      spawnMax: window.holdStill.game.wildcardMax,
+    }));
+    check('settings: Strays off survives a reload and keeps the slider values', straysSaved.on === false && straysSaved.max === 2
+      && straysSaved.chance === 60 && straysSaved.spawnMax === 0, straysSaved);
 
     const place = () => page.evaluate(() => { const { x, z } = window.holdStill.game.player; return { x, z }; });
     const walked = async (key) => {

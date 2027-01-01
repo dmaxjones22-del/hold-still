@@ -26,6 +26,7 @@ import {
 import { weekNumber, modifiersForWeek, WEEKLY_LOADOUT } from '../src/weekly/week.js';
 import { RunReceived, collectRunReceived, renderItemsReceived } from './itemReceived.js';
 import { journalProgress, renderJournalLines } from '../src/journal.js';
+import { freePlayStraysFromSettings } from '../src/playFlow.js';
 
 export { Settings, STORAGE_KEY, BINDINGS, DEFAULTS, keyLabel, canonicalKey } from './settings.js';
 export { MAPS, MONSTERS, MISSIONS } from './catalog.js';
@@ -155,6 +156,9 @@ export class HoldStillUI {
     this.unsubscribe = this.settings.subscribe((values, changed) => {
       this.applySettings();
       if (changed === 'fullscreen') this.applyFullscreen(values.fullscreen);
+      if (changed === 'wildcardOn' || changed === 'wildcardMax' || changed === 'wildcardChance' || changed === 'gameplay' || changed === '*') {
+        this.freePlay = { ...(this.freePlay ?? {}), ...freePlayStraysFromSettings(values) };
+      }
       this.emit('settings', { values, changed });
       // A setting can be forced back off after the click, for example when mic permission is refused.
       if (this.screen === 'settings' && changed) {
@@ -654,7 +658,8 @@ export class HoldStillUI {
     const s = this.selection;
     const snap = this.profileSnapshot();
     const stray = this.freePlay ?? {};
-    const strayMax = Number(stray.straysOn === false ? 0 : (stray.strayMax ?? this.settings.values.wildcardMax ?? 1));
+    const straysOn = stray.straysOn !== false && this.settings.values.wildcardOn !== false;
+    const strayMax = Number(stray.strayMax ?? this.settings.values.wildcardMax ?? 1);
     const strayChance = Number(stray.strayChance ?? this.settings.values.wildcardChance ?? 35);
     const option = (field, entry) => {
       const on = s[field] === entry.id;
@@ -674,12 +679,12 @@ export class HoldStillUI {
       picker('monster', 'Monster', this.monster(), this.catalog.monsters.map((m) => option('monster', m)).join('')) +
       picker('mission', 'Mission', this.mission(), this.catalog.missions.map((m) => option('mission', m)).join('')) +
       '</div>' +
-      '<div class="mode-strays stray-controls"><div class="row"><span>Strays</span>' +
-      '<button type="button" class="btn ' + (strayMax > 0 ? 'primary' : 'ghost') + '" data-strays="on">On</button>' +
-      '<button type="button" class="btn ' + (strayMax > 0 ? 'ghost' : 'primary') + '" data-strays="off">Off</button></div>' +
+      '<div class="mode-strays stray-controls' + (straysOn ? '' : ' is-off') + '"><div class="row"><span>Strays</span>' +
+      '<button type="button" class="btn ' + (straysOn ? 'primary' : 'ghost') + '" data-strays="on">On</button>' +
+      '<button type="button" class="btn ' + (straysOn ? 'ghost' : 'primary') + '" data-strays="off">Off</button></div>' +
       '<details class="mode-strays-more"><summary>Custom</summary>' +
-      '<label class="field inline-field"><span>Max Strays</span><input id="hs-stray-max" type="range" min="0" max="3" step="1" value="' + strayMax + '" style="--pct:' + (strayMax / 3 * 100) + '%"><output>' + strayMax + '</output></label>' +
-      '<label class="field inline-field"><span>Spawn chance</span><input id="hs-stray-chance" type="range" min="0" max="100" step="1" value="' + strayChance + '" style="--pct:' + strayChance + '%"><output>' + strayChance + '%</output></label>' +
+      '<label class="field inline-field"><span>Max Strays</span><input id="hs-stray-max" type="range" min="0" max="3" step="1" value="' + strayMax + '" style="--pct:' + (strayMax / 3 * 100) + '%"' + (straysOn ? '' : ' disabled') + '><output>' + strayMax + '</output></label>' +
+      '<label class="field inline-field"><span>Spawn chance</span><input id="hs-stray-chance" type="range" min="0" max="100" step="1" value="' + strayChance + '" style="--pct:' + strayChance + '%"' + (straysOn ? '' : ' disabled') + '><output>' + strayChance + '%</output></label>' +
       '</details></div></section>';
   }
 
@@ -1910,6 +1915,16 @@ export class HoldStillUI {
       el.setAttribute('aria-checked',String(this.settings.values[el.dataset.setting]));
       const text = el.querySelector('.switch-text');
       if (text) text.textContent = this.settings.values[el.dataset.setting] ? 'On' : 'Off';
+      if (el.dataset.setting === 'wildcardOn') {
+        this.freePlay = {
+          ...(this.freePlay ?? {}),
+          straysOn: on,
+          strayMax: Math.max(1, Number(this.settings.values.wildcardMax) || 1),
+          strayChance: Number(this.settings.values.wildcardChance ?? 35),
+        };
+        this.emit('save-freeplay', this.freePlay);
+        if (this.screen === 'settings') this.render();
+      }
       return;
     }
     if (el.dataset.perk) {
@@ -1996,8 +2011,12 @@ export class HoldStillUI {
     }
     if (el.dataset.strays) {
       const on = el.dataset.strays === 'on';
-      this.freePlay = { ...(this.freePlay ?? {}), straysOn: on, strayMax: on ? Math.max(1, Number(this.freePlay?.strayMax) || 1) : 0 };
-      this.settings.set('wildcardMax', this.freePlay.strayMax);
+      const keptMax = Math.max(1, Number(this.freePlay?.strayMax) || Number(this.settings.values.wildcardMax) || 1);
+      const keptChance = Number(this.freePlay?.strayChance ?? this.settings.values.wildcardChance ?? 35);
+      this.freePlay = { ...(this.freePlay ?? {}), straysOn: on, strayMax: keptMax, strayChance: keptChance };
+      this.settings.set('wildcardOn', on);
+      this.settings.set('wildcardMax', keptMax);
+      this.settings.set('wildcardChance', keptChance);
       this.emit('save-freeplay', this.freePlay);
       this.render();
       return;
@@ -2346,8 +2365,9 @@ export class HoldStillUI {
     }
     if(el.matches('input[data-setting]')) this.inputSetting(el);
     if (el.id === 'hs-stray-max' || el.id === 'hs-stray-chance') {
+      if (el.disabled) return;
       const patch = el.id === 'hs-stray-max'
-        ? { strayMax: Number(el.value), straysOn: Number(el.value) > 0 }
+        ? { strayMax: Number(el.value) }
         : { strayChance: Number(el.value) };
       this.freePlay = { ...(this.freePlay ?? {}), ...patch };
       if (el.id === 'hs-stray-max') this.settings.set('wildcardMax', Number(el.value));

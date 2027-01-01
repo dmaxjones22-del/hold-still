@@ -5,8 +5,10 @@ import { ProfileStore } from '../src/progression/profile.js';
 import { rollWildcards } from '../src/monsters/wildcard.js';
 import {
   applyDifficultyToHandicap, cleanFreePlaySettings, gauntletLockReason,
-  isFreePlayRun, loadFreePlaySettings, saveFreePlaySettings, straySpawnFromFreePlay,
+  freePlayStraysFromSettings, isFreePlayRun, loadFreePlaySettings, saveFreePlaySettings,
+  straySpawnFromFreePlay, straySpawnFromSettings,
 } from '../src/playFlow.js';
+import { DEFAULTS, Settings } from '../ui/settings.js';
 import { startGauntletRun, currentGauntletLevel } from '../src/gauntlet/run.js';
 import { MemoryScoreStore } from '../src/weekly/boardStore.js';
 
@@ -106,6 +108,41 @@ describe('free play stray settings', () => {
     assert.equal(loaded.monster, 'crawler');
     assert.equal(loaded.straysOn, false);
     assert.equal(cleanFreePlaySettings({ strayMax: 9 }).strayMax, 3);
+  });
+
+  it('turns Settings Strays off without forgetting the sliders', () => {
+    assert.equal(DEFAULTS.wildcardOn, true);
+    assert.deepEqual(straySpawnFromSettings({ wildcardOn: false, wildcardMax: 3, wildcardChance: 80 }), { wildcardMax: 0, wildcardChance: 80 });
+    assert.deepEqual(straySpawnFromSettings({ wildcardOn: true, wildcardMax: 3, wildcardChance: 80 }), { wildcardMax: 3, wildcardChance: 80 });
+    assert.deepEqual(freePlayStraysFromSettings({ wildcardOn: false, wildcardMax: 2, wildcardChance: 40 }), {
+      straysOn: false, strayMax: 2, strayChance: 40,
+    });
+    assert.deepEqual(freePlayStraysFromSettings({ wildcardOn: true, wildcardMax: 2, wildcardChance: 40 }), {
+      straysOn: true, strayMax: 2, strayChance: 40,
+    });
+  });
+
+  it('saves the Strays switch with the other settings and migrates an old Max of 0', () => {
+    const data = {};
+    globalThis.localStorage = {
+      getItem: (k) => (k in data ? data[k] : null),
+      setItem: (k, v) => { data[k] = String(v); },
+      removeItem: (k) => { delete data[k]; },
+    };
+    const settings = new Settings({ storageKey: 'holdStill.ui.settings.test.strays-on' });
+    assert.equal(settings.values.wildcardOn, true);
+    settings.set('wildcardMax', 2);
+    settings.set('wildcardChance', 70);
+    settings.set('wildcardOn', false);
+    const again = new Settings({ storageKey: 'holdStill.ui.settings.test.strays-on' });
+    assert.equal(again.values.wildcardOn, false);
+    assert.equal(again.values.wildcardMax, 2);
+    assert.equal(again.values.wildcardChance, 70);
+    data['holdStill.ui.settings.test.strays-legacy'] = JSON.stringify({ wildcardMax: 0, wildcardChance: 55 });
+    const legacy = new Settings({ storageKey: 'holdStill.ui.settings.test.strays-legacy' });
+    assert.equal(legacy.values.wildcardOn, false);
+    assert.equal(legacy.values.wildcardMax, 1);
+    assert.equal(legacy.values.wildcardChance, 55);
   });
 });
 

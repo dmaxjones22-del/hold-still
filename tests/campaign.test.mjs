@@ -160,6 +160,9 @@ describe('co-op handicaps', () => {
 describe('campaign strays', () => {
   it('starts Strays at chapter 5 with the early pool, then opens up', () => {
     assert.deepEqual(strayPolicyForChapter(4), { chance: 0, max: 0, pool: null });
+    // Settings can turn Strays off; chapter policy still forces its own roll.
+    assert.equal(strayPolicyForChapter(5).max, 1);
+    assert.equal(strayPolicyForChapter(5).chance, 0.25);
     const ch5 = strayPolicyForChapter(5);
     assert.equal(ch5.chance, 0.25);
     assert.equal(ch5.max, 1);

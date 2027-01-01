@@ -91,8 +91,9 @@ export const TABS = [
       toggle('pauseOnBlur', 'Pause when tab is hidden', true, 'Solo only. Co-op keeps running.'),
     ]},
     { title: `${WILDCARD_GROUP_LABEL}`, items: [
-      range('wildcardMax', `Max ${wildcardGroupLower()} per round`, 1, 0, 3, 1, '', `0 turns them off. Each slot may spawn a quieter ${WILDCARD_GROUP_SINGULAR.toLowerCase()}. In co-op the host’s values apply.`),
-      range('wildcardChance', 'Spawn chance', 35, 0, 100, 1, '%', 'Rolled once per remaining slot. Home maps bias which Stray appears, not how often. 100% with 3 slots is allowed for testing.'),
+      toggle('wildcardOn', `${WILDCARD_GROUP_LABEL}`, true, `Turns ${wildcardGroupLower()} on or off. Off keeps the sliders below, so turning them back on restores the same values. In co-op the host’s values apply. Campaign chapters that force a ${WILDCARD_GROUP_SINGULAR} still do.`),
+      range('wildcardMax', `Max ${wildcardGroupLower()} per round`, 1, 0, 3, 1, '', `Each slot may spawn a quieter ${WILDCARD_GROUP_SINGULAR.toLowerCase()}. Greyed out while ${WILDCARD_GROUP_LABEL} are off. In co-op the host’s values apply.`),
+      range('wildcardChance', 'Spawn chance', 35, 0, 100, 1, '%', 'Rolled once per remaining slot. Home maps bias which Stray appears, not how often. 100% with 3 slots is allowed for testing. Greyed out while Strays are off.'),
       { id: 'resetMimicMemory', type: 'action', label: 'Forget what The Mimic learned', description: 'Clears The Mimic’s saved habits from this browser.' },
       { id: 'resetProgression', type: 'action', label: 'Reset profile & progression', description: 'Clears XP, Marks, unlocks, stash and lifetime stats from this browser.' },
     ]},
@@ -188,6 +189,11 @@ export class Settings {
       }
       if (ok && Object.values(next).every((p) => p.some(Boolean))) out.bindings = next;
     }
+    // Older saves used Max 0 as the off switch. Keep that choice, and restore a usable max.
+    if (src.wildcardOn === undefined && src.wildcardMax === 0) {
+      out.wildcardOn = false;
+      out.wildcardMax = DEFAULTS.wildcardMax;
+    }
     return out;
   }
 
@@ -265,32 +271,36 @@ export function canonicalKey(action) {
   }[action] ?? null;
 }
 
-export function renderControl(item, value) {
+export function renderControl(item, value, { disabled = false } = {}) {
   const id = `hs-set-${item.id}`;
   const desc = item.description ? `<small id="${id}-desc">${esc(item.description)}</small>` : '';
+  const lock = disabled ? ' disabled' : '';
   let control;
   if (item.type === 'range') {
     const pct = ((value - item.min) / (item.max - item.min)) * 100;
-    control = `<div class="range"><input type="range" id="${id}" data-setting="${item.id}" min="${item.min}" max="${item.max}" step="${item.step}" value="${value}" style="--pct:${pct}%" ${desc ? `aria-describedby="${id}-desc"` : ''}><output for="${id}">${value}${item.unit}</output></div>`;
+    control = `<div class="range"><input type="range" id="${id}" data-setting="${item.id}" min="${item.min}" max="${item.max}" step="${item.step}" value="${value}" style="--pct:${pct}%"${lock} ${desc ? `aria-describedby="${id}-desc"` : ''}><output for="${id}">${value}${item.unit}</output></div>`;
   } else if (item.type === 'toggle') {
-    control = `<button type="button" role="switch" class="switch" id="${id}" data-setting="${item.id}" aria-checked="${!!value}" aria-labelledby="${id}-label" ${desc ? `aria-describedby="${id}-desc"` : ''}><span class="switch-text">${value ? 'On' : 'Off'}</span><i></i></button>`;
+    control = `<button type="button" role="switch" class="switch" id="${id}" data-setting="${item.id}" aria-checked="${!!value}" aria-labelledby="${id}-label"${lock} ${desc ? `aria-describedby="${id}-desc"` : ''}><span class="switch-text">${value ? 'On' : 'Off'}</span><i></i></button>`;
   } else if (item.type === 'choice') {
-    control = `<select id="${id}" data-setting="${item.id}" ${desc ? `aria-describedby="${id}-desc"` : ''}>${item.options.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    control = `<select id="${id}" data-setting="${item.id}"${lock} ${desc ? `aria-describedby="${id}-desc"` : ''}>${item.options.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   } else if (item.type === 'action') {
     control = `<button type="button" class="btn small" data-action="${item.id}" ${desc ? `aria-describedby="${id}-desc"` : ''}>Reset</button>`;
   } else {
-    control = `<input type="text" id="${id}" data-setting="${item.id}" maxlength="${item.max}" value="${esc(value)}">`;
+    control = `<input type="text" id="${id}" data-setting="${item.id}" maxlength="${item.max}" value="${esc(value)}"${lock}>`;
   }
   const label = item.type === 'toggle' || item.type === 'action'
     ? `<span class="setting-label" id="${id}-label">${esc(item.label)}${desc}</span>`
     : `<label class="setting-label" id="${id}-label" for="${id}">${esc(item.label)}${desc}</label>`;
-  return `<div class="setting-row">${label}<div class="setting-control">${control}</div></div>`;
+  return `<div class="setting-row${disabled ? ' is-disabled' : ''}">${label}<div class="setting-control">${control}</div></div>`;
 }
 
 export function renderSettings(settings, tabId) {
   const tab = TABS.find((t) => t.id === tabId) ?? TABS[0];
   const v = settings.values;
-  let body = tab.groups.map((g) => `<section class="setting-group"><h3>${esc(g.title)}</h3>${g.items.map((i) => renderControl(i, v[i.id])).join('')}</section>`).join('');
+  let body = tab.groups.map((g) => {
+    const strayOff = g.title === WILDCARD_GROUP_LABEL && v.wildcardOn === false;
+    return `<section class="setting-group"><h3>${esc(g.title)}</h3>${g.items.map((i) => renderControl(i, v[i.id], { disabled: strayOff && (i.id === 'wildcardMax' || i.id === 'wildcardChance') })).join('')}</section>`;
+  }).join('');
   if (tab.id === 'controls') {
     body += `<section class="setting-group"><h3>Key bindings</h3>
       <p class="bind-note" role="status" data-bind-note>Select a binding, then press a key or click a mouse button. Esc cancels. Selecting a used key swaps the two.</p>

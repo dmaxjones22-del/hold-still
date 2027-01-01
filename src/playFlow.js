@@ -52,6 +52,25 @@ export function straySpawnFromFreePlay(settings) {
   return { wildcardMax: clean.strayMax, wildcardChance: clean.strayChance };
 }
 
+/** Effective Stray spawn from the saved Settings values. Off keeps the slider values. */
+export function straySpawnFromSettings(values = {}) {
+  const max = clampStrayMax(values.wildcardMax ?? 1);
+  const chance = clampStrayChance(values.wildcardChance ?? 35);
+  if (values.wildcardOn === false || max <= 0) return { wildcardMax: 0, wildcardChance: chance };
+  return { wildcardMax: max, wildcardChance: chance };
+}
+
+/** Free Play Strays start from the Settings toggle and sliders. */
+export function freePlayStraysFromSettings(values = {}) {
+  const spawn = straySpawnFromSettings(values);
+  const storedMax = clampStrayMax(values.wildcardMax ?? FREE_PLAY_DEFAULTS.strayMax);
+  return {
+    straysOn: values.wildcardOn !== false && storedMax > 0,
+    strayMax: storedMax > 0 ? storedMax : FREE_PLAY_DEFAULTS.strayMax,
+    strayChance: spawn.wildcardChance,
+  };
+}
+
 export function loadFreePlaySettings(storage = globalThis.localStorage, profile = null) {
   try {
     const raw = storage?.getItem?.(FREE_PLAY_KEY);

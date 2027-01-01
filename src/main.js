@@ -27,8 +27,8 @@ import {
 import { SAFE_ROOM_SECONDS } from './gauntlet/config.js';
 import { weeklyFixedLoadout, weekNumber, weeklySeed, modifiersForWeek } from './weekly/week.js';
 import {
-  gauntletLaunchPlan, gauntletLockReason, loadDifficulty, loadFreePlaySettings, lobbyNeedsGauntletParty, mapForLaunch,
-  playModeOf, saveDifficulty, saveFreePlaySettings, selectionForMode, shouldBindGauntlet, straySpawnFromFreePlay,
+  freePlayStraysFromSettings, gauntletLaunchPlan, gauntletLockReason, loadDifficulty, loadFreePlaySettings, lobbyNeedsGauntletParty, mapForLaunch,
+  playModeOf, saveDifficulty, saveFreePlaySettings, selectionForMode, shouldBindGauntlet, straySpawnFromFreePlay, straySpawnFromSettings,
 } from './playFlow.js';
 import {
   fetchCampaignBoard, fetchGauntletBoard, fetchWeeklyBoard,
@@ -106,7 +106,7 @@ const menuModelsReady = ensureMenuMonster().catch((error) => {
 
 const describe = ({ id, name, blurb }) => ({ id, name, description: blurb });
 Object.assign(ui.catalog, { monsters: ACTIVE_ROSTER.map(describe), missions: MISSIONS.map(describe) });
-ui.freePlay = loadFreePlaySettings(localStorage, profile.get());
+ui.freePlay = { ...loadFreePlaySettings(localStorage, profile.get()), ...freePlayStraysFromSettings(ui.settings.values) };
 ui.setSelection({
   map: HERE, monster: playMonsterId(), mission: chosenMission(),
 });
@@ -159,8 +159,9 @@ function applyStraySettings() {
     game.wildcardChance = spawn.wildcardChance / 100;
     return;
   }
-  game.wildcardMax = ui.settings.values.wildcardMax ?? 1;
-  game.wildcardChance = (ui.settings.values.wildcardChance ?? 35) / 100;
+  const spawn = straySpawnFromSettings(ui.settings.values);
+  game.wildcardMax = spawn.wildcardMax;
+  game.wildcardChance = spawn.wildcardChance / 100;
 }
 applySettings();
 ui.on('settings', applySettings);
@@ -723,7 +724,7 @@ function hostRoom({ name, map, monster, mission, campaignChapter, unknown }) {
   applyStraySettings();
   const spawn = game.playMode === 'freeplay'
     ? straySpawnFromFreePlay(ui.freePlay ?? loadFreePlaySettings(localStorage, profile.get()))
-    : { wildcardMax: ui.settings.values.wildcardMax ?? 1, wildcardChance: ui.settings.values.wildcardChance ?? 35 };
+    : straySpawnFromSettings(ui.settings.values);
   const saved = (ui.profile ?? window.holdStillProfile)?.get()?.gauntletRun;
   const hostingGauntlet = !!(ui.selection.gauntlet || ui.selection.weekly);
   const resumeParty = hostingGauntlet && !ui.selection.freshGauntlet && canResumeGauntlet(saved)
@@ -755,7 +756,7 @@ function ensureModePreview() {
   } else if (mode === 'gauntlet' || mode === 'challenges') {
     prepareGauntletSelection();
   } else if (mode === 'freeplay') {
-    const saved = ui.freePlay ?? loadFreePlaySettings(localStorage, profile.get());
+    const saved = { ...(ui.freePlay ?? loadFreePlaySettings(localStorage, profile.get())), ...freePlayStraysFromSettings(ui.settings.values) };
     ui.freePlay = saved;
     const params = new URLSearchParams(location.search);
     ui.setSelection({

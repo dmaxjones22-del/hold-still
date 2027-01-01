@@ -687,6 +687,12 @@ check('wildcard settings defaults and persistence', () => {
   assert.equal(again.values.wildcardChance, 100);
   assert.equal(DEFAULTS.wildcardMax, 1);
   assert.equal(DEFAULTS.wildcardChance, 35);
+  assert.equal(DEFAULTS.wildcardOn, true);
+  settings.set('wildcardOn', false);
+  const kept = new Settings({ storageKey: 'holdStill.ui.settings.test.wild' });
+  assert.equal(kept.values.wildcardOn, false);
+  assert.equal(kept.values.wildcardMax, 3);
+  assert.equal(kept.values.wildcardChance, 100);
 });
 
 check('wildcard roll is deterministic and respects max / compatibility', () => {
