@@ -68,7 +68,7 @@ describe('item use', () => {
     const stim = fakeGame('adrenaline');
     useSelectedItem(stim);
     assert.ok(stim.player.adrenaline > 0);
-    assert.equal(stim.player.stamina, 1);
+    assert.equal(stim.player.stamina, 1.5);
 
     const salts = fakeGame('salts');
     useSelectedItem(salts);

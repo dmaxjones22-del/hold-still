@@ -14,6 +14,7 @@ import {
   SNARE_HOLD_SECONDS, SNARE_WILDCARD_HOLD_SECONDS, animateSnareClamp, trySnareThreats,
 } from './snareTrap.js';
 import { applySalts, shatterSalts } from './salts.js';
+import { fillStamina } from './stamina.js';
 import { isNewItem, useNewItem } from './itemUse.js';
 import { dressPlaced, runPlaced } from './worldEffects.js';
 
@@ -352,7 +353,7 @@ export class ActiveItems {
       const who = nearestSurvivor(game, at, 2.8);
       if (who) {
         who.adrenaline = ADRENALINE_SECONDS * (who.perkMods?.stimDurationMul ?? 1);
-        who.stamina = 1;
+        fillStamina(who);
         who.exhausted = false;
         who.lungs = 1;
         who.gaspLock = 0;
@@ -603,7 +604,7 @@ export function useSelectedItem(game) {
     case 'adrenaline':
       if (player.adrenaline > 0) return deny('The adrenaline is still working.');
       player.adrenaline = ADRENALINE_SECONDS * (player.perkMods?.stimDurationMul ?? 1);
-      player.stamina = 1;
+      fillStamina(player);
       player.exhausted = false;
       player.crouching = false;
       player.lungs = 1;

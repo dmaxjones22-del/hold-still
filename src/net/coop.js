@@ -7,6 +7,7 @@ import {
 } from '../inventory.js';
 import { DEPLOYABLE, SELF_USE, THROWABLE } from '../items.js';
 import { applySalts } from '../salts.js';
+import { fillStamina } from '../stamina.js';
 import { isNewItem, useNewItemFor } from '../itemUse.js';
 import { GRACE_SECONDS } from '../monster.js';
 import { applyHitEvent, applyItemStun } from '../monsters/hits.js';
@@ -221,6 +222,7 @@ export class CoopSession {
         remote.burstSealed = false;
         remote.perkMods = this.game.perkMods;
         applyCharmsToPlayer(remote, charmIds ?? []);
+        fillStamina(remote);
         const info = this.roster.find((p) => p.id === id);
         remote.applyLook?.({
           cosmetics: info?.cosmetics, charmIds: charmIds ?? [], colors: info?.colors,
@@ -910,7 +912,7 @@ export class CoopSession {
     }
     if (kind === 'adrenaline') {
       remote.adrenaline = ADRENALINE_SECONDS * (remote.perkMods?.stimDurationMul ?? 1);
-      remote.stamina = 1;
+      fillStamina(remote);
       remote.exhausted = false;
       remote.lungs = 1;
       return;

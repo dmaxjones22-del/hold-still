@@ -23,7 +23,7 @@ services:
   - type: web
     name: hold-still-coop
     runtime: node
-    plan: free
+    plan: starter
     region: oregon
     buildCommand: npm ci --omit=dev && node scripts/migrate.mjs
     startCommand: node server/coop.mjs
