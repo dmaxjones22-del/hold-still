@@ -210,6 +210,7 @@ function prepareObject3D(object, { skinMap = isBrowser, keepMaterials = false, t
         side: m.side ?? THREE.FrontSide,
         vertexColors: Boolean(m.vertexColors),
         flatShading: !named,
+        alphaTest: m.alphaTest ?? 0,
       });
       if (keepMaterials) {
         plain.name = m.name;
