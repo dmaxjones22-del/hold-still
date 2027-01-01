@@ -85,7 +85,8 @@ function networkedSurvivorClip(remote) {
     || name.startsWith('Surv Gore')
     || name.startsWith('Coop ')
     || name === 'Possessed Rise'
-    || name === 'Possessed Attack';
+    || name === 'Possessed Attack'
+    || name === 'Revive Get Up';
   // Revive and sprint flags arrive with the pose. Use them for the first samples,
   // before the authority clip index has caught up.
   if (!once && remote.downed && remote.helped) {
@@ -375,6 +376,11 @@ export class GlbRemoteBody {
 
   animate(dt, remote) {
     if (remote?.ragdoll || this._ragdollLock) return;
+    // Downed bodies are laid on their back. A helped body has to stand in the clip.
+    if (remote?.downed && remote?.helped) {
+      this.body.rotation.x = 0;
+      if (Number.isFinite(remote.ground)) this.root.position.y = remote.ground;
+    }
     this.mixer?.update(dt);
     const key = SURVIVOR_VARIANTS[this.variant % SURVIVOR_VARIANTS.length];
     const special = remote?._pairedKillClip || remote?._possessedClip || remote?._playDeath;
