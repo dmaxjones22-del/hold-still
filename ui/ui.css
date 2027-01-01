@@ -946,3 +946,74 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 .prep-opt { display:flex; gap:6px; align-items:center; }
 .lobby-stage { height:160px; background:#0c0b0a; border:1px solid var(--line-strong); margin-bottom:10px; }
 @media (max-width:760px) { .prep-layout { grid-template-columns:1fr; } }
+
+/* Gauntlet safe room: countdown, carried kit, restock. Matches the dark lobby hierarchy. */
+.page-saferoom { overflow:hidden; background:linear-gradient(90deg,rgba(3,3,2,.96) 0%,rgba(3,3,2,.86) 48%,rgba(3,3,2,.62) 100%),linear-gradient(0deg,rgba(0,0,0,.62),transparent 42%); }
+.page-saferoom > .content.saferoom-shell { position:absolute; inset:76px 0 54px; min-height:0; overflow:hidden; padding-top:14px; padding-bottom:10px; display:flex; flex-direction:column; }
+.saferoom-scroll { flex:1 1 auto; min-height:0; overflow:auto; padding-bottom:8px; display:flex; flex-direction:column; scrollbar-color:#494438 transparent; scrollbar-width:thin; }
+.page-saferoom .page-heading { flex:none; margin-bottom:10px; align-items:stretch; }
+.page-saferoom .page-heading h2 { font-size:clamp(36px,4.2vw,56px); }
+.page-saferoom .lede { flex:none; margin-top:0; margin-bottom:12px; font-size:15px; color:var(--muted); }
+.saferoom-clock { min-width:168px; padding:10px 16px 12px; display:grid; justify-items:end; gap:2px; background:rgba(8,8,6,.92); }
+.saferoom-clock-value { font:700 52px/0.9 var(--font-display); letter-spacing:.04em; color:var(--bone-bright); }
+.saferoom-clock-unit { font:11px/1.2 var(--font-mono); letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+.saferoom-clock-track { width:100%; height:4px; margin-top:8px; background:rgba(217,210,192,.16); }
+.saferoom-clock-track i { display:block; height:100%; background:var(--amber); }
+.saferoom-clock.is-urgent, .page-saferoom.is-urgent .saferoom-clock { border-color:color-mix(in srgb, var(--danger) 70%, transparent); box-shadow:0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent); }
+.saferoom-clock.is-urgent .saferoom-clock-value, .page-saferoom.is-urgent .saferoom-clock-value { color:var(--danger); }
+.saferoom-clock.is-urgent .saferoom-clock-track i, .page-saferoom.is-urgent .saferoom-clock-track i { background:var(--danger); }
+.saferoom-clock.is-urgent .eyebrow, .page-saferoom.is-urgent .saferoom-clock .eyebrow { color:var(--danger); }
+.saferoom-grid { display:grid; grid-template-columns:minmax(240px,.78fr) minmax(0,1.22fr); gap:14px; align-items:stretch; min-height:240px; flex:1 1 auto; }
+.saferoom-carry, .saferoom-shop { min-height:0; display:flex; flex-direction:column; }
+.saferoom-carry .panel-title, .saferoom-shop .panel-title { padding:12px 16px; }
+.saferoom-slots { display:grid; gap:8px; padding:12px 16px; }
+.saferoom-slot { display:grid; grid-template-columns:28px 1fr; gap:10px; align-items:center; min-height:44px; padding:8px 10px; border:1px solid var(--line); background:rgba(5,5,4,.28); }
+.saferoom-slot.is-empty { opacity:.62; }
+.saferoom-slot .icon { width:22px; height:22px; color:var(--amber); }
+.saferoom-slot b { display:block; font:600 14px/1.15 var(--font-display); text-transform:uppercase; letter-spacing:.04em; }
+.saferoom-slot small { color:var(--muted); font-size:12px; }
+.saferoom-battery { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 16px 14px; }
+.saferoom-battery b { display:block; font-size:22px; }
+.saferoom-party { margin:0 16px 14px; padding:10px 12px; }
+.saferoom-party ul { display:grid; gap:6px; margin-top:8px; }
+.saferoom-party li { display:flex; justify-content:space-between; gap:10px; font-size:14px; }
+.saferoom-shop-note { padding:10px 16px 0; font-size:13px; }
+.saferoom-shop-list { flex:1 1 auto; min-height:0; overflow:auto; padding:10px 12px 12px; display:grid; gap:6px; scrollbar-color:#494438 transparent; scrollbar-width:thin; }
+.saferoom-shop-row { display:grid; grid-template-columns:28px minmax(0,1fr) auto auto; gap:10px; align-items:center; padding:8px 10px; border:1px solid var(--line); background:rgba(5,5,4,.28); }
+.saferoom-shop-row.is-disabled { opacity:.62; }
+.saferoom-shop-icon { display:grid; place-items:center; color:var(--amber); }
+.saferoom-shop-copy { min-width:0; display:grid; gap:2px; }
+.saferoom-shop-copy b { font:600 14px/1.15 var(--font-display); text-transform:uppercase; letter-spacing:.04em; }
+.saferoom-shop-copy small { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.saferoom-shop-cost { color:var(--amber); font-size:12px; white-space:nowrap; }
+.saferoom-received-slot { flex:none; min-height:0; margin-top:12px; }
+.saferoom-received-slot:empty, .saferoom-received-slot:not(:has(.items-received)) { display:none; }
+.page-saferoom .saferoom-received-slot .items-received { margin-top:0; padding:10px 14px 12px; }
+.page-saferoom .saferoom-received-slot .items-received-grid.is-overflow { max-height:112px; }
+.page-saferoom .saferoom-received-slot .items-received-entry { min-height:40px; padding:6px 8px; }
+.page-saferoom .saferoom-actions { flex:none; margin-top:10px; padding:12px 16px; display:flex; align-items:center; justify-content:flex-start; gap:12px; background:rgba(8,8,6,.94); }
+.page-saferoom .saferoom-actions .btn.primary { min-width:240px; }
+.hs[data-contrast="true"] .saferoom-slot, .hs[data-contrast="true"] .saferoom-shop-row { background:#000; border-color:#fff; }
+.hs[data-motion="reduced"] .saferoom-clock-track i { transition:none; }
+@media (max-width:980px) { .saferoom-grid { grid-template-columns:1fr; } }
+@container screen (max-height:820px) and (min-width:761px) {
+  .page-saferoom > .content.saferoom-shell { inset:58px 0 42px; padding-top:10px; }
+  .page-saferoom .page-heading { margin-bottom:6px; }
+  .page-saferoom .page-heading h2 { font-size:36px; }
+  .saferoom-clock { padding:8px 12px 10px; }
+  .saferoom-clock-value { font-size:42px; }
+  .saferoom-shop-copy small { display:none; }
+  .page-saferoom .saferoom-actions { margin-top:8px; padding:8px 12px; }
+  .page-saferoom .saferoom-actions .btn.large { min-height:46px; font-size:20px; }
+  .page-saferoom .lede { margin-bottom:8px; font-size:13px; }
+  .saferoom-grid { min-height:210px; gap:10px; }
+  .saferoom-slot { min-height:36px; padding:6px 8px; }
+  .saferoom-slots { gap:6px; padding:8px 12px; }
+  .saferoom-shop-row { padding:6px 8px; }
+  .page-saferoom .saferoom-received-slot { margin-top:8px; }
+  .page-saferoom .saferoom-received-slot .items-received { padding:8px 12px 10px; }
+  .page-saferoom .saferoom-received-slot .items-received .section-title { margin-bottom:4px; padding-bottom:4px; font-size:16px; }
+  .page-saferoom .saferoom-received-slot .items-received-group + .items-received-group { margin-top:8px; }
+  .page-saferoom .saferoom-received-slot .items-received-entry { min-height:34px; padding:5px 8px; }
+  .page-saferoom .saferoom-received-slot .items-received-grid.is-overflow { max-height:76px; }
+}
