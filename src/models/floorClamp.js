@@ -173,4 +173,11 @@ export function clampGashadokuroAboveFloor(mesh, floorY) {
     if (low < floorY) shiftBoneWorldY(part, floorY - low + 0.005);
   }
   mesh.updateMatrixWorld(true);
+  // If non-arm geometry (e.g. foot soles during Walk while the foot bone sits above floorY - 0.02)
+  // is still below the floor, lift the rig so nothing ever clips through it.
+  const afterArms = bodyMinY(mesh);
+  if (Number.isFinite(afterArms) && afterArms < floorY) {
+    (mesh.parent ?? mesh).position.y += floorY - afterArms;
+    mesh.updateMatrixWorld(true);
+  }
 }

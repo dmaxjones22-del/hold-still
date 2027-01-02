@@ -240,3 +240,22 @@ test('Gashadokuro clips keep feet and fingers on or above the floor', async () =
   }
   assert.deepEqual(failures, [], failures.join('\n'));
 });
+
+test('reaction clips keep Lantern Man, Anesthetist, Understudy and Warden feet on the floor', async () => {
+  const keys = ['lantern-man', 'anesthetist', 'understudy', 'warden'];
+  await loadKeys(keys);
+  for (const key of keys) {
+    const kind = key === 'lantern-man' ? 'lantern' : key;
+    const body = new RiggedBody(key, { kind });
+    for (const name of ['Flinch', 'Stagger', 'Stun']) {
+      const act = body.actions[name];
+      if (!act) continue;
+      for (const a of Object.values(body.actions)) { a.stop(); a.enabled = false; a.setEffectiveWeight(0); }
+      act.reset(); act.enabled = true; act.setEffectiveWeight(1); act.play(); act.paused = true; act.time = 0.2;
+      body._current = act;
+      body.update(0, { threat: { kind, state: 'patrol', speed: 0 }, speed: 0 });
+      const minY = bodyMinY(body.mesh);
+      assert.ok(minY >= -0.05 && minY <= 0.15, `${key} ${name}: expected feet near floor, got minY=${minY.toFixed(3)}m`);
+    }
+  }
+});

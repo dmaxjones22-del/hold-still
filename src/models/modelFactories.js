@@ -100,7 +100,7 @@ function networkedSurvivorClip(remote) {
     if (name !== tend) return { name: tend, once: false, speed: 0.9 };
   }
   const crouching = remote.crouching === true || (remote.eye ?? 1.65) < 1.2;
-  if (!once && crouching && !remote.sliding && !remote.downed && (name === 'Idle' || name === 'Walk' || name === 'Flashlight')) {
+  if (!once && crouching && !remote.sliding && !remote.downed && (name === 'Idle' || name === 'Walk' || name === 'Flashlight' || name === 'Hurt')) {
     return { name: (remote.moveSpeed ?? 0) > 0.25 ? 'Crouch walk' : 'Crouch', once: false, speed: 1 };
   }
   if (!once && remote.sprinting && !remote.sliding && !crouching && (name === 'Walk' || name === 'Idle')) {

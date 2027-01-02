@@ -7,8 +7,8 @@ const loader = new GLTFLoader();
 
 /** Upper-body-only threats. Legs stay on the creature's own clip. */
 export const UPPER_BODY_REACTIONS = new Set([
-  'banshee', 'collector', 'hostess', 'hungryghost', 'illusioner', 'illusioner-exposed',
-  'jorogumo', 'krasue', 'llorona', 'llorona-angry', 'mourner', 'wraith',
+  'anesthetist', 'banshee', 'collector', 'hostess', 'hungryghost', 'illusioner', 'illusioner-exposed',
+  'jorogumo', 'krasue', 'lantern', 'lantern-man', 'llorona', 'llorona-angry', 'mourner', 'understudy', 'warden', 'wraith',
 ]);
 
 const BONE_ALIASES = {

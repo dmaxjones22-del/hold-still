@@ -596,18 +596,22 @@ export class Game {
    */
   applyEyeLift(dt) {
     let want = 0;
+    let bestDist = Infinity;
     if (this.mode === 'playing' && !this._killCameraInScene) {
       for (const threat of this.threats()) {
         const model = threat?.model;
         if (!model || !Number.isFinite(model.eyeLiftFaceY)) continue;
         if (threat.faceHeight == null && !threat._playKill) continue;
-        if (Math.hypot(threat.x - this.player.x, threat.z - this.player.z) > 3.2) continue;
-        want = Math.max(want, model.eyeLiftFaceY - this.camera.position.y);
+        const dist = Math.hypot(threat.x - this.player.x, threat.z - this.player.z);
+        if (dist > 3.2 || dist >= bestDist) continue;
+        bestDist = dist;
+        const minCamY = (this.player.ground ?? 0) + 0.45;
+        want = Math.max(minCamY, model.eyeLiftFaceY) - this.camera.position.y;
       }
     }
-    want = Math.max(0, Math.min(1.2, want));
+    want = Math.max(-1.2, Math.min(1.2, want));
     this._eyeLift = (this._eyeLift ?? 0) + (want - (this._eyeLift ?? 0)) * (1 - Math.exp(-7 * dt));
-    if (this._eyeLift > 0.001 && !this._killCameraInScene) this.camera.position.y += this._eyeLift;
+    if (Math.abs(this._eyeLift) > 0.001 && !this._killCameraInScene) this.camera.position.y += this._eyeLift;
   }
 
   /** Strays and extra mains are parented to the scene, so their feet have to sit on this storey's floor. */
