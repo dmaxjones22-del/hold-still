@@ -109,6 +109,15 @@ async function startSolo(browser, c) {
 
 // Solve one run (by index in gates.runs) as the local player, using only keys and walking.
 async function solveRun(page, runIndex) {
+  const result = await solveRunInPage(page, runIndex);
+  for (const note of result.notes ?? []) {
+    for (const c of note.browserChecks ?? []) check(c.name, c.ok, c.detail);
+    delete note.browserChecks;
+  }
+  return result;
+}
+
+async function solveRunInPage(page, runIndex) {
   return page.evaluate(async (ri) => {
     const { game } = window.holdStill, D = window.driver, { player, level } = game;
     const isCoop = !!game.coop?.active;
@@ -151,6 +160,8 @@ async function solveRun(page, runIndex) {
       notes.push({ entered: [...run.state.entered], code: [...run.state.code] });
     } else if (id === 'chimes') {
       const chimeChecks = [];
+      const browserChecks = [];
+      const check = (name, ok, detail) => browserChecks.push({ name, ok: !!ok, detail });
       const bells = pieces().filter((t) => t.role === 'bell');
       const ring = async (bell) => {
         await D.walk({ x: bell.x, z: bell.z }, 900, { near: 1.3 });
@@ -244,7 +255,7 @@ async function solveRun(page, runIndex) {
           await ring(bells.find((bell) => bell.slot === slot));
           if (run.solved) break;
         }
-        notes.push({ wrongBellReset: reset, order, step: run.state.step, chimeChecks });
+        notes.push({ wrongBellReset: reset, order, step: run.state.step, chimeChecks, browserChecks });
       } finally {
         if (hadTone) audio.tone = originalTone; else delete audio.tone;
         if (hadSay) hud.say = originalSay; else delete hud.say;
