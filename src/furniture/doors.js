@@ -262,6 +262,10 @@ export function applyDoorColliders(level, doorPlans) {
     if (plan.kind === 'swing' && plan.hasLeaf && plan.targetCell && plan.leafBox) {
       (plan.targetCell.solidBoxes ??= []).push(plan.leafBox);
     }
+    // Keep the whole swept area for prop placement, whether the interactive door is open or closed.
+    if (plan.kind === 'swing' && plan.hasLeaf) {
+      doorCell.doorSweeps = [plan.sweepRect, plan.leafRect].filter(Boolean).map((r) => [r[0] - doorCell.x, r[1] - doorCell.z, r[2] - doorCell.x, r[3] - doorCell.z]);
+    }
   }
 }
 

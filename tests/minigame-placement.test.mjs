@@ -37,6 +37,7 @@ function furnish(level) {
   const furniture = [];
   storeys.forEach((sLevel, i) => {
     const doors = planMapDoors(sLevel);
+    for (const plan of doors.values()) plan.hasLeaf = plan.kind === 'swing';
     applyDoorColliders(sLevel, doors);
     const offset = level.storeys && sLevel !== level ? i * level.map.stride : 0;
     for (const item of planMapFurniture(sLevel, catalog, { doorPlans: doors })) {
@@ -48,6 +49,7 @@ function furnish(level) {
     for (const cell of sLevel.cells) {
       const dest = level.at(cell.row, cell.col + offset);
       if (dest && cell.solidBoxes?.length) dest.solidBoxes = [...(dest.solidBoxes ?? []), ...cell.solidBoxes];
+      if (dest && cell.doorSweeps?.length && dest !== cell) dest.doorSweeps = [...(dest.doorSweeps ?? []), ...cell.doorSweeps];
     }
   });
   return furniture;
@@ -132,6 +134,9 @@ test('mini-game props rest on a surface, wall pieces hang on a wide enough wall,
         const cell = level.cellAt(cx, cz);
         if (cell) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
           const n = level.at(cell.row + dr, cell.col + dc);
+          if (kind !== 'plank') for (const b of n?.doorSweeps ?? []) {
+            if (overlaps(rect, [n.x + b[0], n.z + b[1], n.x + b[2], n.z + b[3]])) problems.push(where(run, p) + ' overlaps the full swing of an interactive door');
+          }
           for (const b of n?.solidBoxes ?? []) {
             if (overlaps(rect, [n.x + b[0], n.z + b[1], n.x + b[2], n.z + b[3]])) problems.push(`${where(run, p)} overlaps a door frame or swing`);
           }

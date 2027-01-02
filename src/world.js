@@ -165,6 +165,7 @@ export class World {
         if (cell.furnitureSolid) dest.furnitureSolid = true;
         if (cell.furnitureOpaque) dest.furnitureOpaque = true;
         if (cell.solidBoxes?.length) dest.solidBoxes = [...(dest.solidBoxes ?? []), ...cell.solidBoxes];
+        if (cell.doorSweeps?.length && dest !== cell) dest.doorSweeps = [...(dest.doorSweeps ?? []), ...cell.doorSweeps];
       }
       storey.look = { fog: scene.fog.color.getHex(), density: scene.fog.density, sky: scene.background.clone() };
       storey.lights = this.lamps.filter((lamp) => lamp.storey === storey.index).map((lamp) => lamp.light);

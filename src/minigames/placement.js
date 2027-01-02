@@ -42,6 +42,7 @@ function cellBoxes(cell) {
   }
   if (cell.furnitureSolid && cell.box && walkable(null, cell)) out.push(cell.box);
   for (const box of cell.solidBoxes ?? []) out.push(box);
+  for (const box of cell.doorSweeps ?? []) out.push(box);
   return out;
 }
 
