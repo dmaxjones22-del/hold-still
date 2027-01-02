@@ -1099,6 +1099,9 @@ if (saved) {
     ui.show('mode');
     ui.setPending(true);
     hostRoom({ ...ui.selection, name: pending.name });
+  } else if (pending.daily && pending.action === 'solo') {
+    // The daily page already chose the run, so go straight in after the map loads.
+    playSolo();
   } else {
     ensureModePreview();
     ui.show('mode');
