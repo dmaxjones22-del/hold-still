@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CELL, Level, SIDES, WALL_HEIGHT } from './level.js';
 import { decorateMap } from './mapDecor.js';
+import { reservedGameplayCells } from './furniture/reserved.js';
 import { buildZonedShell } from './mapShell.js';
 import * as props from './props.js';
 import { addExtraItems } from './items.js';
@@ -125,10 +126,21 @@ export class World {
   // ---------------------------------------------------------------- storeys
 
   dressStoreys(scene) {
+    const reserved = reservedGameplayCells(this.level);
     for (const storey of this.storeys) {
+      const own = storey.world.level, offset = storey.index * this.level.map.stride;
+      own.reservedGameplay = [...reserved].filter((cell) => cell.col >= offset && cell.col < offset + own.cols).map((cell) => ({ row: cell.row, col: cell.col - offset }));
+      own.reservedGameplay.push(...[...(this.items ?? []), ...(this.containers ?? [])].map((spot) => this.level.cellAt(spot.x, spot.z)).filter((cell) => cell && cell.col >= offset && cell.col < offset + own.cols).map((cell) => ({ row: cell.row, col: cell.col - offset })));
       decorateMap(storey.world, scene);
       const { level } = storey.world;
-      for (const cell of level.cells) if (cell.box) this.level.at(cell.row, cell.col + storey.index * this.level.map.stride).box = cell.box;
+      for (const cell of level.cells) {
+        const dest = this.level.at(cell.row, cell.col + storey.index * this.level.map.stride);
+        if (!dest) continue;
+        if (cell.box) dest.box = cell.box;
+        if (cell.furnitureSolid) dest.furnitureSolid = true;
+        if (cell.furnitureOpaque) dest.furnitureOpaque = true;
+        if (cell.solidBoxes?.length) dest.solidBoxes = [...(dest.solidBoxes ?? []), ...cell.solidBoxes];
+      }
       storey.look = { fog: scene.fog.color.getHex(), density: scene.fog.density, sky: scene.background.clone() };
       storey.lights = this.lamps.filter((lamp) => lamp.storey === storey.index).map((lamp) => lamp.light);
       storey.group.traverse((object) => { if (object.isLight) storey.lights.push(object); });
@@ -151,6 +163,7 @@ export class World {
       storey.openings = cells.filter((cell) => (cell.phantom || cell.twin || cell.open || cell.sky || cell.char === '~') && (cell.row + cell.col) % 2 === 0)
         .map((cell) => ({ x: cell.x + storey.index * this.level.stride, z: cell.z }));
     }
+    this.level.refreshFloor();
     this.scene = scene;
     this.showStorey(this.level.storeyOf(this.level.find('S')[0].x));
   }

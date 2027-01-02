@@ -57,7 +57,7 @@ export function barrierOf(cell, level) {
   const char = cell.char;
   if (char === '#' || (char === 'X' && !level.exitOpen)) return 'wall';
   if ('^v<>'.includes(char)) return 'locker';
-  if ('CP%T'.includes(char)) return 'prop';
+  if ('CP%T'.includes(char) || cell.furnitureOpaque) return 'prop';
   return level.blocksSight(cell) ? 'wall' : null;
 }
 
@@ -184,7 +184,7 @@ export function soundOcclusion(level, ax, az, bx, bz, opts = {}) {
   if (a == null || b == null) return computeSoundOcclusion(level, ax, az, bx, bz, opts);
   let cache = occlusionCache.get(level);
   if (!cache) occlusionCache.set(level, (cache = new Map()));
-  const key = a + '|' + b + '|' + (opts.pierceKind ?? '') + '|' + (level.exitOpen ? 1 : 0) + '|' + (level.barred ? 1 : 0) + '|' + (level.sealed ? 1 : 0);
+  const key = a + '|' + b + '|' + (opts.pierceKind ?? '') + '|' + (level.exitOpen ? 1 : 0) + '|' + (level.barred ? 1 : 0) + '|' + (level.sealed ? 1 : 0) + '|' + (level.doorVersion ?? 0);
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const hit = cache.get(key);
   if (hit && now - hit.at < OCCLUSION_CACHE_MS) return { ...hit.value };

@@ -200,8 +200,8 @@ export function scatter(seed) {
   };
 }
 
-/** Fills a doorway with a frame and, if `leaf` is given, a door standing open inside it. */
-export function doorway(kit, row, col, axis, { frame, leaf = null, height = 2.4, text = '' }) {
+/** Fills a doorway with a frame and, if `leaf` is given and `plan` allows, a door standing open against its wall. */
+export function doorway(kit, row, col, axis, { frame, leaf = null, height = 2.4, text = '', plan = null }) {
   const door = kit.cell(row, col, axis === 'ns' ? 0 : Math.PI / 2);
   for (const side of [-1, 1]) {
     door.box(0.12, height, 0.16, frame, side * 0.94, 0, 0.98);
@@ -209,7 +209,17 @@ export function doorway(kit, row, col, axis, { frame, leaf = null, height = 2.4,
   }
   door.box(2, 0.12, 0.16, frame, 0, height - 0.12, 0.98);
   door.box(2, 0.12, 0.16, frame, 0, height - 0.12, -0.98);
-  if (leaf) door.box(0.06, height - 0.2, 1.5, leaf, 0.93, 0, 0.1);
+  if (leaf && plan?.kind !== 'arch') {
+    const swingSide = plan?.swingSide ?? 1;
+    const hingeSide = plan?.hingeSide ?? 1;
+    const leafLen = 1.42;
+    const leafH = Math.max(1.8, height - 0.18);
+    const leafX = hingeSide * 0.91;
+    const leafZ = swingSide * (0.96 + leafLen / 2);
+    door.box(0.06, leafH, leafLen, leaf, leafX, 0, leafZ);
+    // Brass handle near the free edge of the open leaf
+    door.box(0.11, 0.08, 0.14, metal(0xa88842), leafX - hingeSide * 0.02, 0.98, swingSide * (0.96 + leafLen - 0.18));
+  }
   if (text) {
     door.sign(text, 1.4, 0.28, 0, height + 0.22, 1.02);
     door.at(0, 0, -1.02, Math.PI).sign(text, 1.4, 0.28, 0, height + 0.22, 0);

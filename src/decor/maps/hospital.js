@@ -2,6 +2,7 @@
 import { nightSky } from '../sky.js';
 import { C, CELL, SIDES, THREE, barrel, books, boxes, chair, crate, glass, glow, near, paint, papers, pipeRun, puddle, rack, stool, table } from '../toolkit.js';
 import { DEPARTMENTS } from '../../maps/gen/mercyWard.js';
+import { planMapDoors } from '../../furniture/doors.js';
 
 function wheelchair(k) {
   k.box(0.5, 0.06, 0.5, C.black, 0, 0.48, 0); k.box(0.5, 0.5, 0.05, C.black, 0, 0.55, -0.26);
@@ -23,11 +24,18 @@ export function dressHospital(D, scene) {
   const frames = Object.fromEntries(Object.entries(DEPARTMENTS).map(([k, d]) => [k, paint(d.colour)]));
 
   // Doors: department colours, and names over the ones that open onto a corridor.
+  D.doorPlans ??= planMapDoors(level);
   for (const d of map.doors) {
     const colour = frames[d.type] ?? C.dark, door = kit.cell(d.row, d.col, d.axis === 'ns' ? 0 : Math.PI / 2);
     for (const z of [-0.98, 0.98]) { for (const x of [-0.94, 0.94]) door.box(0.12, 2.4, 0.16, colour, x, 0, z); door.box(2, 0.12, 0.16, colour, 0, 2.28, z); }
     if (d.type === 'morgue' || d.type === 'laundry' || d.type === 'kitchen') for (let x = -0.8; x <= 0.8; x += 0.2) door.box(0.18, D.R(1.6, 2.1), 0.02, glass(0xaec2b8, 0.42), x, 0.25, D.R(-0.05, 0.05)); // strip curtain
-    else if (d.type !== 'courtyard' && d.type !== 'stairs') door.box(0.06, 2.15, 1.5, paint(0x8b9484), 0.9, 0, 0.1);
+    else if (d.type !== 'courtyard' && d.type !== 'stairs') {
+      const plan = D.doorPlans.get(`${d.row},${d.col}`);
+      if (plan?.kind === 'swing') {
+        plan.hasLeaf = true;
+        door.box(0.06, 2.15, 1.42, paint(0x8b9484), plan.hingeSide * 0.91, 0, plan.swingSide * (0.96 + 0.71));
+      }
+    }
   }
   const lit = map.doors.filter((d) => d.face);
   for (const d of lit) {

@@ -1,12 +1,28 @@
 // Thornfield Asylum. Its own idea: bell boards, like servants' bells. Each lamp is one part of the building, and the lit one
 // is where it is.
 import { C, THREE, boxes, books, chair, glow, near, paint, papers, puddle, rack, table } from '../toolkit.js';
+import { planMapDoors } from '../../furniture/doors.js';
 
 export function dressAsylum(D, scene) {
   const { kit, level, map, R } = D;
   scene.background.setHex(0x080a0b); kit.world.group.add(new THREE.HemisphereLight(0xc4d4d0, 0x1c2024, 0.36));
   // Iron doors standing open, each with a slot, and a sill to pour salt along.
-  for (const d of map.doors) { const k = kit.cell(d.row, d.col, d.axis === 'ns' ? 0 : Math.PI / 2); for (const x of [-0.94, 0.94]) k.box(0.12, 2.4, 2.02, C.dark, x); k.box(2, 0.12, 2.02, C.dark, 0, 2.28, 0); k.box(1.76, 0.03, 0.4, C.wood, 0, 0, 0); if (['cell', 'dayroom', 'hydro'].includes(d.type) && (d.row * 7 + d.col) % 3) { const g = k.at(0.84, 0, 0.94, R(-0.5, 0.3)); g.box(0.07, 2.2, 1.6, C.steel, 0, 0, 0.8); g.box(0.09, 0.14, 0.5, C.black, 0, 1.45, 0.8); g.box(0.12, 0.1, 0.2, C.brass, 0, 1, 1.4); } }
+  D.doorPlans ??= planMapDoors(level);
+  for (const d of map.doors) {
+    const k = kit.cell(d.row, d.col, d.axis === 'ns' ? 0 : Math.PI / 2);
+    for (const x of [-0.94, 0.94]) k.box(0.12, 2.4, 2.02, C.dark, x);
+    k.box(2, 0.12, 2.02, C.dark, 0, 2.28, 0);
+    k.box(1.76, 0.03, 0.4, C.wood, 0, 0, 0);
+    const plan = D.doorPlans.get(`${d.row},${d.col}`);
+    if (plan?.kind === 'swing' && ['cell', 'dayroom', 'hydro'].includes(d.type) && (d.row * 7 + d.col) % 3) {
+      plan.hasLeaf = true;
+      const g = k.at(plan.hingeSide * 0.91, 0, plan.swingSide * 0.96, 0);
+      const s = plan.swingSide;
+      g.box(0.07, 2.2, 1.42, C.steel, 0, 0, s * 0.71);
+      g.box(0.09, 0.14, 0.45, C.black, 0, 1.45, s * 0.71);
+      g.box(0.12, 0.1, 0.2, C.brass, 0, 1, s * 1.24);
+    }
+  }
   // Boards.
   const zoneOf = (x, z) => Math.min(2, Math.floor((x / (level.cols * 2)) * 3)) + (z > level.rows ? 3 : 0), labels = ['N WEST', 'NORTH', 'N EAST', 'S WEST', 'SOUTH', 'S EAST'];
   const boards = D.hang(['entry', 'dayroom', 'ward', 'cell', 'office', 'chapel', 'hydro', 'treatment'], { max: 13, gap: 13 }, (k) => { k.box(1.9, 0.85, 0.08, C.darkWood, 0, 1.45, 0.04); k.box(1.98, 0.05, 0.12, C.brass, 0, 2.3, 0.06); labels.forEach((t, i) => { const x = -0.6 + (i % 3) * 0.6, y = i < 3 ? 1.95 : 1.55; k.sign(t, 0.5, 0.13, x, y, 0.085, { back: '#c4b890', ink: '#241810' }); k.tube(0.05, 0.05, 0.03, C.brass, x, y + 0.19, 0.09, { rx: Math.PI / 2 }); }); });
