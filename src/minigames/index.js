@@ -358,7 +358,7 @@ export class FloorGates {
 function slim(state) {
   const out = {};
   for (const [key, value] of Object.entries(state)) {
-    if (key === 'props' || key === 'mesh') continue;
+    if (key === 'props' || key === 'mesh' || value?.isObject3D) continue;
     // Bell animation is derived locally on each peer from the shared ring counter.
     if (key === 'rungAt' || key === 'ringing') continue;
     if (Array.isArray(value)) out[key] = value.map((item) => (item && typeof item === 'object' ? slim(item) : item));
@@ -389,7 +389,7 @@ function teammateBody(remote) {
 /** Copies snapshot fields into live mini-game state without clobbering Three.js meshes. */
 function mergeState(target, source) {
   for (const [key, value] of Object.entries(source)) {
-    if (key === 'props' || key === 'mesh') continue;
+    if (key === 'props' || key === 'mesh' || value?.isObject3D) continue;
     if (Array.isArray(value) && Array.isArray(target[key])) {
       value.forEach((item, i) => {
         if (item && typeof item === 'object' && target[key][i] && typeof target[key][i] === 'object') {
