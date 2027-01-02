@@ -193,6 +193,8 @@ export class RiggedBody {
       this._faceBendAngle = THREE.MathUtils.lerp(this._faceBendAngle ?? 0, 0, blend);
       this._faceLift = THREE.MathUtils.lerp(this._faceLift ?? 0, 0, blend);
       if (this._faceBendAngle > 0.002) this._applyFaceBend(this._faceBendAngle);
+      // Ease the camera back down instead of dropping it the frame the stare ends.
+      if (this._faceLift > 0.002) this.eyeLiftFaceY = this._meetFacePoint().y;
       return;
     }
     const face = this._meetFacePoint();
