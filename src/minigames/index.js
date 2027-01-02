@@ -2,7 +2,7 @@
 import { fromFloor } from '../maps/gen/floors.js';
 import { GAMES } from './games.js';
 import { chimePrompt, presentChimes } from './chimes.js';
-import { buildCrankGate, buildDigitDecal, poseObjectives, setObjectiveLevel } from './objectiveProps.js';
+import { buildCrankGate, buildDigitDecal, poseObjectives, setBrazierLit, setObjectiveLevel } from './objectiveProps.js';
 
 export { GAMES };
 
@@ -413,9 +413,10 @@ function syncVisuals(run) {
     state.crate.mesh.position.set(state.crate.x, state.crate.y, state.crate.z);
   } else if (id === 'carryFlame') {
     for (const b of state.braziers ?? []) {
-      if (b.lit && b.mesh?.children?.[1]?.material?.color) b.mesh.children[1].material.color.set(0xff8a30);
+      if (b.lit && b.mesh) setBrazierLit(b.mesh, true);
     }
   } else if (id === 'barricade' && Array.isArray(state.props)) {
-    state.props.forEach((plank, i) => { if (plank) plank.visible = i < (state.left ?? 0); });
+    // Boards still up stay visible; pulled boards fall and fade in poseObjectives, which hides them afterwards.
+    state.props.forEach((plank, i) => { if (plank && i < (state.left ?? 0)) plank.visible = true; });
   }
 }

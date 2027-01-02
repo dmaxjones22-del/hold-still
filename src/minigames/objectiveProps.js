@@ -487,10 +487,16 @@ const avatarTorches = new WeakMap();
 function carrierOf(gates, run) {
   const game = gates.game;
   const carrier = run.state.carrier;
+  const coop = game?.coop;
   if (carrier && carrier !== 'host') {
-    const remote = game?.coop?.remotes?.get?.(carrier);
+    const remote = coop?.remotes?.get?.(carrier);
     if (remote) return { remote };
-    if (game?.coop?.playerId === carrier) return { local: true };
+    if (coop?.playerId === carrier) return { local: true };
+  }
+  // The host's own pickups are recorded as 'host'.
+  if (carrier === 'host' && coop?.active && !coop.isHost) {
+    for (const remote of coop.remotes?.values?.() ?? []) if (remote.id === coop.hostId) return { remote };
+    return null;
   }
   return { local: true };
 }
