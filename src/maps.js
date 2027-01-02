@@ -93,6 +93,8 @@ const MONSTER_BLURB_NAMES = {
   lullaby: 'the Lullaby', anesthetist: 'the Anesthetist', wraith: 'the Wraith', lantern: 'the Lantern Man',
   mimic: 'the Mimic', inquisitor: 'the Inquisitor', crawler: 'the Crawler',
   echo: 'the Echo', sleeper: 'the Sleeper', wendigo: 'the Wendigo',
+  rider: 'the Rider', operator: 'the Operator', fold: 'the Fold', peddler: 'the Peddler',
+  lodger: 'the Lodger', bashful: 'the Bashful', groundskeeper: 'the Groundskeeper',
 };
 
 export function campaignBlurbForMap(mapId, monsterId = null) {
