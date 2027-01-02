@@ -311,6 +311,12 @@ input::placeholder { color:#8d8778; }
 .lobby-fields select { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .setup-shell { display:flex; flex-direction:column; min-height:0; height:100%; padding-bottom:0 !important; overflow:hidden; }
 .setup-scroll { flex:1 1 0; min-height:0; overflow:auto; outline:none; scrollbar-color:#494438 transparent; scrollbar-width:thin; padding-bottom:12px; }
+.page-campaign { overflow:hidden; }
+.page-campaign > .content.setup-shell {
+  position:absolute; inset:76px 0 54px; min-height:0; height:auto;
+  padding:8px var(--pad) 18px; box-sizing:border-box; overflow:hidden;
+}
+.page-campaign .setup-scroll { padding-bottom:28px; }
 .page-setup > .content.setup-shell {
   position:absolute !important; inset:76px 0 54px; min-height:0 !important; height:auto;
   padding:8px var(--pad) 0; box-sizing:border-box; overflow:hidden;
@@ -1000,12 +1006,12 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
  }
 }
  @media (min-width:901px) and (max-height:760px) {
- :is(.page-setup,.page-coop,.page-howto,.page-credits)>.content { inset:58px 0 42px; padding-top:18px; padding-bottom:20px; }
+ :is(.page-setup,.page-coop,.page-howto,.page-credits,.page-campaign)>.content { inset:58px 0 42px; padding-top:18px; padding-bottom:20px; }
  .page-lobby>.content.lobby-shell { inset:58px 0 42px; padding-top:10px; }
  .page-setup>.content { padding-top:8px; padding-bottom:8px; }
 }
 @media (max-width:760px) {
- :is(.page-setup,.page-coop,.page-howto,.page-credits)>.content { inset:52px 0 0; padding-top:20px; padding-bottom:24px; }
+ :is(.page-setup,.page-coop,.page-howto,.page-credits,.page-campaign)>.content { inset:52px 0 0; padding-top:20px; padding-bottom:24px; }
 }
 
 /* The media queries above cannot see the UI scale, which leaves less room than the window has. */

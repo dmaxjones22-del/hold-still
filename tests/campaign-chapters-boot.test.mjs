@@ -23,7 +23,8 @@ if (!globalThis.createImageBitmap) {
 
 const { Level } = await import('../src/level.js');
 const { MAPS } = await import('../src/maps.js');
-const { CHAPTERS, CHAPTER_COUNT, BOSS_CHAPTERS } = await import('../src/campaign/chapters.js');
+const { CHAPTERS, CHAPTER_COUNT, BOSS_CHAPTERS, chapterById } = await import('../src/campaign/chapters.js');
+const { LIVE_MAIN_IDS } = await import('../src/monsters/liveIds.js');
 const { MODE_ANCHOR_NEEDS, resolveModeAnchors } = await import('../src/modeAnchors.js');
 const { walkDistances } = await import('../src/modes/placement.js');
 const { ACTIVE_ROSTER } = await import('../src/monsters/index.js');
@@ -69,5 +70,29 @@ describe('campaign chapters boot headless', () => {
     assert.equal(fp.monsters.has('inquisitor'), true);
     assert.equal(fp.monsters.has('wendigo'), true);
     assert.equal(fp.mapsOpen, true);
+  });
+
+  it('keeps live main ids aligned with the roster and boots ready act chapter 25', () => {
+    assert.deepEqual([...LIVE_MAIN_IDS].sort(), ACTIVE_ROSTER.map((e) => e.id).sort());
+    const ch = chapterById(25);
+    assert.equal(ch.ready, true);
+    assert.equal(ch.monster, 'wraith');
+    assert.equal(ch.mapId, 'asylum');
+    assert.equal(ch.mission, 'supply');
+    const live = new Set(ACTIVE_ROSTER.map((e) => e.id));
+    assert.ok(live.has(ch.monster));
+    const map = MAPS[ch.mapId];
+    const level = new Level(map);
+    const starts = level.find('S');
+    const exits = level.find('X');
+    assert.ok(starts.length && exits.length);
+    const needs = MODE_ANCHOR_NEEDS[ch.mission];
+    const anchors = resolveModeAnchors(level, ch.mission);
+    const reachable = walkDistances(level, starts[0]);
+    for (const { key, count } of needs) {
+      const cells = key === 'safeRoom' ? [anchors.safeRoom.cell] : [anchors[key]].flat();
+      assert.equal(cells.length, count, `chapter 25 ${ch.mission}.${key}`);
+      for (const cell of cells) assert.ok(reachable.has(cell), `chapter 25 ${key} reachable`);
+    }
   });
 });

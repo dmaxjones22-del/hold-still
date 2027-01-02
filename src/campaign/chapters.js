@@ -1,7 +1,9 @@
 // Campaign chapter table. Each chapter keeps an explicit map, mission and story slot.
 import { campaignBlurbForMap } from '../maps.js';
+import { ACT_CHAPTERS, actChapterById } from './epilogue.js';
+import { CAMPAIGN_FINALE, CHAPTER_COUNT, LAST_CHAPTER } from './limits.js';
 
-export const CHAPTER_COUNT = 20;
+export { CAMPAIGN_FINALE, CHAPTER_COUNT, LAST_CHAPTER };
 export const BOSS_CHAPTERS = Object.freeze([10, 15, 20]);
 
 const RAW = [
@@ -124,18 +126,28 @@ export const CHAPTERS = RAW.map((row, i) => {
     placeholderFor: row.monster === 'hollow' && id === 1 ? 'patientZero'
       : row.monster === 'lullaby' && id === 11 ? 'anesthetist'
         : null,
+    ready: true,
   };
 });
 
+export const ALL_CHAPTERS = Object.freeze([...CHAPTERS, ...ACT_CHAPTERS]);
+
 export function chapterById(id) {
   const n = Math.floor(Number(id));
-  if (n < 1 || n > CHAPTER_COUNT) return null;
-  return CHAPTERS[n - 1] ?? null;
+  if (n < 1 || n > LAST_CHAPTER) return null;
+  if (n <= CHAPTER_COUNT) return CHAPTERS[n - 1] ?? null;
+  return actChapterById(n);
+}
+
+export function isChapterReady(id) {
+  const ch = chapterById(id);
+  if (!ch) return false;
+  return ch.ready !== false;
 }
 
 export function selectionForChapter(id) {
   const ch = chapterById(id);
-  if (!ch) return null;
+  if (!ch || !isChapterReady(ch.id)) return null;
   return {
     campaignChapter: ch.id,
     map: ch.mapId,
@@ -143,3 +155,5 @@ export function selectionForChapter(id) {
     mission: ch.mission,
   };
 }
+
+export { ACT_CHAPTERS };
