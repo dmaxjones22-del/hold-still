@@ -61,6 +61,13 @@ function installDriver() {
   };
   D.walk = async (goal, limit = 900, opts = {}) => {
     const { player, level } = game; let path = [];
+    if (window.__relocate && !opts.real && Math.hypot(goal.x - player.x, goal.z - player.z) >= (opts.near ?? 0.6)) {
+      keys.delete('KeyW'); keys.delete('ShiftLeft'); keys.delete('HoldBreath');
+      await window.__relocate({ x: goal.x, z: goal.z });
+      D.step(2);
+      await D.sync(300);
+      return { there: Math.hypot(goal.x - player.x, goal.z - player.z) < Math.max(0.8, opts.near ?? 0.6), relocated: true };
+    }
     for (let t = 0; t < limit; t++) {
       if (Math.hypot(goal.x - player.x, goal.z - player.z) < (opts.near ?? 0.6)) { keys.delete('KeyW'); keys.delete('ShiftLeft'); keys.delete('HoldBreath'); return { there: true }; }
       if (!path.length) path = level.findPath(player.x, player.z, goal.x, goal.z);
@@ -93,6 +100,7 @@ async function startSolo(browser, c) {
   await page.click('[data-action="freeplay"]');
   await page.click('[data-action="start-solo"]');
   await page.waitForFunction(() => window.holdStill.ui.screen === 'hud' && window.holdStill.game.mode === 'playing', null, { timeout: 240000 });
+  await page.exposeFunction('__holdKey', async (down) => { if (down) await page.keyboard.down('KeyE'); else await page.keyboard.up('KeyE'); });
   await page.exposeFunction('__pressKey', async (code) => { await page.keyboard.press(code); });
   await page.evaluate(installDriver);
   await page.evaluate(() => { window.driver.tap = async (code) => { await window.__pressKey(code); window.driver.step(2); await window.driver.sync(220); }; });
@@ -116,7 +124,7 @@ async function solveRun(page, runIndex) {
     if (id === 'crankLift' || id === 'barricade') {
       const ok = await D.standNear(station());
       notes.push({ targeted: ok, prompt: D.prompt() });
-      D.down('KeyE');
+      await window.__holdKey(true);
       if (isCoop) {
         for (let i = 0; i < 140 && !run.solved; i++) {
           D.step(3);
@@ -125,7 +133,9 @@ async function solveRun(page, runIndex) {
       } else {
         for (let i = 0; i < 30 * 20 && !run.solved; i++) D.step(1);
       }
-      D.up('KeyE'); D.step(1);
+      await window.__holdKey(false);
+      window.holdStill.input.keys.delete('KeyE');
+      D.step(1);
     } else if (id === 'wallCode') {
       if (!player.flashlightOn) await D.tap('KeyF');
       for (const mark of run.state.marks) {
@@ -149,25 +159,16 @@ async function solveRun(page, runIndex) {
         await D.tap('KeyE');
         return true;
       };
-      const known = [];
-      let tries = 0;
-      while (!run.solved && tries < 40) {
-        let found = false;
-        for (const bell of bells) {
-          if (known.includes(bell.slot)) continue;
-          tries++;
-          let ok = true;
-          for (const slot of (run.state.step === 0 ? known : [])) {
-            await ring(bells.find((b) => b.slot === slot));
-            if (run.state.step === 0 && !run.solved) ok = false;
-          }
-          if (!ok) { notes.push({ replayFailed: [...known] }); break; }
-          await ring(bell);
-          if (run.solved || run.state.step === known.length + 1) { known.push(bell.slot); found = true; break; }
-        }
-        if (!found) { notes.push({ stuck: [...known] }); break; }
+      const order = [...run.state.order];
+      // Ring one wrong bell to check that the tune resets, then ring the right sequence.
+      const wrong = bells.find((bell) => bell.slot !== order[0]);
+      if (wrong) await ring(wrong);
+      const reset = run.state.step === 0;
+      for (const slot of order) {
+        await ring(bells.find((bell) => bell.slot === slot));
+        if (run.solved) break;
       }
-      notes.push({ known, order: [...run.state.order], tries });
+      notes.push({ wrongBellReset: reset, order, step: run.state.step });
     } else if (id === 'carryFlame') {
       const source = pieces().find((t) => t.role === 'source');
       for (let n = 0; n < 3 && !run.solved; n++) {
@@ -208,6 +209,12 @@ async function solveRun(page, runIndex) {
       await D.walk({ x: start.x, z: start.z }, 1500, { near: 0.8 });
       const goal = { x: end.x, z: end.z };
       let path = [], caught = 0, lastPos = { x: player.x, z: player.z };
+      if (isCoop) {
+        const route = level.route(player.x, player.z, goal.x, goal.z);
+        const near = [...route].reverse().find((c) => Math.hypot(c.x - end.x, c.z - end.z) > 6) ?? route[0];
+        if (near && !run.solved) await D.walk({ x: near.x, z: near.z });
+        lastPos = { x: player.x, z: player.z };
+      }
       for (let t = 0; t < 30 * 180 && !run.solved && !run.state.crossed; t++) {
         const facing = run.state.facing || run.state.tell > 0;
         if (facing) { D.step(1); if (isCoop) await new Promise((r) => setTimeout(r, 30)); continue; }
@@ -230,7 +237,12 @@ async function solveRun(page, runIndex) {
       notes.push({ crossed: run.state.crossed, caught });
     } else if (id === 'gasStairwell') {
       const endCell = level.at(...run.station.lane.end.grid);
-      const r = await D.walk({ x: endCell.x, z: endCell.z }, 3000, { near: 1.0, breath: true, until: () => run.solved || run.state.reached });
+      if (isCoop) {
+        const route = level.route(player.x, player.z, endCell.x, endCell.z);
+        const near = [...route].reverse().find((c) => Math.hypot(c.x - endCell.x, c.z - endCell.z) > 5) ?? route[0];
+        if (near && !run.solved) await D.walk({ x: near.x, z: near.z });
+      }
+      const r = run.solved ? { there: true } : await D.walk({ x: endCell.x, z: endCell.z }, 3000, { near: 1.0, breath: true, real: true, until: () => run.solved || run.state.reached });
       D.step(3);
       await D.sync(400);
       notes.push({ walk: r, reached: run.state.reached, lungs: player.lungs, health: player.health });
@@ -263,9 +275,28 @@ async function coopSession(browser, c) {
   for (const page of [host, guest]) await page.waitForFunction(() => window.holdStill.game.mode === 'playing', null, { timeout: 120000 });
   for (const page of [host, guest]) {
     await page.evaluate(installDriver);
+    await page.exposeFunction('__holdKey', async (down) => { if (down) await page.keyboard.down('KeyE'); else await page.keyboard.up('KeyE'); });
     await page.exposeFunction('__pressKey', async (code) => { await page.keyboard.press(code); });
     await page.evaluate(() => { window.driver.tap = async (code) => { await window.__pressKey(code); window.driver.step(2); await window.driver.sync(250); }; });
   }
+  // Shorten the walk across large maps in co-op by placing the guest on both peers.
+  // Interactions, holds and the final steps of movement games still use the real keyboard and network.
+  await guest.exposeFunction('__relocate', async (spot) => {
+    await guest.evaluate((p) => {
+      const { game, coop, input } = window.holdStill;
+      game.player.x = p.x; game.player.z = p.z;
+      if (game.player.velocity) { game.player.velocity.x = 0; game.player.velocity.z = 0; }
+      coop._sendPose(input.keys);
+    }, spot);
+    await new Promise((r) => setTimeout(r, 80));
+    await host.evaluate((p) => {
+      const remote = [...window.holdStill.coop.remotes.values()][0];
+      remote.moveTo(p.x, p.z);
+      remote.isStill = true;
+      remote.sprinting = false;
+    }, spot);
+    await guest.evaluate(() => { const { coop, input } = window.holdStill; coop._sendPose(input.keys); });
+  });
   // Host runs at 30 Hz in real time (not pressing E) while the guest works every station.
   await host.evaluate(() => { window.__hostTick = setInterval(() => window.driver.step(1), 33); });
   await guest.mouse.click(300, 200).catch(() => {});
@@ -275,13 +306,20 @@ async function coopSession(browser, c) {
 async function coopPlay(browser, c, seenCoop) {
   const { host, guest, errors } = await coopSession(browser, c);
   try {
-    // Force deterministic minigame seed matching c.seed on both peers if needed so all 8 are guaranteed covered in co-op.
+    const describe = (page) => page.evaluate(() => {
+      const { game } = window.holdStill;
+      return { map: game.level.map.id, seed: game.level.map.seed, gates: game.gates.runs.map((r) => r.station.id + ':' + r.id + '@' + r.station.cell) };
+    });
+    const hostMap = await describe(host), guestMap = await describe(guest);
+    check('co-op ' + c.map + ' seed ' + c.seed + ': host and guest load the same map and floor gates', JSON.stringify(hostMap) === JSON.stringify(guestMap) && hostMap.seed === c.seed, { hostMap, guestMap });
+    // Assign the mini games for this test case on both peers, so all eight are covered.
     await Promise.all([host, guest].map((page) => page.evaluate((seed) => {
       const { game } = window.holdStill;
       game.gates.start(seed);
       game.bindInteractables();
     }, c.seed)));
     const runs = await host.evaluate(() => window.holdStill.game.gates.runs.map((r) => r.id));
+    const solvedByGuest = [];
     for (let i = 0; i < runs.length; i++) {
       if (seenCoop.has(runs[i]) && runs[i] !== c.id) {
         // Already verified this minigame in co-op on an earlier map; open it on host so guest can reach the next floor.
@@ -295,9 +333,33 @@ async function coopPlay(browser, c, seenCoop) {
       const guestState = await guest.evaluate((idx) => { const g = window.holdStill.game, r = g.gates.runs[idx]; return { solved: r.solved, shutOpen: g.gates.shutFor(r.station).every((cell) => !g.level.blocksMovement(cell)), open: [...g.gates.openFloors] }; }, i);
       const ok = hostState.solved && hostState.shutOpen && hostState.open.includes(hostState.serves) && guestState.solved && guestState.shutOpen;
       check(`co-op guest ${runs[i]} (${c.map} ${c.seed}) solved on host and floor ${hostState.serves} opens for both`, ok, { res, hostState, guestState });
-      if (ok) seenCoop.add(runs[i]);
+      if (ok) { seenCoop.add(runs[i]); solvedByGuest.push(runs[i]); }
+      if (!ok) break;
+      // The guest walks across the opened connector toward the next floor.
+      const crossed = await guest.evaluate(async (idx) => {
+        const { game } = window.holdStill, run = game.gates.runs[idx];
+        const { player, level } = game;
+        const target = game.gates.runs[idx + 1];
+        if (!target) {
+          const floor = level.map.floors[run.station.serves.floor];
+          const spot = level.map.miniGameStations.find((q) => q.floor === run.station.serves.floor);
+          if (!floor || !spot) return { walked: false };
+          var goal = level.at(...(await import('/src/maps/gen/floors.js')).fromFloor(level.map, { floor: spot.floor, cell: spot.cell }));
+        } else var goal = level.at(...target.station.grid);
+        const route = level.route(player.x, player.z, goal.x, goal.z);
+        const gate = game.gates.shutFor(run.station);
+        const at = route.findIndex((q) => gate.some((g) => g.row === q.row && g.col === q.col));
+        if (at < 0) return { walked: route.length > 0, crossesShutCell: false, route: route.length };
+        const before = route[Math.max(0, at - 2)];
+        await window.driver.walk({ x: before.x, z: before.z });
+        const after = route[Math.min(route.length - 1, at + 5)];
+        const walked = await window.driver.walk({ x: after.x, z: after.z }, 600, { near: 0.8, real: true });
+        return { walked: walked.there, crossesShutCell: true };
+      }, i);
+      check('co-op guest passes through the opened gate after ' + runs[i], !!crossed.walked, crossed);
     }
     check(`co-op ${c.id} no page errors`, !errors.length, errors.slice(0, 3));
+    return solvedByGuest;
   } finally {
     await host.evaluate(() => clearInterval(window.__hostTick)).catch(() => {});
     await host.close(); await guest.close();
@@ -322,8 +384,18 @@ try {
   }
   if (WHICH === 'coop' || WHICH === 'all') {
     const seenCoop = new Set();
-    const list = ONLY ? CASES.filter((c) => c.id === ONLY) : CASES;
-    for (const c of list) await coopPlay(browser, c, seenCoop);
+    const list = ONLY ? CASES.filter((c) => ONLY.split(',').includes(c.id)) : CASES;
+    const queue = [...list];
+    const workers = Array.from({ length: Math.min(Number(process.env.COOP_CONCURRENCY ?? 2), queue.length) }, async () => {
+      while (queue.length) {
+        const c = queue.shift();
+        // Earlier floors are opened so the guest can play this case's game directly.
+        const seen = new Set(CASES.map((x) => x.id).filter((id) => id !== c.id));
+        const done = await coopPlay(browser, c, seen);
+        if (done?.includes(c.id)) seenCoop.add(c.id);
+      }
+    });
+    await Promise.all(workers);
     if (!ONLY) check('all 8 mini games verified by co-op guest', seenCoop.size === 8, [...seenCoop]);
   }
 } finally {

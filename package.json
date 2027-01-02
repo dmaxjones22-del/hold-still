@@ -18,6 +18,7 @@
     "test:prep-smoke": "node tests/prep-room-smoke.mjs",
     "test:kill-camera": "node tests/check-kill-camera.mjs",
     "test:floor-drift": "node tests/check-floor-drift.mjs",
+    "test:floor-minigames": "node --test tests/minigames.test.mjs tests/floor-minigames-seeds.test.mjs && node tests/floor-minigames-play.mjs",
     "test:server": "node --test tests/server.test.mjs",
     "test:coop": "node tests/coop-sync.mjs",
     "test:coop-rules": "node tests/coop-rules.mjs",

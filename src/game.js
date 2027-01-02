@@ -587,8 +587,17 @@ export class Game {
         for (const remote of coop.remotes?.values() ?? []) tickSalts(remote, dt);
       }
       if (player.mirrorFor > 0) this.updateMirror(dt);
+      if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
     }
-    if (keys?.has('KeyE') || (coop?.active && coop.isHost)) this._tickHoldInteract(dt, keys);
+    // A guest can hold [E] on a floor station (crank, barricade) without the host holding [E] too.
+    if (coop?.active && coop.isHost && (coop.out || !keys?.has('KeyE') || player.locker || coop.reviveCandidate)) {
+      const step = this.interactStep(dt);
+      for (const thing of this.gates.interactables()) {
+        if (!this.gates.holding(thing)) continue;
+        const holder = coop.holderOf(thing);
+        if (holder) this.gates.hold(thing, step, holder);
+      }
+    }
     this.signals.setViewer(this.coop?.playerId ?? null);
     this.signals.tick(dt, this.level);
     this._tickMic(dt);
@@ -1033,13 +1042,12 @@ export class Game {
   /** Hold-[E] progress while the key stays down (nest smash, puppet strings, music-box wind, forced locks). */
   _tickHoldInteract(dt, keys) {
     const { player, coop, objectives } = this;
+    if (player.locker || coop?.out || coop?.reviveCandidate) return;
     if (coop?.active && !coop.isHost) return;
     const step = this.interactStep(dt);
-    if (keys?.has('KeyE') && !player.locker && !coop?.out && !coop?.reviveCandidate) {
-      for (const threat of this.threats()) {
-        if (threat?.boxPrompt && threat.wind && threat.distanceTo(player) < 2.8) {
-          threat.wind(step);
-        }
+    for (const threat of this.threats()) {
+      if (threat?.boxPrompt && threat.wind && threat.distanceTo(player) < 2.8) {
+        threat.wind(step);
       }
     }
     const tenant = this.threats().find((m) => m?.forceLock);
