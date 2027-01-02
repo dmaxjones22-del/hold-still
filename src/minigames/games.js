@@ -1,42 +1,11 @@
 // The eight floor-gate mini games. Each one keeps its own state and can be solved from tests without a renderer.
 import * as THREE from 'three';
 import { startChimeDemo, strikeBell, updateChimes } from './chimes.js';
+import { buildObjectiveProp, setBrazierLit } from './objectiveProps.js';
 
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
-
-function box(w, h, d, color, x, y, z) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function prop(kind, color, x, y, z) {
-  const group = new THREE.Group();
-  group.name = kind;
-  if (kind === 'crank') {
-    group.add(box(0.12, 1.1, 0.12, color, 0, 0.55, 0), box(0.55, 0.08, 0.08, 0xc4b48a, 0.2, 1.05, 0));
-  } else if (kind === 'bell') {
-    group.add(box(0.08, 0.7, 0.08, 0x3a342c, 0, 1.7, 0), new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.32, 8), mat(color)));
-    group.children[1].position.y = 1.35;
-  } else if (kind === 'brazier') {
-    group.add(box(0.45, 0.7, 0.45, 0x3a342c, 0, 0.35, 0), box(0.28, 0.18, 0.28, color, 0, 0.78, 0));
-  } else if (kind === 'plate') {
-    group.add(box(1.1, 0.08, 1.1, color, 0, 0.04, 0));
-  } else if (kind === 'plank') {
-    group.add(box(1.6, 0.16, 0.12, color, 0, 1.1, 0));
-  } else if (kind === 'vent') {
-    group.add(box(0.7, 0.45, 0.12, color, 0, 1.4, 0));
-  } else if (kind === 'keypad') {
-    group.add(box(0.28, 0.4, 0.08, color, 0, 1.3, 0));
-  } else if (kind === 'crate') {
-    group.add(box(0.8, 0.8, 0.8, color, 0, 0.4, 0));
-  } else {
-    group.add(box(0.4, 0.4, 0.4, color, 0, 0.2, 0));
-  }
-  group.position.set(x, y, z);
-  return group;
+// Props come from Max's objective models. Never procedural shapes: see objectiveProps.js.
+function prop(kind, color, x, y, z, opts = {}) {
+  return buildObjectiveProp(kind, x, y, z, opts);
 }
 
 const cellPoint = (level, map, spot) => {
@@ -199,7 +168,7 @@ export const GAMES = {
       const rand = dice(ctx.gates.seed + 40 + ctx.station.floor);
       const bells = ctx.station.bells.map((spot, i) => {
         const at = cellPoint(ctx.level, ctx.map, spot);
-        const mesh = prop('bell', 0xb08a3a, at.x, at.y, at.z);
+        const mesh = prop('bell', 0xb08a3a, at.x, at.y, at.z, { index: i });
         ctx.gates.place(mesh);
         return { ...at, i, mesh, ringing: false, ringSeq: 0 };
       });
@@ -239,7 +208,7 @@ export const GAMES = {
     placeholders: ['brazier'],
     setup(ctx) {
       const sourceAt = cellPoint(ctx.level, ctx.map, ctx.station);
-      const source = prop('brazier', 0xff8a30, sourceAt.x, sourceAt.y, sourceAt.z);
+      const source = prop('brazier', 0xff8a30, sourceAt.x, sourceAt.y, sourceAt.z, { lit: true });
       ctx.gates.place(source);
       const braziers = ctx.station.braziers.map((spot) => {
         const at = cellPoint(ctx.level, ctx.map, spot);
@@ -280,7 +249,7 @@ export const GAMES = {
         return false;
       }
       brazier.lit = true;
-      brazier.mesh.children[1].material.color.set(0xff8a30);
+      setBrazierLit(brazier.mesh, true);
       state.carrying = false;
       return state.braziers.every((b) => b.lit);
     },
@@ -294,7 +263,7 @@ export const GAMES = {
     setup(ctx) {
       const at = cellPoint(ctx.level, ctx.map, ctx.station);
       const planks = Array.from({ length: 6 }, (_, i) => {
-        const mesh = prop('plank', 0x6a4a2a, at.x, at.y + i * 0.22, at.z);
+        const mesh = prop('plank', 0x6a4a2a, at.x, at.y + i * 0.22, at.z, { index: i });
         ctx.gates.place(mesh);
         return mesh;
       });

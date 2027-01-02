@@ -154,7 +154,8 @@ export class HeldView {
   /** Not while caught, down, spectating or hiding. Menus are main.js's business. */
   get visible() {
     const { mode, coop, player } = this.game;
-    return Boolean(mode === 'playing' && this.kind && !coop?.out && player.tuck < 0.5);
+    const torch = this.objectiveTorch?.visible;
+    return Boolean(mode === 'playing' && (this.kind || torch) && !coop?.out && player.tuck < 0.5);
   }
 
   /** Swaps what is in the hand. */

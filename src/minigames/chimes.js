@@ -159,12 +159,6 @@ export function presentChimes(gates, dt) {
       if (nodes?.bell) {
         nodes.bell.rotation.z = swing;
         if (nodes.clapper) nodes.clapper.rotation.z = since < SWING_TIME ? Math.sin(since * 11 - 0.9) * 0.3 * Math.exp(-since * 1.6) : 0;
-      } else if (mesh.name === 'bell' && mesh.children[1]?.isMesh) {
-        // The placeholder bell hangs from the top of its cone.
-        const cone = mesh.children[1];
-        cone.rotation.z = swing;
-        cone.position.x = 0.16 * Math.sin(swing);
-        cone.position.y = 1.51 - 0.16 * Math.cos(swing);
       }
     }
 

@@ -2,6 +2,7 @@
 import { fromFloor } from '../maps/gen/floors.js';
 import { GAMES } from './games.js';
 import { chimePrompt, presentChimes } from './chimes.js';
+import { buildCrankGate, buildDigitDecal, poseObjectives, setObjectiveLevel } from './objectiveProps.js';
 
 export { GAMES };
 
@@ -165,6 +166,7 @@ export class FloorGates {
 
   start(seed = this.seed) {
     this.seed = seed ?? 1;
+    setObjectiveLevel(this.level);
     assignMiniGames(this.map, this.seed);
     this.runs = [];
     this.openFloors = new Set([0]);
@@ -174,7 +176,16 @@ export class FloorGates {
       const id = station.miniGames[0];
       const spec = GAMES[id];
       const state = spec.setup({ gates: this, station, level: this.level, map: this.map, game: this.game });
-      this.runs.push({ station, id, spec, state, solved: false });
+      const run = { station, id, spec, state, solved: false };
+      this.runs.push(run);
+      if (id === 'wallCode') {
+        state.marks.forEach((mark) => {
+          const decal = buildDigitDecal(mark);
+          this.place(decal);
+          (state.props ??= []).push(decal);
+        });
+      }
+      if (id === 'crankLift') buildCrankGate(this, run);
     }
     this.applyShut();
     this.bind();
@@ -299,6 +310,7 @@ export class FloorGates {
   }
 
   poseFigures(dt) {
+    poseObjectives(this, dt);
     presentChimes(this, dt);
     for (const run of this.runs) {
       if (!run.figure) continue;
