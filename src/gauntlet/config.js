@@ -1,12 +1,13 @@
-import { CHAPTERS } from '../campaign/chapters.js';
+import { CHAPTERS, CAMPAIGN_FINALE } from '../campaign/chapters.js';
 
 export const GAUNTLET_LEVELS = 20;
 export const SAFE_ROOM_SECONDS = 60;
 export const EARLY_MAIN_COUNT = 8;
 
-export const MAIN_IDS = [...new Set(CHAPTERS.map((ch) => ch.monster))];
-export const MISSION_IDS = [...new Set(CHAPTERS.map((ch) => ch.mission))];
-export const MAP_IDS = [...new Set(CHAPTERS.map((ch) => ch.mapId))];
+const MAIN_CAMPAIGN = CHAPTERS.filter((ch) => ch.id <= CAMPAIGN_FINALE);
+export const MAIN_IDS = [...new Set(MAIN_CAMPAIGN.map((ch) => ch.monster))];
+export const MISSION_IDS = [...new Set(MAIN_CAMPAIGN.map((ch) => ch.mission))];
+export const MAP_IDS = [...new Set(MAIN_CAMPAIGN.map((ch) => ch.mapId))];
 
 export const GAUNTLET_CONQUEROR = {
   badgeId: 'gauntlet_conqueror',

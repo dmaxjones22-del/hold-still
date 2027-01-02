@@ -5,6 +5,7 @@ import { cleanHungTrophies } from '../src/trophies.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
 import { cleanGauntletParty, gauntletPartyCheck, gauntletRoomSettings } from '../src/gauntlet/run.js';
+import { LAST_CHAPTER } from '../src/campaign/limits.js';
 import { cleanPose, cleanSnapshot } from './animRelay.mjs';
 
 const MAX_PLAYERS = 4;
@@ -399,7 +400,7 @@ export class RoomHub {
         mission: cleanSetting(msg.mission, 'fuses'),
         wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
-        campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
+        campaignChapter: cleanInt(msg.campaignChapter, 0, 0, LAST_CHAPTER),
         unknown: msg.unknown === true,
         gauntletParty: cleanGauntletParty(msg.gauntletParty),
         playMode: ['campaign', 'gauntlet', 'challenges', 'freeplay'].includes(msg.playMode) ? msg.playMode : (cleanInt(msg.campaignChapter, 0, 0, 20) ? 'campaign' : 'freeplay'),
@@ -654,7 +655,7 @@ export class RoomHub {
           mission: cleanSetting(msg.mission, mission),
           wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
-          campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
+          campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, LAST_CHAPTER),
           unknown: msg.unknown == null ? room.settings.unknown === true : msg.unknown === true,
           gauntletParty: room.settings.gauntletParty ?? [],
           playMode: ['campaign', 'gauntlet', 'challenges', 'freeplay'].includes(msg.playMode) ? msg.playMode : (room.settings.playMode || 'freeplay'),

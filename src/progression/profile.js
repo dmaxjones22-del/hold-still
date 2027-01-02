@@ -22,7 +22,7 @@ import {
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
 import {
   CHAPTER_COUNT, campaignUnion, cleanCampaignProgress, cleanCompletedChapters,
-  cleanFreePlayUnlockSnapshot, migrateRetiredGauntletRun, snapshotLegacyFreePlayUnlocks,
+  cleanFreePlayUnlockSnapshot, cleanOptionalUnlocks, migrateRetiredGauntletRun, snapshotLegacyFreePlayUnlocks,
 } from '../campaign/progress.js';
 import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
 import { LEGACY_GAUNTLET_IDS, reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
@@ -53,6 +53,7 @@ function defaultProfile() {
     hungTrophies: {},
     completedChapters: [],
     campaignProgress: { solo: [], coop: [] },
+    optionalUnlocks: [],
     freePlayUnlockSnapshot: { monsters: [], missions: [] },
     rosterTrimMigrated: false,
     campaignRewards: emptyCampaignRewards(),
@@ -164,6 +165,7 @@ export function migrateProfile(raw) {
   p.hungTrophies = cleanHungTrophies(p.hungTrophies);
   p.campaignProgress = cleanCampaignProgress(p.campaignProgress, p.completedChapters);
   p.completedChapters = campaignUnion(p);
+  p.optionalUnlocks = cleanOptionalUnlocks(p.optionalUnlocks);
   if (!p.rosterTrimMigrated) {
     p.freePlayUnlockSnapshot = snapshotLegacyFreePlayUnlocks(p);
     p.rosterTrimMigrated = true;
@@ -228,6 +230,7 @@ export function keepStoredProgress(incoming, stored) {
   next.cleanEscapes = real.cleanEscapes;
   next.completedChapters = real.completedChapters;
   next.campaignProgress = real.campaignProgress;
+  next.optionalUnlocks = real.optionalUnlocks;
   next.freePlayUnlockSnapshot = real.freePlayUnlockSnapshot;
   next.rosterTrimMigrated = real.rosterTrimMigrated;
   next.campaignRewards = real.campaignRewards;
@@ -282,6 +285,9 @@ export function mergeProfiles(local, remote) {
       ...(a.completedChapters ?? []), ...(b.completedChapters ?? []),
       ...(a.campaignProgress?.solo ?? []), ...(a.campaignProgress?.coop ?? []),
       ...(b.campaignProgress?.solo ?? []), ...(b.campaignProgress?.coop ?? []),
+    ]),
+    optionalUnlocks: cleanOptionalUnlocks([
+      ...(a.optionalUnlocks ?? []), ...(b.optionalUnlocks ?? []),
     ]),
     rosterTrimMigrated: !!(a.rosterTrimMigrated || b.rosterTrimMigrated),
     freePlayUnlockSnapshot: cleanFreePlayUnlockSnapshot({
@@ -471,6 +477,13 @@ export class ProfileStore {
     progress[track] = cleanCompletedChapters([...(progress[track] ?? []), id]);
     d.campaignProgress = progress;
     d.completedChapters = campaignUnion({ ...d, campaignProgress: progress });
+    this.save(d, { asStored: true });
+    return this.get();
+  }
+
+  unlockOptionalMonster(id) {
+    const d = this.stored();
+    d.optionalUnlocks = cleanOptionalUnlocks([...(d.optionalUnlocks ?? []), id]);
     this.save(d, { asStored: true });
     return this.get();
   }
