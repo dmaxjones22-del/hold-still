@@ -4,6 +4,7 @@ import { bake } from './bake.js';
 import { CELL, Level, SIDES, WALL_HEIGHT } from './level.js';
 import { decorateMap } from './mapDecor.js';
 import { reservedGameplayCells } from './furniture/reserved.js';
+import { DoorControl } from './furniture/doorControl.js';
 import { buildZonedShell } from './mapShell.js';
 import * as props from './props.js';
 import { addExtraItems } from './items.js';
@@ -120,7 +121,31 @@ export class World {
     for (const group of this.storeys.length ? this.storeys.map((storey) => storey.fixed) : [this.fixed]) bake(group, moving);
     if (this.storeys.length) this.dressStoreys(scene);
     else if (level.map) decorateMap(this, scene);
+    this.setupDoors();
     this.reset();
+  }
+
+  setupDoors() {
+    const entries = [];
+    const parts = this.storeys.length
+      ? this.storeys.map((s) => ({ world: s.world, offset: s.index * this.level.map.stride }))
+      : [{ world: this, offset: 0 }];
+    for (const part of parts) {
+      const local = part.world.level;
+      for (const v of part.world.doorVisuals ?? []) {
+        const cell = this.level.at(v.localCell.row, v.localCell.col + part.offset);
+        const lt = v.plan.targetCell;
+        const target = lt ? this.level.at(lt.row, lt.col + part.offset) : null;
+        const colliders = [];
+        if (lt && v.plan.leafBox) {
+          colliders.push({ cell: lt, box: v.plan.leafBox });
+          if (target && target !== lt) colliders.push({ cell: target, box: v.plan.leafBox });
+        }
+        entries.push({ ...v, cell, localLevel: local, colliders });
+      }
+    }
+    this.doors = new DoorControl(this.level, entries);
+    for (const door of this.doors.doors) door.control = this.doors;
   }
 
   // ---------------------------------------------------------------- storeys
@@ -460,6 +485,7 @@ export class World {
 
   /** `seed` makes fuse stock deterministic (co-op). Without it, stock is random each run. */
   reset(seed = null) {
+    this.doors?.reset();
     this.powered = false;
     this.blackout = false;
     this.eyeAdjustment = 0; // 0..1, how used to the dark the player's eyes are
@@ -520,6 +546,7 @@ export class World {
   // ---------------------------------------------------------------- per frame
 
   update(dt, time, monster, tellFx = null) {
+    this.doors?.update(dt);
     if (this.water) this.water.offset.set(time * 0.025, time * 0.015);
     if (this.snowParticles) {
       const pos = this.snowParticles.geometry.attributes.position;

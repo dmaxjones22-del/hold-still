@@ -96,179 +96,173 @@ function isProtectedObstacle(cell) {
 /**
  * Computes a deterministic, conflict-free door plan for every doorway in level.map.doors.
  * Returns a Map keyed by `${row},${col}`.
- */
-export function planMapDoors(level) {
-  const plans = new Map();
-  const doors = [...(level.map?.doors ?? [])].sort((a, b) => a.row - b.row || a.col - b.col);
-  if (!doors.length) return plans;
-
+/** Rooms and corridors are nodes; doorways are the edges between them. */
+export function doorRoomGraph(level) {
   const owner = roomOwnerMap(level);
-  const usedSweeps = [];
-  const usedLeafRects = [];
-
-  for (const d of doors) {
-    const key = `${d.row},${d.col}`;
-    const doorCell = level.at(d.row, d.col);
-    if (!doorCell || doorCell.phantom || doorCell.char !== '+') {
-      plans.set(key, { door: d, kind: 'arch', swingSide: 1, hingeSide: 1, hasLeaf: false });
-      continue;
-    }
-
-    const { xDir, zDir } = axisBasis(d.axis);
-    const candidates = [];
-
-    for (const swingSide of [-1, 1]) {
-      const tRow = d.row + zDir[0] * swingSide;
-      const tCol = d.col + zDir[1] * swingSide;
-      const targetCell = level.at(tRow, tCol);
-      if (!targetCell || targetCell.phantom || level.blocksMovement(targetCell)) continue;
-      if (isProtectedObstacle(targetCell)) continue;
-
-      const oRow = d.row - zDir[0] * swingSide;
-      const oCol = d.col - zDir[1] * swingSide;
-      const otherCell = level.at(oRow, oCol);
-
-      for (const hingeSide of [-1, 1]) {
-        const wRow = tRow + xDir[0] * hingeSide;
-        const wCol = tCol + xDir[1] * hingeSide;
-        const wallCell = level.at(wRow, wCol);
-        // Never rest/swing a leaf across an adjacent doorway, stair, exit, or locker!
-        if (isProtectedObstacle(wallCell)) continue;
-
-        // Also check the cell directly beyond targetCell along the passage if the leaf reaches near it,
-        // and the opposite side of targetCell for tight corner doorways.
-        const oppWallCell = level.at(tRow - xDir[0] * hingeSide, tCol - xDir[1] * hingeSide);
-        const jambCell = level.at(d.row + xDir[0] * hingeSide, d.col + xDir[1] * hingeSide);
-
-        // Local resting leaf box (hugging hingeSide wall inside targetCell)
-        const leafCenterX = hingeSide * 0.91;
-        const lx0 = leafCenterX - LEAF_THICK / 2;
-        const lx1 = leafCenterX + LEAF_THICK / 2;
-        const zStart = swingSide * 0.96;
-        const zEnd = swingSide * (0.96 + LEAF_LENGTH);
-        const lz0 = Math.min(zStart, zEnd);
-        const lz1 = Math.max(zStart, zEnd);
-        const leafRect = localToWorldRect(doorCell, d.axis, lx0, lz0, lx1, lz1);
-
-        // Local 90-degree sweep AABB (from closed across doorway to open against hingeSide wall)
-        const sLx0 = hingeSide > 0 ? (0.91 - LEAF_LENGTH) : -0.95;
-        const sLx1 = hingeSide > 0 ? 0.95 : (-0.91 + LEAF_LENGTH);
-        const sweepRect = localToWorldRect(doorCell, d.axis, sLx0, lz0, sLx1, lz1);
-
-        // Check sweep doesn't overlap any other doorway, exit, or stair cell
-        let clashesOtherPortal = false;
-        for (let dr = -2; dr <= 2 && !clashesOtherPortal; dr++) {
-          for (let dc = -2; dc <= 2 && !clashesOtherPortal; dc++) {
-            if (dr === 0 && dc === 0) continue;
-            const near = level.at(d.row + dr, d.col + dc);
-            if (!near || near.phantom || !isProtectedObstacle(near)) continue;
-            const nearRect = [near.x - HALF, near.z - HALF, near.x + HALF, near.z + HALF];
-            if (rectsOverlap(sweepRect, nearRect, 0.05)) clashesOtherPortal = true;
-          }
-        }
-        if (clashesOtherPortal) continue;
-
-        // Check sweep/leaf doesn't overlap any already-planned door's leaf or sweep
-        if (usedLeafRects.some((r) => rectsOverlap(sweepRect, r, 0.02))) continue;
-        if (usedSweeps.some((r) => rectsOverlap(leafRect, r, 0.02))) continue;
-
-        // Score candidate
-        let score = 0;
-        const targetCorr = isCorridorCell(level, targetCell, owner);
-        const otherCorr = otherCell ? isCorridorCell(level, otherCell, owner) : true;
-        if (!targetCorr && otherCorr) score += 120; // swings into room, out of corridor
-        else if (!targetCorr) score += 40;
-        else score -= 50; // avoid swinging into a corridor
-
-        if (wallCell?.char === '#') score += 65; // opens flat against a solid wall
-        else if (wallCell && level.blocksMovement(wallCell)) score += 20;
-        else score -= 35; // avoid freestanding leaf in open space
-
-        if (jambCell?.char === '#') score += 15;
-        if (oppWallCell && isProtectedObstacle(oppWallCell)) score -= 10;
-
-        // Deterministic tie-breaker so doors don't all mirror identically
-        const pref = ((d.row * 31 + d.col * 17) & 1) ? 1 : -1;
-        if (hingeSide === pref) score += 2;
-
-        candidates.push({
-          score,
-          swingSide,
-          hingeSide,
-          targetCell,
-          wallCell,
-          leafRect,
-          sweepRect,
-        });
+  const doors = new Map();
+  for (const d of level.map?.doors ?? []) doors.set(d.row + ',' + d.col, d);
+  const rooms = new Map((level.map?.rooms ?? []).map((room) => [room, []]));
+  const edges = new Map();
+  const sorted = [...doors.values()].sort((a, b) => a.row - b.row || a.col - b.col);
+  for (const d of sorted) {
+    const key = d.row + ',' + d.col;
+    const cell = level.at(d.row, d.col);
+    if (!cell || cell.phantom || cell.char !== '+') continue;
+    const { zDir } = axisBasis(d.axis);
+    const sides = [-1, 1].map((swingSide) => {
+      let dr = 1;
+      let next = level.at(d.row + zDir[0] * swingSide, d.col + zDir[1] * swingSide);
+      // A thick doorway may contain consecutive doorway cells along the same passage.
+      while (next && !next.phantom && next.char === '+' && dr < 3) {
+        const other = doors.get(next.row + ',' + next.col);
+        if (!other || other.axis !== d.axis) break;
+        dr++;
+        next = level.at(d.row + zDir[0] * swingSide * dr, d.col + zDir[1] * swingSide * dr);
       }
-    }
-
-    candidates.sort((a, b) => b.score - a.score || a.swingSide - b.swingSide || a.hingeSide - b.hingeSide);
-    const chosen = candidates[0];
-    if (chosen) {
-      usedLeafRects.push(chosen.leafRect);
-      usedSweeps.push(chosen.sweepRect);
-      plans.set(key, {
-        door: d,
-        doorCell,
-        kind: 'swing',
-        swingSide: chosen.swingSide,
-        hingeSide: chosen.hingeSide,
-        targetCell: chosen.targetCell,
-        wallCell: chosen.wallCell,
-        leafRect: chosen.leafRect,
-        sweepRect: chosen.sweepRect,
-        leafBox: worldRectToCellBox(chosen.targetCell, chosen.leafRect),
-        hasLeaf: false,
-      });
-    } else {
-      plans.set(key, {
-        door: d,
-        doorCell,
-        kind: 'arch',
-        swingSide: 1,
-        hingeSide: 1,
-        targetCell: null,
-        wallCell: null,
-        leafRect: null,
-        sweepRect: null,
-        leafBox: null,
-        hasLeaf: false,
-      });
+      const room = next && !next.phantom ? owner.get(next) ?? null : null;
+      return { swingSide, room, cell: next };
+    });
+    edges.set(key, { door: d, sides });
+    for (const room of new Set(sides.map((s) => s.room))) {
+      if (room && rooms.has(room)) rooms.get(room).push(key);
     }
   }
+  return { owner, rooms, edges, doors: sorted };
+}
 
-  return plans;
+function rect(a, b, c, d) {
+  return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)];
 }
 
 /**
- * Registers thin-slab collision boxes for open door leaves (and doorway jambs) on level cells.
- * Safe to call once per storey after dressing.
+ * Computes a deterministic, conflict-free door plan for every doorway.
+ * Only rooms with exactly one doorway get a leaf; every other doorway is an archway.
  */
+export function planMapDoors(level) {
+  const plans = new Map();
+  const graph = doorRoomGraph(level);
+  const { owner } = graph;
+  const used = [];
+  const seed = Number(level.map?.seed ?? 1) | 0;
+
+  for (const d of graph.doors) {
+    const key = d.row + ',' + d.col;
+    const doorCell = level.at(d.row, d.col);
+    const arch = () => plans.set(key, {
+      door: d, doorCell, kind: 'arch', swingSide: 1, hingeSide: 1,
+      targetCell: null, wallCell: null, leafRect: null, sweepRect: null, leafBox: null, hasLeaf: false,
+    });
+    const edge = graph.edges.get(key);
+    if (!edge) { arch(); continue; }
+    const ends = edge.sides.filter((s) => s.room && s.room.type !== '$hole' && !CORRIDOR_TYPES.has(s.room.type) && graph.rooms.get(s.room)?.length === 1);
+    if (!ends.length) { arch(); continue; }
+
+    const { xDir, zDir } = axisBasis(d.axis);
+    let chosen = null;
+    // Prefer a full-width leaf; shorter leaves fit unusually tight rooms.
+    for (const length of [1.72, 1.42, 1.1, 0.8, 0.5]) {
+      const candidates = [];
+      for (const end of ends) {
+        const { swingSide: s, room } = end;
+        const inside = level.at(d.row + zDir[0] * s, d.col + zDir[1] * s);
+        if (!inside || inside.phantom) continue;
+        for (const hingeSide of [-1, 1]) {
+          const h = hingeSide;
+          for (const angle of [90, 180]) {
+            const baseZ = s * 1.04;
+            const hingeX = h * Math.min(0.88, 0.88);
+            const endX = angle === 90 ? hingeX : hingeX + h * length;
+            const endZ = angle === 90 ? baseZ + s * length : baseZ;
+            const leafLocal = angle === 90
+              ? rect(hingeX - LEAF_THICK / 2, Math.min(baseZ, endZ), hingeX + LEAF_THICK / 2, Math.max(baseZ, endZ))
+              : rect(Math.min(hingeX, endX), s * 1.0, Math.max(hingeX, endX), s * 1.08);
+            const sweepLocal = rect(
+              Math.min(hingeX - h * length, hingeX, endX) - 0.04, s * 1.0,
+              Math.max(hingeX - h * length, hingeX, endX) + 0.04, s * Math.max(1.08, angle === 90 ? 1.04 + length : 1.04 + length),
+            );
+            sweepLocal[1] = Math.min(s * 1.0, s * (1.04 + length));
+            sweepLocal[3] = Math.max(s * 1.0, s * (1.04 + length));
+            const toWorld = (r) => localToWorldRect(doorCell, d.axis, r[0], r[1], r[2], r[3]);
+            const leafRect = toWorld(leafLocal), sweepRect = toWorld(sweepLocal);
+
+            const sideInside = level.at(inside.row + xDir[0] * h, inside.col + xDir[1] * h);
+            const jamb = level.at(d.row + xDir[0] * h, d.col + xDir[1] * h);
+            const wallCell = angle === 90 ? sideInside : jamb;
+            const targetCell = angle === 90 ? inside : sideInside;
+            if (!targetCell || targetCell.phantom || owner.get(targetCell) !== room) continue;
+            const solidWall = (c) => !!c && (c.char === '#' || '^v<>'.includes(c.char));
+
+            let clashes = false;
+            for (let dr = -2; dr <= 2 && !clashes; dr++) for (let dc = -2; dc <= 2; dc++) {
+              const near = level.at(d.row + dr, d.col + dc);
+              if (!near || near === doorCell) continue;
+              const nearRect = [near.x - HALF, near.z - HALF, near.x + HALF, near.z + HALF];
+              if (!rectsOverlap(sweepRect, nearRect, 0.05)) continue;
+              if (near.phantom || isProtectedObstacle(near) || near.twin) { clashes = true; break; }
+              if (owner.get(near) !== room) { clashes = true; break; }
+              if (level.blocksMovement(near)) { clashes = true; break; }
+            }
+            if (clashes) continue;
+            if (used.some((p) => rectsOverlap(sweepRect, p.sweepRect, 0.02))) continue;
+            const leafBox = worldRectToCellBox(targetCell, leafRect);
+            if (!leafBox) continue;
+
+            let score = solidWall(wallCell) ? 200 : 0;
+            // A locker front should remain usable.
+            if (wallCell && '^v<>'.includes(wallCell.char)) score -= 250;
+            if (angle === 90) score += 20;
+            if (jamb?.char === '#') score += 10;
+            const pref = ((d.row * 31 + d.col * 17 + seed) & 1) ? 1 : -1;
+            if (h === pref) score += 2;
+            candidates.push({
+              score, door: d, doorCell, kind: 'swing', room, swingSide: s, hingeSide: h,
+              angle, length, hingeX, hingeZ: baseZ, targetCell, wallCell,
+              leafRect, sweepRect, leafBox, hasLeaf: false,
+            });
+          }
+        }
+      }
+      candidates.sort((a, b) => b.score - a.score);
+      if (candidates.length && candidates[0].score >= 100) { chosen = candidates[0]; break; }
+      if (!chosen && candidates.length) chosen = candidates[0];
+    }
+
+    if (!chosen) {
+      // Unusual geometry: still give the dead-end room its inward-opening door.
+      const end = ends[0];
+      const inside = level.at(d.row + zDir[0] * end.swingSide, d.col + zDir[1] * end.swingSide) ?? doorCell;
+      const s = end.swingSide;
+      const leafRect = localToWorldRect(doorCell, d.axis, 0.84, Math.min(s * 1.04, s * 1.54), 0.92, Math.max(s * 1.04, s * 1.54));
+      chosen = {
+        door: d, doorCell, kind: 'swing', room: end.room, swingSide: s, hingeSide: 1,
+        angle: 90, length: 0.5, hingeX: 0.88, hingeZ: s * 1.04,
+        targetCell: inside, wallCell: level.at(inside.row + xDir[0], inside.col + xDir[1]),
+        leafRect, sweepRect: leafRect, leafBox: worldRectToCellBox(inside, leafRect), hasLeaf: false, fallback: true,
+      };
+    }
+    delete chosen.score;
+    plans.set(key, chosen);
+    used.push(chosen);
+  }
+  return plans;
+}
+
+/** Registers doorway jambs and the thin slab of each open door leaf. */
 export function applyDoorColliders(level, doorPlans) {
   if (!doorPlans) return;
   for (const plan of doorPlans.values()) {
     const { door, doorCell } = plan;
     if (!doorCell || doorCell.phantom || doorCell.char !== '+') continue;
-
-    // Register thin frame jambs on the doorway cell edges so players can't clip through the frame posts
-    const jambBoxes = [];
     for (const side of [-1, 1]) {
-      const lx0 = side > 0 ? (HALF - JAMB_THICK) : -HALF;
-      const lx1 = side > 0 ? HALF : (-HALF + JAMB_THICK);
-      const rect = localToWorldRect(doorCell, door.axis, lx0, -HALF, lx1, HALF);
-      const box = worldRectToCellBox(doorCell, rect);
-      if (box) jambBoxes.push(box);
+      const lx0 = side > 0 ? HALF - JAMB_THICK : -HALF;
+      const lx1 = side > 0 ? HALF : -HALF + JAMB_THICK;
+      const box = worldRectToCellBox(doorCell, localToWorldRect(doorCell, door.axis, lx0, -HALF, lx1, HALF));
+      if (box) (doorCell.solidBoxes ??= []).push(box);
     }
-    if (jambBoxes.length) {
-      doorCell.solidBoxes ??= [];
-      for (const box of jambBoxes) doorCell.solidBoxes.push(box);
-    }
-
-    // Register the open door leaf as a thin slab where it rests inside targetCell
     if (plan.kind === 'swing' && plan.hasLeaf && plan.targetCell && plan.leafBox) {
-      plan.targetCell.solidBoxes ??= [];
-      plan.targetCell.solidBoxes.push(plan.leafBox);
+      (plan.targetCell.solidBoxes ??= []).push(plan.leafBox);
     }
   }
 }
+
+export { axisBasis as doorAxisBasis };

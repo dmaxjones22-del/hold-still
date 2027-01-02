@@ -133,7 +133,7 @@ export class Dresser {
       const style = styles[d.type] ?? fallback;
       if (!style) continue;
       const plan = this.doorPlans.get(`${d.row},${d.col}`) ?? null;
-      if (plan && style.leaf && plan.kind === 'swing') plan.hasLeaf = true;
+      if (plan && style.leaf && plan.kind === 'swing') plan.leafMaterial = style.leaf;
       doorway(this.kit, d.row, d.col, d.axis, { frame: C.dark, ...style, plan, height: Math.min(2.4, this.at(d.row, d.col).top - this.at(d.row, d.col).y) });
     }
   }

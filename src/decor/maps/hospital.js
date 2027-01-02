@@ -28,13 +28,13 @@ export function dressHospital(D, scene) {
   for (const d of map.doors) {
     const colour = frames[d.type] ?? C.dark, door = kit.cell(d.row, d.col, d.axis === 'ns' ? 0 : Math.PI / 2);
     for (const z of [-0.98, 0.98]) { for (const x of [-0.94, 0.94]) door.box(0.12, 2.4, 0.16, colour, x, 0, z); door.box(2, 0.12, 0.16, colour, 0, 2.28, z); }
-    if (d.type === 'morgue' || d.type === 'laundry' || d.type === 'kitchen') for (let x = -0.8; x <= 0.8; x += 0.2) door.box(0.18, D.R(1.6, 2.1), 0.02, glass(0xaec2b8, 0.42), x, 0.25, D.R(-0.05, 0.05)); // strip curtain
-    else if (d.type !== 'courtyard' && d.type !== 'stairs') {
-      const plan = D.doorPlans.get(`${d.row},${d.col}`);
-      if (plan?.kind === 'swing') {
-        plan.hasLeaf = true;
-        door.box(0.06, 2.15, 1.42, paint(0x8b9484), plan.hingeSide * 0.91, 0, plan.swingSide * (0.96 + 0.71));
-      }
+    if (d.type === 'morgue' || d.type === 'laundry' || d.type === 'kitchen') for (let x = -0.8; x <= 0.8; x += 0.2) {
+      const h = D.R(1.6, 2.1), z = D.R(-0.05, 0.05);
+      if (D.doorPlans.get(d.row + ',' + d.col)?.kind !== 'swing') door.box(0.18, h, 0.02, glass(0xaec2b8, 0.42), x, 0.25, z); // strip curtain
+    }
+    else {
+      const plan = D.doorPlans.get(d.row + ',' + d.col);
+      if (plan?.kind === 'swing') plan.leafMaterial = paint(0x8b9484);
     }
   }
   const lit = map.doors.filter((d) => d.face);
