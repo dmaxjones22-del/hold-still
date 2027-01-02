@@ -277,26 +277,10 @@ export class CoopSession {
     });
   }
 
-  /**
-   * Waits for the teammates' cosmetics and compiles the scene's shaders while the loading screen is still up,
-   * so neither happens in the middle of the round.
-   */
+  /** Waits for the teammates' cosmetics while the loading screen is still up. */
   async prepareRemotes() {
     const looks = [...this.remotes.values()].map((remote) => remote._lookPromise).filter(Boolean);
     await Promise.allSettled(looks);
-    const { renderer, post, scene, camera } = this.game;
-    if (!renderer || !this.remotes.size) return;
-    const unfold = this.game.world?.foldStoreys?.(scene, camera);
-    try {
-      if (post?.target) renderer.setRenderTarget(post.target);
-      renderer.compile(scene, camera);
-      // One offscreen render into the post target uploads newly attached cosmetic textures while the loader is still up.
-      if (post?.target) renderer.render(scene, camera);
-    } catch { /* compiling early is only an optimisation */ }
-    finally {
-      if (post?.target) renderer.setRenderTarget(null);
-      unfold?.();
-    }
   }
 
   _closeRoom(reason) {
