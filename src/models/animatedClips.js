@@ -67,8 +67,27 @@ function snared(threat) {
   return null;
 }
 
-function frenzy(threat) {
-  if ((threat.frenzyFor ?? 0) > 0) return { name: RUN, speed: 1.5 };
+const FRENZY_CLIP = {
+  still: 'Rush',
+  moth: 'Fly',
+  anesthetist: 'Stalk',
+  puppeteer: 'Dragged',
+  hunger: 'Hungry',
+  hostess: 'Stalk',
+  hush: 'Drift fast',
+  shadow: 'Hunt',
+  swarm: 'Drift',
+  rot: 'Sway',
+};
+
+const NO_STUN_IDLE = {
+  anesthetist: IDLE,
+  hunger: IDLE,
+  rot: 'Sway',
+};
+
+function frenzy(threat, kind) {
+  if ((threat.frenzyFor ?? 0) > 0) return { name: FRENZY_CLIP[kind] ?? RUN, speed: 1.5 };
   return null;
 }
 
@@ -115,12 +134,13 @@ function resolveBasicClip(kind, threat) {
   const st = threat.state;
   const speed = threat.speed ?? 0;
   if (threat._playKill) return { name: attack, once: true };
-  if ((threat.frenzyFor ?? 0) > 0) return { name: run, speed: 1.5 };
+  const effectiveRun = kind === 'llorona' && !threat.angry ? 'Drift' : run;
+  if ((threat.frenzyFor ?? 0) > 0) return { name: effectiveRun, speed: 1.5 };
   if (st === 'stunned' || (threat.snareHold ?? 0) > 0) {
     if (kind === 'lantern') return { name: 'Flinch Light', once: true };
     if (kind === 'twins') return { name: 'Crawl', speed: 0.3 };
     if (threat.model?.actions?.Stun) return { name: 'Stun' };
-    return { name: IDLE, speed: 0.35 };
+    return { name: idle, speed: 0.35 };
   }
   switch (kind) {
     case 'wraith':
@@ -203,9 +223,9 @@ function resolveBasicClip(kind, threat) {
       break;
     case 'llorona':
       if (st === 'pleased') return { name: 'Pleased' };
-      if (threat.angry || st === 'rush' || st === 'angry') return speed > 0.4 ? { name: 'Rush' } : { name: 'Angry idle' };
+      if (threat.angry || st === 'rush' || st === 'angry') return speed > 0.4 ? { name: threat.angry ? 'Rush' : 'Drift' } : { name: threat.angry ? 'Angry idle' : 'Weeping idle' };
       if (st === 'weep') return speed > 0.2 ? { name: 'Drift' } : { name: 'Weeping idle' };
-      break;
+      return speed > 0.2 ? { name: 'Drift' } : { name: 'Weeping idle' };
     case 'kuchisake':
       if (st === 'ask') return { name: 'Asks her question', once: true };
       if (st === 'reveal') return { name: 'Reveal', once: true };
@@ -253,8 +273,16 @@ export function resolveAnimatedMonsterClip(kind, threat) {
     return { name: threat._killClipName, once: true, speed: 1 };
   }
   if (BASIC_SETS[look]) return resolveBasicClip(look, threat);
-  const stun = stunned(threat) ?? snared(threat) ?? frenzy(threat);
-  if (stun) return stun;
+  if (look === 'rot') {
+    if (threat.state === 'attack' || threat.state === 'grab') return { name: 'Grab' };
+    if (threat.state === 'rise') return { name: 'Rise', once: true };
+    if (threat.state === 'retract') return { name: 'Retract', once: true };
+    return { name: 'Sway' };
+  }
+  const stun = stunned(threat) ?? snared(threat);
+  if (stun) return NO_STUN_IDLE[look] ? { name: NO_STUN_IDLE[look], speed: 0.35 } : stun;
+  const fr = frenzy(threat, look);
+  if (fr) return fr;
 
   const st = threat.state;
 
@@ -331,10 +359,9 @@ export function resolveAnimatedMonsterClip(kind, threat) {
       if (threat.model?.grin > 0.5 || st === 'stalk') return { name: 'Staring' };
       return move(threat);
     case 'collector':
-      if (st === 'snatch') return { name: 'Snatch' };
+      if (st === 'snatch' || st === 'attack') return { name: 'Snatch' };
       if (st === 'stash') return { name: 'Stash in sack' };
       if (st === 'watch' || st === 'listen') return { name: NOTICE };
-      if (st === 'attack') return { name: ATTACK };
       return move(threat);
     case 'puppeteer':
       if (st === 'grab' || st === 'snatch') return { name: 'Grab (not a kill)' };
@@ -352,10 +379,12 @@ export function resolveAnimatedMonsterClip(kind, threat) {
       if (st === 'attack' || st === 'charge') return { name: ATTACK };
       return move(threat);
     case 'tenant':
-    case 'warden':
       if (threat._playLock) return { name: 'Lock a locker', once: true };
       if (st === 'attack' || st === 'ambush') return { name: ATTACK };
       return move(threat);
+    case 'warden':
+      if (threat._playLock) return { name: 'Lock Door', once: true };
+      return move(threat, IDLE, WALK, WALK);
     case 'hostess':
       if (st === 'resetting') return { name: 'Reset' };
       if (st === 'interrupt') return { name: 'Interrupted' };
@@ -428,9 +457,9 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   if (remote.asleep) return { name: 'Hold still' };
   if (remote.holdingBreath) return { name: 'Hold still' };
   const holdingTorch = remote.selected === (remote.inventory?.length ?? 3);
-  const crouch = (remote.eye ?? 1.65) < 1.2;
+  const crouch = remote.crouching === true || (remote.eye ?? 1.65) < 1.2;
   if (crouch) {
-    if (spd > 0.5) return { name: 'Crouch walk', speed: Math.min(1.8, spd / 2) };
+    if (spd > 0.25) return { name: 'Crouch walk', speed: Math.min(1.8, spd / 1.4) };
     return { name: 'Crouch' };
   }
   // Survivor bodies have Run as the sprint gait; there is no separate Sprint clip.

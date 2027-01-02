@@ -50,7 +50,7 @@ import { identifyGuess, applyWrongIdentifyPenalty, tickUnknownMode } from '../un
 import { revealUnknownLoot } from '../unknownLoot.js';
 import { resolveAnimatedSurvivorClip } from '../models/animatedClips.js';
 import {
-  clipDurationOf, killClipShouldRestart, reviveTargetsFromPlayers, survivorClipCatalog, tickClipClock, writeClipState,
+  clipDurationOf, dequantiseClipTime, killClipShouldRestart, reviveTargetsFromPlayers, survivorClipCatalog, tickClipClock, writeClipState,
 } from './animSync.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -480,7 +480,8 @@ export class CoopSession {
         dead: this.dead,
         escaped: this.escaped,
         sliding: player.slideFor > 0,
-        sprinting: !!player.sprinting || Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 3.8 || player.adrenaline > 0,
+        crouching: player.crouching === true,
+        sprinting: !player.crouching && (!!player.sprinting || Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 3.8 || player.adrenaline > 0),
         reviving: reviving(this.playerId),
         helped: this.helped === true,
         checkpointWake: this._checkpointWake?.has(this.playerId) === true,
@@ -499,6 +500,7 @@ export class CoopSession {
         dead: remote.dead,
         escaped: remote.escaped,
         sliding: remote.sliding,
+        crouching: remote.crouching === true,
         sprinting: remote.sprinting,
         ack: remote.ack,
         reviving: reviving(remote.id),
@@ -529,6 +531,7 @@ export class CoopSession {
     const speed = Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0);
     return {
       sliding: player.slideFor > 0,
+      crouching: player.crouching === true,
       downed: this.downed,
       dead: this.dead,
       reviveProgress: this.reviveProgress,
@@ -536,8 +539,10 @@ export class CoopSession {
       hidden: !!player.locker,
       holdingBreath: !!player.holdingBreath,
       eye: player.eye,
+      selected: player.inventory?.selected,
+      inventory: player.inventory?.slots,
       moveSpeed: speed,
-      sprinting: !!player.sprinting || speed > 3.8 || player.adrenaline > 0,
+      sprinting: !player.crouching && (!!player.sprinting || speed > 3.8 || player.adrenaline > 0),
       x: player.x,
       z: player.z,
     };
@@ -841,8 +846,10 @@ export class CoopSession {
       monster._netClipI = state.clipI;
       monster._netClipT = state.clipT ?? 0;
       monster._netClipO = state.clipO ?? 0;
+      monster._netClipSec = dequantiseClipTime(monster._netClipT);
     } else {
       monster._netClipI = undefined;
+      monster._netClipSec = undefined;
     }
     const killSeqChanged = Number.isInteger(state.killN) && state.killN !== monster._killSeq;
     if (!Number.isInteger(state.killI) || state.killI < 0) {
@@ -2312,7 +2319,8 @@ export class CoopSession {
       stamina: round(player.stamina),
       battery: round(player.battery),
       sliding: player.slideFor > 0,
-      sprinting: !!player.sprinting || Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 3.8 || player.adrenaline > 0,
+      crouching: player.crouching === true,
+      sprinting: !player.crouching && (!!player.sprinting || Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 3.8 || player.adrenaline > 0),
       holdingBreath: !!player.holdingBreath,
       selected: player.inventory.selected,
       revivingId: this.reviveTarget?.id ?? null,

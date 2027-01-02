@@ -74,6 +74,8 @@ export class RiggedBody {
     this._playerCamera = inst.root.userData._playerCamera ?? null;
     this._current = null;
     this._onceClip = null;
+    this._requestedClipName = null;
+    this._faceOffset = 0;
     this.phase = 0;
     this.time = 0;
     this.current = { speed: 0, reach: 0, jaw: 0, stunned: 0, crouch: 0, listen: 0 };
@@ -135,6 +137,7 @@ export class RiggedBody {
     const prev = this._current;
     if (!restart && prev === action && this._current) {
       action.timeScale = speed;
+      this._requestedClipName = name;
       return;
     }
     action.reset();
@@ -152,6 +155,7 @@ export class RiggedBody {
     action.play();
     this._current = action;
     this._lastClipName = action.getClip()?.name ?? name;
+    this._requestedClipName = name;
     this._onceClip = once ? name : null;
   }
 
@@ -179,17 +183,25 @@ export class RiggedBody {
   }
 
   alignFace(height, blend = 1) {
-    const { position } = this.root;
-    const target = height === null ? 0 : position.y + height - this.facePosition().y;
-    position.y = THREE.MathUtils.lerp(position.y, target, blend);
+    // Keep monsters standing on the floor: never sink root.position.y below its floor base,
+    // and never clobber world Y on non-monsterLift threats (wildcards/extraMains).
+    if (height === null) {
+      this._faceOffset = THREE.MathUtils.lerp(this._faceOffset ?? 0, 0, blend);
+      return;
+    }
+    const delta = height - this.facePosition().y;
+    // Only allow slight upward alignment; never sink feet underground.
+    const target = Math.max(0, Math.min(0.35, (this._faceOffset ?? 0) + delta));
+    this._faceOffset = THREE.MathUtils.lerp(this._faceOffset ?? 0, target, blend);
   }
 
   leaveKillClip() {
     this._onceClip = null;
     this._lastClipName = null;
+    this._requestedClipName = null;
   }
 
-  applyNetworkClip(threat) {
+  applyNetworkClip(threat, dt = 0) {
     if (!threat || !Number.isInteger(threat._netClipI)) return false;
     const name = clipNameOf(threatClipCatalog(this), threat._netClipI);
     if (!name) return false;
@@ -197,13 +209,18 @@ export class RiggedBody {
     if (this._lastClipName !== name) {
       this.playClip(name, { once, speed: 1, restart: true });
     }
-    applyActionTime(this._current, dequantiseClipTime(threat._netClipT ?? 0), { loop: !once, baseRate: 1 });
+    if (!Number.isFinite(threat._netClipSec)) {
+      threat._netClipSec = dequantiseClipTime(threat._netClipT ?? 0);
+    } else if (!once && dt > 0) {
+      threat._netClipSec += dt;
+    }
+    applyActionTime(this._current, threat._netClipSec, { loop: !once, baseRate: 1 });
     return true;
   }
 
-  syncAnimation(threat, pose = {}) {
+  syncAnimation(threat, pose = {}, dt = 0) {
     if (!threat) return;
-    if (this.applyNetworkClip(threat)) return;
+    if (this.applyNetworkClip(threat, dt)) return;
     // Stay on the kill even after LoopOnce stops running. Otherwise the next
     // resolve + playClip restarts the clip from 0 and killClipFinished never trips.
     if (threat._playKill && threat._killClipName) return;
@@ -215,9 +232,8 @@ export class RiggedBody {
     if ([ 'stunned', 'snared', 'frenzy', 'Stunned' ].includes(clip.name)) {
       this._onceClip = null;
     }
-    if (this._lastClipName !== clip.name) {
-      this._lastClipName = clip.name;
-      this.playClip(clip.name, { once: clip.once, speed: clip.speed ?? 1, mirror });
+    if (this._lastClipName !== clip.name && this._requestedClipName !== clip.name) {
+      this.playClip(clip.name, { once: clip.once, speed: clip.speed ?? 1, mirror, restart: false });
       if (clip.once && clip.name === 'reveal_shriek') threat._playReveal = false;
       if (clip.once && clip.name === 'lock') threat._playLock = false;
       if (clip.once && clip.name === 'overload') threat._playOverload = false;
@@ -237,22 +253,23 @@ export class RiggedBody {
 
   update(dt, pose = {}) {
     const threat = pose.threat ?? this._animThreat;
-    if (threat) this.syncAnimation(threat, pose);
+    if (threat) this.syncAnimation(threat, pose, dt);
     this.blend(dt, pose);
     this.mixer?.update(dt);
 
-    const { speed, stunned, listen, crouch, reach } = this.current;
+    const { speed, stunned, listen } = this.current;
     const stride = Math.min(1, speed / 2.5);
     const swing = Math.sin(this.phase);
     if (this.hover) {
       const base = templateFaceY(this.assetKey) * 0.55;
       this.rig.position.y = base + Math.sin(this.time * 3) * 0.06;
     } else if (this.crawler) {
+      this.rig.position.y = 0;
       this.rig.rotation.y = this.headTwist * 0.35;
     } else {
       const frozen = this.frozen ?? 0;
-      const bob = Math.abs(swing) * 0.04 * stride * (1 - frozen * 0.85);
-      this.rig.position.y = -bob - reach * 0.06 - crouch * 0.1;
+      const bob = this.usesAnimated ? 0 : Math.abs(swing) * 0.03 * stride * (1 - frozen * 0.85);
+      this.rig.position.y = bob + (this._faceOffset ?? 0);
       this.rig.rotation.x = (stunned * 0.15 + listen * 0.05);
     }
     if (this._mirror && this._mirror < 0) this.rig.scale.x = -1;
@@ -270,9 +287,22 @@ export class RiggedBody {
       this.root.updateMatrixWorld(true);
       const floorY = this.root.getWorldPosition(_boneY).y;
       clampGoreAboveFloor(this.mesh, floorY + 0.02);
-      // Stage 3's planted feet still drop through the floor on idle, sprint, and perch.
-      const threat = pose.threat ?? this._animThreat;
-      if (this.assetKey === 'wendigo-stage-3' && !threat?._playKill) {
+      // Keep grounded monsters' feet on or above the floor (handles GLB foot offsets and clip dips).
+      const skipFloorClamp = this.hover
+        || threat?._playKill
+        || (this.crawler && threat?.surface === 'ceiling')
+        || this.assetKey === 'rot'
+        || this.assetKey === 'gashadokuro'
+        || this.assetKey === 'krasue'
+        || this.assetKey === 'moth'
+        || this.assetKey === 'wraith'
+        || this.assetKey === 'banshee'
+        || this.assetKey === 'hush'
+        || this.assetKey === 'swarm'
+        || this.assetKey === 'hungryghost'
+        || this.assetKey === 'llorona'
+        || this.assetKey === 'llorona-angry';
+      if (!skipFloorClamp) {
         const min = bodyMinY(this.mesh);
         if (Number.isFinite(min) && min < floorY) {
           this.rig.position.y += floorY - min;
