@@ -492,6 +492,8 @@ test('co-op: host sends only changed door states, guest applies deltas and keyfr
   guest.isHost = false;
   guest.active = true;
   guest._request = (action, data) => { request = { action, data }; };
+  guest.game.world.items = [];
+  guest.game.level = guestDoors.level;
   assert.equal(guest.interceptInteract(guestDoors.doors[0]), true);
   assert.equal(request.data.what, 'roomDoor');
   assert.equal(hostDoors.doors[0].closed, false);
