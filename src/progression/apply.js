@@ -12,6 +12,8 @@ import { clearGauntletLevel, markGauntletCheckpoint, persistableGauntletSave } f
 import { isFreePlayRun } from '../playFlow.js';
 import { grantGauntletNightRewards } from '../gauntlet/rewards.js';
 import { grantCampaignCompletion } from '../campaign/rewards.js';
+import { DAILY_REWARDS, utcDateKey } from '../daily/day.js';
+import { dailyAttemptForToday } from '../daily/attempt.js';
 
 export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   const summary = buildRunSummary(game, {
@@ -38,6 +40,9 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   }
 
   const skipChallengeRewards = freePlay || !!(game?.gauntletRun || game?.weekly);
+  const dailyDate = game?.dailyPlan?.date || utcDateKey();
+  const dailyAttempt = game?.daily ? dailyAttemptForToday(profile.dailyAttempt, dailyDate) : null;
+  const dailyScored = !!(game?.daily && dailyAttempt && !dailyAttempt.scored);
   if (!freePlay && game?.gauntletRun) {
     const players = game.coop?.roster?.length || game.gauntletRun.players || 1;
     const board = game.gauntletRun.board || boardForPlayers(players);
@@ -102,6 +107,38 @@ export function applyRunRewards(store, game, result, { coopPlayerId } = {}) {
   }
 
   const payout = computePayout(summary);
+  if (game?.daily) {
+    summary.daily = {
+      date: dailyDate,
+      scored: dailyScored,
+      practice: !dailyScored,
+    };
+    if (dailyScored) {
+      payout.lines.push({
+        key: 'daily',
+        label: 'Daily run',
+        xp: DAILY_REWARDS.scored.xp,
+        marks: DAILY_REWARDS.scored.marks,
+      });
+      payout.xp += DAILY_REWARDS.scored.xp;
+      payout.marks += DAILY_REWARDS.scored.marks;
+      if (summary.escaped) {
+        payout.lines.push({
+          key: 'dailyEscape',
+          label: 'Daily escape',
+          xp: DAILY_REWARDS.escaped.xp,
+          marks: DAILY_REWARDS.escaped.marks,
+        });
+        payout.xp += DAILY_REWARDS.escaped.xp;
+        payout.marks += DAILY_REWARDS.escaped.marks;
+      }
+    }
+    store.saveDailyAttempt({
+      date: dailyDate,
+      scored: true,
+      practice: dailyScored ? (dailyAttempt?.practice || 0) : (dailyAttempt?.practice || 0) + 1,
+    });
+  }
   if (!freePlay && isCleanEscape(game, summary.escaped, result)) {
     const awarded = applyCleanEscapes(store.stored(), matchThreatKinds(game));
     const d = store.stored();

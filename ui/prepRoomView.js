@@ -471,6 +471,8 @@ export function renderProfilePage(vm) {
     stat('Teammates revived', st.teammatesRevived ?? 0) + stat('Monsters stunned', st.monstersStunned ?? 0) +
     '</dl></section>' +
     '<section class="hpr-panel hpr-static">' + head('04', 'Owned charms', found.length + ' / ' + CHARMS.length) + '<div class="hpr-owned">' + charms + '</div></section>' +
+    '<section class="hpr-panel hpr-static">' + head('04c', 'Photos') + '<p class="hpr-note">Shots from the Evidence camera.</p>' +
+    '<button type="button" class="btn ghost" data-action="photos">Open gallery</button></section>' +
     '<section class="hpr-panel hpr-static">' + head('04b', 'Trophies') + '<div class="hpr-owned">' +
     Object.keys(TROPHY_DEFS).map((id) => {
       const p = trophyProgress(s, id);
