@@ -82,7 +82,9 @@ export class Walker {
    * and `loudness` is how loud it was. Sound-hunters override this with a chase.
    */
   hear(x, z, radius) {
-    if (this.banished || this.state === 'stunned' || this.distanceTo({ x, z }) > radius) return;
+    const otherFloor = this.level.storeys && this.level.storeyOf(x) !== this.level.storeyOf(this.x);
+    const distance = otherFloor && this.level.reach ? this.level.reach(this, { x, z }) : this.distanceTo({ x, z });
+    if (this.banished || this.state === 'stunned' || distance > radius) return;
     this.onNoise(this.level.blocksMovement(this.level.cellAt(x, z)) ? this.level.nearestFloor(x, z) : { x, z });
   }
 
@@ -143,18 +145,18 @@ export class Walker {
   /** Somewhere to wander: near the lure if there is one, otherwise away from the player early on. */
   wanderSpot(player, farAway = false) {
     const { floor } = this.level;
-    // Other storeys are far away on the plan, so a wander goal stays on this storey. Chases still cross by the stairs.
-    const here = floor.filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
-    const pool = here.length ? here : floor;
+    // Prey on another storey is a real place to walk to. The stairs are the way there.
+    const reach = (cell, place) => (this.level.reach ? this.level.reach(cell, place) : between(cell, place));
+    const prowled = this.level.prowl(player);
+    const pool = prowled.length ? prowled : floor;
     if (this.lure && !farAway) {
       const nearLure = pool.filter((cell) => between(cell, this.lure) < 9);
       return pick(nearLure.length ? nearLure : pool);
     }
     if (farAway) {
-      const distant = pool.filter((cell) => between(cell, player) > 20);
+      const distant = pool.filter((cell) => reach(cell, player) > 20);
       return pick(distant.length ? distant : pool);
     }
-    const prowled = this.level.prowl(player).filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x));
-    return pick(prowled.length ? prowled : pool);
+    return pick(pool);
   }
 }
