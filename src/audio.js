@@ -169,10 +169,20 @@ export class AudioEngine {
   }
 
   /** Transmission 0..1 from the listener's ear to a world point (direct / diffract / wall). */
-  occlusionAt({ x, z }) {
+  occlusionAt(at) {
     const { ear, _occlusionLevel: level } = this;
+    const x = at?.x, z = at?.z;
     if (!ear || !level || Math.hypot(ear.x - x, ear.z - z) < 1.2) {
       return { transmission: 1, path: 'direct' };
+    }
+    // The monster's voice asks every frame; reuse the last answer for up to 125 ms while neither end moved far.
+    if (at === this._voiceSource) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const c = this._voiceOcc;
+      if (c && now - c.at < 125 && Math.hypot(ear.x - c.ex, ear.z - c.ez) < 0.5 && Math.hypot(x - c.x, z - c.z) < 0.5) return c.value;
+      const value = soundOcclusion(level, ear.x, ear.z, x, z);
+      this._voiceOcc = { at: now, ex: ear.x, ez: ear.z, x, z, value };
+      return value;
     }
     return soundOcclusion(level, ear.x, ear.z, x, z);
   }
@@ -303,6 +313,7 @@ export class AudioEngine {
     ease(this.voice.positionZ, voiceAt.z);
     const excited = ['alert', 'hunt', 'chase', 'stunned'].includes(monster.state);
     const listening = ['listen', 'peek'].includes(monster.state);
+    this._voiceSource = monster;
     const voiceOcc = this.occlusionAt(monster);
     ease(this.voiceLevel.gain, monster.silent ? 0 : (excited ? 2.2 : listening ? 1.6 : 1) * this.reach(monster), 0.2);
     if (this.voiceMuffler) ease(this.voiceMuffler.frequency, occlusionLowpass(voiceOcc.transmission), 0.12);

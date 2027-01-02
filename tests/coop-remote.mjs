@@ -164,7 +164,6 @@ try {
 
   const plain = await openPage(`${LOCAL}/?debug&server=javascript:alert(1)`, COOP);
   await plain.click('[data-action="play"]');
-  await plain.click('[data-action="play"]');
   await plain.click('[data-action="freeplay"]');
   await plain.click('[data-action="create-room"]');
   check('local: the setting is ignored on localhost, and so is an unusable ?server=', await onScreen(plain, 'lobby') && await socket(plain) === `ws://127.0.0.1:${PORT}/ws`, await socket(plain));

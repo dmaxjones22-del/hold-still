@@ -192,7 +192,9 @@ export class World {
     });
     const own = new Set(this.storeys.map((storey) => storey.group));
     const fold = (object, deep) => {
-      if (own.has(object) || object === this.group || object.isLight || object === camera) return;
+      // Teammates' flashlights sit in the scene (a fixed pool), so they fold along with the bodies that hold them.
+      const pooled = object.name === 'remote-flashlight' || object.name === 'remote-flashlight-target';
+      if (own.has(object) || object === this.group || (object.isLight && !pooled) || object === camera) return;
       const { position } = object;
       if (!position.x && !position.z) {
         // Something that only holds other things; they have places of their own.

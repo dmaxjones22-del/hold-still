@@ -165,7 +165,36 @@ function alongHalls(level, ax, az, bx, bz, len) {
  * @param {string} [opts.pierceKind] monster kind — Hollow etc. hear better through barriers
  * @returns {{ transmission: number, path: 'direct'|'edge'|'diffract'|'wall' }}
  */
-export function soundOcclusion(level, ax, az, bx, bz, { pierceKind = null } = {}) {
+/**
+ * Recent answers by grid cell pair. Blocked paths can run portal searches and pathfinding, and the same pair is
+ * asked many times a second. Entries expire after OCCLUSION_CACHE_MS so opened doors and lockers are picked up.
+ */
+const occlusionCache = new WeakMap();
+const OCCLUSION_CACHE_MS = 250;
+const OCCLUSION_CACHE_MAX = 400;
+
+function cellKey(level, x, z) {
+  const cell = typeof level.cellAt === 'function' ? level.cellAt(x, z) : null;
+  return cell && Number.isInteger(cell.row) && Number.isInteger(cell.col) ? cell.row * 4096 + cell.col : null;
+}
+
+export function soundOcclusion(level, ax, az, bx, bz, opts = {}) {
+  if (!level?.canSee || typeof level.cellAt !== 'function') return computeSoundOcclusion(level, ax, az, bx, bz, opts);
+  const a = cellKey(level, ax, az), b = cellKey(level, bx, bz);
+  if (a == null || b == null) return computeSoundOcclusion(level, ax, az, bx, bz, opts);
+  let cache = occlusionCache.get(level);
+  if (!cache) occlusionCache.set(level, (cache = new Map()));
+  const key = a + '|' + b + '|' + (opts.pierceKind ?? '') + '|' + (level.exitOpen ? 1 : 0) + '|' + (level.barred ? 1 : 0) + '|' + (level.sealed ? 1 : 0);
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const hit = cache.get(key);
+  if (hit && now - hit.at < OCCLUSION_CACHE_MS) return { ...hit.value };
+  const value = computeSoundOcclusion(level, ax, az, bx, bz, opts);
+  if (cache.size >= OCCLUSION_CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(key, { at: now, value });
+  return { ...value };
+}
+
+function computeSoundOcclusion(level, ax, az, bx, bz, { pierceKind = null } = {}) {
   if (!level?.canSee) return { transmission: 1, path: 'direct' };
   if (level.canSee(ax, az, bx, bz)) return { transmission: 1, path: 'direct' };
   const floors = level.storeys ? Math.abs(level.storeyOf(ax) - level.storeyOf(bx)) : 0;

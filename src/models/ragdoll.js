@@ -28,12 +28,14 @@ export function findBone(root, name) {
   return root?.getObjectByName?.(name) ?? null;
 }
 
-export function sampleBoneWorld(root) {
+/** `bones` may be cached [[name, bone]] pairs from an earlier lookup; otherwise they are found by name. */
+export function sampleBoneWorld(root, bones = null) {
   const out = {};
   if (!root) return out;
   root.updateMatrixWorld(true);
-  for (const link of RAGDOLL_LINKS) {
-    const bone = findBone(root, link.name);
+  const pairs = bones ?? RAGDOLL_LINKS.map((link) => [link.name, findBone(root, link.name)]);
+  for (const [name, bone] of pairs) {
+    const link = { name };
     if (!bone) continue;
     bone.getWorldPosition(_wp);
     bone.getWorldQuaternion(_wq);

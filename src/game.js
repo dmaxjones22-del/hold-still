@@ -60,6 +60,7 @@ import { campaignUnion } from './campaign/progress.js';
 import { SignalBoard, aimPoint, isSignalKind, signalLabel } from './signals.js';
 import { DROP_REACH, DropBoard, canShareItem, dropPlace, nearestHandTarget, putSlot, takeSlot } from './share.js';
 import { MIC_MAX_RADIUS, MIC_REPORT_MS, MicMonitor, micNoiseRadius } from './micNoise.js';
+import { ensureRemoteLightPool } from './net/remoteLights.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const damp = (current, target, rate, dt) => lerp(current, target, 1 - Math.exp(-rate * dt));
@@ -93,6 +94,7 @@ export class Game {
   constructor({ audio, hud, onEnd }) {
     Object.assign(this, { audio, hud, onEnd });
     this.scene = new THREE.Scene();
+    ensureRemoteLightPool(this.scene);
     this.scene.background = new THREE.Color(DARKNESS);
     this.scene.fog = new THREE.FogExp2(DARKNESS, 0.055);
     this.camera = new THREE.PerspectiveCamera(74, 1, 0.05, 90);
@@ -384,6 +386,7 @@ export class Game {
     applyRunModelsLoaded(this);
     if (this.monster?.kind === 'hollow') this.monster.applyCampaignSoftening?.(this.campaignChapter);
     this.coop?.onRunStart();
+    await this.coop?.prepareRemotes?.();
     this.setMode('playing');
   }
 
