@@ -842,7 +842,7 @@ export class CoopSession {
     const { root } = monster.model;
     root.position.x = monster.x;
     root.position.z = monster.z;
-    if (monster.wildcard) root.position.y = this.game.level.heightAt(monster.x, monster.z);
+    if (monster.wildcard || monster.extraMain) root.position.y = this.game.level.heightAt(monster.x, monster.z);
     root.rotation.y = monster.heading;
     monster.model.update(dt, { threat: monster, jaw: 1, reach: 1 });
     const killTime = monster.model._current?.time ?? 0;

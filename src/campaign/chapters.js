@@ -16,7 +16,7 @@ const RAW = [
   {
     monster: 'moth', mission: 'keycard', mapId: 'garden',
     teaches: 'Use darkness as cover; your flashlight beam draws the Moth',
-    story: 'You find Nell\'s scarf beside a note: "If you see it, don\'t look away."',
+    story: 'You find Nell\'s scarf beside a note: "Kill the light. It comes to the beam."',
   },
   {
     monster: 'rot', mission: 'supply', mapId: 'lighthouse',
@@ -51,7 +51,7 @@ const RAW = [
   {
     monster: 'grinner', mission: 'getaway', mapId: 'subway', extraItem: 'mirror',
     teaches: 'Look straight at the threat at the edge of your vision',
-    story: "The relay gives Nell's location. Soon you hear your own footsteps behind you.",
+    story: "The relay gives Nell's location. A grin waits at the edge of the platform until you look.",
   },
   {
     monster: 'twins', mission: 'dawn', mapId: 'carnival',
@@ -72,7 +72,7 @@ const RAW = [
   {
     monster: 'lantern', mission: 'beacons', mapId: 'village',
     teaches: 'Keep to the light you can spare; it only sees you in the dark',
-    story: "Villagers' notes describe Nell lighting fires as the giant came over the ridge.",
+    story: "Villagers' notes describe Nell lighting fires so the dark could not find her.",
   },
   {
     monster: 'mimic', mission: 'rescue', mapId: 'school',
