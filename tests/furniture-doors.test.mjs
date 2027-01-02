@@ -194,7 +194,7 @@ test('doors: deterministic, no swing overlapping another doorway/stair/locker or
     }
   }
   assert.ok(totalDoors > 500, `Expected many doors checked, got ${totalDoors}`);
-  assert.ok(totalSwings > 400, `Expected swinging doors, got ${totalSwings} (arches: ${totalArches})`);
+  assert.ok(totalSwings > 300, `Expected swinging doors, got ${totalSwings} (arches: ${totalArches})`);
 });
 
 test('collision: walking into furniture, a closed door, or an open door leaf stops the player and monster', () => {
@@ -233,7 +233,7 @@ test('collision: walking into furniture, a closed door, or an open door leaf sto
   assert.equal(storeyLevel.canWalk(frontCell.x, frontCell.z, solidFurn.cell.x, solidFurn.cell.z, 0.25), false);
 
   // 3. Closed door blocks player, monster, sight, and sound occlusion
-  const swingDoor = [...doorPlans.values()].find((p) => p.kind === 'swing' && p.leafBox);
+  const swingDoor = [...doorPlans.values()].find((p) => p.kind === 'swing' && p.leafBox && p.angle === 90);
   assert.ok(swingDoor, 'Should have a swinging door');
   const dCell = swingDoor.doorCell;
   const sideA = swingDoor.targetCell;
@@ -283,4 +283,223 @@ test('collision: walking into furniture, a closed door, or an open door leaf sto
   const dotPastDoor = (stopped.x - dCell.x) * dirX + (stopped.z - dCell.z) * dirZ;
   assert.ok(dotPastDoor < -0.5, `Closed door must stop player before crossing (dot=${dotPastDoor})`);
   storeyLevel.setDoorClosed(dCell, false);
+});
+
+const { DoorControl } = await import('../src/furniture/doorControl.js');
+const { doorAxisBasis, CORRIDOR_TYPES } = await import('../src/furniture/doors.js');
+const { Walker } = await import('../src/monsters/common.js');
+
+test('interactive doors: every dead-end room has an inward door, archways elsewhere, and monsters push through, across all maps and seeds', () => {
+  let doorsTested = 0, walked = 0;
+  for (const id of MAP_IDS) for (const seed of SEEDS) {
+    const level = new Level(GENERATORS[id](seed));
+    const storeys = level.storeys ? level.storeys.map((s) => new Level(s.map)) : [level];
+    for (const l of storeys) {
+      const owner = roomOwnerMap(l);
+      const plans = planMapDoors(l);
+      const roomDoors = new Map();
+      for (const d of l.map?.doors ?? []) {
+        const c = l.at(d.row, d.col);
+        if (!c || c.phantom || c.char !== '+') continue;
+        const { zDir } = doorAxisBasis(d.axis);
+        for (const s of [-1, 1]) {
+          let n = l.at(d.row + zDir[0] * s, d.col + zDir[1] * s);
+          for (let k = 2; n?.char === '+' && !n.phantom && k <= 3; k++) {
+            const other = (l.map.doors ?? []).find((o) => o.row === n.row && o.col === n.col);
+            if (!other || other.axis !== d.axis) break;
+            n = l.at(d.row + zDir[0] * s * k, d.col + zDir[1] * s * k);
+          }
+          const room = n && !n.phantom ? owner.get(n) : null;
+          if (!room || room.type === '$hole' || CORRIDOR_TYPES.has(room.type)) continue;
+          if (!roomDoors.has(room)) roomDoors.set(room, new Set());
+          roomDoors.get(room).add(d.row + ',' + d.col);
+        }
+      }
+
+      const label = (d) => id + ' seed ' + seed + ' door ' + d.row + ',' + d.col;
+      const entries = [];
+      for (const p of plans.values()) {
+        const { zDir } = doorAxisBasis(p.door.axis);
+        const adjacentRooms = new Set();
+        for (const [room, exits] of roomDoors) {
+          if (exits.size !== 1) continue;
+          if (exits.has(p.door.row + ',' + p.door.col)) adjacentRooms.add(room);
+        }
+        if (adjacentRooms.size) {
+          assert.equal(p.kind, 'swing', label(p.door) + ': dead-end room needs a door');
+          assert.ok(adjacentRooms.has(p.room), label(p.door) + ': swings into the dead-end room');
+          assert.equal(owner.get(p.targetCell), p.room, label(p.door) + ': open leaf is inside the room');
+          const inward = (p.leafRect[0] + p.leafRect[2]) / 2 - p.doorCell.x;
+          const inwardZ = (p.leafRect[1] + p.leafRect[3]) / 2 - p.doorCell.z;
+          assert.ok((inward * zDir[1] + inwardZ * zDir[0]) * p.swingSide > 0, label(p.door) + ': leaf opens inwards');
+          if (!p.fallback && p.wallCell?.char === '#') {
+            const w = p.wallCell;
+            if (p.angle === 90) {
+              const { xDir } = doorAxisBasis(p.door.axis);
+              assert.equal(w, l.at(p.targetCell.row + xDir[0] * p.hingeSide, p.targetCell.col + xDir[1] * p.hingeSide));
+            } else {
+              assert.equal(Math.abs(w.row - p.door.row) + Math.abs(w.col - p.door.col), 1);
+              assert.equal(w.row + zDir[0] * p.swingSide, p.targetCell.row);
+              assert.equal(w.col + zDir[1] * p.swingSide, p.targetCell.col);
+            }
+          } else {
+            // Only unreachable floor holes or entrances hemmed in by fixed props need another arrangement.
+            assert.ok(!p.fallback && ['=', '%', '~', '^', 'v', '<', '>'].includes(p.wallCell?.char),
+              label(p.door) + ': door should rest against an inside wall, got ' + p.wallCell?.char);
+          }
+          p.hasLeaf = true;
+          entries.push({
+            plan: p, cell: p.doorCell, localCell: p.doorCell, localLevel: l,
+            colliders: p.leafBox ? [{ cell: p.targetCell, box: p.leafBox }] : [],
+          });
+        } else {
+          assert.equal(p.kind, 'arch', label(p.door) + ': non-dead-end doorway must be an archway');
+          assert.equal(p.hasLeaf, false);
+          assert.equal(p.leafRect, null);
+        }
+      }
+      for (const [room, exits] of roomDoors) {
+        if (exits.size === 1) {
+          const p = plans.get([...exits][0]);
+          assert.equal(p.kind, 'swing', id + ' seed ' + seed + ': ' + room.type + ' has one exit');
+        }
+      }
+
+      applyDoorColliders(l, plans);
+      const noises = [], sounds = [];
+      const control = new DoorControl(l, entries);
+      control.game = {
+        player: null,
+        audio: { roomDoor: (at, closed, forced) => sounds.push({ at, closed, forced }) },
+        makeNoise: (x, z, radius) => noises.push({ x, z, radius }),
+        threats: () => [],
+      };
+      assert.equal(control.closedList().length, 0, 'doors start open');
+
+      for (const door of control.doors) {
+        const p = door.plan, c = door.cell;
+        const { zDir } = doorAxisBasis(p.door.axis);
+        const inside = l.at(c.row + zDir[0] * p.swingSide, c.col + zDir[1] * p.swingSide);
+        const outside = l.at(c.row - zDir[0] * p.swingSide, c.col - zDir[1] * p.swingSide);
+        doorsTested++;
+        control.set(door, true, { silent: true });
+        assert.equal(l.blocksMovement(c), true);
+
+        if (!inside || !outside || inside.phantom || outside.phantom || l.blocksMovement(inside) || l.blocksMovement(outside) || outside.char === '+' || inside.char === '+') {
+          control.set(door, false, { silent: true, immediate: true });
+          continue;
+        }
+        const dx = Math.sign(inside.x - outside.x), dz = Math.sign(inside.z - outside.z);
+        const player = { x: outside.x, z: outside.z };
+        for (let i = 0; i < 40; i++) {
+          player.x += dx * 0.1; player.z += dz * 0.1;
+          l.collide(player, 0.32);
+        }
+        assert.ok((player.x - c.x) * dx + (player.z - c.z) * dz < -0.9, label(p.door) + ': closed door stops player');
+        assert.equal(l.canSee(outside.x, outside.z, inside.x, inside.z), false);
+
+        const monster = Object.assign(Object.create(Walker.prototype), {
+          level: l, x: outside.x, z: outside.z, path: [], repathIn: 0, heading: 0, speed: 0, pace: 0, stride: 0, anger: 0,
+        });
+        const before = noises.length;
+        control.beginMonsters();
+        const path = l.findPath(outside.x, outside.z, inside.x, inside.z);
+        assert.ok(path.includes(c) || l.canWalk(outside.x, outside.z, inside.x, inside.z, 0.25), label(p.door) + ': monster can plan through closed door');
+        for (let i = 0; i < 100; i++) {
+          l.doorThreat = monster;
+          control.pushDoors(monster);
+          monster.walkTo(inside, 2.5, 0.05);
+          l.doorThreat = null;
+          control.pushDoors(monster);
+          if ((monster.x - c.x) * dx + (monster.z - c.z) * dz > 1.2) break;
+        }
+        control.endMonsters();
+        assert.equal(door.closed, false, label(p.door) + ': monster opens closed door');
+        assert.ok((monster.x - c.x) * dx + (monster.z - c.z) * dz > 1, label(p.door) + ': monster gets through');
+        assert.equal(noises.length, before + 1, label(p.door) + ': monster makes noise');
+        assert.ok(sounds.at(-1)?.forced);
+        walked++;
+        control.reset();
+      }
+    }
+  }
+  assert.ok(doorsTested > 300, 'tested ' + doorsTested + ' doors');
+  assert.ok(walked > 250, 'walked through ' + walked + ' doors');
+});
+
+test('co-op: host sends only changed door states, guest applies deltas and keyframes', async () => {
+  const { CoopSession } = await import('../src/net/coop.js');
+  const level = new Level(GENERATORS.original(7));
+  const l = level.storeys ? new Level(level.storeys[0].map) : level;
+  const make = () => {
+    const lv = new Level(l.map);
+    const plans = [...planMapDoors(lv).values()].filter((p) => p.kind === 'swing');
+    return new DoorControl(lv, plans.map((p) => ({ plan: p, cell: p.doorCell })));
+  };
+  const hostDoors = make(), guestDoors = make();
+  assert.ok(hostDoors.doors.length >= 2);
+  const host = Object.create(CoopSession.prototype);
+  host.game = { world: { doors: hostDoors } };
+  host.buildSnapshot = () => ({});
+  const guest = Object.create(CoopSession.prototype);
+  guest.game = { world: { doors: guestDoors } };
+  guest._snapBase = null;
+  const send = () => {
+    const snap = JSON.parse(JSON.stringify(host.nextSnapshot()));
+    guest._mergeSnapshot(snap);
+    return snap;
+  };
+
+  let snap = send();
+  assert.equal(snap.kf, 1);
+  assert.equal(snap.doors, undefined);
+  snap = send();
+  assert.equal(snap.doorChanges, undefined);
+  assert.equal(snap.doors, undefined);
+
+  hostDoors.set(hostDoors.doors[0], true);
+  snap = send();
+  assert.deepEqual(snap.doorChanges, [[0, 1]]);
+  assert.equal(snap.doors, undefined);
+  assert.equal(guestDoors.doors[0].closed, true);
+  assert.equal(guestDoors.level.blocksMovement(guestDoors.doors[0].cell), true);
+
+  hostDoors.set(hostDoors.doors[1], true);
+  snap = send();
+  assert.deepEqual(snap.doorChanges, [[1, 1]]);
+  assert.deepEqual(guestDoors.closedList(), [0, 1]);
+
+  host._forceKeyframe = true;
+  snap = send();
+  assert.deepEqual(snap.doors, [0, 1]);
+
+  hostDoors.set(hostDoors.doors[0], false, { cause: 'monster' });
+  snap = send();
+  assert.deepEqual(snap.doorChanges, [[0, 2]]);
+  assert.deepEqual(guestDoors.closedList(), [1]);
+
+  hostDoors.reset();
+  host._forceKeyframe = true;
+  send();
+  assert.deepEqual(guestDoors.closedList(), []);
+
+  // Guest requests go to the host; the host checks distance before changing the door.
+  const door = hostDoors.doors[0];
+  const { zDir } = doorAxisBasis(door.plan.door.axis);
+  const p = door.plan;
+  const outside = hostDoors.level.at(door.cell.row - zDir[0] * p.swingSide, door.cell.col - zDir[1] * p.swingSide);
+  let request = null;
+  guest.isHost = false;
+  guest.active = true;
+  guest._request = (action, data) => { request = { action, data }; };
+  assert.equal(guest.interceptInteract(guestDoors.doors[0]), true);
+  assert.equal(request.data.what, 'roomDoor');
+  assert.equal(hostDoors.doors[0].closed, false);
+  host.game.level = hostDoors.level;
+  host._hostInteract({ at: { x: door.x + 20, z: door.z } }, request.data);
+  assert.equal(door.closed, false);
+  if (outside && !hostDoors.level.blocksMovement(outside)) {
+    host._hostInteract({ at: { x: outside.x, z: outside.z } }, request.data);
+    assert.equal(door.closed, true);
+  }
 });

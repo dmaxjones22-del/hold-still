@@ -16,6 +16,7 @@ export class DoorControl {
       openness: 1,
     }));
     for (const door of this.doors) {
+      door.control = this;
       door.cell.roomDoor = door;
       if (door.localCell) door.localCell.roomDoor = door;
       this.pose(door);
@@ -161,7 +162,7 @@ export class DoorControl {
       const dx = threat.x - cell.x, dz = threat.z - cell.z;
       const along = Math.abs(dx * zDir[1] + dz * zDir[0]);
       const across = Math.abs(dx * xDir[1] + dz * xDir[0]);
-      if (along < 1.05 && across < 1.15) {
+      if (along <= 1.35 && across < 1.0) {
         this.set(door, false, { cause: 'monster' });
         continue;
       }

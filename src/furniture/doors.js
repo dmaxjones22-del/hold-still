@@ -154,7 +154,7 @@ export function planMapDoors(level) {
     });
     const edge = graph.edges.get(key);
     if (!edge) { arch(); continue; }
-    const ends = edge.sides.filter((s) => s.room && !CORRIDOR_TYPES.has(s.room.type) && graph.rooms.get(s.room)?.length === 1);
+    const ends = edge.sides.filter((s) => s.room && s.room.type !== '$hole' && !CORRIDOR_TYPES.has(s.room.type) && graph.rooms.get(s.room)?.length === 1);
     if (!ends.length) { arch(); continue; }
 
     const { xDir, zDir } = axisBasis(d.axis);
