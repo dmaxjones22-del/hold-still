@@ -176,7 +176,7 @@ check('wraith: snares do nothing, salt turns it back, a candle takes the hit', (
   putAt(other.monster, a);
   putAt(other.player, b);
   const candle = other.place('soulcandle', { x: a.x + (b.x - a.x) * 0.6, z: a.z + (b.z - a.z) * 0.6 });
-  other.step(4.5);
+  other.step(5.5); // The Wraith now has a longer windup and flies more slowly.
   assert.deepEqual(other.caught, []);
   assert.ok(candle.elapsed > 1000 || !other.game.activeItems.active.includes(candle), 'the candle was snuffed');
 });
