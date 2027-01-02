@@ -128,7 +128,8 @@ export class Wendigo extends PartyWalker {
   animate(dt) {
     this.model.root.position.x = this.x;
     this.model.root.position.z = this.z;
-    this.model.root.position.y = this.perchY;
+    const baseY = (this.wildcard || this.extraMain) ? this.level.heightAt(this.x, this.z) : 0;
+    this.model.root.position.y = baseY + this.perchY;
     this.model.root.rotation.y = this.heading;
     this.model.update?.(dt, { threat: this, speed: this.speed, height: this.perchY });
   }

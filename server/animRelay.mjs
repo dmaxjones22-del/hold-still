@@ -51,6 +51,7 @@ export function cleanPose(pose) {
   const next = { ...pose };
   cleanClip(next);
   if ('sliding' in next) next.sliding = next.sliding === true;
+  if ('crouching' in next) next.crouching = next.crouching === true;
   if ('sprinting' in next) next.sprinting = next.sprinting === true;
   if ('holdingBreath' in next) next.holdingBreath = next.holdingBreath === true;
   if ('revivingId' in next) next.revivingId = Number.isInteger(next.revivingId) ? next.revivingId : null;
@@ -66,6 +67,7 @@ export function cleanSnapshot(state) {
       if (!isObject(player)) return player;
       const cleaned = cleanClip({ ...player });
       if ('sliding' in cleaned) cleaned.sliding = cleaned.sliding === true;
+      if ('crouching' in cleaned) cleaned.crouching = cleaned.crouching === true;
       if ('sprinting' in cleaned) cleaned.sprinting = cleaned.sprinting === true;
       cleanReviving(cleaned, ids);
       if ('helped' in cleaned) cleaned.helped = cleaned.helped === true;

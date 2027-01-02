@@ -65,9 +65,6 @@ export class GlbBody {
   }
 
   alignFace(height, blend = 1) {
-    const { position } = this.root;
-    const target = height === null ? 0 : position.y + height - this.facePosition().y;
-    position.y = lerp(position.y, target, blend);
     if (height === null) {
       this.rear = lerp(this.rear, 0, blend);
       return;
@@ -94,8 +91,8 @@ export class GlbBody {
       this.rig.rotation.z = Math.sin(ripple * 0.7) * 0.06 * stride;
     } else {
       const frozen = this.frozen ?? 0;
-      const bob = Math.abs(swing) * 0.04 * stride * (1 - frozen * 0.85);
-      this.rig.position.y = -bob - reach * 0.06 - crouch * 0.1;
+      const bob = Math.abs(swing) * 0.03 * stride * (1 - frozen * 0.85);
+      this.rig.position.y = bob;
       this.rig.rotation.x = (0.08 + reach * 0.35 + stunned * 0.25 + this.rear * 0.2) + twitch * 0.4;
       this.rig.rotation.z = swing * 0.06 * stride + twitch * 0.3;
       this.rig.rotation.y += this.headTwist * 0.25;

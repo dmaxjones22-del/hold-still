@@ -70,10 +70,11 @@ function playSurvivorClip(avatar, clip) {
   action.reset();
   action.setLoop(clip.once ? THREE.LoopOnce : THREE.LoopRepeat, clip.once ? 1 : Infinity);
   action.clampWhenFinished = !!clip.once;
-  action.fadeIn(CROSSFADE).play();
   action.timeScale = clip.speed ?? 1;
   if (clip.netTime != null) action.time = clip.netTime;
   if (prev && prev !== action) action.crossFadeFrom(prev, CROSSFADE, false);
+  else action.fadeIn(CROSSFADE);
+  action.play();
   avatar._current = action;
 }
 
@@ -98,13 +99,17 @@ function networkedSurvivorClip(remote) {
     const tend = reviveClipName({ reviveProgress: remote.reviveProgress }) ?? 'Use';
     if (name !== tend) return { name: tend, once: false, speed: 0.9 };
   }
-  if (!once && remote.sprinting && !remote.sliding && (name === 'Walk' || name === 'Idle')) {
+  const crouching = remote.crouching === true || (remote.eye ?? 1.65) < 1.2;
+  if (!once && crouching && !remote.sliding && !remote.downed && (name === 'Idle' || name === 'Walk' || name === 'Flashlight')) {
+    return { name: (remote.moveSpeed ?? 0) > 0.25 ? 'Crouch walk' : 'Crouch', once: false, speed: 1 };
+  }
+  if (!once && remote.sprinting && !remote.sliding && !crouching && (name === 'Walk' || name === 'Idle')) {
     return { name: 'Run', once: false, speed: 1 };
   }
   return {
     name,
     once,
-    netTime: dequantiseClipTime(remote.netClipT ?? 0),
+    netTime: Number.isFinite(remote._netClipSec) ? remote._netClipSec : dequantiseClipTime(remote.netClipT ?? 0),
     pairedPossessed: name.startsWith('Possessed '),
     pairedCoop: name.startsWith('Surv Gore') || name.startsWith('Coop '),
     loop: name === 'Possessed Idle' || name === 'Possessed Walk' || !!remote._pairedKillLoop,
@@ -366,6 +371,8 @@ export class GlbRemoteBody {
     this.variant = variantIndex;
     const inst = cloneInstance(key);
     this.mesh = inst.root;
+    // Survivor GLB faces +Z; RemotePlayer root faces -Z (camera yaw=0).
+    this.mesh.rotation.y = Math.PI;
     this.mixer = inst.mixer;
     this.actions = inst.actions ?? {};
     this._clipName = null;

@@ -12,6 +12,7 @@ import { jacketVariantIndex } from '../cosmetics.js';
 import { applySurvivorLook } from '../cosmeticView.js';
 import { borrowRemoteLight, releaseRemoteLight } from './remoteLights.js';
 import { POSE_HZ } from './protocol.js';
+import { dequantiseClipTime } from './animSync.js';
 import {
   createRagdoll, sampleBoneWorld, shouldStartRagdoll, stepRagdoll, RAGDOLL_LINKS,
 } from '../models/ragdoll.js';
@@ -135,11 +136,13 @@ export class RemotePlayer {
     this.travel = 0; // metres they may still move, which refills with time
     this.sliding = false;
     this.sprinting = false;
+    this.crouching = false;
     this.moveSpeed = 0;
     this.holdingBreath = false;
     this.netClipI = null;
     this.netClipT = 0;
     this.netClipO = 0;
+    this._netClipSec = null;
     this.secondWindLeft = 0;
     this.saltsSaveLeft = 1;
     this.medicRegenFor = 0;
@@ -238,6 +241,7 @@ export class RemotePlayer {
     this.escaped = !!state.escaped;
     this.sliding = !!state.sliding;
     this.sprinting = !!state.sprinting;
+    this.crouching = state.crouching === true || (state.eye ?? EYE_STANDING) < 1.2;
     this.reviveProgress = state.reviving?.p ?? 0;
     this.helped = state.helped === true;
     this.sleepiness = Number.isFinite(state.sleepiness) ? state.sleepiness : 0;
@@ -250,6 +254,7 @@ export class RemotePlayer {
       this.netClipI = state.clipI;
       this.netClipT = state.clipT ?? 0;
       this.netClipO = state.clipO ?? 0;
+      this._netClipSec = dequantiseClipTime(this.netClipT);
     }
     this.aimCamera();
   }
@@ -272,11 +277,13 @@ export class RemotePlayer {
     this.revivingId = Number.isInteger(pose.revivingId) ? pose.revivingId : null;
     this.sliding = pose.sliding === true;
     this.sprinting = pose.sprinting === true;
+    this.crouching = pose.crouching === true || this.eye < 1.2;
     this.holdingBreath = pose.holdingBreath === true;
     if (Number.isInteger(pose.clipI)) {
       this.netClipI = pose.clipI;
       this.netClipT = pose.clipT ?? 0;
       this.netClipO = pose.clipO ?? 0;
+      this._netClipSec = dequantiseClipTime(this.netClipT);
     }
     this.selected = Number.isInteger(pose.selected) ? number(pose.selected, 0, this.inventory.length, 0) : this.selected;
     const { what, index } = pose.holding ?? {};
@@ -363,6 +370,11 @@ export class RemotePlayer {
     if (!this.ragdoll) {
       this.root.rotation.y = killer?.heading ?? this.yaw;
       this.body.rotation.x = lying ? Math.PI / 2 : this.sliding ? 0.55 : 0;
+      // Paired kills share the killer's +Z heading; normal play aligns +Z survivor mesh to -Z camera yaw.
+      if (this.avatar?.mesh) this.avatar.mesh.rotation.y = killer ? 0 : Math.PI;
+    }
+    if (Number.isFinite(this._netClipSec) && this.netClipO !== 1) {
+      this._netClipSec += dt;
     }
 
     const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
