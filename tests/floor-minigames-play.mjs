@@ -391,7 +391,7 @@ async function coopPlay(browser, c, seenCoop) {
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 try {
   if (WHICH === 'solo' || WHICH === 'all') {
-    for (const c of CASES) {
+    for (const c of CASES.filter((c) => !ONLY || ONLY.split(',').includes(c.id))) {
       const { page, errors } = await startSolo(browser, c);
       const runs = await page.evaluate(() => window.holdStill.game.gates.runs.map((r) => r.id));
       check(`solo ${c.map} seed ${c.seed} has ${c.id}`, runs.includes(c.id), runs);
