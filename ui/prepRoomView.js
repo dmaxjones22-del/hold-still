@@ -4,7 +4,7 @@
  * Systems remain in src/cosmetics.js, src/prepRoom.js, src/cosmeticView.js and HoldStillUI.
  */
 import { PERKS, CHARMS, ico, esc, clock } from './catalog.js';
-import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, SLOT_NAMES as COS_SLOT_NAMES, cosmeticsForSlot, colorToHex, defaultColorForSlot, TROPHY_DEFS, unbrokenWinLevel } from '../src/cosmetics.js';
+import { COSMETIC_SLOTS, COSMETICS, COLOR_SLOTS, SLOT_NAMES as COS_SLOT_NAMES, cosmeticsForSlot, colorToHex, defaultColorForSlot, TROPHY_DEFS, unbrokenWinLevel, cleanEquippedCosmetics } from '../src/cosmetics.js';
 import { CHAIN_PLACES, cleanHungTrophies, ownedTrophyIds, trophyProgress } from '../src/trophies.js';
 import { CHALLENGE_LIST } from '../src/progression/challenges.js';
 import { SHOP_ITEMS, LEVEL_UNLOCKS, MAX_LEVEL, PERK_SLOT_UNLOCK_LEVELS } from '../src/progression/config.js';
@@ -440,6 +440,19 @@ export function renderCreditsBlock({ sourceUrl, logoHtml, markHtml }) {
 }
 
 
+function profileBadges(s) {
+  const badges = [];
+  for (const id of s.completedChapters ?? []) badges.push('Chapter ' + id + ' cleared');
+  if (s.gauntlet?.conqueror) badges.push('Gauntlet Conqueror');
+  const best = s.gauntlet?.bestDepth ?? {};
+  for (const board of ['solo', 'duo', 'squad']) {
+    if (best[board]) badges.push(board + ' best night ' + best[board]);
+  }
+  for (const id of s.weeklyBadges ?? []) badges.push(String(id).replaceAll('_', ' '));
+  for (const id of s.weeklyTrophies ?? []) badges.push(String(id).replaceAll('_', ' '));
+  return badges;
+}
+
 export function renderProfilePage(vm) {
   const signed = vm.signedIn;
   const s = vm.snap ?? {};
@@ -452,9 +465,17 @@ export function renderProfilePage(vm) {
   const { found, missing } = orderedCharms(ownedIds);
   const charms = found.map(c => '<span>' + glyph(c.id) + esc(c.name) + '</span>').join('') +
     Array.from({ length: missing }, () => '<span class="hpr-unknown-mini" aria-label="Unknown charm">' + glyph('unknown') + 'Unknown</span>').join('');
+  const badges = profileBadges(s);
+  const look = cleanEquippedCosmetics(s.equippedCosmetics);
+  const worn = COSMETIC_SLOTS.map((slot) => {
+    const spec = COSMETICS[look[slot]];
+    if (!spec) return '';
+    return '<span><b>' + esc(COS_SLOT_NAMES[slot] ?? slot) + '</b> ' + esc(spec.name) + '</span>';
+  }).join('');
+  const unlockedLooks = (s.unlockedCosmetics ?? []).length;
   const stat = (label, value) => '<div><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>';
   return loadStyles() + '<div class="content hpr-profile" data-hpr-profile>' +
-    '<div class="hpr-profile-head"><div><div class="eyebrow">Account</div><h2>Profile</h2></div><div class="hpr-top-end">' +
+    '<div class="hpr-profile-head"><div><div class="eyebrow title-kicker"><span></span> Survivor record</div><h2>Profile</h2></div><div class="hpr-top-end">' +
     btn('prep', 'Prep Room', 'ghost') + btn('back', 'Back', 'ghost') + '</div></div>' +
     '<div class="hpr-profile-grid"><div class="hpr-stack">' +
     '<section class="hpr-panel hpr-static">' + head('01', 'Survivor') +
@@ -463,24 +484,29 @@ export function renderProfilePage(vm) {
     campaignHonorHtml(s) +
     (s.xpToNext != null ? xpBar(s) : '<p class="hpr-note">' + esc(s.xp ?? 0) + ' XP</p>') +
     '<p class="hpr-note">' + esc(s.xp ?? 0) + ' total XP</p></section>' +
-    '<section class="hpr-panel hpr-static hpr-account">' + head('02', 'Account') + auth + '</section>' +
+    '<section class="hpr-panel hpr-static">' + head('02', 'Badges', badges.length ? String(badges.length) : '') +
+    (badges.length ? '<div class="hpr-owned hpr-badges">' + badges.map((b) => '<span>' + esc(b) + '</span>').join('') + '</div>'
+      : '<p class="hpr-note">No badges yet.</p>') + '</section>' +
+    '<section class="hpr-panel hpr-static">' + head('03', 'Cosmetics', unlockedLooks + ' unlocked') +
+    '<div class="hpr-owned hpr-cosmetics">' + worn + '</div></section>' +
+    '<section class="hpr-panel hpr-static hpr-account">' + head('04', 'Account') + auth + '</section>' +
     '</div><div class="hpr-stack">' +
-    '<section class="hpr-panel hpr-static">' + head('03', 'Lifetime stats') + '<dl class="hpr-stats">' +
+    '<section class="hpr-panel hpr-static">' + head('05', 'Lifetime stats') + '<dl class="hpr-stats">' +
     stat('Runs', st.runs ?? 0) + stat('Escapes', st.escapes ?? 0) + stat('Deaths', st.deaths ?? 0) +
     stat('Best escape', typeof st.bestEscapeSeconds === 'number' ? clock(st.bestEscapeSeconds) : '—') +
     stat('Teammates revived', st.teammatesRevived ?? 0) + stat('Monsters stunned', st.monstersStunned ?? 0) +
     '</dl></section>' +
-    '<section class="hpr-panel hpr-static">' + head('04', 'Owned charms', found.length + ' / ' + CHARMS.length) + '<div class="hpr-owned">' + charms + '</div></section>' +
-    '<section class="hpr-panel hpr-static">' + head('04c', 'Photos') + '<p class="hpr-note">Shots from the Evidence camera.</p>' +
-    '<button type="button" class="btn ghost" data-action="photos">Open gallery</button></section>' +
-    '<section class="hpr-panel hpr-static">' + head('04b', 'Trophies') + '<div class="hpr-owned">' +
+    '<section class="hpr-panel hpr-static">' + head('06', 'Owned charms', found.length + ' / ' + CHARMS.length) + '<div class="hpr-owned">' + charms + '</div></section>' +
+    '<section class="hpr-panel hpr-static">' + head('07', 'Trophies') + '<div class="hpr-owned">' +
     Object.keys(TROPHY_DEFS).map((id) => {
       const p = trophyProgress(s, id);
       return '<span>' + esc(TROPHY_DEFS[id].monster) + ' · Clean escapes: ' + p.n +
         (p.conquered ? ' (conquered)' : p.beaten ? ' (beaten)' : '') + '</span>';
     }).join('') + '</div></section>' +
-    '<section class="hpr-panel hpr-static">' + head('05', 'Challenge progress', (s.completedChallenges ?? []).length + ' / ' + CHALLENGE_LIST.length) +
+    '<section class="hpr-panel hpr-static">' + head('08', 'Challenge progress', (s.completedChallenges ?? []).length + ' / ' + CHALLENGE_LIST.length) +
     '<div class="hpr-challenge-grid">' + challengeRows(s) + '</div></section>' +
+    '<section class="hpr-panel hpr-static">' + head('09', 'Photos') + '<p class="hpr-note">Shots from the Evidence camera.</p>' +
+    '<button type="button" class="btn ghost" data-action="photos">Open gallery</button></section>' +
     '</div></div>' +
     '<section class="credits-content hpr-credits"><h3>Credits</h3>' + (vm.creditsHtml ?? '') + '</section></div>';
 }

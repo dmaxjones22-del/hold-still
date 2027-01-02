@@ -1508,7 +1508,8 @@ export class HoldStillUI {
     const s = this.hud.state;
     const coop = s.coop;
     return this.header(coop ? 'Co-op / Game still running' : 'Solo / Paused') +
-      '<div class="pause-main"><div class="eyebrow">' + (coop ? 'The world hasn’t stopped' : 'Everything is quiet. For now.') + '</div>' +
+      '<div class="menu-watch" aria-hidden="true"><span class="menu-watch-ring"></span><span class="menu-watch-iris"></span></div>' +
+      '<div class="pause-main"><div class="eyebrow title-kicker"><span></span> ' + (coop ? 'The world hasn’t stopped' : 'Everything is quiet. For now.') + '</div>' +
       '<h2>' + (coop ? 'Game menu' : 'Paused') + '</h2><p class="lede">' + (coop ? 'Your teammates are still down there.<br>Co-op does not pause.' : 'It’s waiting.') + '</p>' +
       '<div class="pause-actions">' +
       btn('resume',ico('play')+' Resume','primary large','data-autofocus') +
@@ -1525,7 +1526,7 @@ export class HoldStillUI {
   renderSettings() {
     const tab = TABS.find((t) => t.id === this.tab) ?? TABS[0];
     return this.header(this.returnTo === 'pause' && this.hud.state.coop ? 'Settings / Co-op still running' : 'Settings') +
-      '<div class="content settings-content-wrap"><div class="page-heading"><div><div class="eyebrow">Preferences</div><h2>Settings</h2></div>' +
+      '<div class="content settings-content-wrap"><div class="page-heading"><div><div class="eyebrow">Preferences</div><h2>Settings</h2><p class="lede small-lede">Display, audio, controls, gameplay, and accessibility.</p></div>' +
       '<div class="row">' + btn('howto', ico('book') + ' How to survive', 'ghost') + btn('back',ico('back')+' Back','ghost') + '</div></div>' +
       '<div class="settings-panel panel"><nav class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings categories">' +
       TABS.map((t) => '<button type="button" role="tab" id="hs-tab-' + t.id + '" aria-controls="hs-settings-panel" aria-selected="' + (t.id === tab.id) + '" tabindex="' + (t.id === tab.id ? '0' : '-1') + '" data-tab="' + t.id + '" class="' + (t.id === tab.id ? 'active' : '') + '">' + ico(t.icon) + '<span>' + t.label + '</span></button>').join('') +
