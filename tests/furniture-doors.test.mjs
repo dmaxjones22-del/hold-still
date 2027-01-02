@@ -14,6 +14,7 @@ const { CELL, Level, SIDES } = await import('../src/level.js');
 const { GENERATORS } = await import('../src/maps/gen/index.js');
 const { applyDoorColliders, isCorridorCell, planMapDoors, roomOwnerMap } = await import('../src/furniture/doors.js');
 const { planMapFurniture } = await import('../src/furniture/place.js');
+const { reservedGameplayCells, markReservedGameplay } = await import('../src/furniture/reserved.js');
 const { soundOcclusion } = await import('../src/occlusion.js');
 
 const catalog = JSON.parse(readFileSync(new URL('../assets/models/furniture/furniture.json', import.meta.url), 'utf8'));
@@ -45,6 +46,8 @@ test('furniture placement: wall-hugging, never in corridors/doorways/stairs/obje
       const map = GENERATORS[id](seed);
       const level = new Level(map);
       const storeys = level.storeys ? level.storeys.map((s) => new Level(s.map)) : [level];
+      const reserved = reservedGameplayCells(level);
+      storeys.forEach((sLevel, i) => markReservedGameplay(level, sLevel, i));
 
       for (const sLevel of storeys) {
         const owner = roomOwnerMap(sLevel);
@@ -68,6 +71,8 @@ test('furniture placement: wall-hugging, never in corridors/doorways/stairs/obje
           assert.ok(!isCorridorCell(sLevel, cell, owner), `${id} seed ${seed}: ${p.id} placed in corridor at (${p.row},${p.col})`);
           assert.ok(!seenCells.has(cell), `${id} seed ${seed}: duplicate furniture on (${p.row},${p.col})`);
           seenCells.add(cell);
+          const whole = level.storeys ? level.at(p.row, p.col + storeys.indexOf(sLevel) * level.map.stride) : cell;
+          assert.ok(!reserved.has(whole), `${id} seed ${seed}: ${p.id} placed on an objective, mini-game or spawn cell (${p.row},${p.col})`);
 
           // Must sit against a '#' wall and face away from it into open floor
           const [dr, dc] = p.wallDir;

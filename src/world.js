@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { bake } from './bake.js';
 import { CELL, Level, SIDES, WALL_HEIGHT } from './level.js';
 import { decorateMap } from './mapDecor.js';
+import { reservedGameplayCells } from './furniture/reserved.js';
 import { buildZonedShell } from './mapShell.js';
 import * as props from './props.js';
 import { addExtraItems } from './items.js';
@@ -125,7 +126,11 @@ export class World {
   // ---------------------------------------------------------------- storeys
 
   dressStoreys(scene) {
+    const reserved = reservedGameplayCells(this.level);
     for (const storey of this.storeys) {
+      const own = storey.world.level, offset = storey.index * this.level.map.stride;
+      own.reservedGameplay = [...reserved].filter((cell) => cell.col >= offset && cell.col < offset + own.cols).map((cell) => ({ row: cell.row, col: cell.col - offset }));
+      own.reservedGameplay.push(...[...(this.items ?? []), ...(this.containers ?? [])].map((spot) => this.level.cellAt(spot.x, spot.z)).filter((cell) => cell && cell.col >= offset && cell.col < offset + own.cols).map((cell) => ({ row: cell.row, col: cell.col - offset })));
       decorateMap(storey.world, scene);
       const { level } = storey.world;
       for (const cell of level.cells) {

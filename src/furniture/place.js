@@ -2,6 +2,7 @@
 // out of corridors/doorways/stairs/objectives, with flood-fill connectivity checks and collision.
 import { CELL, SIDES } from '../level.js';
 import { cloneFurniture, furnitureCatalog, furnitureReady } from './loader.js';
+import { reservedGameplayCells } from './reserved.js';
 import { isCorridorCell, planMapDoors, roomOwnerMap } from './doors.js';
 
 const ROOM_MODEL = {
@@ -243,7 +244,9 @@ export function planMapFurniture(level, catalog, options = {}) {
     if (plan.targetCell) excluded.add(plan.targetCell);
   }
   for (const locker of level.lockers ?? []) markRadius1(locker.front);
-  for (const station of level.map?.stations ?? []) markRadius1(level.at(station.row, station.col));
+  if (level.reservedGameplay) {
+    for (const spot of level.reservedGameplay) { const cell = level.at(spot.row, spot.col); if (cell) excluded.add(cell); }
+  } else for (const cell of reservedGameplayCells(level)) excluded.add(cell);
   for (const spot of options.existingSpots ?? []) {
     if (!spot) continue;
     const cell = spot.row !== undefined ? level.at(spot.row, spot.col) : level.cellAt(spot.x, spot.z);
