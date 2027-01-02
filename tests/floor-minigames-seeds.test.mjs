@@ -76,26 +76,19 @@ function solveWithRealApi(game, run) {
   } else if (id === 'chimes') {
     const bells = pieces().filter((t) => t.role === 'bell');
     assert.ok(bells.length >= 4, 'chimes needs >=4 bells');
-    // Solve by trial and error (without peeking at state.order) to verify a real player can deduce it.
+    // Learn the order from the bells that ring during the demonstration.
+    const center = level.at(...run.station.grid);
+    player.x = center.x; player.z = center.z;
     const known = [];
-    let tries = 0;
-    while (!run.solved && tries < 40) {
-      let found = false;
-      for (const bell of bells) {
-        if (known.includes(bell.slot)) continue;
-        tries++;
-        if (run.state.step === 0) {
-          for (const slot of known) gates.interact(bells.find((b) => b.slot === slot), player);
-        }
-        gates.interact(bell, player);
-        if (run.solved || run.state.step === known.length + 1) {
-          known.push(bell.slot);
-          found = true;
-          break;
-        }
-      }
-      assert.ok(found, 'chimes trial-and-error solver got stuck');
+    let last = run.state.ringSeq;
+    for (let i = 0; i < 300; i++) {
+      gates.update(1 / 30);
+      gates.poseFigures(1 / 30);
+      for (const { seq, index } of run.state.ringLog) if (seq > last) { known.push(index); last = seq; }
+      if (run.state.demo.play > 0 && !run.state.demo.playing) break;
     }
+    assert.equal(known.length, run.state.order.length, 'chimes demo plays every bell');
+    for (const slot of known) gates.interact(bells.find((bell) => bell.slot === slot), player);
   } else if (id === 'carryFlame') {
     const source = pieces().find((t) => t.role === 'source');
     const braziers = pieces().filter((t) => t.role === 'brazier');

@@ -313,11 +313,11 @@ export class CoopSession {
     this.net.connect();
   }
 
-  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet }) {
+  hostGame({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet, daily, dailyDate }) {
     this.localName = name;
     this.connect();
     this.net.send('hello', { name });
-    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet });
+    this.net.create({ name, map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter, unknown, gauntletParty, playMode, weekly, freePlay, difficulty, gauntlet, daily, dailyDate });
   }
 
   joinGame({ code, name }) {
@@ -1031,6 +1031,7 @@ export class CoopSession {
   interceptInteract(target) {
     if (!this.active || this.isHost || this.out) return false;
     if (!target || target.kind === 'exit') return false;
+    if (target.kind === 'minigame' && target.run?.id === 'chimes' && target.run.state.demo?.playing) return true;
     const { world, level } = this.game;
     const item = world.items.indexOf(target);
     if (item >= 0) this._request('interact', { what: 'item', index: item });

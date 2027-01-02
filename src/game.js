@@ -141,6 +141,9 @@ export class Game {
     this.weekly = false;
     this.playMode = '';
     this.freePlay = false;
+    this.daily = false;
+    this.dailyPlan = null;
+    this.pendingPhoto = false;
     this.handicap = handicapForPlayers(1);
     this.wildcardRevealed = false;
     this.banished = [];
@@ -287,6 +290,7 @@ export class Game {
     this.lootPhase = false;
     const seed = this.coop?.seed ?? null;
     this.runStats = createRunStats();
+    this.pendingPhoto = false;
     this.world.reset(seed);
     this.activeItems.reset();
     this.signals.reset();
@@ -1204,6 +1208,9 @@ export class Game {
       // Camera flash: host applies the photo for guests via reportUse (slot is not cleared).
       if (this.objectives.handleUse()) {
         this.heldView.use();
+        if (player.inventory.current === 'camera' && this.objectives.flashedAt === this.objectives.time) {
+          this.requestPhoto();
+        }
         if (player.inventory.current === 'camera' && coop?.active && !coop.isHost) {
           coop.reportUse(player.inventory.selected, 'camera');
         }
@@ -1218,6 +1225,11 @@ export class Game {
         }
       }
     }
+  }
+
+  /** Queue a frame grab after the next render. Evidence camera shots go to the gallery. */
+  requestPhoto() {
+    this.pendingPhoto = true;
   }
 
   /** Host or solo: anyone using anything, for whatever is woken by it. */

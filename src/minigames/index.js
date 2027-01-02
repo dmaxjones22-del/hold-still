@@ -1,6 +1,7 @@
 // Floor-gate mini games. Separate from the mission list. The host owns progress; guests copy the snapshot.
 import { fromFloor } from '../maps/gen/floors.js';
 import { GAMES } from './games.js';
+import { chimePrompt, presentChimes } from './chimes.js';
 
 export { GAMES };
 
@@ -228,7 +229,7 @@ export class FloorGates {
     if (target?.kind !== 'minigame') return undefined;
     const run = target.run;
     if (run.solved) return '';
-    if (target.role === 'bell') return '[E] Ring the bell';
+    if (target.role === 'bell') return chimePrompt(run, target.slot ?? target.index);
     if (target.role === 'digit') {
       const mark = run.state.marks[target.slot ?? target.index];
       return mark?.seen ? `Digit ${mark.digit}` : 'Something is written here';
@@ -298,6 +299,7 @@ export class FloorGates {
   }
 
   poseFigures(dt) {
+    presentChimes(this, dt);
     for (const run of this.runs) {
       if (!run.figure) continue;
       const end = run.station.lane.end, start = run.station.lane.start;
@@ -345,6 +347,8 @@ function slim(state) {
   const out = {};
   for (const [key, value] of Object.entries(state)) {
     if (key === 'props' || key === 'mesh') continue;
+    // Bell animation is derived locally on each peer from the shared ring counter.
+    if (key === 'rungAt' || key === 'ringing') continue;
     if (Array.isArray(value)) out[key] = value.map((item) => (item && typeof item === 'object' ? slim(item) : item));
     else if (value && typeof value === 'object') out[key] = slim(value);
     else out[key] = value;
