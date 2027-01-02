@@ -8,6 +8,13 @@ register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (name, context, next) => name === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(name, context);`,
 ));
 
+if (typeof globalThis.self === 'undefined') globalThis.self = globalThis;
+const { loadObjectiveModels } = await import('../src/minigames/objectiveModels.js');
+const warn = console.warn;
+console.warn = (...args) => { if (!String(args[0]).includes("Couldn't load texture blob")) warn(...args); };
+await loadObjectiveModels();
+console.warn = warn;
+
 const { Level } = await import('../src/level.js');
 const { GENERATORS } = await import('../src/maps/gen/index.js');
 const { fromFloor } = await import('../src/maps/gen/floors.js');
@@ -94,7 +101,7 @@ function listenToChimes(game, run) {
       elapsed += 1 / 30;
       time = elapsed;
       game.gates.poseFigures(1 / 30);
-      if (run.state.bells.some((b) => b.ringing && Math.abs(b.mesh.children[1].rotation.z) > 0.01)) swung = true;
+      if (run.state.bells.some((b) => b.ringing && Math.abs(b.mesh.userData?.nodes?.bell?.rotation.z ?? 0) > 0.01)) swung = true;
     } while (run.state.demo.playing && elapsed < 10);
   } finally {
     game.audio = oldAudio;

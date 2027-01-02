@@ -1,0 +1,1213 @@
+{
+ "version": 1,
+ "units": "metres",
+ "axes": "+Y up, +Z front. Origins differ per piece: see notes",
+ "modelCount": 14,
+ "totalTriangles": 3442,
+ "motion": "Same scheme as furniture.json: rotate/spin set rotation (rad), slide adds to position (m), scale sets scale, each on the given axis",
+ "toggles": "Hide nodes with visibleByDefault false on load. swapsWith names the node to hide when this one is shown",
+ "wallDigits": {
+  "files": [
+   "assets/models/objectives/wall_digits.png",
+   "assets/models/objectives/wall_digits_mask.png"
+  ],
+  "objective": "Wall Code",
+  "cell": "64 x 64 px, 3 x 3 grid, 192 x 192 px sheet; digits read left to right, top to bottom, 1 to 9",
+  "uv": "column c = (n-1) % 3, row r = floor((n-1)/3) counted from the top; u from c/3 to (c+1)/3, v from 1-(r+1)/3 to 1-r/3 (v up, texture.flipY = true as TextureLoader does by default)",
+  "size": "made for a decal about 0.5 x 0.5 m; alpha is 0, 205 or 255, so either alphaTest 0.5 or blending works",
+  "use": "wall_digits.png is red paint. wall_digits_mask.png is the same marks in white, to tint or make glow with material.color",
+  "filter": "nearest"
+ },
+ "models": [
+  {
+   "id": "crank_lift",
+   "file": "assets/models/objectives/crank_lift.glb",
+   "objective": "Crank Lift",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 377,
+   "triangleBudget": 450,
+   "sizeAskedFor": "about 1.1 m tall",
+   "measured": {
+    "size": [
+     0.439,
+     1.104,
+     0.395
+    ],
+    "min": [
+     -0.182,
+     -0.003,
+     -0.003
+    ],
+    "max": [
+     0.257,
+     1.101,
+     0.392
+    ]
+   },
+   "texture": {
+    "atlas": [
+     256,
+     128
+    ],
+    "texelsPerMetre": 110,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "dyeDefault": "#5d7470",
+   "movingNodes": [
+    {
+     "node": "drum",
+     "pivot": [
+      0.0,
+      0.79,
+      0.085
+     ],
+     "type": "spin",
+     "axis": "x",
+     "closed": 0,
+     "open": 1.2,
+     "exportedAt": 0,
+     "unit": "rad"
+    },
+    {
+     "node": "crank",
+     "pivot": [
+      0.0,
+      0.79,
+      0.165
+     ],
+     "type": "spin",
+     "axis": "z",
+     "closed": 0,
+     "open": -2.2,
+     "exportedAt": 0,
+     "unit": "rad"
+    }
+   ],
+   "toggleNodes": [],
+   "anchors": {
+    "interact": {
+     "position": [
+      0.0,
+      0.79,
+      0.42
+     ]
+    }
+   },
+   "rooms": [
+    "plant room",
+    "lift shaft"
+   ],
+   "notes": "back is flat at z 0, so it stands against a wall or free; origin is on the floor. crank turns clockwise with negative Z rotation; drum is optional extra motion around X"
+  },
+  {
+   "id": "lift_platform",
+   "file": "assets/models/objectives/lift_platform.glb",
+   "objective": "Crank Lift (optional)",
+   "required": false,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 334,
+   "triangleBudget": 750,
+   "sizeAskedFor": "no size given; made for one 2 x 2 m cell",
+   "measured": {
+    "size": [
+     2.0,
+     3.0,
+     1.9
+    ],
+    "min": [
+     -1.0,
+     0.0,
+     -0.95
+    ],
+    "max": [
+     1.0,
+     3.0,
+     0.95
+    ]
+   },
+   "texture": {
+    "atlas": [
+     256,
+     256
+    ],
+    "texelsPerMetre": 63,
+    "filter": "nearest"
+   },
+   "materials": [
+    "fixed",
+    "dye"
+   ],
+   "dyeDefault": "#6b7a74",
+   "movingNodes": [
+    {
+     "node": "platform",
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "type": "slide",
+     "axis": "y",
+     "closed": 0,
+     "open": 3.0,
+     "exportedAt": 0,
+     "unit": "m"
+    }
+   ],
+   "toggleNodes": [
+    {
+     "node": "guide_rails",
+     "visibleByDefault": true
+    }
+   ],
+   "anchors": {
+    "surface_1": {
+     "position": [
+      0.0,
+      0.13,
+      0.0
+     ],
+     "parent": "platform"
+    },
+    "rope_top": {
+     "position": [
+      0.0,
+      2.48,
+      0.0
+     ],
+     "parent": "platform"
+    }
+   },
+   "rooms": [
+    "lift shaft",
+    "warehouse"
+   ],
+   "notes": "fits one 2 x 2 m cell; open at the front and back. Raise platform on Y by the floor height; players stand at surface_1 (y 0.13). guide_rails are 3 m tall and can be scaled on Y. Draw the hoist rope up from rope_top"
+  },
+  {
+   "id": "shutter_crank",
+   "file": "assets/models/objectives/shutter_crank.glb",
+   "objective": "Crank Lift (optional)",
+   "required": false,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 132,
+   "triangleBudget": 450,
+   "sizeAskedFor": "no size given; made for a 2 m wide opening",
+   "measured": {
+    "size": [
+     2.0,
+     2.555,
+     0.33
+    ],
+    "min": [
+     -1.0,
+     0.0,
+     -0.165
+    ],
+    "max": [
+     1.0,
+     2.555,
+     0.165
+    ]
+   },
+   "texture": {
+    "atlas": [
+     256,
+     256
+    ],
+    "texelsPerMetre": 49,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "dyeDefault": "#71807a",
+   "movingNodes": [
+    {
+     "node": "curtain",
+     "pivot": [
+      0.0,
+      2.2,
+      0.0
+     ],
+     "type": "scale",
+     "axis": "y",
+     "closed": 1,
+     "open": 0.04,
+     "exportedAt": 1,
+     "unit": "factor"
+    },
+    {
+     "node": "bottom_bar",
+     "pivot": [
+      0.0,
+      0.05,
+      0.0
+     ],
+     "type": "slide",
+     "axis": "y",
+     "closed": 0,
+     "open": 2.06,
+     "exportedAt": 0,
+     "unit": "m"
+    }
+   ],
+   "toggleNodes": [],
+   "anchors": {
+    "interact": {
+     "position": [
+      0.0,
+      1.2,
+      0.5
+     ]
+    },
+    "opening_top": {
+     "position": [
+      0.0,
+      2.2,
+      0.0
+     ]
+    }
+   },
+   "rooms": [
+    "doorway",
+    "loading bay",
+    "garage"
+   ],
+   "notes": "clear opening 1.76 x 2.2 m. To raise it, move bottom_bar up and shrink curtain on Y together (curtain is pivoted at the top, so it rolls up into the housing and never pokes through the wall above). Scale for a lift t from 0 to 1: curtain.scale.y = 1 - 0.96 t, bottom_bar.position.y = 0.05 + 2.06 t"
+  },
+  {
+   "id": "keypad_wall",
+   "file": "assets/models/objectives/keypad_wall.glb",
+   "objective": "Wall Code",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 202,
+   "triangleBudget": 450,
+   "sizeAskedFor": "0.28 x 0.4 m",
+   "measured": {
+    "size": [
+     0.28,
+     0.4,
+     0.083
+    ],
+    "min": [
+     -0.14,
+     -0.2,
+     0.0
+    ],
+    "max": [
+     0.14,
+     0.2,
+     0.083
+    ]
+   },
+   "texture": {
+    "atlas": [
+     256,
+     256
+    ],
+    "texelsPerMetre": 250,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed",
+    "screen",
+    "glow"
+   ],
+   "dyeDefault": "#77827e",
+   "movingNodes": [
+    {
+     "node": "key_1",
+     "pivot": [
+      -0.074,
+      0.03,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_2",
+     "pivot": [
+      0.0,
+      0.03,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_3",
+     "pivot": [
+      0.074,
+      0.03,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_4",
+     "pivot": [
+      -0.074,
+      -0.028,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_5",
+     "pivot": [
+      0.0,
+      -0.028,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_6",
+     "pivot": [
+      0.074,
+      -0.028,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_7",
+     "pivot": [
+      -0.074,
+      -0.086,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_8",
+     "pivot": [
+      0.0,
+      -0.086,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_9",
+     "pivot": [
+      0.074,
+      -0.086,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_clear",
+     "pivot": [
+      -0.074,
+      -0.144,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_0",
+     "pivot": [
+      0.0,
+      -0.144,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    },
+    {
+     "node": "key_enter",
+     "pivot": [
+      0.074,
+      -0.144,
+      0.05
+     ],
+     "type": "slide",
+     "axis": "z",
+     "closed": 0,
+     "open": -0.007,
+     "exportedAt": 0,
+     "unit": "m"
+    }
+   ],
+   "toggleNodes": [
+    {
+     "node": "lamp_red",
+     "visibleByDefault": false,
+     "swapsWith": "lamp_green"
+    },
+    {
+     "node": "lamp_green",
+     "visibleByDefault": false,
+     "swapsWith": "lamp_red"
+    }
+   ],
+   "anchors": {
+    "interact": {
+     "position": [
+      0.0,
+      0.0,
+      0.15
+     ]
+    },
+    "display": {
+     "position": [
+      0.0,
+      0.125,
+      0.057
+     ]
+    }
+   },
+   "rooms": [
+    "corridor",
+    "beside a locked door"
+   ],
+   "notes": "origin is the centre of the back, on the wall. All number keys are worn evenly so the wear never hints at a code. lamp_red / lamp_green are hidden by default. screen is the display, a clean 0–1 UV rectangle"
+  },
+  {
+   "id": "bell_chime",
+   "file": "assets/models/objectives/bell_chime.glb",
+   "objective": "Chimes",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 409,
+   "triangleBudget": 450,
+   "sizeAskedFor": "about 0.45 m across",
+   "measured": {
+    "size": [
+     0.434,
+     0.985,
+     0.517
+    ],
+    "min": [
+     -0.217,
+     -0.725,
+     0.0
+    ],
+    "max": [
+     0.217,
+     0.26,
+     0.517
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 86,
+    "filter": "nearest"
+   },
+   "materials": [
+    "fixed",
+    "dye"
+   ],
+   "dyeDefault": "#b08a42",
+   "movingNodes": [
+    {
+     "node": "bell",
+     "pivot": [
+      0.0,
+      0.0,
+      0.3
+     ],
+     "type": "rotate",
+     "axis": "z",
+     "closed": 0,
+     "open": 0.45,
+     "exportedAt": 0,
+     "unit": "rad"
+    },
+    {
+     "node": "clapper",
+     "pivot": [
+      0.0,
+      -0.17,
+      0.3
+     ],
+     "type": "rotate",
+     "axis": "z",
+     "closed": 0,
+     "open": 0.3,
+     "exportedAt": 0,
+     "unit": "rad",
+     "childOf": "bell"
+    }
+   ],
+   "toggleNodes": [],
+   "anchors": {
+    "interact": {
+     "position": [
+      0.0,
+      -0.55,
+      0.55
+     ]
+    }
+   },
+   "rooms": [
+    "chapel",
+    "corridor",
+    "tower"
+   ],
+   "notes": "origin is on the wall at the height of the arm; the bell mouth hangs 0.53 m below it. Swing bell around Z (side to side, clear of the wall) by about ±0.45 rad; clapper is a child of bell and can lag behind it. Tint dye to tell the bells apart"
+  },
+  {
+   "id": "brazier",
+   "file": "assets/models/objectives/brazier.glb",
+   "objective": "Carry the Flame",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 446,
+   "triangleBudget": 450,
+   "sizeAskedFor": "about 0.45 m wide, 0.9 m tall",
+   "measured": {
+    "size": [
+     0.44,
+     0.904,
+     0.45
+    ],
+    "min": [
+     -0.22,
+     -0.004,
+     -0.22
+    ],
+    "max": [
+     0.22,
+     0.9,
+     0.23
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 86,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed",
+    "glow"
+   ],
+   "dyeDefault": "#3a3c3b",
+   "movingNodes": [],
+   "toggleNodes": [
+    {
+     "node": "coals_unlit",
+     "visibleByDefault": true,
+     "swapsWith": "coals_lit"
+    },
+    {
+     "node": "coals_lit",
+     "visibleByDefault": false,
+     "swapsWith": "coals_unlit"
+    }
+   ],
+   "anchors": {
+    "flame": {
+     "position": [
+      0.0,
+      0.78,
+      0.0
+     ]
+    },
+    "light_origin": {
+     "position": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    "interact": {
+     "position": [
+      0.0,
+      0.8,
+      0.4
+     ]
+    }
+   },
+   "rooms": [
+    "crypt",
+    "courtyard",
+    "chapel"
+   ],
+   "notes": "show coals_unlit or coals_lit, never both; coals_lit is hidden by default. Put your fire at flame"
+  },
+  {
+   "id": "torch_carried",
+   "file": "assets/models/objectives/torch_carried.glb",
+   "objective": "Carry the Flame (optional)",
+   "required": false,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 268,
+   "triangleBudget": 450,
+   "sizeAskedFor": "hand-held",
+   "measured": {
+    "size": [
+     0.11,
+     0.575,
+     0.096
+    ],
+    "min": [
+     -0.055,
+     -0.16,
+     -0.048
+    ],
+    "max": [
+     0.055,
+     0.415,
+     0.048
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 170,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed",
+    "glow"
+   ],
+   "dyeDefault": "#7a5636",
+   "movingNodes": [],
+   "toggleNodes": [
+    {
+     "node": "head_unlit",
+     "visibleByDefault": true,
+     "swapsWith": "head_lit"
+    },
+    {
+     "node": "head_lit",
+     "visibleByDefault": false,
+     "swapsWith": "head_unlit"
+    }
+   ],
+   "anchors": {
+    "flame": {
+     "position": [
+      0.0,
+      0.4,
+      0.0
+     ]
+    },
+    "light_origin": {
+     "position": [
+      0.0,
+      0.5,
+      0.0
+     ]
+    },
+    "grip": {
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "rooms": [
+    "carried"
+   ],
+   "notes": "origin is the middle of the grip, so parent it straight to the hand; +Y points to the burning end. Show head_unlit or head_lit, never both"
+  },
+  {
+   "id": "lantern_carried",
+   "file": "assets/models/objectives/lantern_carried.glb",
+   "objective": "Carry the Flame (optional)",
+   "required": false,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 324,
+   "triangleBudget": 450,
+   "sizeAskedFor": "hand-held",
+   "measured": {
+    "size": [
+     0.158,
+     0.335,
+     0.136
+    ],
+    "min": [
+     -0.08,
+     -0.335,
+     -0.068
+    ],
+    "max": [
+     0.078,
+     0.0,
+     0.068
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 190,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed",
+    "glass",
+    "glow"
+   ],
+   "dyeDefault": "#4a5350",
+   "movingNodes": [
+    {
+     "node": "lantern",
+     "pivot": [
+      0.0,
+      -0.012,
+      0.0
+     ],
+     "type": "rotate",
+     "axis": "x",
+     "closed": 0,
+     "open": 0.35,
+     "exportedAt": 0,
+     "unit": "rad"
+    }
+   ],
+   "toggleNodes": [
+    {
+     "node": "wick_lit",
+     "visibleByDefault": false
+    }
+   ],
+   "anchors": {
+    "flame": {
+     "position": [
+      0.0,
+      -0.21,
+      0.0
+     ],
+     "parent": "lantern"
+    },
+    "light_origin": {
+     "position": [
+      0.0,
+      -0.205,
+      0.0
+     ],
+     "parent": "lantern"
+    },
+    "grip": {
+     "position": [
+      0.0,
+      -0.012,
+      0.0
+     ]
+    }
+   },
+   "rooms": [
+    "carried"
+   ],
+   "notes": "origin is the hand just above the handle; the lantern hangs 0.335 m below it. Swing lantern around X (and Z) as the player walks; flame and light_origin swing with it. wick_lit is a small candle flame, hidden by default, in case you do not add your own"
+  },
+  {
+   "id": "plank_barricade_a",
+   "file": "assets/models/objectives/plank_barricade_a.glb",
+   "objective": "Barricade",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 88,
+   "triangleBudget": 120,
+   "sizeAskedFor": "about 1.6 m long",
+   "measured": {
+    "size": [
+     1.6,
+     0.175,
+     0.08
+    ],
+    "min": [
+     -0.8,
+     -0.087,
+     -0.0
+    ],
+    "max": [
+     0.8,
+     0.088,
+     0.08
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 110,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "dyeDefault": "#86694a",
+   "movingNodes": [],
+   "toggleNodes": [],
+   "anchors": {},
+   "rooms": [
+    "doorway"
+   ],
+   "notes": "origin is the centre of the back face, against the door; length along X"
+  },
+  {
+   "id": "plank_barricade_b",
+   "file": "assets/models/objectives/plank_barricade_b.glb",
+   "objective": "Barricade",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 100,
+   "triangleBudget": 120,
+   "sizeAskedFor": "about 1.6 m long",
+   "measured": {
+    "size": [
+     1.6,
+     0.156,
+     0.08
+    ],
+    "min": [
+     -0.8,
+     -0.078,
+     -0.0
+    ],
+    "max": [
+     0.8,
+     0.078,
+     0.08
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 110,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "dyeDefault": "#76573a",
+   "movingNodes": [],
+   "toggleNodes": [],
+   "anchors": {},
+   "rooms": [
+    "doorway"
+   ],
+   "notes": "splintered right end; origin and axes as plank_barricade_a"
+  },
+  {
+   "id": "plank_barricade_c",
+   "file": "assets/models/objectives/plank_barricade_c.glb",
+   "objective": "Barricade",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 106,
+   "triangleBudget": 120,
+   "sizeAskedFor": "about 1.6 m long",
+   "measured": {
+    "size": [
+     1.6,
+     0.202,
+     0.08
+    ],
+    "min": [
+     -0.8,
+     -0.1,
+     -0.0
+    ],
+    "max": [
+     0.8,
+     0.102,
+     0.08
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 110,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "dyeDefault": "#94805f",
+   "movingNodes": [],
+   "toggleNodes": [],
+   "anchors": {},
+   "rooms": [
+    "doorway"
+   ],
+   "notes": "wider board with a bite torn from the top edge and an iron strap; origin and axes as plank_barricade_a"
+  },
+  {
+   "id": "vent_gas",
+   "file": "assets/models/objectives/vent_gas.glb",
+   "objective": "Gas Stairwell",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 150,
+   "triangleBudget": 250,
+   "sizeAskedFor": "about 0.7 x 0.45 m",
+   "measured": {
+    "size": [
+     0.7,
+     0.45,
+     0.055
+    ],
+    "min": [
+     -0.35,
+     -0.225,
+     -0.001
+    ],
+    "max": [
+     0.35,
+     0.225,
+     0.054
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 120,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed",
+    "void"
+   ],
+   "dyeDefault": "#8b918a",
+   "movingNodes": [],
+   "toggleNodes": [],
+   "anchors": {
+    "gas_origin": {
+     "position": [
+      0.0,
+      0.0,
+      0.06
+     ]
+    }
+   },
+   "rooms": [
+    "stairwell"
+   ],
+   "notes": "origin is the centre of the back, on the wall. Start the gas at gas_origin, blowing along +Z and slightly down"
+  },
+  {
+   "id": "plate_pressure",
+   "file": "assets/models/objectives/plate_pressure.glb",
+   "objective": "Two Plates",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 108,
+   "triangleBudget": 250,
+   "sizeAskedFor": "about 1.1 x 1.1 m",
+   "measured": {
+    "size": [
+     1.1,
+     0.08,
+     1.1
+    ],
+    "min": [
+     -0.55,
+     0.0,
+     -0.55
+    ],
+    "max": [
+     0.55,
+     0.08,
+     0.55
+    ]
+   },
+   "texture": {
+    "atlas": [
+     128,
+     128
+    ],
+    "texelsPerMetre": 81,
+    "filter": "nearest"
+   },
+   "materials": [
+    "fixed",
+    "void",
+    "dye"
+   ],
+   "dyeDefault": "#7d8581",
+   "movingNodes": [
+    {
+     "node": "top",
+     "pivot": [
+      0.0,
+      0.03,
+      0.0
+     ],
+     "type": "slide",
+     "axis": "y",
+     "closed": 0,
+     "open": -0.045,
+     "exportedAt": 0,
+     "unit": "m"
+    }
+   ],
+   "toggleNodes": [],
+   "anchors": {
+    "surface_1": {
+     "position": [
+      0.0,
+      0.08,
+      0.0
+     ],
+     "parent": "top"
+    }
+   },
+   "rooms": [
+    "any floor"
+   ],
+   "notes": "rest height 0.08 m. Slide top down 0.045 m on Y when pressed: it drops almost level with the 0.03 m frame. surface_1 moves with top. The yellow brackets outline the 0.8 m push crate"
+  },
+  {
+   "id": "crate_push",
+   "file": "assets/models/objectives/crate_push.glb",
+   "objective": "Two Plates",
+   "required": true,
+   "deliveryBatch": 5,
+   "section": 13,
+   "triangles": 398,
+   "triangleBudget": 450,
+   "sizeAskedFor": "about 0.8 m cube",
+   "measured": {
+    "size": [
+     0.908,
+     0.805,
+     0.818
+    ],
+    "min": [
+     -0.454,
+     0.0,
+     -0.409
+    ],
+    "max": [
+     0.454,
+     0.805,
+     0.409
+    ]
+   },
+   "texture": {
+    "atlas": [
+     256,
+     128
+    ],
+    "texelsPerMetre": 81,
+    "filter": "nearest"
+   },
+   "materials": [
+    "dye",
+    "fixed"
+   ],
+   "dyeDefault": "#9a7a4e",
+   "movingNodes": [],
+   "toggleNodes": [],
+   "anchors": {
+    "surface_1": {
+     "position": [
+      0.0,
+      0.8,
+      0.0
+     ]
+    }
+   },
+   "rooms": [
+    "any floor"
+   ],
+   "notes": "origin is the bottom centre; 0.80 m cube with skids. The yellow mark matches the pressure plate"
+  }
+ ]
+}

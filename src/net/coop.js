@@ -229,6 +229,7 @@ export class CoopSession {
   _enterLobby(msg) {
     this.active = true;
     this.isHost = msg.hostId === this.playerId;
+    this.hostId = msg.hostId;
     this.players = msg.players;
     this.settings = { ...msg.settings, teamPerks: msg.settings?.teamPerks ?? [] };
     this.code = msg.code;
@@ -238,6 +239,7 @@ export class CoopSession {
 
   _startRound(msg) {
     this.isHost = msg.hostId === this.playerId;
+    this.hostId = msg.hostId;
     this.settings = msg.settings;
     this.roster = msg.players;
     this.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));

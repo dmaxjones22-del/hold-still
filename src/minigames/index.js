@@ -2,6 +2,7 @@
 import { fromFloor } from '../maps/gen/floors.js';
 import { GAMES } from './games.js';
 import { chimePrompt, presentChimes } from './chimes.js';
+import { buildCrankGate, buildDigitDecal, poseObjectives, setBrazierLit, setObjectiveLevel } from './objectiveProps.js';
 
 export { GAMES };
 
@@ -165,6 +166,7 @@ export class FloorGates {
 
   start(seed = this.seed) {
     this.seed = seed ?? 1;
+    setObjectiveLevel(this.level);
     assignMiniGames(this.map, this.seed);
     this.runs = [];
     this.openFloors = new Set([0]);
@@ -174,7 +176,16 @@ export class FloorGates {
       const id = station.miniGames[0];
       const spec = GAMES[id];
       const state = spec.setup({ gates: this, station, level: this.level, map: this.map, game: this.game });
-      this.runs.push({ station, id, spec, state, solved: false });
+      const run = { station, id, spec, state, solved: false };
+      this.runs.push(run);
+      if (id === 'wallCode') {
+        state.marks.forEach((mark) => {
+          const decal = buildDigitDecal(mark);
+          this.place(decal);
+          (state.props ??= []).push(decal);
+        });
+      }
+      if (id === 'crankLift') buildCrankGate(this, run);
     }
     this.applyShut();
     this.bind();
@@ -299,6 +310,7 @@ export class FloorGates {
   }
 
   poseFigures(dt) {
+    poseObjectives(this, dt);
     presentChimes(this, dt);
     for (const run of this.runs) {
       if (!run.figure) continue;
@@ -346,7 +358,7 @@ export class FloorGates {
 function slim(state) {
   const out = {};
   for (const [key, value] of Object.entries(state)) {
-    if (key === 'props' || key === 'mesh') continue;
+    if (key === 'props' || key === 'mesh' || value?.isObject3D) continue;
     // Bell animation is derived locally on each peer from the shared ring counter.
     if (key === 'rungAt' || key === 'ringing') continue;
     if (Array.isArray(value)) out[key] = value.map((item) => (item && typeof item === 'object' ? slim(item) : item));
@@ -377,7 +389,7 @@ function teammateBody(remote) {
 /** Copies snapshot fields into live mini-game state without clobbering Three.js meshes. */
 function mergeState(target, source) {
   for (const [key, value] of Object.entries(source)) {
-    if (key === 'props' || key === 'mesh') continue;
+    if (key === 'props' || key === 'mesh' || value?.isObject3D) continue;
     if (Array.isArray(value) && Array.isArray(target[key])) {
       value.forEach((item, i) => {
         if (item && typeof item === 'object' && target[key][i] && typeof target[key][i] === 'object') {
@@ -401,9 +413,10 @@ function syncVisuals(run) {
     state.crate.mesh.position.set(state.crate.x, state.crate.y, state.crate.z);
   } else if (id === 'carryFlame') {
     for (const b of state.braziers ?? []) {
-      if (b.lit && b.mesh?.children?.[1]?.material?.color) b.mesh.children[1].material.color.set(0xff8a30);
+      if (b.lit && b.mesh) setBrazierLit(b.mesh, true);
     }
   } else if (id === 'barricade' && Array.isArray(state.props)) {
-    state.props.forEach((plank, i) => { if (plank) plank.visible = i < (state.left ?? 0); });
+    // Boards still up stay visible; pulled boards fall and fade in poseObjectives, which hides them afterwards.
+    state.props.forEach((plank, i) => { if (plank && i < (state.left ?? 0)) plank.visible = true; });
   }
 }

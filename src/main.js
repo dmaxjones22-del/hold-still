@@ -40,6 +40,8 @@ import { loadFurniture } from './furniture/loader.js';
 import { dailyPlan, utcDateKey } from './daily/day.js';
 import { grabFrame } from './photos/capture.js';
 import { savePhoto } from './photos/gallery.js';
+import { loadObjectiveModels } from './minigames/objectiveModels.js';
+import { objectiveWarmupGroup, objectiveTorchWarmup } from './minigames/objectiveProps.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -91,8 +93,22 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const post = new PostProcess(renderer);
 const audio = new AudioEngine();
 const hud = new LegacyHudBridge(ui);
-await loadFurniture();
+await Promise.all([loadFurniture(), loadObjectiveModels()]);
 const game = new Game({ audio, hud, onEnd: showEnd });
+// Compile the objective prop shaders (digit decal, fire, faded planks, carried torch) while loading,
+// so the first wall digit or lit brazier drawn mid-match does not stall a frame.
+function warmUpObjectives() {
+  const warm = objectiveWarmupGroup();
+  game.scene.add(warm);
+  renderer.compile(game.scene, game.camera);
+  game.scene.remove(warm);
+  const torch = objectiveTorchWarmup();
+  if (torch) {
+    game.heldView.scene.add(torch);
+    post.warmUp(game.heldView);
+    game.heldView.scene.remove(torch);
+  }
+}
 hud.game = game;
 hud.map = HERE;
 game.monsterId = () => game.monster.kind;
@@ -273,6 +289,7 @@ async function play() {
     grantRunLoadout();
     invalidateGauntletNightSave();
     post.warmUp(game.heldView);
+    warmUpObjectives();
   } catch (error) {
     if (error instanceof ModelLoadError || error?.name === 'ModelLoadError') {
       ui.setLoadingError({ message: error.message, failedKeys: error.failedKeys });
