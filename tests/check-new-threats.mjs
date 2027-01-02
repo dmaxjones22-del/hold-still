@@ -323,7 +323,7 @@ check('inquisitor: stop dead at a distance and it loses you', () => {
   assert.deepEqual(caught, []);
 });
 
-check('inquisitor: in co-op it questions the body, then knows where someone else is, and does not say', () => {
+check('inquisitor: in co-op it questions the body, then knows where someone else is and warns that teammate', () => {
   const { monster, player, party, game, level, step, caught } = setup('inquisitor', { team: 2 });
   const [a, b] = lineOf(level, 2, 3);
   const far = level.floor.filter((cell) => between(cell, a) > 25);
@@ -343,8 +343,11 @@ check('inquisitor: in co-op it questions the body, then knows where someone else
   assert.equal(monster.state, 'sprint');
   assert.ok(monster.informedFor > 0);
   assert.ok([player, party[2]].includes(monster.prey));
-  assert.ok(!monster.isComingFor(monster.prey), 'and nothing tells them');
-  assert.equal(game.coop.told.length + game.said.length, 0);
+  assert.ok(!monster.isComingFor(monster.prey));
+  const warning = "It knows where you are. It's coming.";
+  const messages = [...game.coop.told.map((m) => m.text), ...game.said];
+  assert.deepEqual(messages, [warning], 'only the revealed teammate is warned');
+  for (const m of game.coop.told) assert.equal(m.id, monster.prey.id);
 });
 
 check('sleeper: noise near it counts, noise far off does not, and music settles it', () => {
