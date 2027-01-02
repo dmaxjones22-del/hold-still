@@ -26,3 +26,11 @@ export function fillStamina(who) {
 export function staminaAtLeast(who, fraction) {
   return (who?.stamina ?? 0) >= maxStaminaOf(who) * fraction;
 }
+
+/** Iron Gut crash: same stamina hit as adrenaline ending. */
+export function applyStimCrash(who) {
+  const crash = who?.perkMods?.stimCrashMul ?? 1;
+  if (!(crash > 1.05) || !who) return;
+  who.stamina = Math.max(0, (who.stamina ?? 0) - 0.45 * (crash - 1));
+  who.exhausted = (who.stamina ?? 0) < maxStaminaOf(who) * 0.2;
+}

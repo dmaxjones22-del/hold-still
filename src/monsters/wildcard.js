@@ -195,6 +195,10 @@ export function wildcardScale(id) {
   if (id === 'collector') return { ...base, linger: 1.35, speed: 0.7 };
   if (id === 'hostess') return { ...base, undoRate: 0.6 };
   if (id === 'hush') return { ...base, speed: 0.7 };
+  if (id === 'jorogumo') return { ...base, speed: 0.78 };
+  if (id === 'caller') return { ...base, speed: 0.75 };
+  if (id === 'reflection') return { ...base, speed: 0.78 };
+  if (id === 'illusioner') return { ...base, speed: 0.78 };
   if (id === 'shadow') return { ...base, speed: 0.72 };
   if (id === 'llorona') return { ...base, speed: 0.62 };
   if (id === 'puppeteer') return { ...base, speed: 0.72 };

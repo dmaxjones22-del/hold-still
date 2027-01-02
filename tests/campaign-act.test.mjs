@@ -53,7 +53,8 @@ describe('campaign finale vs last chapter', () => {
   });
 
   it('builds Gauntlet pools from chapters 1-20 only', () => {
-    const mains = [...new Set(CHAPTERS.map((ch) => ch.monster))];
+    // The Lullaby left chapter 11 for the Anesthetist but stays in the Gauntlet pool.
+    const mains = [...new Set([...CHAPTERS.map((ch) => ch.monster), 'lullaby'])];
     const missions = [...new Set(CHAPTERS.map((ch) => ch.mission))];
     const maps = [...new Set(CHAPTERS.map((ch) => ch.mapId))];
     assert.deepEqual(MAIN_IDS, mains);

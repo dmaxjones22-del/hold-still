@@ -5,9 +5,22 @@ import {
   SALTS_IMMUNE, SALTS_SECONDS,
 } from './inventory.js';
 import { applyItemStun } from './monsters/hits.js';
-import { maxStaminaOf } from './stamina.js';
+import { applyStimCrash, maxStaminaOf } from './stamina.js';
+import { wakeFromSalts, ANESTHETIST } from './monsters/anesthetist.js';
 
 const clouds = []; // { x, z, elapsed, mesh, light, hit: Set }
+
+function wakeNearbySleepers(who, game) {
+  if (!who || !game) return;
+  const party = game.coop?.livingSurvivors?.() ?? [game.player];
+  for (const other of party) {
+    if (!other || other === who || !other.asleep) continue;
+    const ax = other.x ?? other.at?.x;
+    const az = other.z ?? other.at?.z;
+    if (!Number.isFinite(ax) || !Number.isFinite(az)) continue;
+    if (Math.hypot(ax - who.x, az - who.z) <= ANESTHETIST.wakeRange) wakeFromSalts(other);
+  }
+}
 
 /** Apply the personal salts buff to a survivor. */
 export function applySalts(player, game, { seconds = SALTS_SECONDS } = {}) {
@@ -15,6 +28,8 @@ export function applySalts(player, game, { seconds = SALTS_SECONDS } = {}) {
   const dur = seconds * (player.perkMods?.stimDurationMul ?? 1);
   player.saltsFor = Math.max(player.saltsFor ?? 0, dur);
   player.rotSlow = 1;
+  wakeFromSalts(player);
+  wakeNearbySleepers(player, game);
   player.stamina = Math.max(player.stamina ?? 0, maxStaminaOf(player) * 0.35);
   player.exhausted = false;
   player._shadowDrainImmune = true;
@@ -45,22 +60,38 @@ export function tickSalts(player, dt) {
     player._shadowDrainImmune = true;
   } else {
     player._shadowDrainImmune = false;
+    applyStimCrash(player);
   }
+}
+
+function consumeSalts(player) {
+  const inv = player?.inventory;
+  if (inv?.consume) return inv.consume('salts');
+  const slots = Array.isArray(inv) ? inv : inv?.slots;
+  if (!slots) return false;
+  const i = slots.indexOf('salts');
+  if (i < 0) return false;
+  slots[i] = null;
+  if (Array.isArray(player.charges)) player.charges[i] = null;
+  if (Array.isArray(inv?.charges)) inv.charges[i] = null;
+  return true;
 }
 
 /**
  * If the player is about to go down and has salts, consume one and self-revive.
  * Returns true if the down was prevented.
  */
-export function trySelfRevive(game) {
-  const player = game?.player;
-  const inv = player?.inventory;
-  if (!player || !inv?.consume?.('salts')) return false;
+export function trySelfRevive(game, who = game?.player) {
+  const player = who;
+  if (!player) return false;
+  if ((player.saltsSaveLeft ?? 1) <= 0) return false;
+  if (!consumeSalts(player)) return false;
+  player.saltsSaveLeft = 0;
   applySalts(player, game, { seconds: SALTS_SECONDS * 0.6 * (player.perkMods?.selfHealSpeedMul ?? 1) });
   player.fidget = 0;
   player.crouching = false;
   player.velocity = { x: 0, z: 0 };
-  game?.hud?.say?.('Smelling salts — you force yourself up.', 3.2);
+  if (player === game?.player) game?.hud?.say?.('Smelling salts — you force yourself up.', 3.2);
   game?.audio?.burst?.({ duration: 0.12, freq: 1600, type: 'bandpass', gain: 0.6 });
   return true;
 }
@@ -123,6 +154,14 @@ export function tickSaltsClouds(game, dt) {
         const key = threat;
         if (cloud.hit.has(key)) continue;
         if (exposeToSalts(threat, game)) cloud.hit.add(key);
+      }
+      const party = game.coop?.livingSurvivors?.() ?? (game.player ? [game.player] : []);
+      for (const who of party) {
+        if (!who?.asleep) continue;
+        const ax = who.x ?? who.at?.x;
+        const az = who.z ?? who.at?.z;
+        if (!Number.isFinite(ax) || !Number.isFinite(az)) continue;
+        if (Math.hypot(ax - cloud.x, az - cloud.z) <= SALTS_CLOUD_RANGE) applySalts(who, game);
       }
     }
 

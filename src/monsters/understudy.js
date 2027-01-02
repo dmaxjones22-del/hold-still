@@ -36,6 +36,8 @@ export class Understudy extends Walker {
     this.goal = null;
     this.observeIn = 0;
     this.stunFor = STUN;
+    this.checkLocker = null;
+    this.checkFor = 0;
     this.enter('study');
   }
 
@@ -80,13 +82,20 @@ export class Understudy extends Walker {
       }
     }
     const spd = SPEED.early + (SPEED.late - SPEED.early) * this.skill();
+    if (this.checkLocker && this.state !== 'stunned') {
+      this.tickLockerCheck(dt, survivors);
+      this.animate(dt);
+      return;
+    }
     switch (this.state) {
       case 'study':
         if (this.alive > OPENING) this.enter('ambush');
         if (!this.goal || this.walkTo(this.goal, spd * 0.7, dt)) this.goal = this.searchSpot(focus);
         break;
       case 'ambush':
-        if (!this.goal || this.walkTo(this.goal, spd, dt, 0.5)) this.goal = this.searchSpot(focus);
+        if (!this.goal || this.walkTo(this.goal, spd, dt, 0.5)) {
+          if (!this.tryStartLockerCheck(survivors)) this.goal = this.searchSpot(focus);
+        }
         break;
       case 'stunned':
         if (this.stateTime > this.stunFor) this.enter('ambush');
@@ -110,6 +119,44 @@ export class Understudy extends Walker {
     }
     this.memory = loadMemory();
     saveMemory(this.memory);
+  }
+
+  favouriteLocker(player) {
+    const stats = this.habits(player);
+    return stats.favouriteLockers.map((i) => this.level.lockers[i]).find(Boolean) ?? null;
+  }
+
+  tryStartLockerCheck(survivors) {
+    if (this.skill() < 0.5) return false;
+    const focus = survivors[0];
+    const locker = this.favouriteLocker(focus);
+    if (!locker) return false;
+    const front = locker.front ?? locker;
+    if (this.distanceTo(front) > 1.4) return false;
+    this.checkLocker = locker;
+    this.checkFor = 1.8;
+    locker.open = true;
+    cry(this, 'grateBurst', 0.9);
+    this.game?.hud?.say?.('Something rattles a locker door.', 2);
+    return true;
+  }
+
+  tickLockerCheck(dt, survivors) {
+    this.speed = 0;
+    this.checkFor -= dt;
+    const locker = this.checkLocker;
+    if (!locker) return;
+    const front = locker.front ?? locker;
+    this.turnTowards(front, dt * 6);
+    if (this.checkFor > 0) return;
+    const occupant = survivors.find((s) => s.locker === locker);
+    this.checkLocker = null;
+    this.goal = null;
+    if (!occupant) return;
+    occupant.leaveLocker?.();
+    occupant.locker = null;
+    if (occupant.id != null && this.onCatchRemote) this.onCatchRemote(occupant.id, 'ambush');
+    else this.onCatch('ambush');
   }
 
   searchSpot(player) {

@@ -5,7 +5,7 @@ export const SAFE_ROOM_SECONDS = 60;
 export const EARLY_MAIN_COUNT = 8;
 
 const MAIN_CAMPAIGN = CHAPTERS.filter((ch) => ch.id <= CAMPAIGN_FINALE);
-export const MAIN_IDS = [...new Set(MAIN_CAMPAIGN.map((ch) => ch.monster))];
+export const MAIN_IDS = [...new Set([...MAIN_CAMPAIGN.map((ch) => ch.monster), 'lullaby'])];
 export const MISSION_IDS = [...new Set(MAIN_CAMPAIGN.map((ch) => ch.mission))];
 export const MAP_IDS = [...new Set(MAIN_CAMPAIGN.map((ch) => ch.mapId))];
 

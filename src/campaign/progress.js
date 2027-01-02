@@ -245,6 +245,8 @@ export function freePlayUnlocks(profile, opts = {}) {
   }
   const parentChapterOf = (parent) => CHAPTERS.find((ch) => ch.monster === parent)?.id ?? null;
   for (const id of unlockedVariantIds(done, { role: 'main', openAll, parentChapterOf })) monsters.add(id);
+  // Chapter 11 now teaches the Anesthetist. The Lullaby stays in Free Play once that chapter is cleared.
+  if (openAll || done.has(11)) monsters.add('lullaby');
   return { monsters, missions, mapsOpen: true };
 }
 

@@ -11,6 +11,7 @@ describe('unknown monster mode', () => {
   it('rolls from the unlocked main roster', () => {
     const pool = unknownPool({ completedChapters: [] }, { unlockAll: true });
     assert.ok(pool.includes('hollow'));
+    assert.ok(pool.includes('patientzero'));
     assert.equal(pool.includes('watcher'), false);
     assert.ok(pool.every((id) => MAIN_MONSTER_IDS.includes(id)));
     const rolled = rollUnknownMonster({}, () => 0, { unlockAll: true });

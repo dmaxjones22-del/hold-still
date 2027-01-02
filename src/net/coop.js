@@ -6,7 +6,8 @@ import {
   ADRENALINE_SECONDS, BATTERY_CHARGE, MIRROR_SECONDS, isFlashlight, isInventoryItem, isMissionItem,
 } from '../inventory.js';
 import { DEPLOYABLE, SELF_USE, THROWABLE } from '../items.js';
-import { applySalts } from '../salts.js';
+import { applySalts, trySelfRevive } from '../salts.js';
+import { applySleepNet, sleepNetFields } from '../monsters/anesthetist.js';
 import { fillStamina } from '../stamina.js';
 import { isNewItem, useNewItemFor } from '../itemUse.js';
 import { GRACE_SECONDS } from '../monster.js';
@@ -16,7 +17,8 @@ import { GAITS } from '../player.js';
 import { NetClient } from './client.js';
 import { POSE_HZ, REVIVE_RANGE, REVIVE_SECONDS, SNAPSHOT_HZ, roomLink } from './protocol.js';
 import { BURST_SEAL_HINT, trySecondWind } from '../perks.js';
-import { applyCharmsToPlayer, tryLastBreath, trySlipFree } from '../charms.js';
+import { applyCharmsToPlayer, pickupCharm, resolveCharmSwap, tryLastBreath, trySlipFree } from '../charms.js';
+import { charmEquipSlots } from '../progression/unlocks.js';
 import { noteRevive } from '../progression/runStats.js';
 import { applyRemoteLoadout } from '../progression/apply.js';
 import { chapterById } from '../campaign/chapters.js';
@@ -38,6 +40,10 @@ import { isSignalKind } from '../signals.js';
 import { HAND_RANGE, canShareItem } from '../share.js';
 import { MIC_MAX_RADIUS, micReport } from '../micNoise.js';
 import { readResult, readSnapshot, writeThreatBody } from './snapshot.js';
+import {
+  applyInfectedSnapshot, beginConversion, dropMissionItems, isConverted, isPatientZeroKill, recordFirstDown,
+  seedInfected, snapshotInfected,
+} from '../monsters/infected.js';
 import { applyContainerSnapshot, containerSnapshot } from '../loot/stock.js';
 import { captureKillContext, recapPayload } from '../deathRecap.js';
 import { identifyGuess, applyWrongIdentifyPenalty, tickUnknownMode } from '../unknownMode.js';
@@ -255,8 +261,10 @@ export class CoopSession {
       remote?.reset(spot, yaw);
       if (remote) {
         remote.secondWindLeft = wind;
+        remote.saltsSaveLeft = 1;
         remote.burstSealed = false;
         remote.perkMods = this.game.perkMods;
+        remote.charmSlots = charmEquipSlots((charmIds ?? []).length >= 2 ? 15 : 1);
         applyCharmsToPlayer(remote, charmIds ?? []);
         fillStamina(remote);
         const info = this.roster.find((p) => p.id === id);
@@ -404,8 +412,9 @@ export class CoopSession {
 
   livingSurvivors() {
     const grabbed = this._grabbedSet();
-    const remotes = [...this.remotes.values()].filter((remote) => remote.living && !grabbed.has(remote.id));
-    if (this.out || this.downed || grabbed.has(this.playerId)) return remotes;
+    const converted = (id) => isConverted(this.game?.infected, id);
+    const remotes = [...this.remotes.values()].filter((remote) => remote.living && !grabbed.has(remote.id) && !converted(remote.id));
+    if (this.out || this.downed || grabbed.has(this.playerId) || converted(this.playerId)) return remotes;
     return [this.game.player, ...remotes];
   }
 
@@ -473,6 +482,7 @@ export class CoopSession {
         reviving: reviving(this.playerId),
         helped: this.helped === true,
         checkpointWake: this._checkpointWake?.has(this.playerId) === true,
+        ...sleepNetFields(player),
         ...this._clipFields(this._localClip),
       }),
       ...[...this.remotes.values()].map((remote) => describe(remote, {
@@ -492,6 +502,7 @@ export class CoopSession {
         reviving: reviving(remote.id),
         helped: remote.helped === true,
         checkpointWake: this._checkpointWake?.has(remote.id) === true,
+        ...sleepNetFields(remote),
         ...this._remoteClipFields(remote),
       })),
     ];
@@ -633,6 +644,19 @@ export class CoopSession {
       taken: game.world.items.flatMap((item, i) => (item.taken ? [i] : [])),
       containers: containerSnapshot(game.world),
       activeItems: game.activeItems.snapshot(),
+      charmsTaken: (game.charmPickups ?? []).filter((charm) => charm.taken).map((charm) => charm.id),
+      foundCharms: Object.fromEntries([
+        [this.playerId, [...(game.player?.runFoundCharms ?? [])]],
+        ...[...this.remotes.values()].map((remote) => [remote.id, [...(remote.runFoundCharms ?? [])]]),
+      ]),
+      charmIds: Object.fromEntries([
+        [this.playerId, [...(game.player?.charmIds ?? [])]],
+        ...[...this.remotes.values()].map((remote) => [remote.id, [...(remote.charmIds ?? [])]]),
+      ]),
+      pendingCharm: Object.fromEntries([
+        [this.playerId, game.player?.pendingCharm?.id ?? null],
+        ...[...this.remotes.values()].map((remote) => [remote.id, remote.pendingCharm?.id ?? null]),
+      ]),
       objectives: game.objectives.snapshot(),
       gates: game.gates?.snapshot(),
       cries: this.cries,
@@ -649,6 +673,7 @@ export class CoopSession {
       } : null,
       banished: [...(game.banished ?? [])].slice(0, 6),
       possess: this.possess,
+      infected: this.game.monster?.kind === 'patientzero' ? snapshotInfected(this.game.infected) : null,
       signals: game.signals.snapshot(),
       drops: game.drops.snapshot(),
       mapId: game.level.map?.id ?? 'original',
@@ -700,6 +725,29 @@ export class CoopSession {
     game.world.items.forEach((item, i) => {
       if (taken.has(i) !== item.taken) game.world.setTaken(item, taken.has(i));
     });
+    if (Array.isArray(state.charmsTaken)) {
+      const gone = new Set(state.charmsTaken);
+      for (const charm of game.charmPickups ?? []) {
+        if (!gone.has(charm.id) || charm.taken) continue;
+        charm.taken = true;
+        if (charm.mesh) charm.mesh.visible = false;
+      }
+    }
+    const mine = String(this.playerId);
+    if (state.foundCharms?.[this.playerId] || state.foundCharms?.[mine]) {
+      game.player.runFoundCharms = [...(state.foundCharms[this.playerId] ?? state.foundCharms[mine])];
+    }
+    const nextCharms = state.charmIds?.[this.playerId] ?? state.charmIds?.[mine];
+    if (Array.isArray(nextCharms) && nextCharms.join() !== (game.player.charmIds ?? []).join()) {
+      applyCharmsToPlayer(game.player, nextCharms);
+    }
+    const pendingId = state.pendingCharm?.[this.playerId] ?? state.pendingCharm?.[mine];
+    if (pendingId) {
+      const pickup = (game.charmPickups ?? []).find((charm) => charm.charmId === pendingId && !charm.taken);
+      if (pickup) game.player.pendingCharm = { id: pendingId, pickup };
+    } else if (game.player.pendingCharm && state.pendingCharm) {
+      game.player.pendingCharm = null;
+    }
     applyContainerSnapshot(game.world, state.containers);
     game.activeItems.mirror(state.activeItems);
     game.signals.apply(state.signals, game.level);
@@ -726,6 +774,7 @@ export class CoopSession {
     }
     game.gates?.applySnapshot(state.gates);
     this._applyPossessSnapshot(state.possess);
+    if (state.infected && this.game.infected) applyInfectedSnapshot(this.game.infected, state.infected);
     if (state.teamTainted) taintCleanEscape(game);
 
     for (const member of state.players) {
@@ -927,6 +976,12 @@ export class CoopSession {
         else player.leaveLocker();
       }
     }
+    // A guest who just used salts stays awake until the host snapshot catches up.
+    if ((player.saltsFor ?? 0) > 0 && !player.asleep && state.asleep) {
+      /* keep the local wake */
+    } else {
+      applySleepNet(player, state);
+    }
     this._correctDrift(state);
   }
 
@@ -981,6 +1036,7 @@ export class CoopSession {
     const item = world.items.indexOf(target);
     if (item >= 0) this._request('interact', { what: 'item', index: item });
     else if (target.kind === 'drop') this._request('interact', { what: 'drop', index: target.id });
+    else if (target.kind === 'charm') this._request('interact', { what: 'charm', id: target.id });
     else if (target.kind === 'container') return false;
     else if (target.kind === 'locker') this._request('interact', { what: 'locker', index: level.lockers.indexOf(target.locker) });
     else this._request('interact', { what: target.kind, index: target.index ?? 0 });
@@ -1036,6 +1092,7 @@ export class CoopSession {
     if (!remote.living || this.grabs.has(fromId)) return;
     const now = performance.now();
     if (action === 'interact') this._hostInteract(remote, data);
+    else if (action === 'charmSwap') this._hostCharmSwap(remote, data);
     else if (action === 'use') this._hostUse(remote, data);
     else if (action === 'burst') {
       if (remote.burstSealed) {
@@ -1135,8 +1192,12 @@ export class CoopSession {
     if (this.active && this.isHost && event) this.hits.push(event);
   }
 
-  _findTarget({ what, index }) {
+  _findTarget({ what, index, id }) {
     const { world, level, objectives } = this.game;
+    if (what === 'charm') {
+      const key = id ?? index;
+      return (this.game.charmPickups ?? []).find((charm) => charm.id === key) ?? null;
+    }
     if (!Number.isInteger(index)) return null;
     if (what === 'item') return world.items[index] ?? null;
     if (what === 'drop') return this.game.drops.get(index);
@@ -1191,6 +1252,10 @@ export class CoopSession {
       game.take(target, at);
     } else if (target.kind === 'generator') game.fitFuses(remote, at);
     else if (target.kind === 'locker') this._hostHide(remote, target.locker);
+    else if (target.kind === 'charm') {
+      const result = pickupCharm(game, target, remote);
+      if (result && result !== 'pending') this.tell(remote.id, `Charm found: ${target.charmId}`, 3.4);
+    }
     else if (target.kind === 'illusion') target.threat.grabFake(target.index, remote);
     else if (target.kind === 'tenantKeys' && target.threat?.takeKeys()) game.hud.say('Keys. Find the marked door.', 3);
     else if (target.kind === 'tenantDoor' && target.threat?.useKeysOnPrison()) game.hud.say('Locked in. The latches open.', 3.5);
@@ -1200,6 +1265,15 @@ export class CoopSession {
       game.gates.interact(target, { x: at.x, z: at.z, id: remote.id });
     }
     else game.objectives.interact(target, { x: at.x, z: at.z, id: remote.id });
+  }
+
+  _hostCharmSwap(remote, data) {
+    const choice = data?.choice === 'leave' ? 'leave' : data?.choice;
+    resolveCharmSwap(remote, choice, this.game);
+  }
+
+  reportCharmSwap(choice) {
+    if (this.active && !this.isHost) this._request('charmSwap', { choice });
   }
 
   _hostHide(remote, locker) {
@@ -1310,6 +1384,7 @@ export class CoopSession {
     if (this.grabs.has(this.playerId)) return true;
     if (trySecondWind(this.game)) return true;
     if (tryLastBreath(this.game.player, this.game)) return true;
+    if (trySelfRevive(this.game, this.game.player)) return true;
     if (trySlipFree(this.game.player, this.game)) return true;
     if (reason === 'survivor') {
       const [title, note] = this.game.objectives.ending(false, reason);
@@ -1336,16 +1411,17 @@ export class CoopSession {
       return;
     }
     if (!remote.living) return;
-    if (remote.secondWindLeft > 0) {
-      remote.secondWindLeft -= 1;
-      remote.fidget = 0;
-      remote.limp = true;
-      remote.bloodTrail = true;
+    if (trySecondWind(this.game, remote)) {
       this._sayToAll(`${remote.name} got up — Second Wind. They limp now.`, 3.5);
       return;
     }
     if (tryLastBreath(remote, this.game)) {
       this._sayToAll(`${remote.name}: The Last Breath — it missed.`, 3.5);
+      return;
+    }
+    if (trySelfRevive(this.game, remote)) {
+      this._sayToAll(`${remote.name} forced themselves up with smelling salts.`, 3.2);
+      this.events.push({ to: id, text: 'Smelling salts — you force yourself up.', seconds: 3.2 });
       return;
     }
     if (trySlipFree(remote, this.game)) {
@@ -1499,6 +1575,7 @@ export class CoopSession {
     this.bleed.set(id, 0);
     this.lastDownedId = id;
     this.lastKiller = by;
+    if (this.game.infected) recordFirstDown(this.game.infected, id, by?.kind ?? this.game.monster?.kind);
     if (id === this.playerId) {
       this.downed = true;
       this.game.player.downed = true;
@@ -1550,6 +1627,24 @@ export class CoopSession {
     if (possess && this.active && this.game.mode === 'playing' && by?.kind === 'wraith') {
       this._beginWraithPossess(id, by, { afterKill: true });
     }
+    this._beginPatientZeroConversion(id, by);
+  }
+
+  _firstDowner(id) {
+    const kind = this.game.infected?.firstDownedBy?.[id] ?? this.game.infected?.firstDownedBy?.[String(id)];
+    if (!kind) return this.lastKiller;
+    return this.game.threats().find((threat) => threat.kind === kind) ?? { kind };
+  }
+
+  _beginPatientZeroConversion(id, by) {
+    if (!this.active || this.game.mode !== 'playing') return;
+    if (this.game.monster?.kind !== 'patientzero' || !this.game.infected) return;
+    if (!isPatientZeroKill(by, this.game.infected, id) && !isPatientZeroKill(this._firstDowner(id), this.game.infected, id)) return;
+    const at = this._victimPlace(id);
+    if (!at) return;
+    beginConversion(this.game.infected, { id, x: at.x, z: at.z });
+    const who = id === this.playerId ? this.game.player : this.remotes.get(id);
+    dropMissionItems(this.game, who, at);
   }
 
   _tickGrab(dt) {
@@ -1581,7 +1676,7 @@ export class CoopSession {
       const next = t + dt;
       this.bleed.set(id, next);
       if (Math.floor(next / 4) !== Math.floor(t / 4)) pulse.push(id);
-      if (next >= BLEED_SECONDS) this._markDead(id, 'bleed');
+      if (next >= BLEED_SECONDS) this._markDead(id, 'bleed', this._firstDowner(id));
     }
     for (const id of pulse) {
       const at = this._victimPlace(id);
@@ -1952,6 +2047,10 @@ export class CoopSession {
       remote.dead = false;
       remote.moveTo(spot.x, spot.z, { holdPose: true });
     }
+
+    if (this.game.monster?.kind === 'patientzero') {
+      seedInfected(this.game.infected, this.game.level, { coop: true, seed: (this.seed ?? 1) ^ 0xC0C0 });
+    }
     this.net.state(this.nextSnapshot());
     this._checkpointWake = null;
   }
@@ -2157,7 +2256,8 @@ export class CoopSession {
 
   _sendPose(keys) {
     const { player } = this.game;
-    const held = this.game.objectives.heldTarget(keys);
+    const held = this.game.objectives.heldTarget(keys)
+      ?? (keys.has('KeyE') && this.game.target?.kind === 'infectedBody' ? this.game.target : null);
     this.net.pose({
       x: round(player.x),
       z: round(player.z),

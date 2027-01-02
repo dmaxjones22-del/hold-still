@@ -57,6 +57,7 @@ function defaultProfile() {
     optionalUnlocks: [],
     freePlayUnlockSnapshot: { monsters: [], missions: [] },
     rosterTrimMigrated: false,
+    patientZeroChapterMigrated: false,
     campaignRewards: emptyCampaignRewards(),
     gauntlet: emptyGauntletStats(),
     gauntletRun: null,
@@ -174,6 +175,15 @@ export function migrateProfile(raw) {
   } else {
     p.freePlayUnlockSnapshot = cleanFreePlayUnlockSnapshot(p.freePlayUnlockSnapshot);
   }
+  if (!p.patientZeroChapterMigrated) {
+    // Chapter 1 used to be the Hollow. Anyone who already beat it keeps that Free Play unlock.
+    if (campaignUnion(p).includes(1)) {
+      const snap = cleanFreePlayUnlockSnapshot(p.freePlayUnlockSnapshot);
+      if (!snap.monsters.includes('hollow')) snap.monsters.push('hollow');
+      p.freePlayUnlockSnapshot = snap;
+    }
+    p.patientZeroChapterMigrated = true;
+  }
   p.gauntlet = cleanGauntletStats(p.gauntlet);
   p.gauntletRun = persistableGauntletSave(migrateRetiredGauntletRun(p.gauntletRun));
   reconcileGauntletUnlocks(p);
@@ -236,6 +246,7 @@ export function keepStoredProgress(incoming, stored) {
   next.optionalUnlocks = real.optionalUnlocks;
   next.freePlayUnlockSnapshot = real.freePlayUnlockSnapshot;
   next.rosterTrimMigrated = real.rosterTrimMigrated;
+  next.patientZeroChapterMigrated = real.patientZeroChapterMigrated;
   next.campaignRewards = real.campaignRewards;
   next.gauntlet = real.gauntlet;
   next.gauntletRun = real.gauntletRun;
@@ -294,6 +305,7 @@ export function mergeProfiles(local, remote) {
       ...(a.optionalUnlocks ?? []), ...(b.optionalUnlocks ?? []),
     ]),
     rosterTrimMigrated: !!(a.rosterTrimMigrated || b.rosterTrimMigrated),
+    patientZeroChapterMigrated: !!(a.patientZeroChapterMigrated || b.patientZeroChapterMigrated),
     freePlayUnlockSnapshot: cleanFreePlayUnlockSnapshot({
       monsters: [...(a.freePlayUnlockSnapshot?.monsters ?? []), ...(b.freePlayUnlockSnapshot?.monsters ?? [])],
       missions: [...(a.freePlayUnlockSnapshot?.missions ?? []), ...(b.freePlayUnlockSnapshot?.missions ?? [])],

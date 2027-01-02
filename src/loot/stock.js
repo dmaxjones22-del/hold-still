@@ -1,6 +1,5 @@
 import { HoldAction } from '../modes/common.js';
-import { STRAY_COUNTERS, itemMesh } from '../items.js';
-import { lookupInherited } from '../monsters/families.js';
+import { counterKindsFor, itemMesh } from '../items.js';
 import {
   SEARCH_NOISE, SEARCH_SECONDS, containerSpec, lootModifiers, rollContainerLoot, seededRandom,
 } from './table.js';
@@ -78,9 +77,10 @@ export function placeContainers(world) {
   world.charmSpots = getCharmSpawnSpots(world.level, world.containers);
 }
 
-export function stockContainers(world, seed, perkMods = {}, charms = []) {
+export function stockContainers(world, seed, perkMods = {}, charms = [], counters = {}) {
   const rand = seed == null ? Math.random : seededRandom((seed >>> 0) ^ 0x9e3779b9);
   const mods = lootModifiers(perkMods, charms);
+  const weightBoosts = counters.boosts ?? counterKindsFor(counters.main, counters.strays, counters.extraMains);
   applyContainerSpawnMul(world, mods.containerSpawnMul ?? 1);
   for (const box of world.containers ?? []) {
     box.searched = false;
@@ -92,13 +92,8 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
     box.hold.reset();
     if (box.disabled) continue;
     if (box.lid) box.lid.rotation.y = 0;
-    const loot = box.specialSpot !== undefined ? [] : rollContainerLoot(box.type, rand, mods);
+    const loot = rollContainerLoot(box.type, rand, { ...mods, weightBoosts });
     box.slots.forEach((item, i) => {
-      if (box.specialSpot !== undefined && i === 0) {
-        item.pendingSearch = true;
-        world.setTaken(item, true);
-        return;
-      }
       const kind = loot[i];
       if (!kind || !itemMesh(kind)) {
         item.kind = null;
@@ -119,34 +114,11 @@ export function stockContainers(world, seed, perkMods = {}, charms = []) {
 }
 
 /**
- * Makes sure the item that gets rid of each Stray about can be found by searching. Runs after stockContainers and
- * stockSpecials. In co-op the host decides, and guests get it with the container snapshot.
+ * Former Stray-counter guarantee. Counters now use a 1.5× spawn weight while stocking.
+ * Kept as a no-op so older callers cannot put a missing counter into a free container.
+ * In co-op the host still decides loot, and guests get it with the container snapshot.
  */
-export function stockStrayCounters(world, strays = [], random = Math.random) {
-  const boxes = (world.containers ?? []).filter((box) => !box.disabled);
-  const wanted = [...new Set(strays.flatMap((kind) => {
-    const counter = lookupInherited(STRAY_COUNTERS, kind, null);
-    return Array.isArray(counter) ? counter : (counter ? [counter] : []);
-  }))];
-  const kept = new Set();
-  for (const kind of wanted) {
-    const there = boxes.flatMap((box) => box.slots).find((item) => item.kind === kind && item.pendingSearch);
-    if (there) {
-      kept.add(there);
-      continue;
-    }
-    const free = boxes.filter((box) => box.specialSpot === undefined && !kept.has(box.slots[0]));
-    if (!free.length) return;
-    const item = free[Math.floor(random() * free.length)].slots[0];
-    item.object.removeFromParent();
-    item.kind = kind;
-    item.object = itemMesh(kind);
-    world.place(item.object, item.x, item.y, item.z, 0, world.group);
-    item.pendingSearch = true;
-    world.setTaken(item, true);
-    kept.add(item);
-  }
-}
+export function stockStrayCounters(_world, _strays = [], _random = Math.random) {}
 
 function applyContainerSpawnMul(world, mul) {
   for (const box of world.containers ?? []) {

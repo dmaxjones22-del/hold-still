@@ -64,7 +64,8 @@ export class Mourner extends PartyWalker {
   lifeOf(s, running) {
     const base = this.level.map?.theme?.style === 'flooded' ? FLOODED_TRAIL_SECONDS : TRAIL_SECONDS;
     const fade = (s.perkMods?.walkTrailFadeMul ?? 1) * (s.charmMods?.trailFadeMul ?? 1);
-    return base * getSenseMul(s, 'scent') * (running ? s.perkMods?.sprintTrailMul ?? 1 : 1 / fade);
+    const blood = s.bloodTrail ? 1.25 : 1;
+    return base * getSenseMul(s, 'scent') * (running ? s.perkMods?.sprintTrailMul ?? 1 : 1 / fade) * blood;
   }
 
   layScent(party) {

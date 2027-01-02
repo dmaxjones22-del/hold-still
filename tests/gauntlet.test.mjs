@@ -77,7 +77,8 @@ describe('gauntlet generation', () => {
     assert.deepEqual(a.levels, b.levels);
     assert.equal(a.levels.length, GAUNTLET_LEVELS);
     const first = a.levels.map((l) => l.monster);
-    assert.equal(new Set(first).size, MAIN_IDS.length);
+    assert.equal(new Set(first).size, Math.min(MAIN_IDS.length, GAUNTLET_LEVELS));
+    for (const id of first) assert.ok(MAIN_IDS.includes(id), id);
     for (let i = 1; i < a.levels.length; i++) {
       assert.notEqual(a.levels[i].monster, a.levels[i - 1].monster);
       assert.notEqual(a.levels[i].mapId, a.levels[i - 1].mapId);

@@ -107,6 +107,24 @@ const TELLS = {
     },
   },
 
+  patientzero: {
+    blurb: 'Wet chewing and a dragging foot. Flies get louder around the body it is heading for.',
+    update(ctx) {
+      const { audio, threat, strength, state, game } = ctx;
+      if (tickTimer(state, 'in', ctx.dt, 1.6 - strength * 0.6, 3.2 - strength)) {
+        const at = fuzzyAt(threat, 2.4);
+        softBurst(audio, at, { duration: 0.22, freq: 140, sweepTo: 70, type: 'lowpass', gain: 1.1 * strength, echo: 0.4 });
+        softTone(audio, at, { type: 'sawtooth', from: 90, to: 55, duration: 0.18, gain: 0.06 * strength, echo: 0.3 });
+      }
+      const targetId = game?.infected?.raiseTarget;
+      const body = (game?.infected?.bodies ?? []).find((row) => row.id === targetId)
+        ?? (game?.infected?.bodies ?? []).find((row) => row.status === 'lying' || row.status === 'raising');
+      if (!body || (threat.state !== 'seek' && threat.state !== 'raise')) return;
+      if (!tickTimer(state, 'flies', ctx.dt, 0.35, 0.7)) return;
+      softBurst(audio, body, { duration: 0.16, freq: 2400, type: 'bandpass', q: 2, gain: 0.7 + strength * 0.5, echo: 0.2 });
+    },
+  },
+
   hollow: {
     blurb: 'Dry throat clicking of a blind sound-hunter tasting the air.',
     update(ctx) {
@@ -236,6 +254,19 @@ const TELLS = {
       softTone(audio, at, {
         type: 'triangle', from: note, to: note * 0.92, duration: 0.55 + strength * 0.2,
         gain: 0.07 + strength * 0.1, echo: 0.85,
+      });
+    },
+  },
+
+  anesthetist: {
+    blurb: 'Hissing vents, then a green haze that fills the rooms they feed.',
+    update(ctx) {
+      const { audio, threat, strength, state } = ctx;
+      if (!tickTimer(state, 'in', ctx.dt, 2.2 - strength, 4.6 - strength * 1.4)) return;
+      const at = fuzzyAt(threat, 4.2);
+      softBurst(audio, at, {
+        duration: 0.45, freq: 1600, sweepTo: 700, type: 'bandpass', q: 0.7,
+        gain: 0.12 + strength * 0.16, echo: 0.45,
       });
     },
   },

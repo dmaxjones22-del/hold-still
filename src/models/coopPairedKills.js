@@ -24,6 +24,7 @@ export const KIND_TO_CHARACTER = {
   tally: 'Tally',
   moth: 'Moth',
   lullaby: 'Lullaby',
+  anesthetist: 'Anesthetist',
   taxidermist: 'Taxidermist',
   grinner: 'Grinner',
   twins: 'Twin Hunter',

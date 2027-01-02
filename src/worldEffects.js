@@ -8,7 +8,7 @@ import {
   SMOKE_RANGE, SMOKE_SECONDS, TAPE_SECONDS, WEDGE_SECONDS,
 } from './inventory.js';
 import { CELL } from './level.js';
-import { applyThrownHit } from './monsters/hits.js';
+import { applyThrownHit, cooldownStunScale } from './monsters/hits.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Seconds a taped vent stays shut. Doorways are under more strain. */
@@ -122,6 +122,7 @@ export class WorldEffects {
     for (const remote of game.coop?.remotes?.values() ?? []) {
       remote.handWarmFor = Math.max(0, remote.handWarmFor - dt);
       remote.sheetFor = Math.max(0, remote.sheetFor - dt * (remote.isStill ? 1 : 3));
+      remote.medicRegenFor = Math.max(0, (remote.medicRegenFor ?? 0) - dt);
       if (!(remote.mirrorFor > 0)) continue;
       remote.mirrorFor = Math.max(0, remote.mirrorFor - dt);
       for (const threat of threats) if (threat.mirrorFromAnyone) threat.onMirror(remote, dt);
@@ -151,7 +152,7 @@ export class WorldEffects {
     if (between(threat, item.mesh.position) > range) return;
     item.confused.add(threat);
     if (threat.kind === 'sleeper' && threat.state === 'asleep') return;
-    const seconds = CONFUSED_SECONDS[threat.wildcard ? 'stray' : 'main'];
+    const seconds = CONFUSED_SECONDS[threat.wildcard ? 'stray' : 'main'] * cooldownStunScale(threat, this.game);
     applyThrownHit(threat, item.kind, seconds, { at: item.mesh.position, game: this.game });
     if ('goal' in threat) threat.goal = null;
     threat.confusedFor = seconds;

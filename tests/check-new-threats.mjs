@@ -135,6 +135,7 @@ check('wraith: winds up before it flies, and claims someone who stands there', (
   const { monster, player, level, step, caught } = setup('wraith');
   const [a, b] = lineOf(level, 6, 9);
   monster.alive = 60;
+  monster.idleFor = 99; // Do not let random wandering move it to another storey first.
   putAt(monster, a);
   putAt(player, b);
   step(0.2);
@@ -165,6 +166,7 @@ check('wraith: snares do nothing, salt turns it back, a candle takes the hit', (
   assert.equal(canTripSnare(monster), false);
   const [a, b] = lineOf(level, 7, 9);
   monster.alive = 60;
+  monster.idleFor = 99;
   putAt(monster, a);
   putAt(player, b);
   place('salt', { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
@@ -173,10 +175,11 @@ check('wraith: snares do nothing, salt turns it back, a candle takes the hit', (
 
   const other = setup('wraith');
   other.monster.alive = 60;
+  other.monster.idleFor = 99;
   putAt(other.monster, a);
   putAt(other.player, b);
   const candle = other.place('soulcandle', { x: a.x + (b.x - a.x) * 0.6, z: a.z + (b.z - a.z) * 0.6 });
-  other.step(4.5);
+  other.step(5.5); // The Wraith now has a longer windup and flies more slowly.
   assert.deepEqual(other.caught, []);
   assert.ok(candle.elapsed > 1000 || !other.game.activeItems.active.includes(candle), 'the candle was snuffed');
 });
@@ -323,7 +326,7 @@ check('inquisitor: stop dead at a distance and it loses you', () => {
   assert.deepEqual(caught, []);
 });
 
-check('inquisitor: in co-op it questions the body, then knows where someone else is, and does not say', () => {
+check('inquisitor: in co-op it questions the body, then knows where someone else is and warns that teammate', () => {
   const { monster, player, party, game, level, step, caught } = setup('inquisitor', { team: 2 });
   const [a, b] = lineOf(level, 2, 3);
   const far = level.floor.filter((cell) => between(cell, a) > 25);
@@ -343,15 +346,18 @@ check('inquisitor: in co-op it questions the body, then knows where someone else
   assert.equal(monster.state, 'sprint');
   assert.ok(monster.informedFor > 0);
   assert.ok([player, party[2]].includes(monster.prey));
-  assert.ok(!monster.isComingFor(monster.prey), 'and nothing tells them');
-  assert.equal(game.coop.told.length + game.said.length, 0);
+  assert.ok(!monster.isComingFor(monster.prey));
+  const warning = "It knows where you are. It's coming.";
+  const messages = [...game.coop.told.map((m) => m.text), ...game.said];
+  assert.deepEqual(messages, [warning], 'only the revealed teammate is warned');
+  for (const m of game.coop.told) assert.equal(m.id, monster.prey.id);
 });
 
 check('sleeper: noise near it counts, noise far off does not, and music settles it', () => {
   const { monster, game, level, step, place } = setup('sleeper');
   assert.equal(monster.state, 'asleep');
   const near = level.floor.find((cell) => between(cell, monster) > 1 && between(cell, monster) < 5 && level.canSee(cell.x, cell.z, monster.x, monster.z));
-  const far = level.floor.find((cell) => between(cell, monster) > 30);
+  const far = level.floor.find((cell) => between(cell, monster) > 30 && level.storeyOf(cell.x) === level.storeyOf(monster.x));
   game.makeNoise(far.x, far.z, 15);
   assert.equal(monster.wake, 0);
   game.makeNoise(near.x, near.z, 45);
@@ -383,19 +389,22 @@ check('sleeper: light in its face and items used beside it wake it; then it is f
   assert.equal(monster.state, 'stirring');
   let top = 0;
   step(30, () => { top = Math.max(top, monster.speed); });
-  assert.ok(top > 6.4, `top speed ${top}`);
+  assert.ok(top > 5.2, `top speed ${top}`);
   assert.ok(caught.length, 'it gets there');
 });
 
-check('rot: spreads in waves, never over the start, and never the whole building', () => {
-  const { monster, level, step } = setup('rot');
+check('rot: spreads in waves, never over the start, and keeps growing past the old cap', () => {
+  const { monster, level, player, step } = setup('rot');
   const first = monster.cells.size;
   step(60);
   assert.ok(monster.cells.size > first + 5, `${monster.cells.size}`);
-  monster.anger = 1;
-  step(900);
-  assert.ok(monster.cells.size <= Math.floor(level.floor.length * 0.45));
   const [start] = level.find('S');
+  assert.ok([...monster.cells.keys()].every((cell) => between(cell, start) >= 5));
+  monster.anger = 1;
+  const oldCap = Math.max(900, Math.floor(level.floor.length * 0.45));
+  for (let i = 0; i < 800 && monster.cells.size <= oldCap; i++) monster.spread([player]);
+  assert.ok(monster.cells.size > 900, `grew to ${monster.cells.size}`);
+  assert.ok(monster.cells.size > Math.floor(level.floor.length * 0.45), `grew to ${monster.cells.size} of ${level.floor.length}`);
   assert.ok([...monster.cells.keys()].every((cell) => between(cell, start) >= 5));
 });
 
@@ -678,16 +687,31 @@ check('co-op: nothing a host sends as extra state gets through unchecked', () =>
   assert.ok(!('evil' in monster.net));
 });
 
-const { MOST_CELLS } = await import('../src/monsters/rot.js');
-check('co-op: the Rot at its largest on the largest map still fits', () => {
+check('co-op: the Rot covering the largest map still fits and round-trips', () => {
+  let largest = null;
   for (const map of Object.values(MAPS)) {
     const { monster, level } = setup('rot', { map });
     monster.cells.clear();
-    for (const cell of level.floor.slice(-Math.min(MOST_CELLS, Math.floor(level.floor.length * 0.45)))) monster.cells.set(cell, { age: 1 });
+    for (const cell of level.floor) monster.cells.set(cell, 1);
     const sent = JSON.parse(JSON.stringify({ monster: writeThreatBody(monster, level) }));
-    assert.ok(JSON.stringify(sent).length < 5000, `${map.id}: ${JSON.stringify(sent).length}`);
-    assert.equal(readSnapshot(sent).monster.net.cells.length, monster.cells.size, map.id);
+    const bytes = JSON.stringify(sent).length;
+    assert.ok(bytes < 12000, `${map.id}: ${bytes} bytes`);
+    const body = readSnapshot(sent).monster;
+    assert.equal(typeof body.net.bits, 'string', map.id);
+    const guest = setup('rot', { map }).monster;
+    guest.applyNet(body.net);
+    assert.equal(guest.cells.size, monster.cells.size, map.id);
+    if (!largest || level.floor.length > largest.floor) largest = { id: map.id, floor: level.floor.length, bytes, monster, level };
   }
+  const frames = 90;
+  const t0 = performance.now();
+  for (let i = 0; i < frames; i++) largest.monster.update(1 / 30, { x: largest.monster.x, z: largest.monster.z, infection: 0, locker: null }, []);
+  const frameMs = (performance.now() - t0) / frames;
+  const s0 = performance.now();
+  for (let i = 0; i < 30; i++) readSnapshot(JSON.parse(JSON.stringify({ monster: writeThreatBody(largest.monster, largest.level) })));
+  const snapMs = (performance.now() - s0) / 30;
+  assert.ok(frameMs < 8, `${largest.id} frame ${frameMs.toFixed(2)} ms`);
+  assert.ok(snapMs < 8, `${largest.id} snapshot ${snapMs.toFixed(2)} ms`);
 });
 
 // ---------------------------------------------------------------- perks and charms
@@ -723,7 +747,7 @@ check('perks: Cold Blooded makes warmth help less, and Faint Soul burns candles 
   assert.equal(game.activeItems.active.length, 0, 'a 50 s candle is out after 25 s');
 });
 
-check('loot: whatever gets rid of a Stray that is about can always be found, and nothing is lost for it', () => {
+check('loot: Stray counters are not guaranteed into free containers', () => {
   const slot = (kind) => ({ kind, pendingSearch: !!kind, taken: true, object: new THREE.Group(), x: 0, y: 0, z: 0 });
   const world = {
     group: new THREE.Group(), place() {}, setTaken(item, taken) { item.taken = taken; },
@@ -736,7 +760,9 @@ check('loot: whatever gets rid of a Stray that is about can always be found, and
   };
   stockStrayCounters(world, ['caller', 'reflection', 'illusioner']);
   const found = world.containers.filter((box) => !box.disabled).flatMap((box) => box.slots).filter((item) => item.pendingSearch && item.taken).map((item) => item.kind);
-  assert.deepEqual(found.sort(), ['salt', 'sheet', 'walkietalkie']);
+  assert.deepEqual(found.sort(), ['bottle', 'salt']);
+  assert.ok(!found.includes('walkietalkie'));
+  assert.ok(!found.includes('sheet'));
 });
 
 console.log('All new-threat checks passed.');

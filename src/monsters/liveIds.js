@@ -6,7 +6,7 @@ import { WILDCARD_POOL } from './wildcard.js';
 export const LIVE_MAIN_IDS = Object.freeze([
   'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist',
   'grinner', 'wraith', 'mourner', 'lantern', 'inquisitor', 'sleeper', 'rot', 'echo',
-  'wendigo', 'understudy', 'gashadokuro',
+  'wendigo', 'understudy', 'gashadokuro', 'patientzero', 'anesthetist',
 ]);
 
 const LIVE_MAIN_SET = new Set(LIVE_MAIN_IDS);

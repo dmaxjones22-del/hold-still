@@ -6,10 +6,11 @@ import { cry } from './sounds.js';
 import { pick } from './common.js';
 import { JorogumoWebs } from './jorogumoWebs.js';
 
-const SCUTTLE = 2.2;
+const SCUTTLE = 3.6;
 const GRAB = 1.35;
 const NEST_FLARE = 3.6;
-const WEB_SLOW = 0.55;
+const WEB_DRAIN = 0.25;
+const WEB_MOVE = 0.65;
 const OPENING = 5;
 
 export class Jorogumo extends PartyWalker {
@@ -32,7 +33,8 @@ export class Jorogumo extends PartyWalker {
   }
 
   applyWildcardScale(scale) {
-    this._speedMul = scale?.speed ?? 0.62;
+    const full = typeof scale === 'number' ? scale >= 0.99 : (scale?.speed ?? 1) >= 0.99;
+    this._speedMul = full ? 1 : (typeof scale === 'object' ? (scale?.speed ?? 0.78) : 0.78);
   }
 
   pickNest() {
@@ -84,7 +86,10 @@ export class Jorogumo extends PartyWalker {
     }
     const party = this.living(player, survivors);
     for (const s of party) {
-      if (this.inWeb(s)) s.stamina = Math.max(0, (s.stamina ?? 1) - dt * WEB_SLOW);
+      if (this.inWeb(s)) {
+        s.stamina = Math.max(0, (s.stamina ?? 1) - dt * WEB_DRAIN);
+        s.webSlow = Math.min(s.webSlow ?? 1, WEB_MOVE);
+      } else if (s.webSlow === WEB_MOVE) s.webSlow = 1;
     }
     if (!this.begin(dt)) this.think(dt, party);
     this.animate(dt);
@@ -134,6 +139,14 @@ export class Jorogumo extends PartyWalker {
   animate(dt) {
     super.animate(dt);
     const { game } = this;
+    const local = game?.player;
+    if (local) {
+      if (!this.banished && this.state !== 'dying' && this.inWeb(local)) {
+        local.webSlow = Math.min(local.webSlow ?? 1, WEB_MOVE);
+        const guest = game.coop?.active && !game.coop.isHost;
+        if (guest) local.stamina = Math.max(0, (local.stamina ?? 1) - dt * WEB_DRAIN);
+      } else if (local.webSlow === WEB_MOVE) local.webSlow = 1;
+    }
     if (typeof document === 'undefined' || !game?.scene) return;
     this.props ??= new JorogumoWebs(game);
     this.props.show(this.webs, this.nest, this.state === 'dying' || this.banished);

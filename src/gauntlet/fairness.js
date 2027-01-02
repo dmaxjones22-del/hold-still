@@ -28,6 +28,7 @@ export const MAIN_SOLE_COUNTER = Object.freeze({
   hollow: 'soundgrenade',
   cold: 'handwarmer',
   grinner: 'mirror',
+  // Anesthetist is omitted: leaving the room is the counter, so item-stealing Strays are not a sole-item hard counter.
 });
 
 export const ITEM_STEALING_STRAYS = Object.freeze(['collector', 'hunger', 'tenant']);

@@ -6,7 +6,7 @@ import { outdoorFloor, isOutdoorCell, nearestFloor } from './folklore.js';
 import { cry } from './sounds.js';
 import { getSenseMul } from '../senses.js';
 
-const WALK = 1.35;
+const WALK = 2.5;
 const REACH_TIME = 1.8;
 const GRAB = 2.2;
 const OPENING = 10;

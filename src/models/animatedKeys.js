@@ -11,6 +11,7 @@ export const ANIMATED_FILE = {
   tally: 'animated/tally.glb',
   moth: 'animated/moth.glb',
   lullaby: 'animated/lullaby.glb',
+  anesthetist: 'animated/anesthetist.glb',
   taxidermist: 'animated/taxidermist.glb',
   grinner: 'animated/grinner.glb',
   // Jacket colour is a dye on one parts mesh; mimic still keys off the old variant names.
@@ -95,6 +96,7 @@ export const ANIMATED_FILE = {
   'twins-cord': 'animated/twins-cord.glb',
   understudy: 'animated/understudy.glb',
   warden: 'animated/warden.glb',
+  patientzero: 'animated/patient_zero.glb',
   'warden-keyring': 'animated/warden-keyring.glb',
   'jorogumo-web-hallway': 'animated/jorogumo/web-hallway.glb',
   'jorogumo-web-hallway-torn': 'animated/jorogumo/web-hallway-torn.glb',
