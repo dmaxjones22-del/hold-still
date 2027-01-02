@@ -83,6 +83,21 @@ async function startedPair(server, other = server) {
   return { host, guest };
 }
 
+test('co-op campaignChapter accepts Nell\'s List chapters and clamps above 28', async (t) => {
+  const server = await startServer(t);
+  const host = await Client.open(server);
+  host.send({ type: 'create', name: 'Host', campaignChapter: 25 });
+  await host.next('session');
+  const lobby25 = await host.next('lobby');
+  assert.equal(lobby25.settings.campaignChapter, 25);
+  host.send({ type: 'setSettings', campaignChapter: 28 });
+  const lobby28 = await host.next('lobby');
+  assert.equal(lobby28.settings.campaignChapter, 28);
+  host.send({ type: 'setSettings', campaignChapter: 99 });
+  const lobbyCap = await host.next('lobby');
+  assert.equal(lobbyCap.settings.campaignChapter, 28);
+});
+
 test('messages that are not {type} objects are refused, and other rooms carry on', async (t) => {
   const server = await startServer(t);
   const { host, guest } = await startedPair(server);

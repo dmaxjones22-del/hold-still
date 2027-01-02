@@ -4,11 +4,11 @@ import { ITEMS } from './inventory.js';
 import { ProfileStore } from './progression/profile.js';
 import { restoreSignedInSession } from './progression/accountSession.js';
 import { DEFAULT_MAP, MAP_CHOICES, selectedMap } from './maps.js';
-import { chapterById } from './campaign/chapters.js';
+import { chapterById, isChapterReady } from './campaign/chapters.js';
 
 const { showSource, sourceUrl } = window.HOLD_STILL_SITE ?? {};
 const campaignChapter = Number(new URLSearchParams(location.search).get('campaign')) || 0;
-const campaignSel = chapterById(campaignChapter);
+const campaignSel = isChapterReady(campaignChapter) ? chapterById(campaignChapter) : null;
 const ui = createUI({
   initialScreen: 'loading',
   selection: campaignSel
