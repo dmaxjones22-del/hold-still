@@ -587,8 +587,8 @@ export class Game {
         for (const remote of coop.remotes?.values() ?? []) tickSalts(remote, dt);
       }
       if (player.mirrorFor > 0) this.updateMirror(dt);
-      if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
     }
+    if (keys?.has('KeyE') || (coop?.active && coop.isHost)) this._tickHoldInteract(dt, keys);
     this.signals.setViewer(this.coop?.playerId ?? null);
     this.signals.tick(dt, this.level);
     this._tickMic(dt);
@@ -1033,12 +1033,13 @@ export class Game {
   /** Hold-[E] progress while the key stays down (nest smash, puppet strings, music-box wind, forced locks). */
   _tickHoldInteract(dt, keys) {
     const { player, coop, objectives } = this;
-    if (player.locker || coop?.out || coop?.reviveCandidate) return;
     if (coop?.active && !coop.isHost) return;
     const step = this.interactStep(dt);
-    for (const threat of this.threats()) {
-      if (threat?.boxPrompt && threat.wind && threat.distanceTo(player) < 2.8) {
-        threat.wind(step);
+    if (keys?.has('KeyE') && !player.locker && !coop?.out && !coop?.reviveCandidate) {
+      for (const threat of this.threats()) {
+        if (threat?.boxPrompt && threat.wind && threat.distanceTo(player) < 2.8) {
+          threat.wind(step);
+        }
       }
     }
     const tenant = this.threats().find((m) => m?.forceLock);
