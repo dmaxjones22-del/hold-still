@@ -223,6 +223,28 @@ export class Level {
     return cell?.ramp ? this.rampHeight(cell.ramp, x, z) : cell?.y ?? 0;
   }
 
+  /**
+   * Height of the surface feet stand on. Flat floors match heightAt. Stairs are drawn as steps
+   * (mapShell STEPS_PER_CELL = 5) whose flat tops sit up to half a step above the ramp line,
+   * so a body placed at heightAt sinks into the step by up to ~16 cm.
+   */
+  standHeightAt(x, z) {
+    const cell = this.cellAt(x, z);
+    if (!cell?.ramp) return this.heightAt(x, z);
+    const ramp = cell.ramp;
+    const steps = 5;
+    const depth = CELL / steps;
+    const rowwise = ramp.axis === 'row';
+    const along = rowwise ? z : x;
+    const cellStart = (rowwise ? cell.row : cell.col) * CELL;
+    const i = Math.min(steps - 1, Math.max(0, Math.floor((along - cellStart) / depth)));
+    const centre = cellStart + (i + 0.5) * depth;
+    const cx = rowwise ? x : centre;
+    const cz = rowwise ? centre : z;
+    const rise = Math.abs(this.rampHeight(ramp, cell.x + 1, cell.z + 1) - this.rampHeight(ramp, cell.x - 1, cell.z - 1));
+    return this.rampHeight(ramp, cx, cz) + rise / steps / 2;
+  }
+
   /** Height of the ceiling at a point. */
   topAt(x, z) {
     return this.cellAt(x, z)?.top ?? this.wallHeight;

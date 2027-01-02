@@ -11,6 +11,7 @@ import {
 const _camPos = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 const _boneY = new THREE.Vector3();
+const _alignFloor = new THREE.Vector3();
 const _boneZ = new THREE.Vector3();
 const _boneQuat = new THREE.Quaternion();
 
@@ -183,16 +184,110 @@ export class RiggedBody {
   }
 
   alignFace(height, blend = 1) {
-    // Keep monsters standing on the floor: never sink root.position.y below its floor base,
-    // and never clobber world Y on non-monsterLift threats (wildcards/extraMains).
-    if (height === null) {
-      this._faceOffset = THREE.MathUtils.lerp(this._faceOffset ?? 0, 0, blend);
+    // Face-to-eye matching never moves the body up or down: the root stays on the floor.
+    // Taller than the eye: bend the chest, neck and head down toward it.
+    // Shorter than the eye: the game lifts the player's camera toward the face (see eyeLiftFor).
+    this.eyeLiftFaceY = null;
+    const floorY = this.root.getWorldPosition(_alignFloor).y;
+    if (height === null || height === undefined) {
+      this._faceBendAngle = THREE.MathUtils.lerp(this._faceBendAngle ?? 0, 0, blend);
+      this._faceLift = THREE.MathUtils.lerp(this._faceLift ?? 0, 0, blend);
+      if (this._faceBendAngle > 0.002) this._applyFaceBend(this._faceBendAngle);
       return;
     }
-    const delta = height - this.facePosition().y;
-    // Only allow slight upward alignment; never sink feet underground.
-    const target = Math.max(0, Math.min(0.35, (this._faceOffset ?? 0) + delta));
-    this._faceOffset = THREE.MathUtils.lerp(this._faceOffset ?? 0, target, blend);
+    const face = this._meetFacePoint();
+    const faceAbove = face.y - floorY;
+    const diff = faceAbove - height;
+    let bendTarget = 0;
+    let liftTarget = 0;
+    if (diff > 0.03) {
+      const pivot = this._bendPivotY();
+      const lever = Math.max(0.2, face.y - pivot);
+      const ratio = THREE.MathUtils.clamp(1 - diff / lever, -1, 1);
+      bendTarget = Math.min(1.2, Math.acos(ratio));
+    } else if (diff < -0.03) {
+      liftTarget = -diff;
+    }
+    this._faceBendAngle = THREE.MathUtils.lerp(this._faceBendAngle ?? 0, bendTarget, blend);
+    this._faceLift = THREE.MathUtils.lerp(this._faceLift ?? 0, liftTarget, blend);
+    if (this._faceBendAngle > 0.002) this._applyFaceBend(this._faceBendAngle);
+    if (this._faceLift > 0.002) {
+      this.root.updateMatrixWorld(true);
+      this.eyeLiftFaceY = this._meetFacePoint().y;
+    }
+  }
+
+  /** Head bone (the face anchor stays put while clips move the head), else the face anchor. */
+  _meetFacePoint() {
+    this.root.updateMatrixWorld(true);
+    const head = this._headBone();
+    return head ? head.getWorldPosition(new THREE.Vector3()) : this.facePosition();
+  }
+
+  _headBone() {
+    if (this._headBoneRef === undefined) {
+      let found = null;
+      this.mesh?.traverse((o) => { if (!found && o.isBone && /^head$/i.test(o.name)) found = o; });
+      this._headBoneRef = found;
+    }
+    return this._headBoneRef;
+  }
+
+  _bendBones() {
+    if (!this._bendBoneList) {
+      const list = [];
+      this.mesh?.traverse((o) => {
+        if (o.isBone && /^(chest|spine\d*|neck\d*)$/i.test(o.name)) list.push(o);
+      });
+      const head = this._headBone();
+      if (head) list.push(head);
+      this._bendBoneList = list;
+    }
+    return this._bendBoneList;
+  }
+
+  _bendPivotY() {
+    const bones = this._bendBones();
+    if (!bones.length) return this.root.getWorldPosition(_alignFloor).y;
+    return bones[0].getWorldPosition(new THREE.Vector3()).y;
+  }
+
+  _clearFaceBend() {
+    if (!this._faceBendSaved) return;
+    for (const { bone, q } of this._faceBendSaved) bone.quaternion.copy(q);
+    this._faceBendSaved = null;
+    this.root.updateMatrixWorld(true);
+  }
+
+  /** Pitch the upper body forward about the root's right axis, split across the bend bones. */
+  _applyFaceBend(angle) {
+    const bones = this._bendBones();
+    if (!bones.length) return;
+    this._faceBendSaved = bones.map((bone) => ({ bone, q: bone.quaternion.clone() }));
+    const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion())).normalize();
+    const share = angle / bones.length;
+    const delta = new THREE.Quaternion();
+    const parentQ = new THREE.Quaternion();
+    const worldQ = new THREE.Quaternion();
+    for (const bone of bones) {
+      bone.parent.getWorldQuaternion(parentQ);
+      bone.getWorldQuaternion(worldQ);
+      delta.setFromAxisAngle(axis, share);
+      const next = delta.multiply(worldQ);
+      bone.quaternion.copy(parentQ.invert().multiply(next));
+      bone.updateMatrixWorld(true);
+    }
+  }
+
+  /** Kill stare: lower the head and spine toward the camera by about `drop` metres. Root stays put. */
+  meetKillFace(drop, blend = 1) {
+    this._clearFaceBend();
+    const pivot = this._bendPivotY();
+    const head = this._meetFacePoint();
+    const lever = Math.max(0.2, head.y - pivot);
+    const target = Math.min(1.2, Math.acos(THREE.MathUtils.clamp(1 - drop / lever, -1, 1)));
+    this._faceBendAngle = THREE.MathUtils.lerp(this._faceBendAngle ?? 0, target, Math.min(1, blend));
+    if (this._faceBendAngle > 0.002) this._applyFaceBend(this._faceBendAngle);
   }
 
   leaveKillClip() {
@@ -252,6 +347,8 @@ export class RiggedBody {
   }
 
   update(dt, pose = {}) {
+    // Undo last frame's face bend before the mixer runs, so bones without tracks don't accumulate it.
+    this._clearFaceBend();
     const threat = pose.threat ?? this._animThreat;
     if (threat) this.syncAnimation(threat, pose, dt);
     this.blend(dt, pose);
@@ -269,7 +366,7 @@ export class RiggedBody {
     } else {
       const frozen = this.frozen ?? 0;
       const bob = this.usesAnimated ? 0 : Math.abs(swing) * 0.03 * stride * (1 - frozen * 0.85);
-      this.rig.position.y = bob + (this._faceOffset ?? 0);
+      this.rig.position.y = bob; // face matching bends bones instead of lifting the body
       this.rig.rotation.x = (stunned * 0.15 + listen * 0.05);
     }
     if (this._mirror && this._mirror < 0) this.rig.scale.x = -1;
@@ -288,8 +385,8 @@ export class RiggedBody {
       const floorY = this.root.getWorldPosition(_boneY).y;
       clampGoreAboveFloor(this.mesh, floorY + 0.02);
       // Keep grounded monsters' feet on or above the floor (handles GLB foot offsets and clip dips).
+      // Kill clips are clamped too: several dip 6-38 cm through the floor while the kill plays.
       const skipFloorClamp = this.hover
-        || threat?._playKill
         || (this.crawler && threat?.surface === 'ceiling')
         || this.assetKey === 'rot'
         || this.assetKey === 'gashadokuro'

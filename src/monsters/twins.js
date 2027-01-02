@@ -43,7 +43,7 @@ export class Twins extends Walker {
       this.model.root.parent.add(this.watchModel.root);
     }
     if (!this.watchModel) return;
-    const y = this.level.heightAt(this.watch.x, this.watch.z);
+    const y = this.level.standHeightAt(this.watch.x, this.watch.z);
     this.watchModel.root.position.set(this.watch.x, y, this.watch.z);
     this.watchModel.root.rotation.y = this.watch.heading;
   }

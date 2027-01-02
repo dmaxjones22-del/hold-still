@@ -108,3 +108,94 @@ test('crouch state syncs through relay and snapshot and lowers survivor hips', (
 
   assert.ok(pCrouch.y < pIdle.y - 0.2, `expected crouch to lower hips: idle=${pIdle.y.toFixed(2)}m crouch=${pCrouch.y.toFixed(2)}m`);
 });
+
+// ---- Full-clip sweep for every grounded monster in the registry, plus stair step tops. ----
+const { MONSTER_MEMBERS } = await import('../src/monsters/families.js');
+const { ANIMATED_FILE, animatedKeyForKind } = await import('../src/models/animatedKeys.js');
+const { Level } = await import('../src/level.js');
+
+/** Monsters that fly, hover, cling to walls/ceilings, or live under the floor by design. */
+const NOT_GROUNDED = new Set([
+  'moth', 'wraith', 'banshee', 'hush', 'swarm', 'hungryghost', 'krasue', 'llorona', 'rot', 'gashadokuro', 'shadow',
+]);
+
+function registryGroundedKeys() {
+  const ids = new Set(['hollow', ...Object.keys(MONSTER_MEMBERS)]);
+  const keys = new Set();
+  for (const id of ids) {
+    if (NOT_GROUNDED.has(id)) continue;
+    for (const k of [animatedKeyForKind(id), id === 'wendigo' ? 'wendigo-stage-1' : null,
+      id === 'wendigo' ? 'wendigo-stage-2' : null, id === 'wendigo' ? 'wendigo-stage-3' : null,
+      id === 'twins' ? 'twins-watcher' : null, id === 'krasue' ? 'krasue-body' : null]) {
+      if (k && ANIMATED_FILE[k] && !NOT_GROUNDED.has(k)) keys.add(k);
+    }
+  }
+  return [...keys].sort();
+}
+
+const kindForKey = (key) => key === 'lantern-man' ? 'lantern'
+  : key === 'twins-hunter' ? 'twins'
+  : key === 'twins-watcher' ? 'twins-watch'
+  : key.startsWith('wendigo') ? 'wendigo'
+  : key.replace(/-(grey|olive|rust)$/, '');
+
+test('every clip of every grounded registry monster keeps its feet within 5 cm of the floor', async () => {
+  const keys = registryGroundedKeys();
+  assert.ok(keys.includes('hollow'), 'registry sweep includes the Hollow');
+  assert.ok(keys.length >= 25, `registry sweep covers the roster (${keys.length})`);
+  await loadKeys(keys);
+  const failures = [];
+  for (const key of keys) {
+    const kind = kindForKey(key);
+    const body = new RiggedBody(key, { kind, crawler: key === 'twins-hunter' });
+    const lift = new THREE.Group();
+    lift.add(body.root);
+    for (const floorY of [0, -4, 3.5]) {
+      lift.position.y = floorY;
+      for (const name of Object.keys(body.actions)) {
+        const clip = body.actions[name].getClip();
+        const isKill = /kill/i.test(name);
+        body.setKillView?.(isKill, false);
+        body.playClip(name, { fade: 0, once: isKill });
+        const threat = { kind, state: 'patrol', speed: 0, _playKill: isKill, _killClipName: isKill ? name : undefined };
+        const steps = Math.max(8, Math.ceil(clip.duration * 8));
+        let worst = Infinity;
+        let at = 0;
+        for (let i = 0; i <= steps; i++) {
+          // Pose the clip, then let update() clamp that same pose (no second seek afterwards).
+          body.mixer.setTime(clip.duration * i / steps);
+          body.update(0, { threat, speed: 0 });
+          body.root.updateMatrixWorld(true);
+          const err = bodyMinY(body.mesh) - floorY;
+          if (err < worst) { worst = err; at = i / steps; }
+        }
+        if (!(worst >= -0.05)) failures.push(`${key} ${name} floor ${floorY}: ${worst.toFixed(3)} at ${at.toFixed(2)}`);
+      }
+    }
+  }
+  assert.deepEqual(failures, [], failures.join('\n'));
+});
+
+test('monsters stand on the stair step tops, not sunk into them', async () => {
+  const level = new Level(undefined);
+  const stairs = level.cells.filter((c) => c.ramp);
+  if (!stairs.length) return; // default map without stairs
+  let checked = 0;
+  for (const cell of stairs) {
+    const rowwise = cell.ramp.axis === 'row';
+    for (let s = 0; s < 10; s++) {
+      const off = -1 + (s + 0.5) * 0.2;
+      const x = cell.x + (rowwise ? 0 : off);
+      const z = cell.z + (rowwise ? off : 0);
+      const stand = level.standHeightAt(x, z);
+      const ramp = level.heightAt(x, z);
+      assert.ok(stand >= ramp - 1e-6, `step top below ramp at ${x},${z}`);
+      assert.ok(stand - ramp <= 0.2, `step top too far above ramp: ${(stand - ramp).toFixed(3)}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 0);
+  // Flat floor is unchanged.
+  const flat = level.cells.find((c) => !c.ramp && !level.blocksMovement(c));
+  assert.equal(level.standHeightAt(flat.x, flat.z), level.heightAt(flat.x, flat.z));
+});
