@@ -155,8 +155,30 @@ async function solveRun(page, runIndex) {
         await D.walk({ x: bell.x, z: bell.z }, 900, { near: 1.3 });
         await D.standNear(bell, 1.0);
         await D.sync(220);
-        if (!targetIs('bell')) { notes.push({ missBell: bell.slot, target: game.target?.kind ?? null }); return false; }
+        const exact = () => targetIs('bell') && game.target.slot === bell.slot;
+        // A nearby container or another bell can take focus; move around the bell until this one is targeted.
+        if (!exact()) {
+          for (const r of [0.4, 0.6, 0.8, 1.0, 1.4, 1.7]) {
+            for (let a = 0; a < 16 && !exact(); a++) {
+              const x = bell.x + Math.cos((a * Math.PI) / 8) * r, z = bell.z + Math.sin((a * Math.PI) / 8) * r;
+              const cell = level.cellAt(x, z);
+              if (!cell || level.blocksMovement(cell) || level.isInsideSolid(x, z) || !level.canSee(x, z, bell.x, bell.z)) continue;
+              const old = { x: player.x, z: player.z, yaw: player.yaw };
+              player.x = x; player.z = z; D.face(bell.x, bell.z);
+              const found = game.findTarget();
+              player.x = old.x; player.z = old.z; player.yaw = old.yaw;
+              if (found?.kind === 'minigame' && found.role === 'bell' && found.slot === bell.slot && found.run === run) {
+                await D.walk({ x, z }, 300, { near: 0.15 });
+                D.face(bell.x, bell.z); D.step(2); await D.sync(250);
+              }
+            }
+            if (exact()) break;
+          }
+        }
+        if (!exact()) { notes.push({ missBell: bell.slot, target: game.target?.kind ?? null, targetSlot: game.target?.slot ?? null }); return false; }
         await D.tap('KeyE');
+        await D.sync(150);
+        notes.push({ rang: bell.slot, step: run.state.step, distance: Number(Math.hypot(player.x - bell.x, player.z - bell.z).toFixed(2)) });
         return true;
       };
       const order = [...run.state.order];
