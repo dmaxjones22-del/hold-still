@@ -1,6 +1,6 @@
 // Title-screen lobby UI for Host / Join co-op.
 import { DEFAULT_MAP, DEFAULT_SEEDS, MAP_CHOICES } from '../maps.js';
-import { ROSTER } from '../monsters/index.js';
+import { ACTIVE_ROSTER } from '../monsters/index.js';
 import { MISSIONS } from '../objectives.js';
 import { WILDCARD_GROUP_LABEL, wildcardGroupLower } from '../monsters/labels.js';
 import { parseRoomFromUrl, roomLink } from './protocol.js';
@@ -129,7 +129,7 @@ export function mountLobbyUi({ coop, getSoloSettings, showScreen, startSolo, sta
   settingsBox.innerHTML = `
     <label>Map<select id="lobby-map">${MAP_CHOICES.map((m) => `<option value="${m.id}">${m.name}</option>`).join('')}</select></label>
     <p class="lede" style="font-size:13px;color:var(--dim);margin:0">Map is fixed to this page. Pick it on the title screen before hosting.</p>
-    <label>Monster<select id="lobby-monster">${ROSTER.map((m) => `<option value="${m.id}">${m.name}</option>`).join('')}</select></label>
+    <label>Monster<select id="lobby-monster">${ACTIVE_ROSTER.map((m) => `<option value="${m.id}">${m.name}</option>`).join('')}</select></label>
     <label>Mission<select id="lobby-mission">${MISSIONS.map((m) => `<option value="${m.id}">${m.name}</option>`).join('')}</select></label>
     <label>Max ${wildcardGroupLower()}<select id="lobby-wildcard-max">${[0, 1, 2, 3].map((n) => `<option value="${n}">${n}${n === 0 ? ' (off)' : ''}</option>`).join('')}</select></label>
     <label>${WILDCARD_GROUP_LABEL} spawn chance (%)<input id="lobby-wildcard-chance" type="number" min="0" max="100" step="1" value="35"></label>

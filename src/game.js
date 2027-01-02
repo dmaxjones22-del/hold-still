@@ -30,7 +30,8 @@ import { broadcastNoise } from './monsters/hearing.js';
 import { applyPerksToGame, BURST_SEAL_HINT, trySecondWind } from './perks.js';
 import { revealContainer, stockContainers, stockStrayCounters } from './loot/stock.js';
 import { getCharmSpawnSpots } from './loot/hidden.js';
-import { applyCharmsToPlayer, pickupCharm, tryLastBreath, trySlipFree, charmLabel } from './charms.js';
+import { applyCharmsToPlayer, pickupCharm, resolveCharmSwap, teamLootCharms, tryLastBreath, trySlipFree, charmLabel } from './charms.js';
+import { charmEquipSlots } from './progression/unlocks.js';
 import { COSMETICS, cleanEquippedCosmetics } from './cosmetics.js';
 import { tintFlashlight } from './flashlightEffects.js';
 import { setHeldFlashlightSkin } from './heldView.js';
@@ -49,6 +50,12 @@ import { strayPolicyForChapter } from './campaign/strays.js';
 import { chapterById, isChapterReady } from './campaign/chapters.js';
 import { unlockedStrayPool } from './campaign/progress.js';
 import { applyDifficultyToHandicap, loadDifficulty } from './playFlow.js';
+import { InfectedView } from './models/infectedView.js';
+import {
+  burnNearBodies, createInfectedState,
+  resetInfected, saltNearBodies, seedInfected, tickBodies, tickZombies, tickConversions, weighBody,
+  WEIGH_SECONDS, BODY_REACH,
+} from './monsters/infected.js';
 import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
 import { captureKillContext, recapPayload } from './deathRecap.js';
 import { isJournalMonster } from './journal.js';
@@ -104,6 +111,7 @@ export class Game {
     this.world = new World(this.scene, this.level, (at) => {
       this.audio.shatter(at);
       this.makeNoise(at.x, at.z, NOISE.glass);
+      this.monster?.hitByBottle?.(at);
       for (const monster of this.threats()) {
         monster?.feed?.('bottle', at.x, at.z);
         monster?.hitByBottle?.(at);
@@ -152,6 +160,8 @@ export class Game {
     this.scene.add(this.monsterLift);
 
     this.bindInteractables();
+    this.infected = createInfectedState();
+    this.infectedView = new InfectedView(this.scene);
     this.activeItems = new ActiveItems(this);
     this.worldEffects = new WorldEffects(this);
     this.heldView = new HeldView(this);
@@ -203,6 +213,8 @@ export class Game {
     this.audio.hush();
     clearWildcards(this);
     this.banished = [];
+    resetInfected(this.infected);
+    this.infectedView?.clear();
     Object.assign(this.look, { fade: 0, tintAmount: 0, blink: 0, frost: 0 });
   }
 
@@ -299,6 +311,8 @@ export class Game {
         ?? uiForCharms?.equippedCharms
         ?? [])
       : (uiForCharms?.equippedCharms ?? []);
+    const charmProfile = (typeof window !== 'undefined' ? (window.holdStillProfile ?? window.holdStillUI?.profile) : null)?.get?.() ?? {};
+    this.player.charmSlots = charmEquipSlots(charmProfile.level ?? 1);
     applyCharmsToPlayer(this.player, this.weekly ? [] : equippedCharms);
     fillStamina(this.player);
     const look = cleanEquippedCosmetics(
@@ -319,6 +333,15 @@ export class Game {
     this.freePlay = this.playMode === 'freeplay' || this.coop?.settings?.freePlay === true;
     if (this.coop?.settings?.weekly) this.weekly = true;
     if (this.monster?.kind === 'hollow') this.monster.applyCampaignSoftening?.(this.campaignChapter);
+    if (this.monster?.kind === 'patientzero') {
+      seedInfected(this.infected, this.level, {
+        coop: !!this.coop?.active,
+        seed: (seed ?? this.level.map?.seed ?? 1) ^ 0x2701,
+      });
+    } else {
+      resetInfected(this.infected);
+      this.infectedView?.clear();
+    }
     this.handicap = handicapForPlayers(startingPlayerCount(this));
     if (this.gauntletLevel?.difficulty) {
       const d = this.gauntletLevel.difficulty;
@@ -337,7 +360,9 @@ export class Game {
     applyWeeklyHandicap(this);
     applyHandicapToGame(this, this.handicap);
     applyWeeklyPlayerMods(this);
-    stockContainers(this.world, seed, this.perkMods, this.player?.charmMods ?? this.player?.charmIds ?? []);
+    stockContainers(this.world, seed, this.perkMods, teamLootCharms(this), {
+      main: this.monster.kind,
+    });
     stockSpecials(this.world, this.monster.kind);
     this.unknownMode = !!(this.coop?.settings?.unknown
       || (typeof window !== 'undefined' && window.holdStillUI?.selection?.unknown)
@@ -374,7 +399,14 @@ export class Game {
     if (this.unknownMode) this.hud.say('Something is down here. You do not know what yet. Identify it from its tells.', 6);
     else this.noteJournalMeet(this.monster?.kind);
     this.rollWildcard(seed); // after mission so home affinities can match
-    if (!this.coop?.active || this.coop.isHost) stockStrayCounters(this.world, this.wildcardIds ?? []);
+    if (!this.coop?.active || this.coop.isHost) {
+      stockContainers(this.world, seed, this.perkMods, teamLootCharms(this), {
+        main: this.monster.kind,
+        strays: this.wildcardIds ?? [],
+        extraMains: this.extraMainIds ?? [],
+      });
+      stockStrayCounters(this.world, this.wildcardIds ?? []);
+    }
     const ui = typeof window !== 'undefined' ? window.holdStillUI : null;
     ui?.setLoading?.({ progress: 0.12, label: 'Loading figures…' });
     await ensureRunModels(this, (p) => ui?.setLoading?.({ progress: 0.12 + p * 0.35, label: 'Loading figures…' }));
@@ -606,6 +638,7 @@ export class Game {
     if (!coop?.out) {
       player.holdingBreath = keys.has('HoldBreath');
       player.update(dt, keys);
+      player.webSlow = 1;
       this.heldView.update(dt);
       tickSalts(player, dt);
       if (coop?.active && coop.isHost) {
@@ -679,6 +712,7 @@ export class Game {
           if (threat.kind === 'puppeteer') look.cutStrings = threat.banishProgress;
         }
       }
+      this.tickInfected(dt, survivors);
       this.worldEffects.endThreatStep();
       this.objectives.afterMonster();
     } else {
@@ -695,6 +729,7 @@ export class Game {
         else threat.animate?.(dt);
         this.standThreat(threat);
       }
+      this.infectedView?.sync(this.infected, dt);
     }
     // Taxidermist drives flicker blackouts after its update.
     this.world.blackout = Boolean(this.monster?.flickering);
@@ -778,7 +813,7 @@ export class Game {
         || (chased && monster.weakSight && !seesYou && player.isStill && distance < 9),
       fidget: inEarshot ? player.fidget / FIDGET_LIMIT : 0,
     });
-    this.audio.monsterHearMul = player.perkMods?.monsterHearMul ?? 1;
+    this.audio.monsterHearMul = (player.perkMods?.monsterHearMul ?? 1) * (player.charmMods?.monsterHearMul ?? 1);
     tickCharmGlint(this.charmPickups, this.seconds);
     this.audio.update(dt, {
       camera: this.camera,
@@ -996,6 +1031,12 @@ export class Game {
       if (!charm.taken && !charm.pendingSearch) extras.push(charm);
     }
     extras.push(...(this.drops?.interactables() ?? []));
+    if (this.monster?.kind === 'patientzero') {
+      for (const body of this.infected?.bodies ?? []) {
+        if (!['lying', 'raising', 'covered'].includes(body.status)) continue;
+        extras.push({ kind: 'infectedBody', id: body.id, index: body.id, x: body.x, z: body.z, reach: BODY_REACH, body });
+      }
+    }
     return [
       ...this.interactables.filter((thing) => !thing.disabled),
       ...this.objectives.interactables(),
@@ -1055,6 +1096,9 @@ export class Game {
         if (target.locker?.locked) return '[E] Force the lock';
         return '[E] Hide';
       case 'leave': return '[E] Get out';
+      case 'infectedBody':
+        if (target.body?.weighT > 0) return `Weighing it down… ${Math.ceil(WEIGH_SECONDS - target.body.weighT)}s`;
+        return 'Hold [E] Weigh the body down';
       case 'generator':
         if (missing === 0) return '';
         return player.fuses > 0 ? `[E] Fit ${player.fuses === 1 ? 'fuse' : `${player.fuses} fuses`}` : `Needs ${missing} more ${missing === 1 ? 'fuse' : 'fuses'}`;
@@ -1091,6 +1135,10 @@ export class Game {
         if (thing.hold.tick(step, actor, this)) this._finishSearch(thing);
       } else if (this.gates.holding(thing)) {
         this.gates.hold(thing, step, actor);
+      } else if (thing.kind === 'infectedBody') {
+        const local = actor === player && this.target?.kind === 'infectedBody' && this.target.id === thing.id;
+        const remoteHold = actor !== player && actor.holding?.what === 'infectedBody' && actor.holding.index === thing.id;
+        if (local || remoteHold) this.weighInfectedBody(thing.body ?? thing, step);
       }
     }
   }
@@ -1109,6 +1157,19 @@ export class Game {
     if (this.mode !== 'playing') return;
     const { player, coop } = this;
     if (coop?.active && (coop.out || coop.downed || coop.grabs?.has(coop.playerId) || coop.grab?.victimId === coop.playerId)) return;
+    if (player.pendingCharm) {
+      if (action === 'drop') {
+        if (coop?.active && !coop.isHost) coop.reportCharmSwap('leave');
+        else resolveCharmSwap(player, 'leave', this);
+        return;
+      }
+      if (typeof action === 'string' && action.startsWith('slot:')) {
+        const index = Number(action.slice(5));
+        if (coop?.active && !coop.isHost) coop.reportCharmSwap(index);
+        else resolveCharmSwap(player, index, this);
+        return;
+      }
+    }
     if (player.inventory.handleAction(action)) return;
     if (action === 'interact') {
       if (coop?.active && coop.reviveCandidate) return; // holding E to revive
@@ -1289,6 +1350,8 @@ export class Game {
       case 'leave': this.leaveLocker(); break;
       case 'generator': this.fitFuses(); break;
       case 'exit': if (!world.powered) audio.denied(); break;
+      case 'infectedBody':
+        break;
     }
   }
 
@@ -1572,7 +1635,7 @@ export class Game {
     const origin = new THREE.Vector3(position.x, position.y, position.z);
     const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion);
     this.audio.throwBottle({ x: origin.x, z: origin.z });
-    if (kind === 'bottle') this.world.throwBottle(origin, direction);
+    if (kind === 'bottle') this.world.throwBottle(origin, direction, remote);
     else this.activeItems.throwItem(kind, origin, direction);
   }
 
@@ -1616,7 +1679,7 @@ export class Game {
     if (this.objectives.protects(this.player)) return;
     if (trySecondWind(this)) return;
     if (tryLastBreath(this.player, this)) return;
-    // Smelling salts in a slot: one-shot self-revive.
+    // Smelling salts: one self-save per match if a vial is carried.
     if (trySelfRevive(this)) return;
     // Slip Free only if nothing above stopped the catch. See trySlipFree.
     if (trySlipFree(this.player, this)) return;
@@ -1626,6 +1689,7 @@ export class Game {
     if (spot) {
       this.audio.caught();
       this.wakeAt(spot);
+      if (this.monster?.kind === 'patientzero') this.clearInfectedConversions();
       return;
     }
     this.reason = reason;
@@ -1686,6 +1750,49 @@ export class Game {
     if (player.locker) player.leaveLocker();
     Object.assign(player, { x, z, velocity: { x: 0, z: 0 }, fidget: 0 });
     this.look.fade = 1;
+  }
+
+  clearInfectedConversions() {
+    if (!this.infected) return;
+    seedInfected(this.infected, this.level, {
+      coop: !!this.coop?.active,
+      seed: (this.coop?.seed ?? this.level.map?.seed ?? 1) ^ 0xC0C0,
+    });
+    this.infectedView?.sync(this.infected, 0);
+  }
+
+  infectedSalt(spot) {
+    if (this.monster?.kind !== 'patientzero' || !this.infected) return 0;
+    return saltNearBodies(this.infected, spot);
+  }
+
+  weighInfectedBody(body, dt) {
+    if (!body || !this.infected) return false;
+    const done = weighBody(this.infected, body, dt);
+    if (done) this.hud.say('Weighed down. It will not rise.', 2.5);
+    else this.hud.say('Hold still. You are exposed.', 1.2);
+    this.makeNoise(body.x, body.z, 12);
+    return done;
+  }
+
+  tickInfected(dt, survivors) {
+    if (this.monster?.kind !== 'patientzero' || !this.infected) return;
+    const authority = !this.coop?.active || this.coop.isHost;
+    if (authority) {
+      tickBodies(this.infected, dt);
+      tickConversions(this.infected, dt);
+      for (const item of this.activeItems?.active ?? []) {
+        if (!item.landed || item.kind !== 'flare') continue;
+        const at = item.mesh?.position ?? item;
+        if (burnNearBodies(this.infected, at)) this.hud.say('The flare takes the body.', 2.2);
+      }
+      const grabs = tickZombies(this.infected, dt, survivors, this);
+      for (const { prey } of grabs) {
+        if (this.coop?.active && prey?.id != null && prey.id !== this.coop.playerId) this.coop.downRemote(prey.id, 'zombie', this.monster);
+        else this.caught('zombie', this.monster);
+      }
+    }
+    this.infectedView?.sync(this.infected, dt);
   }
 
   _disposeGoreKillFx() {

@@ -205,6 +205,7 @@ export function createCrawlerModel() { return createBody('crawler', { crawler: t
 export function createTallyModel() { return createBody('tally'); }
 export function createMothModel() { return createBody('moth', { hover: true }); }
 export function createLullabyModel() { return createBody('lullaby'); }
+export function createAnesthetistModel() { return createBody('anesthetist', { kind: 'anesthetist' }); }
 export function createGrinnerModel() { return createBody('grinner'); }
 
 export function createTaxidermistModel() {
@@ -639,6 +640,7 @@ export function createTenantKeysPickup() {
   return group;
 }
 
+export function createPatientZeroModel() { return createBody('patientzero'); }
 export function createWraithModel() { return createBody('wraith'); }
 export function createMournerModel() { return createBody('mourner'); }
 export function createInquisitorModel() { return createBody('inquisitor'); }
@@ -1064,6 +1066,7 @@ const MODEL_FACTORIES = {
   tally: createTallyModel,
   moth: createMothModel,
   lullaby: createLullabyModel,
+  anesthetist: createAnesthetistModel,
   taxidermist: createTaxidermistModel,
   grinner: createGrinnerModel,
   lantern: createLanternManModel,
@@ -1081,6 +1084,7 @@ const MODEL_FACTORIES = {
   shadow: createShadowModel,
   swarm: createSwarmModel,
   wraith: createWraithModel,
+  patientzero: createPatientZeroModel,
   mourner: createMournerModel,
   cold: createColdModel,
   inquisitor: createInquisitorModel,

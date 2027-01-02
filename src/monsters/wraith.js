@@ -12,17 +12,17 @@ const SENSE_RANGE = 10;
 /** A locker's walls dull a soul a little: it has to be this much closer. */
 const LOCKER_DULLS = 1.35;
 const CANDLE_DRAWS = 0.6;
-const WINDUP = 1.4;
+const WINDUP = 1.7;
 const BREAK_AWAY = 14;
 const DRIFT_SPEED = 1.3;
-const FLY_SPEED = 6.6;
+const FLY_SPEED = 5.6;
 const FLY_SECONDS = 3.2;
 const FLY_TURN = 1.5; // radians a second
 const LUNGE_FROM = 2.1;
 const LUNGE_SECONDS = 0.45;
 const LUNGE_SPEED = 3.4;
 const GRAB = 1.35;
-const REST = 5;
+const REST = 6.5;
 const CALM_START = 12;
 
 export class Wraith extends PartyWalker {

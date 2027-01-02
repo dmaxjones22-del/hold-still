@@ -35,6 +35,7 @@ export const TARGET_HEIGHT = {
   tally: 2.28,
   moth: 1.67,
   lullaby: 1.93,
+  anesthetist: 2.05,
   taxidermist: 2.05,
   grinner: 2.43,
   survivor: 1.77,
@@ -79,6 +80,7 @@ export const TARGET_HEIGHT = {
   'krasue-body': 1.65,
   jorogumo: 2.05,
   kappa: 1.25,
+  patientzero: 1.82,
 };
 
 export const SURVIVOR_VARIANTS = ['survivor', 'survivor-grey', 'survivor-olive', 'survivor-rust'];
@@ -90,9 +92,10 @@ export const REFLECTION_VARIANTS = ['reflection', 'reflection-grey', 'reflection
 /** Models whose own see-through, cut-out and glowing materials are kept. The rest are flattened to opaque. */
 const KEEPS_MATERIALS = new Set([
   'wraith', 'mourner', 'cold', 'inquisitor', 'caller', 'sleeper', 'illusioner', 'illusioner-exposed', 'rot',
+  'anesthetist',
   ...REFLECTION_VARIANTS,
   'shuck-half', 'hungryghost', 'krasue', 'banshee', 'llorona', 'llorona-angry', 'wendigo-stage-1', 'wendigo-stage-2',
-  'wendigo-stage-3', 'gashadokuro', 'jorogumo',
+  'wendigo-stage-3', 'gashadokuro', 'jorogumo', 'patientzero',
 ]);
 const STAND_IN_TINT = {};
 
@@ -225,7 +228,7 @@ function prepareObject3D(object, { skinMap = isBrowser, keepMaterials = false, t
         plain.emissiveMap = m.emissiveMap;
         plain.emissiveIntensity = m.emissiveIntensity;
         // Flat overlays never hide what is behind them, but a see-through body has to hide its own back.
-        plain.depthWrite = !['Frost', 'Mist'].includes(m.name);
+        plain.depthWrite = !['Frost', 'Mist', 'veil', 'haze'].includes(m.name);
       }
       return plain;
     });
@@ -409,6 +412,10 @@ export function cloneInstance(key) {
   return { root, mixer, actions, rigged: tpl.rigged, animated: tpl.animated };
 }
 
+export function templateAnimations(key) {
+  return templates.get(key)?.animations ?? [];
+}
+
 export function cloneTaxidermyPose(poseIndex = 0) {
   const lib = poseLibraries.get('taxidermist-poses');
   if (!lib) return null;
@@ -449,6 +456,9 @@ export function addMonsterKeys(keys, monsterId) {
     for (const k of ROT_KEYS) keys.add(k);
   }
   if (monsterId === 'illusioner') keys.add('illusioner-exposed');
+  if (monsterId === 'patientzero') {
+    for (const k of SURVIVOR_VARIANTS) keys.add(k);
+  }
   if (monsterId === 'mimic') {
     for (const k of MIMIC_VARIANTS) keys.add(k);
     for (const k of SURVIVOR_VARIANTS) keys.add(k);

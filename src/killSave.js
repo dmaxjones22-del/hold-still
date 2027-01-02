@@ -32,6 +32,7 @@ export const NEVER_SAVE = new Set([
 export const SAVE_WINDOW_BY_CLIP = {
   // Short lunges would otherwise close before a throw lands.
   kill: 0.55,
+  Kill: 1.1, // Anesthetist Kill follows Grab; give a teammate a beat to throw.
 };
 
 export function saveClass(kind) {

@@ -15,6 +15,7 @@ export const MAPS = [
 
 /** Selectable mains only. Strays (wildcards) are never listed here. */
 export const MONSTERS = [
+  { id: 'patientzero', name: 'Patient Zero', description: 'Slow, and it sees movement. Crouch in the dark and hold still. Stop bodies rising with salt, a flare, a sheet, or by holding E.' },
   { id: 'hollow', name: 'The Hollow', description: 'Blind, and it hears further than anything. Hold still. The squeal only calls it. Use sound grenades, music boxes and bottles.' },
   { id: 'still', name: 'The Still One', description: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },
   { id: 'crawler', name: 'The Crawler', description: 'It travels through the vents and walls. Place a snare at a vent exit to hold it.' },
@@ -22,6 +23,7 @@ export const MONSTERS = [
   { id: 'twins', name: 'The Twins', description: 'Watcher and Hunter. Keep eyes on the Watcher. Mirror or stun it to blind the link.' },
   { id: 'moth', name: 'The Moth', description: 'Drawn to light. Kill your beam, or throw a flare as a decoy or place a work lamp as bait.' },
   { id: 'lullaby', name: 'The Lullaby', description: 'A music box keeps it calm. Wind the main box, or set down a spare for about 18 seconds.' },
+  { id: 'anesthetist', name: 'The Anesthetist', description: 'Floods connected rooms with sleeping gas. Leave the haze. An Old Sheet slows the drowse; Smelling Salts wake a sleeper.' },
   { id: 'taxidermist', name: 'The Taxidermist', description: 'Posed figures; one moves only in the flicker. A work lamp steadies the lights so it cannot move.' },
   { id: 'grinner', name: 'The Grinner', description: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.' },
   { id: 'wraith', name: 'The Wraith', description: 'Deaf, blind, and walls don’t stop it. It feels souls nearby, draws itself up, then flies. Pour salt, step aside late, or light a soul candle.' },
@@ -110,12 +112,12 @@ export const ITEMS = {
   flashlight: { label: 'Flashlight', description: 'Toggle the beam — F still works from any slot' },
   bottle: { label: 'Glass Bottle', description: 'Throw as a noise lure — pulls the Hollow; spills a Kappa’s head-dish' },
   battery: { label: 'Battery', description: 'Refills the flashlight — keep the light on the Still One' },
-  adrenaline: { label: 'Adrenaline', description: 'Sprint burst — also refills your breath against the Tally' },
-  soundgrenade: { label: 'Sound Grenade', description: 'Big burst — stuns the Watcher and the Hollow' },
+  adrenaline: { label: 'Adrenaline', description: 'Five-second sprint burst — also refills your breath against the Tally' },
+  soundgrenade: { label: 'Sound Grenade', description: 'Stuns listeners in the open for 6 s; walls block the blast' },
   musicbox: { label: 'Music Box', description: 'Lures noise-seekers; keeps the Lullaby calm; pleases La Llorona' },
   flare: { label: 'Flare', description: 'Freezes the Still One; thrown, decoys the Moth; burns the Jorogumo nest' },
   snare: { label: 'Snare', description: 'Floor jaws — holds any monster that steps on them' },
-  salts: { label: 'Smelling Salts', description: 'No blinks, no stamina drain — or throw a stun-then-frenzy cloud' },
+  salts: { label: 'Smelling Salts', description: '10 s of no blinks and no stamina drain — wake a sleeper, or throw a stun-then-frenzy cloud. Once per match they can get you up.' },
   mirror: { label: 'Hand Mirror', description: 'Look behind you — holds the Grinner, exposes the Mimic; answers Kuchisake-onna' },
   worklamp: { label: 'Work Lamp', description: 'Steadies lights — stops the Taxidermist; baits the Moth' },
   salt: { label: 'Salt', uses: 3, description: 'Pour a line spirits can’t cross; offering for La Llorona; salts the Krasue’s body' },
@@ -124,8 +126,8 @@ export const ITEMS = {
   handwarmer: { label: 'Hand Warmer', uses: 3, description: 'Keeps you warm on the move — but the Rot likes warmth too' },
   airfreshener: { label: 'Air Freshener', uses: 3, description: 'Wipes your scent trail and confuses anything that walks in' },
   walkietalkie: { label: 'Walkie-Talkie', uses: 4, description: 'Check on your team, or listen for how close it is; exposes the Caller' },
-  sheet: { label: 'Old Sheet', uses: 3, description: 'Cover a mirror, hide under it while still, or please the Banshee' },
-  ducttape: { label: 'Duct Tape', uses: 4, description: 'Tapes a doorway shut, seals a vent, patches worn gear' },
+  sheet: { label: 'Old Sheet', uses: 3, description: 'Cover a mirror, hide under it while still, slow Anesthetist gas, or please the Banshee' },
+  ducttape: { label: 'Duct Tape', uses: 3, description: 'Tapes a doorway shut, seals a vent, patches worn gear except bandages' },
   smokebomb: { label: 'Smoke Bomb', uses: 2, description: 'Thrown smoke hides you, wipes scent and confuses' },
   bandage: { label: 'Bandage', uses: 2, description: 'Gets a downed teammate straight up; steadies you and clears the Rot' },
 };
@@ -137,12 +139,12 @@ export const PERKS = [
   { id: 'quickHands', name: 'Quick Hands', upside: 'Faster interactions', downside: 'Louder interactions' },
   { id: 'deepLungs', name: 'Deep Lungs', upside: 'Hold breath longer', downside: 'Recovering breath is slower and louder' },
   { id: 'strongArm', name: 'Strong Arm', upside: 'Throw farther and harder', downside: 'Less accurate aim' },
-  { id: 'fieldMedic', name: 'Field Medic', upside: 'Revive teammates 2× faster', downside: 'Healing yourself is slower' },
-  { id: 'secondWind', name: 'Second Wind', upside: 'Get up once after a down, before a kill animation', downside: 'Then you limp and leave a blood trail' },
+  { id: 'fieldMedic', name: 'Field Medic', upside: 'Revive teammates 2× faster; a self-bandage speeds stamina regen', downside: 'Healing yourself is slower' },
+  { id: 'secondWind', name: 'Second Wind', upside: 'Get up once after a down; co-op shares one charge', downside: 'Then you limp and leave a blood trail' },
   { id: 'packRat', name: 'Pack Rat', upside: '+1 inventory slot', downside: 'Slower when carrying a full load' },
   { id: 'featherweight', name: 'Featherweight', upside: 'Move faster', downside: '−1 inventory slot' },
   { id: 'faintSoul', name: 'Faint Soul', upside: 'Spirits sense your soul from ~30% closer', downside: 'Soul Candles burn out quicker for you' },
-  { id: 'coldBlooded', name: 'Cold Blooded', upside: 'Cold slows you less', downside: 'Heat like the Hand Warmer helps you less' },
+  { id: 'coldBlooded', name: 'Cold Blooded', upside: 'Cold slows you less', downside: 'Heat helps you less' },
   { id: 'scentless', name: 'Scentless', upside: 'Walking trail fades fast', downside: 'Sprinting leaves a stronger trail' },
   { id: 'sureSwing', name: 'Sure Swing', upside: 'Wider Crowbar timing window', downside: 'Shorter stun' },
   { id: 'steadyHands', name: 'Steady Hands', upside: 'Hold-[E] interactions are much quieter', downside: 'Those interactions take longer' },
@@ -152,8 +154,8 @@ export const PERKS = [
 ];
 
 export const CHARMS = [
-  { id: 'rabbitsFoot', name: "Rabbit's Foot", blurb: 'Slightly better container loot.' },
-  { id: 'owlFeather', name: 'Owl Feather', blurb: 'Sound-hunters hear you a little less.' },
+  { id: 'rabbitsFoot', name: "Rabbit's Foot", blurb: 'Better container loot. A teammate carrying one helps the search too.' },
+  { id: 'owlFeather', name: 'Owl Feather', blurb: 'Sound-hunters hear you less, and you hear monsters farther.' },
   { id: 'driedLavender', name: 'Dried Lavender', blurb: 'Scent and blood trackers lose your trail faster.' },
   { id: 'crackedLens', name: 'Cracked Lens', blurb: 'Fakes show their tell sooner.' },
   { id: 'emberStone', name: 'Ember Stone', blurb: 'Cold slows and chills you less.' },
@@ -163,7 +165,7 @@ export const CHARMS = [
   { id: 'lastBreath', name: 'The Last Breath', blurb: 'Once per match, a killing grab misses.' },
   { id: 'emberKeeper', name: 'Ember Keeper', blurb: 'Flashlight drains 20% slower. Low-battery flicker lasts twice as long.' },
   { id: 'slipFree', name: 'Slip Free', blurb: 'Once per round, break a catch nothing else stopped and sprint for 3 seconds.' },
-  { id: 'ghostTread', name: 'Ghost Tread', blurb: 'Sprinting is 40% quieter. Crouching is nearly silent.' },
+  { id: 'ghostTread', name: 'Ghost Tread', blurb: 'Sprinting is 40% quieter. Crouching is nearly silent. Hearing is reduced, but less than Owl Feather.' },
 ];
 
 export const LOGO_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="23" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="32" cy="34" r="15" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/><path d="M32 4 L38 34 L32 60 L26 34 Z" fill="var(--amber)"/><circle cx="32" cy="34" r="3.5" fill="var(--blood)"/></svg>';
@@ -189,6 +191,8 @@ export const MAIN_FAMILIES = [
   { id: 'trackers', name: 'Trackers', role: 'main', rule: 'It follows your path. Change routes.', tell: 'Weeping, a late footstep, or steps that copy yours.', counter: 'Smoke Bomb', counterId: 'smokebomb', icon: 'smokebomb' },
   { id: 'ambushers', name: 'Ambushers', role: 'main', rule: 'Do not stand where it strikes.', tell: 'A scrape overhead, or teeth outside the walls.', counter: 'Snare', counterId: 'snare', icon: 'snare' },
   { id: 'cold', name: 'Cold', role: 'main', rule: 'Keep warm. Heat holds it off.', tell: 'Frost on the breath, and rooms going cold.', counter: 'Hand Warmer', counterId: 'handwarmer', icon: 'breath' },
+  { id: 'infected', name: 'The Infected', role: 'main', rule: 'Hold still in the dark. Stop bodies rising.', tell: 'Wet chewing and a dragging foot. Flies get louder around the body it is heading for.', counter: 'Salt', counterId: 'salt', icon: 'salt' },
+  { id: 'afflictions', name: 'Afflictions', role: 'main', rule: 'Do not stay in what it leaves behind.', tell: 'Hissing vents and a green haze.', counter: 'Smelling Salts', counterId: 'salts', icon: 'salts' },
 ];
 
 export const STRAY_FAMILIES = [
@@ -226,6 +230,7 @@ export const STRAYS = [
 ];
 
 export const MONSTER_FAMILY = {
+  patientzero: { family: 'infected', parent: null, twist: null },
   hollow: { family: 'listeners', parent: null, twist: null },
   crawler: { family: 'listeners', parent: null, twist: null },
   inquisitor: { family: 'listeners', parent: null, twist: null },
@@ -239,6 +244,7 @@ export const MONSTER_FAMILY = {
   mimic: { family: 'impostors', parent: null, twist: null },
   wraith: { family: 'spirits', parent: null, twist: null },
   lullaby: { family: 'rites', parent: null, twist: null },
+  anesthetist: { family: 'afflictions', parent: null, twist: null },
   rot: { family: 'spreaders', parent: null, twist: null },
   mourner: { family: 'trackers', parent: null, twist: null },
   echo: { family: 'trackers', parent: null, twist: null },

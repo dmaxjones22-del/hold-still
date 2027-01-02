@@ -1,6 +1,6 @@
 // The monster roster and the picker.
 //
-// Selectable (?monster=): hollow | still | crawler | mimic | twins | moth | lullaby | taxidermist | grinner
+// Selectable (?monster=): patientzero | hollow | still | crawler | mimic | twins | moth | lullaby | anesthetist | taxidermist | grinner
 //   | wraith | mourner | lantern | inquisitor | sleeper | rot | echo | wendigo | understudy | gashadokuro
 // Cut but still loadable: tally, cold, shuck, watcher.  Legacy: listener → hollow.  Wildcard ids as ?monster= → hollow
 // Wildcards (not in the picker): hunger, faceless, warden, collector, hostess,
@@ -22,7 +22,7 @@ import { Watcher } from './watcher.js';
 import {
   createWatcherModel, createStillOneModel, createHollowModel, createCrawlerModel,
   createMimicModel, createTallyModel, createMothModel, createLullabyModel,
-  createTaxidermistModel, createGrinnerModel,
+  createTaxidermistModel, createGrinnerModel, createAnesthetistModel,
   createCollectorModel, createPuppeteerModel, createHungerModel,
   createFacelessModel, createTenantModel, createHostessModel, createEchoModel,
   createHushModel, createShadowModel, createSwarmModel,
@@ -32,6 +32,7 @@ import {
   createWendigoModel, createBlackShuckModel, createGashadokuroModel,
   createLaLloronaModel, createKuchisakeModel, createDomovoiModel, createHungryGhostModel,
   createBansheeModel, createKrasueModel, createJorogumoModel, createKappaModel,
+  createPatientZeroModel,
 } from '../models/modelFactories.js';
 import { ensureRunModels } from '../models/glbCache.js';
 import { Mimic } from './mimic.js';
@@ -42,6 +43,7 @@ import { Moth } from './moth.js';
 import { Echo } from './echo.js';
 import { Collector } from './collector.js';
 import { Lullaby } from './lullaby.js';
+import { Anesthetist } from './anesthetist.js';
 import { Tenant } from './tenant.js';
 import { Faceless } from './faceless.js';
 import { Hush } from './hush.js';
@@ -70,6 +72,7 @@ import { Banshee } from './banshee.js';
 import { Krasue } from './krasue.js';
 import { Jorogumo } from './jorogumo.js';
 import { Kappa } from './kappa.js';
+import { PatientZero } from './patientZero.js';
 import { AFFINITY, WILDCARD_POOL, wildcardScale } from './wildcard.js';
 import { memberOf, parentOf, twistOf } from './families.js';
 import { Monster as LegacyMonster } from '../monster.js';
@@ -93,6 +96,12 @@ export const ROSTER = [
     name: 'The Still One',
     blurb: 'It only moves when you aren’t looking. Keep your eyes and your light on it. Flares hold it still.',
     make: (options) => new StillOne({ ...options, model: createStillOneModel() }),
+  },
+  {
+    id: 'patientzero',
+    name: 'Patient Zero',
+    blurb: 'Slow and shambling. It sees movement. Crouch in the dark and hold still. Stop bodies rising — salt, a flare, an old sheet, or hold E. A dead teammate rises.',
+    make: (options) => new PatientZero({ ...options, model: createPatientZeroModel() }),
   },
   {
     id: 'hollow',
@@ -122,7 +131,7 @@ export const ROSTER = [
   {
     id: 'twins',
     name: 'The Twins',
-    blurb: 'Two bodies, one mind. Keep eyes on the Watcher so it cannot move. The Hunter is blind until the Watcher sees you. A hand mirror or stun on the Watcher blinds the link.',
+    blurb: 'Two bodies, one mind. Keep eyes on the Watcher so it cannot turn and spot you. The Hunter is blind until the Watcher sees you. A hand mirror or stun on the Watcher blinds the link.',
     make: (options) => {
       const twins = new Twins({ ...options, model: createTwinsHunterModel() });
       twins.attachWatchModel(() => createTwinsWatcherModel());
@@ -141,6 +150,12 @@ export const ROSTER = [
     name: 'The Lullaby',
     blurb: 'A music box somewhere keeps it calm. Wind the box before the tune dies — when the music stops, it hunts.',
     make: (options) => new Lullaby({ ...options, model: createLullabyModel() }),
+  },
+  {
+    id: 'anesthetist',
+    name: 'The Anesthetist',
+    blurb: 'A masked doctor floods connected rooms with sleeping gas. Leave the haze. An Old Sheet slows the drowse; Smelling Salts wake anyone who falls asleep.',
+    make: (options) => new Anesthetist({ ...options, model: createAnesthetistModel() }),
   },
   {
     id: 'taxidermist',

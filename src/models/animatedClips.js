@@ -105,6 +105,7 @@ const BASIC_SETS = {
   'twins-watch': { attack: 'Head Snap', run: 'Head Snap', walk: IDLE, idle: IDLE },
   understudy: { attack: 'Ambush', run: 'Walk Smooth', walk: 'Walk Awkward', idle: IDLE },
   warden: { attack: 'Walk', run: 'Walk', walk: 'Walk', idle: IDLE },
+  patientzero: { attack: 'Grab', run: 'Shamble', walk: 'Shamble', idle: IDLE },
 };
 
 export const fallbackKillClip = (kind) => lookupInherited(BASIC_SETS, kind, null)?.attack ?? 'kill';
@@ -161,6 +162,13 @@ function resolveBasicClip(kind, threat) {
     case 'warden':
       if (threat._sealClip) return { name: threat._sealClip, once: true };
       break;
+    case 'patientzero':
+      if (st === 'stunned' || (threat.snareHold ?? 0) > 0) return { name: 'Knocked back', once: true };
+      if (st === 'raise') return { name: 'Kneel and raise', once: true };
+      if (st === 'windup') return { name: IDLE };
+      if (st === 'lunge') return { name: 'Lunge', once: true };
+      if (threat._playKill) return { name: 'Grab', once: true };
+      return speed > 0.2 ? { name: 'Shamble', speed: Math.max(0.7, speed / 1.6) } : { name: IDLE };
     case 'caller':
       if (st === 'call') return { name: 'Call', once: true };
       break;
@@ -302,6 +310,16 @@ export function resolveAnimatedMonsterClip(kind, threat) {
       if (st === 'windDown') return { name: 'Winds down' };
       if (st === 'entranced') return { name: 'Dance' };
       return move(threat, IDLE, WALK, RUN);
+    case 'anesthetist':
+      if (threat._playKill) return { name: 'Kill', once: true };
+      if (st === 'release') return { name: 'Release gas', once: true };
+      if (st === 'stunned') return { name: IDLE, speed: 0.35 };
+      if (st === 'stalk' || st === 'hunt') {
+        return { name: 'Stalk', speed: Math.min(2, (threat.speed ?? 1.4) / 1.39) };
+      }
+      if (st === 'alert' || st === 'search') return { name: 'Investigate', once: true };
+      if ((threat.speed ?? 0) > WALK_AT) return { name: 'Patrol', speed: Math.min(2, (threat.speed ?? 1.6) / 0.28) };
+      return { name: IDLE };
     case 'taxidermist':
       if (st === 'work' || threat.working) return { name: 'Working' };
       if (st === 'attack') return { name: ATTACK };
@@ -407,6 +425,7 @@ export function resolveAnimatedSurvivorClip(remote, variantKey = 'survivor') {
   if (remote.reviveProgress > 0) return { name: 'Revive Tend' };
   if (reviveMem.getUpUntil > clipNow(remote)) return { name: GET_UP, once: true };
   if (remote.hidden) return { name: 'Hide in locker' };
+  if (remote.asleep) return { name: 'Hold still' };
   if (remote.holdingBreath) return { name: 'Hold still' };
   const holdingTorch = remote.selected === (remote.inventory?.length ?? 3);
   const crouch = (remote.eye ?? 1.65) < 1.2;

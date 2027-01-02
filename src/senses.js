@@ -22,8 +22,8 @@ export const SENSE_CATEGORIES = Object.freeze([
 /** Primary sense per kind. Variants fall back to the parent. */
 export const KIND_SENSE = Object.freeze({
   watcher: 'hearing', hollow: 'hearing', crawler: 'hearing', mimic: 'deception',
-  tally: 'hearing', lullaby: 'hearing', sleeper: 'hearing', inquisitor: 'physical',
-  still: 'sight', moth: 'sight', lantern: 'sight', grinner: 'sight', taxidermist: 'sight',
+  tally: 'hearing', lullaby: 'hearing', anesthetist: 'hearing', sleeper: 'hearing', inquisitor: 'physical',
+  still: 'sight', moth: 'sight', lantern: 'sight', grinner: 'sight', taxidermist: 'sight', patientzero: 'sight',
   twins: 'sight', mourner: 'scent', wendigo: 'scent', echo: 'scent', understudy: 'scent',
   wraith: 'soul', hungryghost: 'soul', krasue: 'soul',
   cold: 'cold', rot: 'physical',
@@ -44,6 +44,8 @@ function mulOf(bag, sense) {
  * @param {object} player  local player or RemotePlayer
  * @param {'sight'|'hearing'|'scent'|'soul'|'cold'|'physical'|'deception'} sense
  */
+const DETECTION_SENSES = new Set(['soul', 'sight', 'hearing', 'physical']);
+
 export function getSenseMul(player, sense) {
   if (!SENSE_CATEGORIES.includes(sense)) return 1;
   const perk = mulOf(player?.perkMods, sense);
@@ -51,7 +53,8 @@ export function getSenseMul(player, sense) {
   const extra = typeof player?.senseMul === 'function' ? player.senseMul(sense) : 1;
   const handicap = Number(player?.handicapSenseMul);
   const out = perk * charm * (Number.isFinite(extra) ? extra : 1) * (Number.isFinite(handicap) && handicap > 0 ? handicap : 1);
-  return Math.max(0.15, Math.min(3.5, out));
+  const floor = DETECTION_SENSES.has(sense) ? 0.5 : 0.15;
+  return Math.max(floor, Math.min(3.5, out));
 }
 
 /** Scale a detection range by the survivor's sense mul. */

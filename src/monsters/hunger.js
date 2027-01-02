@@ -2,6 +2,7 @@
 // starve it and it spreads faster and reaches for you. Wildcard-only in normal play.
 import { Walker, between, pick, rand } from './common.js';
 import { cry } from './sounds.js';
+import { isMissionItem } from '../inventory.js';
 
 const TICK = 0.45;
 export const FEEDABLE = new Set([
@@ -16,7 +17,9 @@ export const feedValue = (kind) => ({
 }[kind] ?? 0);
 
 /** Total feed value needed to wither it away (~4–6 items). */
-export const HUNGER_BANISH_FEED = 48;
+export const HUNGER_BANISH_FEED = 30;
+const LETHAL_EXPOSURE = 3.5;
+const PROTECTED_SPOIL = new Set(['fuse', 'keycard', 'radio', 'note']);
 
 function mulberry32(seed) {
   let t = seed >>> 0;
@@ -134,9 +137,15 @@ export class Hunger extends Walker {
     return out;
   }
 
+  spreadCap() {
+    return Math.min(350, Math.floor((this.level.floor?.length ?? 0) * 0.25));
+  }
+
   spreadOnce() {
     this.ticks++;
     if (this.sated > 0) return; // dormant: no spread
+    const cap = this.spreadCap();
+    if (this.infected.size >= cap) return;
     const rng = mulberry32(this.seed + this.ticks * 9973);
     const chance = (this._tickChance ?? (0.55 + this.hunger * 0.35)) * (this.wildcard ? 0.7 : 1);
     const frontier = [];
@@ -146,14 +155,10 @@ export class Hunger extends Walker {
       if (cell) frontier.push(...this.neighbors(cell));
     }
     for (const cell of frontier) {
+      if (this.infected.size >= cap) break;
       if (this.infected.has(keyOf(cell))) continue;
       if (rng() > chance) continue;
       this.infected.add(keyOf(cell));
-    }
-    // Bias toward players when starving.
-    if (this.hunger > 0.7 && this.lastFocus) {
-      const toward = this.level.cellAt(this.lastFocus.x, this.lastFocus.z);
-      if (toward && rng() < 0.4) this.infected.add(keyOf(toward));
     }
   }
 
@@ -161,7 +166,7 @@ export class Hunger extends Walker {
     const world = this.world ?? this.game?.world;
     if (!world?.items) return;
     for (const item of world.items) {
-      if (item.taken || item.kind === 'fuse') continue;
+      if (item.taken || item.kind === 'fuse' || isMissionItem(item.kind) || PROTECTED_SPOIL.has(item.kind)) continue;
       if (this.cellInfected(item.x, item.z)) {
         item.spoiled = true;
         this.spoiled.add(item);
@@ -192,7 +197,7 @@ export class Hunger extends Walker {
         this.game.look.tint.setRGB(0.2, 0.45, 0.15);
         this.game.look.tintAmount = Math.max(this.game.look.tintAmount, Math.min(0.5, exposed * 0.2));
       }
-      if (exposed >= 2.4) {
+      if (exposed >= LETHAL_EXPOSURE) {
         if (s.id != null && this.onCatchRemote) this.onCatchRemote(s.id, 'rot');
         else this.onCatch('rot');
         return;

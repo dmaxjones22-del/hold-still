@@ -7,9 +7,9 @@ export const MAX_GENERAL_SLOTS = 5;
 export const FLASHLIGHT = 'flashlight';
 
 export const BATTERY_CHARGE = 0.5;
-export const ADRENALINE_SECONDS = 4;
+export const ADRENALINE_SECONDS = 5;
 export const SOUND_GRENADE_RANGE = 11;
-export const SOUND_GRENADE_SECONDS = 9;
+export const SOUND_GRENADE_SECONDS = 6;
 export const MUSIC_BOX_RANGE = 30;
 export const MUSIC_BOX_SECONDS = 18;
 export const MUSIC_BOX_LURE = 45; // how far the tune pulls noise-seekers
@@ -22,7 +22,7 @@ export const SNARE_WILDCARD_SECONDS = 2.5;
 export const MIRROR_SECONDS = 8;
 export const WORK_LAMP_RANGE = 8;
 export const WORK_LAMP_SECONDS = 30;
-export const SALTS_SECONDS = 20;
+export const SALTS_SECONDS = 10;
 export const SALTS_CLOUD_RANGE = 4;
 export const SALTS_CLOUD_SECONDS = 6;
 export const SALTS_CLOUD_STUN = 2;
@@ -62,14 +62,14 @@ export const ITEMS = {
     label: 'Adrenaline',
     marker: 'A',
     fallback: 2,
-    description: 'Sprint burst — also refills your breath against the Tally',
+    description: 'Five-second sprint burst — also refills your breath against the Tally',
     hint: 'Adrenaline gives a short sprint and fills your lungs. Use it when the Tally is close and you are out of breath.',
     icon: svg('<path d="M8 20l12-12 4 4-12 12-5 1zM20 8l3-3M21 3l8 8M13 15l3 3M16 12l3 3M7 25l-4 4"/>'),
   },
   soundgrenade: {
     label: 'Sound Grenade',
-    description: 'Big burst — stuns the Hollow',
-    hint: 'Throw a sound grenade near the Hollow to stun it. Far away, the noise only calls it. Also overloads the Hush up close.',
+    description: 'Burst that stuns anything that can hear it and see the blast',
+    hint: 'Throw a sound grenade near a listener to stun it for a few seconds. It needs a clear line to the blast. Far away, or behind a wall, the noise only calls it. Also overloads the Hush up close.',
     icon: svg('<rect x="11" y="11" width="10" height="17" rx="3"/><path d="M13 11V7h6v4M19 7l5 3v6M11 17h10M11 22h10M5 14c-2 3-2 7 0 10M27 19c1 2 1 4 0 6"/>'),
   },
   musicbox: {
@@ -94,8 +94,8 @@ export const ITEMS = {
   },
   salts: {
     label: 'Smelling Salts',
-    description: 'Self buff, or throw a pungent cloud that stuns then frenzies',
-    hint: 'Use smelling salts for 20 seconds: no blinking (against the Grinner), stamina holds, and slows or drains shake off. Throw them to shatter a pungent cloud — monsters inside gag for ~2s, then frenzy for ~15s (immune to salts for ~25s after). If you are downed with salts in a slot, use them to get back up once.',
+    description: 'Self buff, wake a sleeper, or throw a pungent cloud that stuns then frenzies',
+    hint: 'Use smelling salts for 10 seconds: no blinking (against the Grinner), stamina holds, and slows or drains shake off. They also wake anyone asleep from Anesthetist gas. Throw them to shatter a pungent cloud — monsters inside gag for ~2s, then frenzy for ~15s (immune to salts for ~25s after). Once per match, if you would go down with salts in a slot, they get you back up.',
     icon: svg('<path d="M11 4h10v6l-2 4v14H13V14l-2-4zM13 8h6M14 18h4M14 22h4"/>'),
   },
   mirror: {
@@ -155,15 +155,15 @@ export const ITEMS = {
   sheet: {
     label: 'Old Sheet',
     uses: 3,
-    description: 'Cover a mirror, or hide under it while you hold still',
-    hint: 'Throw the sheet over a mirror, window or puddle to shut the Reflection out of it. Away from one, it goes over you: hold still and nothing can see you.',
+    description: 'Cover a mirror, hide under it while still, or slow Anesthetist gas',
+    hint: 'Throw the sheet over a mirror, window or puddle to shut the Reflection out of it. Away from one, it goes over you: hold still and nothing can see you. Under it, sleeping gas builds more slowly.',
     icon: svg('<path d="M6 7c6-3 14-3 20 0v19l-4-3-3 4-3-4-3 4-3-4-4 3zM12 12c0 4-1 6-2 8M19 12c0 4 1 6 2 8"/>'),
   },
   ducttape: {
     label: 'Duct Tape',
-    uses: 4,
-    description: 'Tapes a doorway shut, seals a vent, patches worn gear',
-    hint: 'Face a doorway to tape it shut: it slows a monster down, and you can still duck through. Up against a wall it seals the vents there. Look at the floor to patch a used-up item instead.',
+    uses: 3,
+    description: 'Tapes a doorway shut, seals a vent, patches worn gear except bandages',
+    hint: 'Face a doorway to tape it shut: it slows a monster down, and you can still duck through. Up against a wall it seals the vents there. Look at the floor to patch a used-up item instead. Bandages cannot be patched.',
     icon: svg('<circle cx="14" cy="15" r="10"/><circle cx="14" cy="15" r="5"/><path d="M14 25h13v-4"/>'),
   },
   smokebomb: {
@@ -177,7 +177,7 @@ export const ITEMS = {
     label: 'Bandage',
     uses: 2,
     description: 'Gets a downed teammate straight up; steadies you and clears the Rot',
-    hint: 'Use a bandage beside a downed teammate to get them up at once. On yourself it brings back your breath and cleans out the Rot.',
+    hint: 'Use a bandage beside a downed teammate to get them up at once. On yourself it brings back your breath and cleans out the Rot. With Field Medic, a self-bandage also speeds stamina regen for a short while.',
     icon: svg('<path d="M5 20L20 5l7 7-15 15zM13 13l6 6M14 18h.1M16 16h.1M18 14h.1"/>'),
   },
   // Mission-only pickups (modes place them; no map legend letter, no auto-spawn).

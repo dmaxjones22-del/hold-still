@@ -34,12 +34,20 @@ export class Warden extends Walker {
     this.stunFor = STUN;
     this.banished = false;
     this.sealed = [];
+    this.sealEvents = 0;
     this.keys = null;
     this._sealClip = null;
     this._sealUntil = 0;
     this.placeKeys();
     this.syncKeys(0);
     this.enter('roam');
+  }
+
+  applyWildcardScale(scale) {
+    const full = typeof scale === 'number' ? scale >= 0.99 : (scale?.speed ?? 1) >= 0.99 && (scale?.lockRate ?? 1) >= 0.99;
+    this._speedMul = full ? 1 : (typeof scale === 'object' ? (scale?.speed ?? 0.68) : 0.68);
+    this._lockRate = full ? 1 : (typeof scale === 'object' ? (scale?.lockRate ?? 0.55) : 0.55);
+    this.sealIn = rand(...SEAL_EVERY) / (this._lockRate || 1);
   }
 
   placeKeys() {
@@ -161,7 +169,8 @@ export class Warden extends Walker {
     }
     if (this.sealIn <= 0 && this.state !== 'stunned') {
       this.sealRoom();
-      this.sealIn = rand(...SEAL_EVERY);
+      this.sealEvents += 1;
+      this.sealIn = rand(...SEAL_EVERY) / (this._lockRate || 1);
     }
     this.syncKeys(dt);
     if (this.state !== 'stunned') {
@@ -174,14 +183,14 @@ export class Warden extends Walker {
     }
     switch (this.state) {
       case 'roam':
-        if (this.sealed.length >= 3) this.enter('hunt');
-        if (!this.goal || this.walkTo(this.goal, SPEED.roam, dt)) this.goal = this.wanderSpot(focus, true);
+        if (this.sealEvents >= 3) this.enter('hunt');
+        if (!this.goal || this.walkTo(this.goal, SPEED.roam * (this._speedMul ?? 1), dt)) this.goal = this.wanderSpot(focus, true);
         break;
       case 'hunt':
-        this.walkTo(focus, SPEED.hunt, dt, 0.5);
+        this.walkTo(focus, SPEED.hunt * (this._speedMul ?? 1), dt, 0.5);
         break;
       case 'stunned':
-        if (this.stateTime > this.stunFor) this.enter(this.sealed.length >= 3 ? 'hunt' : 'roam');
+        if (this.stateTime > this.stunFor) this.enter(this.sealEvents >= 3 ? 'hunt' : 'roam');
         break;
     }
     this.animate(dt);

@@ -37,7 +37,8 @@ export class HoldAction {
     this.noiseIn -= dt;
     if (this.noiseIn <= 0) {
       this.noiseIn = NOISE_EVERY;
-      game.makeNoise(holder.x, holder.z, this.noise);
+      const noiseMul = holder.perkMods?.interactNoiseMul ?? game.perkMods?.interactNoiseMul ?? 1;
+      game.makeNoise(holder.x, holder.z, this.noise * noiseMul);
     }
     return this.progress >= 1;
   }

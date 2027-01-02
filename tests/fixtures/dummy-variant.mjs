@@ -1,8 +1,8 @@
 // Test-only dummy variants. Not shipped, not in the picker or stray pool by default.
 export const DUMMY_MAIN_VARIANT = Object.freeze({
-  id: 'hollow-dummy',
-  parent: 'hollow',
-  family: 'listeners',
+  id: 'patientzero-dummy',
+  parent: 'patientzero',
+  family: 'infected',
   role: 'main',
   twist: 'It waits in the vents.',
   afterChapters: 3,

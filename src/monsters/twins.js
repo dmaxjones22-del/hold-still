@@ -4,12 +4,12 @@
 import { Walker, isWatched, pick, rand } from './common.js';
 import { cry } from './sounds.js';
 
-const HUNT = 3.4;
+const HUNT = 4.2;
 const WANDER = 1.4;
 const CATCH = 1.22;
 const STUN = 2.6;
 const OPENING = 9;
-const LINK_BLIND = 4.5;
+const LINK_BLIND = 3.5;
 
 export class Twins extends Walker {
   blind = true;
@@ -17,7 +17,7 @@ export class Twins extends Walker {
   constructor(options) {
     super(options);
     this.deaths = {
-      hunt: ['The Hunter found you', 'Keep eyes on the Watcher twin. A hand mirror or a stun on it blinds the link.'],
+      hunt: ['The Hunter found you', 'Keep eyes on the Watcher so it cannot turn and spot you. A hand mirror or a stun on it blinds the link.'],
     };
     this.reset();
   }

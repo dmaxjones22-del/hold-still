@@ -64,6 +64,15 @@ export class Caller extends PartyWalker {
     this.afterStun = 'return';
   }
 
+  applyWildcardScale(scale) {
+    const reduced = (scale?.speed ?? 1) < 0.99;
+    this._rushSpeed = reduced ? 2.95 : RUSH_SPEED;
+    this._rushSeconds = reduced ? 6 : RUSH_SECONDS;
+  }
+
+  rushSpeed() { return this._rushSpeed ?? RUSH_SPEED; }
+  rushSeconds() { return this._rushSeconds ?? RUSH_SECONDS; }
+
   /** Picks somewhere out of the way, or somewhere nearer to a person who won't come. */
   settleIn(near) {
     const { level } = this;
@@ -164,7 +173,7 @@ export class Caller extends PartyWalker {
     const { prey } = this;
     const seen = !prey.locker && this.sees(prey);
     this.unseenFor = seen ? 0 : this.unseenFor + dt;
-    if (this.stateTime > RUSH_SECONDS || this.unseenFor > LOSE_SECONDS) {
+    if (this.stateTime > this.rushSeconds() || this.unseenFor > LOSE_SECONDS) {
       this.goHome();
       return;
     }
@@ -173,7 +182,7 @@ export class Caller extends PartyWalker {
       this.goHome();
       return;
     }
-    this.walkTo(prey.locker?.front ?? prey, RUSH_SPEED, dt, GRAB * 0.7);
+    this.walkTo(prey.locker?.front ?? prey, this.rushSpeed(), dt, GRAB * 0.7);
   }
 
   goHome() {

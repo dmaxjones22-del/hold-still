@@ -15,10 +15,10 @@ const METAL = {
   crowbar: 2.5, snare: 2, fuel: 1.5, worklamp: 1.5, soundgrenade: 1, musicbox: 1, walkietalkie: 1, carkeys: 0.8,
   battery: 0.8, camera: 0.8, airfreshener: 0.6, smokebomb: 0.6, mirror: 0.4, flare: 0.3,
 };
-const FUSE_METAL = 1.2;
+const FUSE_METAL = 0.6;
 const MOVING_RANGE = 9;
 const RANGE_PER_METAL = 3;
-const FARTHEST = 30;
+const FARTHEST = 24;
 const CROUCHED = 0.5;
 /** Iron through a wall is fainter. */
 const THROUGH_WALLS = 0.65;
@@ -27,7 +27,7 @@ const STILL_FARTHEST = 2;
 const WALK_SPEED = 2.2;
 const WALK_SECONDS = 1.8;
 const PAUSE_SECONDS = 1.1;
-const SPRINT_SPEED = 5;
+const SPRINT_SPEED = 4.6;
 const MOST_LEAD = 9; // metres
 /** Holding still for this long while it runs at you loses it. */
 const LOSES_STILL = 1.2;
@@ -235,7 +235,7 @@ export class Inquisitor extends PartyWalker {
     coop.stageInterrogateVictim?.(this, prey);
   }
 
-  /** Whoever is given up isn't told. The way it comes straight at them is the only sign. */
+  /** The revealed teammate hears a loud sting and is told it is coming. */
   interrogate(party) {
     if (this.stateTime < INTERROGATE_SECONDS) return;
     if (!party.length) {
@@ -245,6 +245,8 @@ export class Inquisitor extends PartyWalker {
     const given = pick(party);
     this.lockOn(given);
     this.informedFor = INFORMED_SECONDS;
+    this.tell(given, "It knows where you are. It's coming.", 4);
+    cry(this, 'inquisitorReveal', 1.5);
   }
 
   hitStun(seconds) {

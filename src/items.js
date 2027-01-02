@@ -19,13 +19,18 @@ import { isNewItem, useNewItem } from './itemUse.js';
 import { dressPlaced, runPlaced } from './worldEffects.js';
 import { lookupInherited } from './monsters/families.js';
 
+/** Relative loot weight for a counter item when its monster or Stray is on the map. Never a guarantee. */
+export const COUNTER_WEIGHT = 1.5;
+
 /**
- * Special-spot fill order per main monster. Counters for that monster come first (guaranteed on every map),
- * then a mix so every item can still appear. stockSpecials leaves only the matching kind visible per spot.
+ * Counter items per monster. Presence raises those items' spawn weight by COUNTER_WEIGHT.
+ * Repeat listings in one entry do not stack. stockSpecials no longer places these as guaranteed loot.
  */
 export const SPECIALS = {
   watcher: ['musicbox', 'soundgrenade', 'bottle', 'salts'],
   hollow: ['soundgrenade', 'musicbox', 'bottle', 'mirror'],
+  // Salt and Flare are a 1.5× loot weight on Patient Zero maps, not a guarantee.
+  patientzero: [],
   still: ['flare', 'battery', 'mirror', 'worklamp'],
   crawler: ['snare', 'bottle', 'musicbox', 'flare'],
   mimic: ['mirror', 'soundgrenade', 'bottle', 'salts'],
@@ -35,6 +40,8 @@ export const SPECIALS = {
   twins: ['mirror', 'salts', 'flare', 'soundgrenade'],
   understudy: ['bottle', 'snare', 'smokebomb', 'adrenaline'],
   lullaby: ['musicbox', 'soundgrenade', 'bottle', 'adrenaline'],
+  // Counters are not guaranteed. Special spots roll as ordinary loot, with salts and sheet weighted up.
+  anesthetist: [],
   taxidermist: ['worklamp', 'bottle', 'flare', 'mirror'],
   grinner: ['salts', 'mirror', 'battery', 'flare'],
   wraith: ['salt', 'soulcandle', 'bottle', 'salts'],
@@ -60,13 +67,34 @@ export const SPECIALS = {
   swarm: ['flare', 'worklamp'],
 };
 const SPECIAL_SPOTS = 4;
-/** What gets rid of a Stray that needs a particular item is always somewhere in the building. */
+/** Counter items whose spawn weight rises when that Stray is on the map. Not guaranteed. */
 export const STRAY_COUNTERS = {
   warden: 'crowbar',
   caller: 'walkietalkie', reflection: 'sheet', illusioner: 'salt',
   llorona: ['musicbox', 'salt'], kuchisake: 'mirror', domovoi: 'salt', hungryghost: 'soulcandle',
   banshee: 'sheet', krasue: 'salt', jorogumo: 'flare', kappa: 'bottle',
 };
+
+function addCounterKinds(into, entry) {
+  const list = Array.isArray(entry) ? entry : (entry ? [entry] : []);
+  for (const kind of list) if (kind) into.add(kind);
+}
+
+/** Unique counter kinds for the monsters present. Two monsters boosting the same item still apply 1.5× once. */
+export function counterKindsFor(mainKind, strayIds = [], extraMainIds = []) {
+  const kinds = new Set();
+  const mains = [mainKind, ...(extraMainIds ?? [])].filter(Boolean);
+  for (const id of mains) addCounterKinds(kinds, lookupInherited(SPECIALS, id, null));
+  // Patient Zero lists no guaranteed counters; its Salt and Flare still get the 1.5× weight.
+  if (mains.includes('patientzero')) { kinds.add('salt'); kinds.add('flare'); }
+  // The Anesthetist lists no guaranteed counters; its Smelling Salts and Old Sheet still get the 1.5× weight.
+  if (mains.includes('anesthetist')) { kinds.add('salts'); kinds.add('sheet'); }
+  for (const id of strayIds ?? []) {
+    addCounterKinds(kinds, lookupInherited(SPECIALS, id, null));
+    addCounterKinds(kinds, lookupInherited(STRAY_COUNTERS, id, null));
+  }
+  return kinds;
+}
 /** A missed or misused grenade is as loud as breaking glass. */
 const GRENADE_NOISE = 45;
 
@@ -157,27 +185,11 @@ export function addExtraItems(world, add) {
   }
 }
 
-/** Leaves out only the special items made for this monster. Called at the start of every run. */
-export function stockSpecials(world, monsterKind) {
-  const list = lookupInherited(SPECIALS, monsterKind, SPECIALS.hollow);
-  for (const item of world.items) {
-    if (item.specialSpot === undefined) continue;
-    if (!list.length) {
-      world.setTaken(item, true);
-      continue;
-    }
-    const wanted = list[item.specialSpot % list.length];
-    if (item.kind !== wanted && item.containerIndex !== undefined && item.object?.removeFromParent && itemMesh(wanted)) {
-      item.object.removeFromParent();
-      item.kind = wanted;
-      item.object = itemMesh(wanted);
-      world.place(item.object, item.x, item.y, item.z, 0, world.group);
-    }
-    const inBox = item.containerIndex !== undefined;
-    world.setTaken(item, item.kind !== wanted || inBox);
-    item.pendingSearch = inBox && item.kind === wanted;
-  }
-}
+/**
+ * Former special-spot guarantee. Counters now roll as ordinary loot with a 1.5× weight
+ * (`stockContainers`). Kept so older callers do not put items back into those spots.
+ */
+export function stockSpecials(_world, _monsterKind) {}
 
 const TUNE = [784, 659, 988, 880, 784, 587, 659, 523];
 
@@ -400,6 +412,7 @@ export class ActiveItems {
     let hit = false;
     for (const threat of game.threats?.() ?? [monster]) {
       if (!threat || threat.bodiless || threat.distanceTo(at) > SOUND_GRENADE_RANGE) continue;
+      if (!threat.throughWalls && !game.level?.canSee?.(at.x, at.z, threat.x, threat.z)) continue;
       if (threat.hitStun) {
         threat.hitStun(SOUND_GRENADE_SECONDS);
         hit = true;
@@ -582,6 +595,7 @@ export function useSelectedItem(game) {
   };
 
   if (!kind) return deny();
+  if (player.asleep && kind !== 'salts') return deny('You are asleep. Use Smelling Salts.');
   if (player.locker && kind !== 'battery') return deny('Get out of the locker to use that.');
   if (isNewItem(kind)) return useNewItem(game, deny);
 
@@ -590,7 +604,7 @@ export function useSelectedItem(game) {
       return game.toggleFlashlight();
     case 'bottle':
       audio.throwBottle();
-      world.throwBottle(game.camera.position, player.forward());
+      world.throwBottle(game.camera.position, player.forward(), player);
       break;
     case 'battery': {
       if (player.battery >= 0.999) return deny('Your flashlight is already fully charged.');

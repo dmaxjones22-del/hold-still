@@ -87,8 +87,8 @@ function setup(kind) {
 const check = (name, run) => { run(); console.log(`${name}: OK`); };
 
 check('roster is 20 / 20', () => {
-  assert.equal(ACTIVE_ROSTER.length, 19);
-  assert.ok(ROSTER.length > 19);
+  assert.equal(ACTIVE_ROSTER.length, 21);
+  assert.ok(ROSTER.length > 20);
   assert.equal(WILDCARD_POOL.length, 18);
   for (const id of WILDCARD_POOL) assert.ok(BANISH_NAMES[id], id);
 });
@@ -192,21 +192,22 @@ check('kappa: a thrown bottle spills the dish', () => {
   assert.deepEqual(game.banished, ['kappa']);
 });
 
-check('stray counters for folklore are stocked', () => {
+check('stray counters for folklore are not guaranteed', () => {
   const slot = (kind) => ({ kind, pendingSearch: !!kind, taken: true, object: new THREE.Group(), x: 0, y: 0, z: 0 });
   const world = {
     group: new THREE.Group(), place() {}, setTaken(item, taken) { item.taken = taken; },
     containers: [
       { slots: [slot('salt'), slot(null)] },
-      { slots: [slot('sheet'), slot(null)] },
-      { slots: [slot('bottle'), slot(null)] },
+      { slots: [slot(null), slot(null)] },
+      { slots: [slot(null), slot(null)] },
       { slots: [slot(null), slot(null)] },
     ],
   };
   stockStrayCounters(world, ['kappa', 'banshee']);
   const found = world.containers.flatMap((box) => box.slots).filter((item) => item.pendingSearch && item.taken).map((item) => item.kind);
-  assert.ok(found.includes('bottle'));
-  assert.ok(found.includes('sheet'));
+  assert.deepEqual(found, ['salt']);
+  assert.ok(!found.includes('bottle'));
+  assert.ok(!found.includes('sheet'));
 });
 
 void noteStrayPleased;

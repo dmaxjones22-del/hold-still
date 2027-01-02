@@ -123,6 +123,9 @@ export class RemotePlayer {
     this.sheetFor = 0;
     this.swing = null;
     this.infection = 0;
+    this.sleepiness = 0;
+    this.asleep = false;
+    this.snoring = false;
     this.ack = 0; // last action of theirs the host has dealt with
     this.revivingId = null;
     this.holding = null; // the mission thing they are holding [E] on, as { what, index }
@@ -138,6 +141,13 @@ export class RemotePlayer {
     this.netClipT = 0;
     this.netClipO = 0;
     this.secondWindLeft = 0;
+    this.saltsSaveLeft = 1;
+    this.medicRegenFor = 0;
+    this._charmsReady = false;
+    this._lastBreathGranted = false;
+    this._slipFreeGranted = false;
+    this.pendingCharm = null;
+    this.charmSlots = 1;
     this.burstSealed = false;
     this.burstReadyAt = 0;
     this.noiseReadyAt = 0;
@@ -230,6 +240,9 @@ export class RemotePlayer {
     this.sprinting = !!state.sprinting;
     this.reviveProgress = state.reviving?.p ?? 0;
     this.helped = state.helped === true;
+    this.sleepiness = Number.isFinite(state.sleepiness) ? state.sleepiness : 0;
+    this.asleep = state.asleep === true;
+    this.snoring = state.snoring === true || this.asleep;
     this.inventory = state.inventory;
     this.selected = state.selected;
     this.setLocker(lockers, state.locker);
@@ -276,7 +289,7 @@ export class RemotePlayer {
       }
       this._holdPose = false;
     }
-    const moved = this.living && !this.hidden ? this.stepTowards(pose, level, elapsed) : 0;
+    const moved = this.living && !this.hidden && !this.asleep ? this.stepTowards(pose, level, elapsed) : 0;
     // Someone who is visibly walking can't claim to be holding still.
     this.isStill = pose.isStill !== false && moved / elapsed < 0.6;
     this.aimCamera();

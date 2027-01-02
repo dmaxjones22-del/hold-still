@@ -33,6 +33,7 @@ const { Mimic } = await import('../src/monsters/mimic.js');
 const { Tally, updateLungs } = await import('../src/monsters/tally.js');
 const { Moth } = await import('../src/monsters/moth.js');
 const { Lullaby } = await import('../src/monsters/lullaby.js');
+const { Anesthetist } = await import('../src/monsters/anesthetist.js');
 const { Hunger, feedValue, HUNGER_BANISH_FEED } = await import('../src/monsters/hunger.js');
 const { Hostess, HOSTESS_CATCHES } = await import('../src/monsters/hostess.js');
 const { Echo } = await import('../src/monsters/echo.js');
@@ -96,7 +97,7 @@ const { Settings, DEFAULTS } = await import('../ui/settings.js');
 
 const KINDS = {
   watcher: Watcher, lantern: LanternMan, still: StillOne, crawler: Crawler,
-  mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby,
+  mimic: Mimic, tally: Tally, moth: Moth, lullaby: Lullaby, anesthetist: Anesthetist,
   taxidermist: Taxidermist, twins: Twins, hollow: Hollow, grinner: Grinner, shuck: BlackShuck,
   wraith: Wraith, mourner: Mourner, cold: ColdOne, inquisitor: Inquisitor, sleeper: Sleeper, rot: Rot,
   echo: Echo, wendigo: Wendigo, understudy: Understudy, gashadokuro: Gashadokuro,
@@ -329,9 +330,9 @@ function findWallAndDoor(level, loudness = 18) {
   throw new Error('no listener with a muting wall and a heard doorway');
 }
 
-check('roster is nineteen selectable mains', () => {
+check('roster is twenty selectable mains', () => {
   assert.deepEqual(ACTIVE_ROSTER.map((e) => e.id), [
-    'still', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'taxidermist', 'grinner',
+    'still', 'patientzero', 'hollow', 'crawler', 'mimic', 'twins', 'moth', 'lullaby', 'anesthetist', 'taxidermist', 'grinner',
     'wraith', 'mourner', 'lantern', 'inquisitor', 'sleeper', 'rot', 'echo',
     'wendigo', 'understudy', 'gashadokuro',
   ]);
@@ -373,25 +374,11 @@ check('a new run starts calm', () => {
   }
 });
 
-check('specials match the monster', () => {
-  const kinds = ['musicbox', 'soundgrenade', 'flare', 'snare', 'salts', 'mirror', 'worklamp', 'adrenaline', 'battery', 'bottle',
-    'salt', 'crowbar', 'soulcandle', 'handwarmer', 'airfreshener', 'smokebomb', 'bandage'];
-  const items = [0, 1, 2, 3].flatMap((specialSpot) => kinds.map((kind) => ({ kind, specialSpot, taken: false })));
+check('specials are no longer guaranteed by stockSpecials', () => {
+  const items = [0, 1, 2, 3].map((specialSpot) => ({ kind: 'bottle', specialSpot, taken: true }));
   const world = { items: [...items, { kind: 'bottle', taken: false }], setTaken(item, taken) { item.taken = taken; } };
-  // First special spot is the primary counter for that main.
-  const wanted = {
-    watcher: ['musicbox'], hollow: ['soundgrenade'], still: ['flare'], crawler: ['snare'],
-    mimic: ['mirror'], tally: ['adrenaline'], moth: ['flare'], lullaby: ['musicbox'],
-    taxidermist: ['worklamp'], grinner: ['salts'],
-    wraith: ['salt'], mourner: ['airfreshener'], cold: ['soulcandle'], inquisitor: ['soundgrenade'],
-    sleeper: ['musicbox'], rot: ['salt', 'flare'], echo: ['mirror'],
-    wendigo: ['flare'], shuck: ['salts'], gashadokuro: ['bottle'],
-  };
-  for (const [monster, list] of Object.entries(wanted)) {
-    stockSpecials(world, monster);
-    const visible = [...new Set(items.filter((item) => !item.taken).map((item) => item.kind))];
-    for (const kind of list) assert.ok(visible.includes(kind), `${monster} missing ${kind}`);
-  }
+  stockSpecials(world, 'hollow');
+  assert.ok(items.every((item) => item.taken && item.kind === 'bottle'), 'stockSpecials must not place guaranteed counters');
 });
 
 check('watcher matches original hold-still safety', () => {
@@ -891,9 +878,9 @@ check('watcher sight: nothing behind the creature', () => {
   assert.ok(!watcherSeesPlayer(monster, player, level));
 });
 
-check('eighteen wildcards in the pool; nineteen selectable mains', () => {
+check('eighteen wildcards in the pool; twenty selectable mains', () => {
   assert.equal(WILDCARD_POOL.length, 18);
-  assert.equal(ACTIVE_ROSTER.length, 19);
+  assert.equal(ACTIVE_ROSTER.length, 21);
   assert.ok(!ROSTER.some((e) => e.id === 'static' || e.id === 'choir'));
   assert.equal(homeChance('hush', 'lodge', 'fuses'), 0.4);
   assert.equal(homeChance('shadow', 'mine', 'fuses'), null);
@@ -1345,15 +1332,15 @@ check('every live monster belongs to exactly one family', async () => {
   registerTestMember(DUMMY_MAIN_VARIANT.id, DUMMY_MAIN_VARIANT);
   registerTestMember(DUMMY_STRAY_VARIANT.id, DUMMY_STRAY_VARIANT);
   try {
-    assert.equal(inheritKind(DUMMY_MAIN_VARIANT.id), 'hollow');
+    assert.equal(inheritKind(DUMMY_MAIN_VARIANT.id), 'patientzero');
     assert.equal(parentOf(DUMMY_STRAY_VARIANT.id), 'faceless');
     const { hearingOf } = await import('../src/monsters/hearing.js');
-    assert.equal(hearingOf(DUMMY_MAIN_VARIANT.id).mul, hearingOf('hollow').mul);
+    assert.equal(hearingOf(DUMMY_MAIN_VARIANT.id).mul, hearingOf('patientzero').mul);
     const { tellDef, tellBlurb } = await import('../src/monsters/tells.js');
-    assert.equal(tellDef(DUMMY_MAIN_VARIANT.id), tellDef('hollow'));
-    assert.ok(tellBlurb(DUMMY_MAIN_VARIANT.id).includes(tellBlurb('hollow')));
+    assert.equal(tellDef(DUMMY_MAIN_VARIANT.id), tellDef('patientzero'));
+    assert.ok(tellBlurb(DUMMY_MAIN_VARIANT.id).includes(tellBlurb('patientzero')));
     const { SPECIALS } = await import('../src/items.js');
-    assert.deepEqual(lookupInherited(SPECIALS, DUMMY_MAIN_VARIANT.id, []), SPECIALS.hollow);
+    assert.deepEqual(lookupInherited(SPECIALS, DUMMY_MAIN_VARIANT.id, []), SPECIALS.patientzero);
     const { MAIN_SOLE_COUNTER } = await import('../src/gauntlet/fairness.js');
     assert.equal(lookupInherited(MAIN_SOLE_COUNTER, 'still-dummy', null), null);
     assert.equal(lookupInherited({ still: 'flare' }, 'still', null), 'flare');
@@ -1368,14 +1355,14 @@ check('every live monster belongs to exactly one family', async () => {
     unregisterStrayVariant(DUMMY_STRAY_VARIANT.id);
     const { senseForKind } = await import('../src/senses.js');
     const { parentOf: parentWalk } = await import('../src/monsters/families.js');
-    assert.equal(senseForKind(DUMMY_MAIN_VARIANT.id, parentWalk), senseForKind('hollow', parentWalk));
+    assert.equal(senseForKind(DUMMY_MAIN_VARIANT.id, parentWalk), senseForKind('patientzero', parentWalk));
     const { animatedKeyForKind } = await import('../src/models/animatedKeys.js');
-    assert.equal(animatedKeyForKind(DUMMY_MAIN_VARIANT.id, parentWalk), animatedKeyForKind('hollow', parentWalk));
+    assert.equal(animatedKeyForKind(DUMMY_MAIN_VARIANT.id, parentWalk), animatedKeyForKind('patientzero', parentWalk));
     const { resolveMonsterId, rosterEntry } = await import('../src/monsters/index.js');
     assert.equal(resolveMonsterId(DUMMY_MAIN_VARIANT.id), DUMMY_MAIN_VARIANT.id);
     const entry = rosterEntry(DUMMY_MAIN_VARIANT.id);
     assert.equal(entry.id, DUMMY_MAIN_VARIANT.id);
-    assert.equal(entry.parent, 'hollow');
+    assert.equal(entry.parent, 'patientzero');
   } finally {
     const { unregisterStrayVariant } = await import('../src/monsters/wildcard.js');
     unregisterStrayVariant(DUMMY_STRAY_VARIANT.id);

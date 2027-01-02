@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { flashlightCookie } from './textures.js';
 import { INVENTORY_SIZE, Inventory } from './inventory.js';
 import {
-  BASE_MAX_STAMINA, RECOVERY_SECONDS, STAMINA_SECONDS, maxStaminaOf,
+  BASE_MAX_STAMINA, RECOVERY_SECONDS, STAMINA_SECONDS, applyStimCrash, maxStaminaOf,
 } from './stamina.js';
 import { canStartSlide, SLIDE_EYE, SLIDE_SPEED_MUL, SLIDE_TILT, startSlide, tickSlide } from './slide.js';
 
@@ -78,6 +78,7 @@ export class Player {
     this.holdingBreath = false;
     this.gaspFor = 0;
     this.rotSlow = 1;
+    this.webSlow = 1;
     this.rotExposure = 0;
 
     // Held low and to one side, so it throws shadows you can see.
@@ -111,7 +112,11 @@ export class Player {
     this.sheetFor = 0; // under the Old Sheet
     this.swing = null; // a Crowbar swing in progress, see itemUse.js
     this.infection = 0; // 0..1, how far the Rot has got into them
+    this.sleepiness = 0; // 0..1, Anesthetist gas
+    this.asleep = false;
+    this.snoring = false;
     this.slowMul = 1; // set each frame by whatever is underfoot
+    this.webSlow = 1;
     this._shadowDrainImmune = false;
     this.slideFor = 0;
     this.sprinting = false;
@@ -125,6 +130,12 @@ export class Player {
     this.secondWindLeft = 0;
     this.lastBreathLeft = 0;
     this.slipFreeLeft = 0;
+    this.saltsSaveLeft = 1;
+    this.medicRegenFor = 0;
+    this._charmsReady = false;
+    this._lastBreathGranted = false;
+    this._slipFreeGranted = false;
+    this.pendingCharm = null;
     this.slipFreeFor = 0;
     this.burstSealed = false;
     this.limp = false;
@@ -146,6 +157,7 @@ export class Player {
 
   /** `rawDx` and `rawDy` are the movement before mouse sensitivity, which mustn't change how much the monster notices. */
   look(dx, dy, rawDx = dx, rawDy = dy) {
+    if (this.asleep) return;
     if (this.locker && this.tuck < 1) return;
     this.yaw -= dx * SENSITIVITY;
     this.pitch = clamp(this.pitch - dy * SENSITIVITY, -1.45, 1.45);
@@ -162,13 +174,8 @@ export class Player {
     this.pickupLag = Math.max(0, (this.pickupLag ?? 0) - dt);
     const stimWas = this.adrenaline;
     this.adrenaline = Math.max(0, this.adrenaline - dt);
-    if (stimWas > 0 && this.adrenaline === 0) {
-      const crash = this.perkMods?.stimCrashMul ?? 1;
-      if (crash > 1.05) {
-        this.stamina = Math.max(0, this.stamina - 0.45 * (crash - 1));
-        this.exhausted = this.stamina < maxStaminaOf(this) * 0.2;
-      }
-    }
+    if (stimWas > 0 && this.adrenaline === 0) applyStimCrash(this);
+    this.medicRegenFor = Math.max(0, (this.medicRegenFor ?? 0) - dt);
     this.burst = Math.max(0, this.burst - dt * 2.6);
     this.burstCooldown = Math.max(0, this.burstCooldown - dt);
     this.slipFreeFor = Math.max(0, (this.slipFreeFor ?? 0) - dt);
@@ -185,8 +192,9 @@ export class Player {
       if (this.battery === 0) this.flashlightOn = false;
     }
     this.stillFor += dt;
+    this.slowMul = 1;
     if (this.locker) this.recover(dt);
-    else if (this.heldFor > 0) {
+    else if (this.heldFor > 0 || this.asleep) {
       this.velocity = { x: 0, z: 0 };
       this.recover(dt);
     } else this.move(dt, keys);
@@ -228,7 +236,7 @@ export class Player {
     this.velocity.x = damp(this.velocity.x, ((-sin * forward + cos * right) / length) * targetSpeed, accel, dt);
     this.velocity.z = damp(this.velocity.z, ((-cos * forward - sin * right) / length) * targetSpeed, accel, dt);
 
-    const slow = (this.rotSlow ?? 1) * this.slowMul;
+    const slow = (this.rotSlow ?? 1) * this.slowMul * (this.webSlow ?? 1);
     const from = { x: this.x, z: this.z };
     this.x += this.velocity.x * dt * slow;
     this.z += this.velocity.z * dt * slow;
@@ -276,7 +284,8 @@ export class Player {
     const regen = hidden
       ? (this.perkMods?.hiddenStaminaRegenMul ?? 1)
       : (this.perkMods?.staminaRegenMul ?? 1);
-    this.stamina = Math.min(maxStaminaOf(this), this.stamina + (dt / RECOVERY_SECONDS) * regen);
+    const medic = (this.medicRegenFor ?? 0) > 0 ? 1.2 : 1;
+    this.stamina = Math.min(maxStaminaOf(this), this.stamina + (dt / RECOVERY_SECONDS) * regen * medic);
     if (this.stamina > maxStaminaOf(this) * 0.35) this.exhausted = false;
   }
 

@@ -8,10 +8,9 @@ export const BOSS_CHAPTERS = Object.freeze([10, 15, 20]);
 
 const RAW = [
   {
-    // TODO: replace Hollow with Patient Zero once that monster is built.
-    monster: 'hollow', mission: 'fuses', mapId: 'original',
-    teaches: 'Hold still when it is close, move quietly, and throw Glass Bottles as lures',
-    story: "Nell's last message came from this hospital basement just before the power went out.",
+    monster: 'patientzero', mission: 'fuses', mapId: 'original',
+    teaches: 'Crouch in the darkness and hold still. Secure bodies before they rise — hold E if you have nothing else',
+    story: "Nell's last message came from this hospital basement just before the power went out. Crouch in the dark, and secure the bodies before they stand.",
   },
   {
     monster: 'moth', mission: 'keycard', mapId: 'garden',
@@ -55,14 +54,13 @@ const RAW = [
   },
   {
     monster: 'twins', mission: 'dawn', mapId: 'carnival',
-    teaches: 'Keep eyes on the Watcher twin so it cannot move; the Hunter stays blind until the Watcher sees you',
+    teaches: 'Keep eyes on the Watcher twin so it cannot turn and spot you; the Hunter stays blind until the Watcher sees you',
     story: "A closed carnival cinema still runs one reel. Nell's name is in the credits — last until morning.",
   },
   {
-    // TODO: replace Lullaby with Anesthetist once that monster is built.
-    monster: 'lullaby', mission: 'supply', mapId: 'hospital',
-    teaches: 'Return to wind the music box; when the tune dies, it hunts',
-    story: 'One name on Nell\'s list is a doctor here, who left a letter addressed to you.',
+    monster: 'anesthetist', mission: 'supply', mapId: 'hospital',
+    teaches: 'Leave rooms filled with sleeping gas',
+    story: 'The doctor on Nell\'s list still walks Mercy Ward. His letter says the vents hiss, then a green haze fills the rooms they feed. Leave those rooms. An Old Sheet or Smelling Salts only help if you brought them or found them.',
   },
   {
     monster: 'wraith', mission: 'dawn', mapId: 'asylum', extraItem: 'salt',
@@ -100,9 +98,9 @@ const RAW = [
     story: "At the drowned pumping station, Nell's message shows where the remaining threats are gathering.",
   },
   {
-    monster: 'echo', mission: 'evidence', mapId: 'mine',
-    teaches: 'Do not retrace your steps; a copy of you walks a few seconds behind',
-    story: "Beyond a locked door is Nell's list of people who managed to escape.",
+    monster: 'hollow', mission: 'evidence', mapId: 'mine',
+    teaches: 'The full-strength Hollow hears further than anything. Hold still when it is close, move quietly, and throw Glass Bottles as lures',
+    story: "Beyond a locked door is Nell's list of people who managed to escape. The Hollow down here is at full strength: blind, and it hears further than anything.",
   },
   {
     monster: 'wendigo', mission: 'getaway', mapId: 'forest',

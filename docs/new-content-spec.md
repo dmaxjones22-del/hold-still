@@ -87,7 +87,7 @@ They can't be removed.
 | **Cold One** | Always knows. 1.15 m/s, up to 2.9 in rooms it has frozen | Flares, Soul Candles, fires, the running generator, Hand Warmer | Frost on the screen edges, your breath showing, ice creaking |
 | **Inquisitor** | Movement and iron: 9 m bare, up to 30 m loaded. 1 to 2 m if you hold still | Stop dead and hold still, change direction, carry less metal | Chain links settling each time it stops to feel for you |
 | **Sleeper** | Asleep until noise, light and items used near it fill its meter. Then always | Keep quiet; a Music Box settles it. Awake: 6.8 m/s and it never stops. Tape, wedges, snares and stuns buy time | Slow breathing that quickens as it wakes |
-| **Rot** | Grows towards noise and warmth, over at most 45% of the floor | Salt holds a patch for 40 s, a Flare burns it for about 14 s, a Bandage clears infection | Wet creaking, spores in the flashlight beam |
+| **Rot** | Grows towards noise and warmth, with no floor cap. Waves every 8 s, 1–3 cells each | Salt holds a patch for 40 s, a Flare burns it for about 14 s, a Bandage clears infection | Wet creaking, spores in the flashlight beam |
 | **Echo** | Your own path, a few seconds behind (one trail per living player in co-op) | Do not double back. A stun only freezes it; it cannot be banished | Your own footstep returning a beat late from the wrong place |
 | **Wendigo** | Sight, then a drop from a perch. Grows stage 1→3 over the match and with kills | Keep off the perch line; stuns freeze it; it cannot be removed | Dry scrape overhead |
 | **Black Shuck** | Peripheral sight; three marks and it hunts | Look straight at it; do not linger it in the corner of your eye | A far-off hound when it is not in front of you |
