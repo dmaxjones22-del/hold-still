@@ -93,6 +93,8 @@ const game = new Game({ audio, hud, onEnd: showEnd });
 hud.game = game;
 hud.map = HERE;
 game.monsterId = () => game.monster.kind;
+game.renderer = renderer;
+game.post = post;
 
 async function ensureMenuMonster(monsterId = playMonsterId()) {
   // Include co-op survivor variants so lobby → start does not block on extra GLBs.

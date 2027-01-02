@@ -10,9 +10,10 @@ import { survivorVariantIndex } from '../models/glbCache.js';
 import { GlbRemoteBody } from '../models/modelFactories.js';
 import { jacketVariantIndex } from '../cosmetics.js';
 import { applySurvivorLook } from '../cosmeticView.js';
+import { borrowRemoteLight, releaseRemoteLight } from './remoteLights.js';
 import { POSE_HZ } from './protocol.js';
 import {
-  createRagdoll, sampleBoneWorld, shouldStartRagdoll, stepRagdoll,
+  createRagdoll, sampleBoneWorld, shouldStartRagdoll, stepRagdoll, RAGDOLL_LINKS,
 } from '../models/ragdoll.js';
 
 const EYE_STANDING = 1.65;
@@ -63,12 +64,12 @@ export class RemotePlayer {
 
     this.hand = new AvatarHand(avatar.mesh);
 
-    this.light = new THREE.SpotLight(0xffefd2, 0, 22, 0.55, 0.5, 1.3);
-    this.light.castShadow = false;
-    this.lightTarget = new THREE.Object3D();
-    this.root.add(this.light, this.lightTarget);
-    this.light.target = this.lightTarget;
-    this.light.position.set(0.2, 1.45, 0.05);
+    // Borrowed from the scene's fixed pool, so joining or leaving never changes the scene's light count.
+    this.scene = scene;
+    this._lightSlot = borrowRemoteLight(scene, this);
+    this.light = this._lightSlot.light;
+    this.lightTarget = this._lightSlot.target;
+    this.light.intensity = 0;
 
     this.label = makeLabel(this.name);
     this.root.add(this.label);
@@ -367,23 +368,28 @@ export class RemotePlayer {
     this.hand.update(this.living && !this.hidden && !this._pairedKillClip && !this.ragdoll ? held : null);
     if (held === 'flashlight') setFlashlightLens(this.hand.item, this.flashlightOn);
     this.#syncTorchFx(held === 'flashlight' && this.flashlightOn);
-    this._ragdollPose = sampleBoneWorld(this.avatar?.mesh ?? this.root);
+    // Only a death ragdoll reads this, and only for a body that is down or gone, so skip it while they are alive.
+    if (this.downed || this.dead) this._ragdollPose = sampleBoneWorld(this.avatar?.mesh ?? this.root, this.#ragdollBones());
 
-    // Both belong to `root`, which already stands where they do and faces their way (-Z).
+    // The light lives in the scene (pool), so its place and aim are worked out from `root` every frame.
+    this.#placeLightFromRoot();
     const hand = this.eye - 0.15;
-    this.light.position.set(0.22, hand, 0);
     this.lightTarget.position.set(0.22, hand + Math.sin(this.pitch) * 8, -Math.cos(this.pitch) * 8);
+    this.root.localToWorld(this.lightTarget.position);
     this.light.intensity = this.flashlightOn && !this.downed && !this.hidden ? 55 : 0;
     this.label.visible = !this.hidden;
   }
 
   #syncTorchFx(on) {
     const spec = torchSpec(this.flashlightSkin);
-    const lens = this.hand.item?.getObjectByName?.('lens');
-    if (lens) {
-      lens.getWorldPosition(this.light.position);
-      this.root.worldToLocal(this.light.position);
+    const item = this.hand.item ?? null;
+    if (item !== this._lensItem) {
+      this._lensItem = item;
+      this._lens = item?.getObjectByName?.('lens') ?? null;
     }
+    const lens = this._lens;
+    if (lens) lens.getWorldPosition(this.light.position);
+    else this.#placeLightFromRoot();
     const count = spec?.embers ?? 0;
     if (!on || count < 1 || !lens) {
       if (this.embers) this.embers.visible = false;
@@ -404,7 +410,23 @@ export class RemotePlayer {
     scene.remove(this.root);
     this.label.material.map?.dispose();
     this.label.material.dispose();
-    this.light.dispose();
+    releaseRemoteLight(this._lightSlot);
+  }
+
+  /** The 11 ragdoll bones, looked up once per avatar instead of by name every frame. */
+  #ragdollBones() {
+    const root = this.avatar?.mesh ?? this.root;
+    if (!this._boneCache || this._boneCache.root !== root) {
+      this._boneCache = { root, bones: RAGDOLL_LINKS.map((link) => [link.name, root?.getObjectByName?.(link.name) ?? null]) };
+    }
+    return this._boneCache.bones;
+  }
+
+  /** Where the flashlight sits when there is no lens to follow: the old spot on the body, in world space. */
+  #placeLightFromRoot() {
+    const hand = this.eye - 0.15;
+    this.light.position.set(0.22, hand, 0);
+    this.root.localToWorld(this.light.position);
   }
 }
 

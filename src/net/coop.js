@@ -69,6 +69,16 @@ const HOST_QUIET_MS = 2500;
 /** Client: above this speed (m/s) the monster is heard running: longer strides, heavier steps. */
 const MONSTER_RUN_SPEED = 4;
 
+/** Slow snapshot fields: sent only when changed, and in full on every keyframe. */
+const SLOW_FIELDS = [
+  'installed', 'powered', 'taken', 'containers', 'activeItems', 'objectives', 'gates', 'wildcard', 'wildcards',
+  'extraMains', 'gauntlet', 'banished', 'signals', 'drops', 'mapId', 'mapSeed', 'teamTainted', 'handicap',
+  'campaignChapter', 'playMode', 'freePlay', 'unknown', 'identified', 'identifyCorrect', 'lootPhase',
+];
+/** One-shot lists that belong to the snapshot they came in. */
+const EVENT_FIELDS = ['cries', 'hits', 'events'];
+const KEYFRAME_MS = 2000;
+
 const ENDED = {
   host_left: ['The host left', 'The session is over.'],
   connection_lost: ['Connection lost', 'Could not get back into the room.'],
@@ -109,8 +119,10 @@ export class CoopSession {
     this.resolved = false;
     this.latestState = null;
     this.stateAt = performance.now();
-    this.poseAcc = 0;
-    this.stateAcc = 0;
+    this.poseSentAt = -Infinity;
+    this.stateSentAt = -Infinity;
+    this._forceKeyframe = true;
+    this._snapBase = null;
     this.spectateIndex = 0;
     this.events = []; // host: messages to go out with the next snapshot
     this.cries = []; // host: the monster's screams and growls to go out with the next snapshot
@@ -169,7 +181,9 @@ export class CoopSession {
     });
     net.on('state', (msg) => {
       if (this.isHost || this.game.mode !== 'playing') return;
-      this.latestState = readSnapshot(msg.state);
+      const merged = this._mergeSnapshot(msg.state);
+      if (!merged) return;
+      this.latestState = readSnapshot(merged);
       this.stateAt = performance.now();
       this.applySnapshot(this.latestState);
     });
@@ -183,6 +197,11 @@ export class CoopSession {
       this.onEnded?.({ ...parsed, recap: mine, coop: true });
     });
     net.on('ended', (msg) => this._closeRoom(msg.reason));
+    net.on('needKeyframe', () => {
+      if (!this.isHost || this.game.mode !== 'playing') return;
+      this._forceKeyframe = true;
+      this.net.state(this.nextSnapshot());
+    });
     net.on('playerLeft', (msg) => {
       const remote = this.remotes.get(msg.id);
       if (remote) {
@@ -256,6 +275,28 @@ export class CoopSession {
         remote.handicapSenseMul = this.game.handicap?.senseMul ?? 1;
       }
     });
+  }
+
+  /**
+   * Waits for the teammates' cosmetics and compiles the scene's shaders while the loading screen is still up,
+   * so neither happens in the middle of the round.
+   */
+  async prepareRemotes() {
+    const looks = [...this.remotes.values()].map((remote) => remote._lookPromise).filter(Boolean);
+    await Promise.allSettled(looks);
+    const { renderer, post, scene, camera } = this.game;
+    if (!renderer || !this.remotes.size) return;
+    const unfold = this.game.world?.foldStoreys?.(scene, camera);
+    try {
+      if (post?.target) renderer.setRenderTarget(post.target);
+      renderer.compile(scene, camera);
+      // One offscreen render into the post target uploads newly attached cosmetic textures while the loader is still up.
+      if (post?.target) renderer.render(scene, camera);
+    } catch { /* compiling early is only an optimisation */ }
+    finally {
+      if (post?.target) renderer.setRenderTarget(null);
+      unfold?.();
+    }
   }
 
   _closeRoom(reason) {
@@ -540,6 +581,57 @@ export class CoopSession {
   }
 
   // ---------------------------------------------------------------- snapshots
+
+  /**
+   * Host: the snapshot to send now. Slow world fields (containers, taken items, gates, ...) only go out when they
+   * changed since the last snapshot; a full keyframe goes out every KEYFRAME_MS, at the start of a round, and when a
+   * guest comes back (needKeyframe). Guests merge deltas onto the last keyframe.
+   */
+  nextSnapshot() {
+    const full = this.buildSnapshot();
+    const now = performance.now();
+    const d = this._delta ?? (this._delta = { sent: null, keyAt: -Infinity });
+    const keyframe = this._forceKeyframe || !d.sent || now - d.keyAt >= KEYFRAME_MS;
+    this._forceKeyframe = false;
+    const slow = {};
+    for (const field of SLOW_FIELDS) slow[field] = JSON.stringify(full[field] ?? null);
+    if (keyframe) {
+      d.sent = slow;
+      d.keyAt = now;
+      return { ...full, kf: 1 };
+    }
+    const out = { ...full, kf: 0 };
+    for (const field of SLOW_FIELDS) {
+      if (slow[field] === d.sent[field]) delete out[field];
+      else d.sent[field] = slow[field];
+    }
+    return out;
+  }
+
+  /** Guest: rebuilds the full snapshot from a keyframe or a delta. Null until the first keyframe arrives. */
+  _mergeSnapshot(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.kf === 0) {
+      if (!this._snapBase) {
+        // Missed the keyframe (joined or came back just after one): ask the host for a new one, at most once a second.
+        const now = performance.now();
+        if (!this._keyAskedAt || now - this._keyAskedAt > 1000) {
+          this._keyAskedAt = now;
+          this.net.action('needKeyframe');
+        }
+        return null;
+      }
+      const merged = { ...this._snapBase, ...raw };
+      for (const field of EVENT_FIELDS) merged[field] = raw[field] ?? [];
+      this._snapBase = { ...merged };
+      for (const field of EVENT_FIELDS) this._snapBase[field] = [];
+      return merged;
+    }
+    // A keyframe, or a full snapshot from an older host.
+    this._snapBase = { ...raw };
+    for (const field of EVENT_FIELDS) this._snapBase[field] = [];
+    return raw;
+  }
 
   /** Host: build a compact world snapshot. It has to stay well under the server's 16 KB message limit. */
   buildSnapshot() {
@@ -950,6 +1042,11 @@ export class CoopSession {
     const remote = this.remotes.get(fromId);
     if (!remote || this.game.mode !== 'playing') return;
     data = data && typeof data === 'object' ? data : {};
+    if (action === 'needKeyframe') {
+      // A guest that missed the last keyframe (reload, reconnect) asks for a full snapshot.
+      this._forceKeyframe = true;
+      return;
+    }
     if (Number.isInteger(data.seq)) remote.ack = Math.max(remote.ack, data.seq);
     if (!remote.living || this.grabs.has(fromId)) return;
     const now = performance.now();
@@ -1319,7 +1416,7 @@ export class CoopSession {
       this._stageVictim(monster, victimId, clipName, monster._goreKillEntry, goreOn);
     }
     this.syncKillClip(monster._killClipIndex ?? 0, clipName, !!pick?.showGore, victimId, monster);
-    this.net.state(this.buildSnapshot());
+    this.net.state(this.nextSnapshot());
     this._sayToAll('It has someone.', 2.2);
   }
 
@@ -1634,7 +1731,7 @@ export class CoopSession {
       void fx.prepare();
     }
     this.syncKillClip(pick.index, pick.name, pick.showGore, victimId, monster);
-    this.net.state(this.buildSnapshot());
+    this.net.state(this.nextSnapshot());
     return true;
   }
 
@@ -1864,7 +1961,7 @@ export class CoopSession {
       remote.dead = false;
       remote.moveTo(spot.x, spot.z, { holdPose: true });
     }
-    this.net.state(this.buildSnapshot());
+    this.net.state(this.nextSnapshot());
     this._checkpointWake = null;
   }
 
@@ -1894,7 +1991,7 @@ export class CoopSession {
       unknown: !!this.game.unknownMode,
     };
     this.game.setMode('over');
-    this.net.state(this.buildSnapshot()); // so the others' end screens show who got out
+    this.net.state(this.nextSnapshot()); // so the others' end screens show who got out
     this.net.gameOver(result);
     this.onEnded?.(result);
   }
@@ -2049,16 +2146,15 @@ export class CoopSession {
       this._clearInterrogateVictim();
       if (this.game.mode !== 'playing') return;
       this._tickLocalClip(dt);
-      this.stateAcc += dt;
-      if (this.stateAcc >= 1 / SNAPSHOT_HZ) {
-        this.stateAcc = 0;
-        this.net.state(this.buildSnapshot());
+      // Wall-clock cadence: a slow frame (dt is clamped) must not slow the snapshots down as well.
+      if (now - this.stateSentAt >= 1000 / SNAPSHOT_HZ - 1) {
+        this.stateSentAt = now;
+        this.net.state(this.nextSnapshot());
       }
     } else {
       this._tickLocalClip(dt);
-      this.poseAcc += dt;
-      if (this.poseAcc >= 1 / POSE_HZ) {
-        this.poseAcc = 0;
+      if (now - this.poseSentAt >= 1000 / POSE_HZ - 1) {
+        this.poseSentAt = now;
         this._sendPose(keys);
       }
       this._followMonster(dt);

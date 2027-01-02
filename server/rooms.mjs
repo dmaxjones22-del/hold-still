@@ -239,7 +239,7 @@ export class RoomHub {
   }
 
   #send(conn, msg) {
-    if (conn.ws.readyState === 1) conn.ws.send(JSON.stringify(msg));
+    if (conn.ws.readyState === 1) conn.ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg));
   }
 
   #error(conn, message) {
@@ -324,12 +324,17 @@ export class RoomHub {
   /** Gameplay traffic: straight to the other players, without touching the stored room. */
   #relay(room, msg, wants) {
     const elsewhere = new Map();
+    // Serialised once for everyone it goes to, not once per recipient.
+    let raw = null;
     for (const player of room.players) {
       if (!wants(player)) continue;
       const instance = player.key.split(':')[0];
       if (instance === this.store.instance) {
         const conn = this.players.get(player.id);
-        if (conn) this.#send(conn, msg);
+        if (conn) {
+          raw ??= JSON.stringify(msg);
+          this.#send(conn, raw);
+        }
       } else elsewhere.set(instance, [...(elsewhere.get(instance) ?? []), player.id]);
     }
     for (const [instance, to] of elsewhere) this.store.publish(instance, { code: room.code, relay: { to, msg } });
@@ -476,7 +481,10 @@ export class RoomHub {
       this.players.set(player.id, conn);
       Object.assign(player, { key: conn.key, goneAt: null });
       back = { type: 'resumed', playerId: player.id, lobby: lobbyPayload(room), started: room.phase === 'playing' ? startedPayload(room) : null };
-      return { room, out: [{ to: player.id, msg: back }] };
+      const out = [{ to: player.id, msg: back }];
+      // A guest coming back into a live round needs the next snapshot to be a full one.
+      if (room.phase === 'playing' && player.id !== room.hostId) out.push({ to: room.hostId, msg: { type: 'needKeyframe', id: player.id } });
+      return { room, out };
     });
     if (back) return undefined;
     return this.#send(conn, { type: 'resumeFailed' });

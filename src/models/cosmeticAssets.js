@@ -34,10 +34,25 @@ export async function loadCosmeticTemplate(rel) {
   return templates.get(rel);
 }
 
+/**
+ * Cosmetic GLBs use KHR_materials_specular, which loads as MeshPhysicalMaterial: a heavier shader that has to be
+ * compiled separately. Every cosmetic ships specularFactor 0 (no dielectric highlight), which MeshStandardMaterial
+ * cannot express, so only those are swapped, and only when nothing else physical is in use. The colour is kept.
+ */
+function standardIfPlainPhysical(m) {
+  if (!m?.isMeshPhysicalMaterial || m.specularIntensity !== 0) return m;
+  if (m.clearcoat || m.transmission || m.sheen || m.iridescence || m.anisotropy) return m;
+  const std = new THREE.MeshStandardMaterial();
+  THREE.MeshStandardMaterial.prototype.copy.call(std, m);
+  std.name = m.name;
+  return std;
+}
+
 function ownMaterials(mesh) {
   const src = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   const next = src.map((m) => {
     if (!m) return m;
+    m = standardIfPlainPhysical(m);
     const clone = m.clone();
     clone.name = m.name;
     clone.userData.owned = true;

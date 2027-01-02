@@ -203,14 +203,22 @@ export function animateContainers(world, dt) {
   }
 }
 
+/**
+ * Every container, compactly: flags that are false and `taken` lists with nothing taken are left out (the reader
+ * treats them as false), and trailing empty loot slots are dropped.
+ */
 export function containerSnapshot(world) {
-  return (world.containers ?? []).map((box) => ({
-    i: box.index,
-    open: box.open === true,
-    searched: box.searched === true,
-    loot: box.slots.map((item) => (item.pendingSearch || !item.taken ? item.kind : null)),
-    taken: box.slots.map((item) => item.taken === true),
-  }));
+  return (world.containers ?? []).map((box) => {
+    const row = { i: box.index };
+    if (box.open === true) row.open = true;
+    if (box.searched === true) row.searched = true;
+    const loot = box.slots.map((item) => (item.pendingSearch || !item.taken ? item.kind : null));
+    while (loot.length && loot[loot.length - 1] == null) loot.pop();
+    if (loot.length) row.loot = loot;
+    const taken = box.slots.map((item) => item.taken === true);
+    if (taken.some(Boolean)) row.taken = taken;
+    return row;
+  });
 }
 
 export function applyContainerSnapshot(world, list) {
@@ -231,9 +239,10 @@ export function applyContainerSnapshot(world, list) {
         world.place(item.object, item.x, item.y, item.z, 0, world.group);
       }
     });
-    (row.taken ?? []).forEach((taken, i) => {
-      const item = box.slots[i];
+    // A missing `taken` list means nothing in this container is taken.
+    box.slots.forEach((item, i) => {
       if (!item) return;
+      const taken = row.taken?.[i] === true;
       item.pendingSearch = box.searched ? false : taken;
       if (item.taken !== taken) world.setTaken(item, taken);
     });
