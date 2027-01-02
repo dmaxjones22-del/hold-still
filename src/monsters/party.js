@@ -81,7 +81,8 @@ export class PartyWalker extends Walker {
     }
     if (!this.goal) {
       const someone = party.length && Math.random() < 0.55 ? pick(party) : null;
-      const near = someone ? this.level.floor.filter((cell) => this.level.storeyOf(cell.x) === this.level.storeyOf(this.x) && between(cell, someone) < WANDER_NEAR && between(cell, someone) > 4) : [];
+      const reach = (cell, place) => (this.level.reach ? this.level.reach(cell, place) : between(cell, place));
+      const near = someone ? this.level.floor.filter((cell) => reach(cell, someone) < WANDER_NEAR && reach(cell, someone) > 4) : [];
       this.goal = near.length ? pick(near) : this.wanderSpot(party[0] ?? this);
     }
     const { x, z } = this.goal;
@@ -122,7 +123,7 @@ export class PartyWalker extends Walker {
     const { root } = this.model;
     root.position.x = this.x;
     root.position.z = this.z;
-    if (this.wildcard) root.position.y = this.level.heightAt(this.x, this.z); // the main monster is lifted by the game
+    if (this.wildcard || this.extraMain) root.position.y = this.level.heightAt(this.x, this.z); // the main monster is lifted by the game
     root.rotation.y = this.heading;
     this.model.update(dt, {
       threat: this, speed: this.speed, reach: 0, jaw: 0, stunned: this.state === 'stunned' ? 1 : 0, ...pose,

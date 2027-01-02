@@ -19,7 +19,7 @@ import {
   applySignedInSession, guestHasProgress, loginAndLoad, registerAndLoad, signOut,
 } from './progression/accountSession.js';
 import { getModelDebugSnapshot, keysForRun, loadKeys, ModelLoadError } from './models/glbCache.js';
-import { chapterById } from './campaign/chapters.js';
+import { chapterById, isChapterReady } from './campaign/chapters.js';
 import {
   beginGauntletNight, canResumeGauntlet, currentGauntletLevel, gauntletPartyCheck,
   gauntletRoomSettings, persistableGauntletSave, runFromGauntletSettings, startGauntletRun,
@@ -37,6 +37,9 @@ import {
 import { scorePayload } from './weekly/leaderboard.js';
 import { rollUnknownMonster, unknownModeEnabled } from './unknownMode.js';
 import { loadFurniture } from './furniture/loader.js';
+import { dailyPlan, utcDateKey } from './daily/day.js';
+import { grabFrame } from './photos/capture.js';
+import { savePhoto } from './photos/gallery.js';
 
 const canvas = document.querySelector('#view');
 const ui = window.holdStillUI;
@@ -81,7 +84,7 @@ const PENDING_KEY = 'holdStill.ui.pending';
 const CONNECT_MS = 10_000;
 const SLOW_MS = 3000;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -110,6 +113,13 @@ ui.freePlay = { ...loadFreePlaySettings(localStorage, profile.get()), ...freePla
 ui.setSelection({
   map: HERE, monster: playMonsterId(), mission: chosenMission(),
 });
+if (new URLSearchParams(location.search).has('daily')) {
+  const plan = dailyPlan();
+  ui.setSelection({
+    daily: true, gauntlet: false, weekly: false, campaignChapter: 0,
+    map: plan.mapId, monster: plan.monster, mission: plan.mode, mapSeed: plan.seed,
+  });
+}
 
 installCaptions(ui, game, { monsterSounds: Sounds, survivorSounds: SurvivorSounds });
 
@@ -422,13 +432,16 @@ ui.on('selection', (selection) => {
 
 /** Loads the picked map if it isn't this one, to carry on with `action` there. */
 function loadPickedMap(selection, action) {
-  if (selection.map === HERE) return false;
+  const seed = layoutSeedFor(selection.map, selection.mapSeed);
+  const hereSeed = layoutSeedFor(HERE);
+  if (selection.map === HERE && seed === hereSeed) return false;
   try {
     sessionStorage.setItem(PENDING_KEY, JSON.stringify({
       action, name: selection.name, campaignChapter: selection.campaignChapter || 0,
-      gauntlet: !!selection.gauntlet, weekly: !!selection.weekly, unknown: !!selection.unknown,
+      gauntlet: !!selection.gauntlet, weekly: !!selection.weekly, unknown: !!selection.unknown, daily: !!selection.daily,
       freePlay: !!selection.freePlay, playMode: selection.playMode || '',
       previewGauntletRun: ui.previewGauntletRun || null,
+      mapSeed: seed,
     }));
   } catch { /* the menu opens instead */ }
   const url = settingsUrl(selection);
@@ -452,10 +465,11 @@ function layoutSeedFor(mapId, raw = new URLSearchParams(location.search).get('se
   return resolveLayoutSeed(mapId, raw);
 }
 
-function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter, unknown }) {
+function settingsUrl({ map, monster, mission, room, mapSeed, campaignChapter, unknown, daily }) {
   const url = new URL('/play/', location.origin);
   if (map && map !== DEFAULT_MAP) url.searchParams.set('map', map);
   const seed = layoutSeedFor(map || HERE, mapSeed);
+  if (daily) url.searchParams.set('daily', '1');
   if (seed) url.searchParams.set('seed', String(seed));
   if (unknown) url.searchParams.set('unknown', '1');
   if (monster && monster !== 'hollow') url.searchParams.set('monster', monster);
@@ -563,6 +577,23 @@ ui.on('screen', ({ screen }) => {
   if (screen === 'coop' || (screen === 'setup' && ui.setupMode === 'host')) wakeServer();
 });
 
+async function finishPhotoCapture() {
+  if (!game.pendingPhoto) return;
+  game.pendingPhoto = false;
+  const frame = grabFrame(renderer);
+  if (!frame.png) return;
+  try {
+    await savePhoto({
+      png: frame.png,
+      thumb: frame.thumb,
+      mapId: game.level?.map?.id ?? '',
+      monster: game.monster?.kind ?? '',
+      mission: game.objectives?.mission ?? '',
+    });
+    game.hud.say('Photo saved to your gallery.', 2.4);
+  } catch { /* gallery can be blocked */ }
+}
+
 function persistCoopSession() {
   if (!coop.active || !coop.net.session?.token || switchingMap) return;
   const inRound = game.mode === 'playing';
@@ -636,7 +667,11 @@ function toMainMenu() {
   const url = new URL(location.href);
   url.searchParams.delete('room');
   url.searchParams.delete('host');
+  url.searchParams.delete('daily');
   history.replaceState(null, '', url);
+  game.daily = false;
+  game.dailyPlan = null;
+  ui.selection.daily = false;
   game.showTitle();
   ui.selection = {
     ...ui.selection,
@@ -650,6 +685,24 @@ function toMainMenu() {
   ui.previewGauntletRun = null;
   ui.modeHosting = false;
   ui.show('menu');
+}
+
+function bindDailyFromSelection() {
+  const daily = !!ui.selection.daily;
+  game.daily = daily;
+  game.dailyPlan = daily ? dailyPlan() : null;
+  if (!daily) return;
+  const plan = game.dailyPlan;
+  ui.setSelection({
+    map: plan.mapId,
+    monster: plan.monster,
+    mission: plan.mode,
+    mapSeed: plan.seed,
+    daily: true,
+    gauntlet: false,
+    weekly: false,
+    campaignChapter: 0,
+  });
 }
 
 function bindGauntletFromSelection() {
@@ -710,6 +763,7 @@ function prepareGauntletSelection() {
 function playSolo() {
   if (game.coop?.active) return;
   game.coop = null; // the room has gone, so play on alone
+  bindDailyFromSelection();
   bindGauntletFromSelection();
   useSelection(ui.selection);
   game.campaignChapter = Number(ui.selection.campaignChapter) || 0;
@@ -719,6 +773,7 @@ function playSolo() {
 }
 
 function hostRoom({ name, map, monster, mission, campaignChapter, unknown }) {
+  bindDailyFromSelection();
   bindGauntletFromSelection();
   ui.clearChat();
   applyStraySettings();
@@ -736,7 +791,7 @@ function hostRoom({ name, map, monster, mission, campaignChapter, unknown }) {
   const rolled = hide ? rollUnknownMonster(store?.get?.() ?? {}) : monster;
   connect(() => coop.hostGame({
     name, map: ui.selection.map || map, monster: hide ? rolled : (ui.selection.monster || monster), mission: ui.selection.mission || mission,
-    wildcardMax: spawn.wildcardMax, wildcardChance: spawn.wildcardChance, mapSeed: layoutSeedFor(ui.selection.map || map),
+    wildcardMax: spawn.wildcardMax, wildcardChance: spawn.wildcardChance, mapSeed: ui.selection.daily && ui.selection.mapSeed ? ui.selection.mapSeed : layoutSeedFor(ui.selection.map || map),
     campaignChapter: campaignChapter || 0,
     unknown: hide,
     gauntletParty: resumeParty,
@@ -745,6 +800,8 @@ function hostRoom({ name, map, monster, mission, campaignChapter, unknown }) {
     freePlay: game.playMode === 'freeplay',
     difficulty: ui.difficulty || loadDifficulty(),
     gauntlet: gauntletRoomSettings(game.gauntletRun),
+    daily: !!ui.selection.daily,
+    dailyDate: ui.selection.daily ? (game.dailyPlan?.date ?? utcDateKey()) : null,
   }));
 }
 
@@ -900,6 +957,7 @@ ui.setHandlers({
   },
   'change-run'() {
     toMainMenu();
+    ui.selection.daily = false;
     ui.openModePage('freeplay');
   },
   boards() {
@@ -970,6 +1028,9 @@ coop.onStarted = async (msg) => {
   game.coop = coop;
   coop.rosterLoadouts = Object.fromEntries((msg.players ?? []).map((p) => [p.id, p.loadout ?? []]));
   bindGauntletFromCoopSettings(msg.settings);
+  game.daily = !!msg.settings?.daily;
+  game.dailyPlan = game.daily ? dailyPlan(msg.settings.dailyDate || utcDateKey()) : null;
+  ui.selection.daily = !!game.daily;
   persistCoopSession();
   await play();
 };
@@ -1011,7 +1072,7 @@ if (saved) {
   announceNamedServer();
 } else if (pending) {
   if (pending.campaignChapter) {
-    const ch = chapterById(pending.campaignChapter);
+    const ch = isChapterReady(pending.campaignChapter) ? chapterById(pending.campaignChapter) : null;
     if (ch) ui.setSelection({ campaignChapter: ch.id, map: ch.mapId, monster: ch.monster, mission: ch.mission });
   }
   if (pending.gauntlet || pending.weekly) {
@@ -1026,11 +1087,21 @@ if (saved) {
   if (pending.unknown) ui.setSelection({ unknown: true });
   if (pending.previewGauntletRun) ui.previewGauntletRun = pending.previewGauntletRun;
   if (pending.playMode) ui.selection.playMode = pending.playMode;
+  if (pending.daily) {
+    const plan = dailyPlan();
+    ui.setSelection({
+      daily: true, gauntlet: false, weekly: false, campaignChapter: 0,
+      map: plan.mapId, monster: plan.monster, mission: plan.mode, mapSeed: plan.seed,
+    });
+  }
   if (pending.action === 'host') {
     ui.modeHosting = true;
     ui.show('mode');
     ui.setPending(true);
     hostRoom({ ...ui.selection, name: pending.name });
+  } else if (pending.daily && pending.action === 'solo') {
+    // The daily page already chose the run, so go straight in after the map loads.
+    playSolo();
   } else {
     ensureModePreview();
     ui.show('mode');
@@ -1072,6 +1143,7 @@ renderer.setAnimationLoop((now) => {
   const unfold = game.world.foldStoreys(game.scene, game.camera);
   post.render(game.scene, game.camera, game.time, game.look, ui.screen === 'hud' && game.heldView.visible ? game.heldView : null);
   unfold();
+  if (game.pendingPhoto) void finishPhotoCapture();
 });
 
 // A hidden tab gets no animation frames, and its own timers slow to a crawl. A worker's timer keeps its pace, so a

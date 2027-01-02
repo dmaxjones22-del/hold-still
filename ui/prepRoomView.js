@@ -505,6 +505,8 @@ export function renderProfilePage(vm) {
     }).join('') + '</div></section>' +
     '<section class="hpr-panel hpr-static">' + head('08', 'Challenge progress', (s.completedChallenges ?? []).length + ' / ' + CHALLENGE_LIST.length) +
     '<div class="hpr-challenge-grid">' + challengeRows(s) + '</div></section>' +
+    '<section class="hpr-panel hpr-static">' + head('09', 'Photos') + '<p class="hpr-note">Shots from the Evidence camera.</p>' +
+    '<button type="button" class="btn ghost" data-action="photos">Open gallery</button></section>' +
     '</div></div>' +
     '<section class="credits-content hpr-credits"><h3>Credits</h3>' + (vm.creditsHtml ?? '') + '</section></div>';
 }

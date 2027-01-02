@@ -46,7 +46,8 @@ import { FloorGates, needsFaceless } from './minigames/index.js';
 import { createFacelessModel } from './models/modelFactories.js';
 import { applyHandicapToGame, startingPlayerCount, handicapForPlayers } from './campaign/handicaps.js';
 import { strayPolicyForChapter } from './campaign/strays.js';
-import { chapterById } from './campaign/chapters.js';
+import { chapterById, isChapterReady } from './campaign/chapters.js';
+import { unlockedStrayPool } from './campaign/progress.js';
 import { applyDifficultyToHandicap, loadDifficulty } from './playFlow.js';
 import { applyWeeklyHandicap, applyWeeklyPlayerMods } from './weekly/apply.js';
 import { captureKillContext, recapPayload } from './deathRecap.js';
@@ -132,6 +133,9 @@ export class Game {
     this.weekly = false;
     this.playMode = '';
     this.freePlay = false;
+    this.daily = false;
+    this.dailyPlan = null;
+    this.pendingPhoto = false;
     this.handicap = handicapForPlayers(1);
     this.wildcardRevealed = false;
     this.banished = [];
@@ -274,6 +278,7 @@ export class Game {
     this.lootPhase = false;
     const seed = this.coop?.seed ?? null;
     this.runStats = createRunStats();
+    this.pendingPhoto = false;
     this.world.reset(seed);
     this.activeItems.reset();
     this.signals.reset();
@@ -308,7 +313,7 @@ export class Game {
     this.player.runFoundCharms = [];
     this.player.heldCharmIds = [...(this.player.charmIds ?? [])];
     const chapterRaw = this.coop?.settings?.campaignChapter ?? this.campaignChapter ?? 0;
-    this.campaignChapter = chapterById(chapterRaw)?.id ?? 0;
+    this.campaignChapter = isChapterReady(chapterRaw) ? (chapterById(chapterRaw)?.id ?? 0) : 0;
     const coopMode = this.coop?.settings?.playMode;
     if (coopMode) this.playMode = coopMode;
     this.freePlay = this.playMode === 'freeplay' || this.coop?.settings?.freePlay === true;
@@ -425,7 +430,19 @@ export class Game {
     const strayMul = this.handicap?.strayChanceMul ?? 1;
     const unlockProfile = storeForUnlocks?.get?.() ?? {};
     const unlockedStrays = unlockedStrayVariants(campaignUnion(unlockProfile));
-    const baseStrays = (campaign?.pool ?? WILDCARD_POOL).filter((id) => !parentOf(id) || unlockedStrays.includes(id));
+    // Weekly ignores profiles so every player gets the same stray pool.
+    const rawPool = campaign?.pool
+      ?? (this.weekly ? WILDCARD_POOL : unlockedStrayPool(unlockProfile));
+    const baseStrays = rawPool.filter((id) => !parentOf(id) || unlockedStrays.includes(id));
+    if (campaign?.forced && !urlOverride) {
+      this.wildcardIds = [campaign.forced];
+      this.extraMainIds = [];
+      this.wildcards = [];
+      this.wildcard = null;
+      this.wildcardInfo = null;
+      this.wildcardInfos = [];
+      return;
+    }
     const { ids } = rollWildcards({
       mainId: this.monster.kind,
       mapId,
@@ -537,6 +554,14 @@ export class Game {
     position.y = damp(position.y, this.level.heightAt(this.monster.x, this.monster.z), 12, dt);
   }
 
+  /** Strays and extra mains are parented to the scene, so their feet have to sit on this storey's floor. */
+  standThreat(threat) {
+    const root = threat?.model?.root;
+    if (!root || root.parent === this.monsterLift) return;
+    if (threat.kind === 'crawler' || threat.kind === 'krasue' || threat.kind === 'wendigo') return;
+    root.position.y = this.level.heightAt(threat.x, threat.z);
+  }
+
   updateTitle(dt) {
     const { monster, camera } = this;
     if (this.level.map) {
@@ -620,6 +645,7 @@ export class Game {
         threat.world = this.world;
         if (coop?.teamWipeKill) { // nobody is left to hunt, and the killer is moved on by the co-op session
           if (threat !== coop.lastKiller) threat.animate?.(dt);
+          this.standThreat(threat);
           continue;
         }
         if (coop?.grab && threat === coop.lastKiller) {
@@ -627,6 +653,7 @@ export class Game {
         }
         if (tickSnarePin(threat, dt)) {
           threat.animate?.(dt);
+          this.standThreat(threat);
           continue;
         }
         // Salts stun → frenzy takes over AI while active.
@@ -636,6 +663,7 @@ export class Game {
         }
         if (typeof threat.updateParty === 'function') threat.updateParty(dt, survivors, player);
         else threat.update(dt, survivors[0] || player, survivors);
+        this.standThreat(threat);
         if (threat.banished) continue;
         if (threat.hint && threat.hint !== this._lastMonsterHint) {
           this._lastMonsterHint = threat.hint;
@@ -665,6 +693,7 @@ export class Game {
         }
         if (threat._playKill && threat._killClipName) coop.stepKill(threat, dt);
         else threat.animate?.(dt);
+        this.standThreat(threat);
       }
     }
     // Taxidermist drives flicker blackouts after its update.
@@ -1118,6 +1147,9 @@ export class Game {
       // Camera flash: host applies the photo for guests via reportUse (slot is not cleared).
       if (this.objectives.handleUse()) {
         this.heldView.use();
+        if (player.inventory.current === 'camera' && this.objectives.flashedAt === this.objectives.time) {
+          this.requestPhoto();
+        }
         if (player.inventory.current === 'camera' && coop?.active && !coop.isHost) {
           coop.reportUse(player.inventory.selected, 'camera');
         }
@@ -1132,6 +1164,11 @@ export class Game {
         }
       }
     }
+  }
+
+  /** Queue a frame grab after the next render. Evidence camera shots go to the gallery. */
+  requestPhoto() {
+    this.pendingPhoto = true;
   }
 
   /** Host or solo: anyone using anything, for whatever is woken by it. */

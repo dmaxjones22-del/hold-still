@@ -5,6 +5,7 @@ import { cleanHungTrophies } from '../src/trophies.js';
 import { SlidingWindow, TokenBucket } from './limits.mjs';
 import { openStore } from './store.mjs';
 import { cleanGauntletParty, gauntletPartyCheck, gauntletRoomSettings } from '../src/gauntlet/run.js';
+import { LAST_CHAPTER } from '../src/campaign/limits.js';
 import { cleanPose, cleanSnapshot } from './animRelay.mjs';
 
 const MAX_PLAYERS = 4;
@@ -399,7 +400,7 @@ export class RoomHub {
         mission: cleanSetting(msg.mission, 'fuses'),
         wildcardMax: cleanInt(msg.wildcardMax, 1, 0, 3),
         wildcardChance: cleanInt(msg.wildcardChance, 35, 0, 100),
-        campaignChapter: cleanInt(msg.campaignChapter, 0, 0, 20),
+        campaignChapter: cleanInt(msg.campaignChapter, 0, 0, LAST_CHAPTER),
         unknown: msg.unknown === true,
         gauntletParty: cleanGauntletParty(msg.gauntletParty),
         playMode: ['campaign', 'gauntlet', 'challenges', 'freeplay'].includes(msg.playMode) ? msg.playMode : (cleanInt(msg.campaignChapter, 0, 0, 20) ? 'campaign' : 'freeplay'),
@@ -407,6 +408,10 @@ export class RoomHub {
         freePlay: msg.freePlay === true || msg.playMode === 'freeplay',
         difficulty: ['easy', 'normal', 'hard'].includes(msg.difficulty) ? msg.difficulty : 'normal',
         gauntlet: gauntletRoomSettings(msg.gauntlet),
+        daily: !!msg.daily,
+        dailyDate: !!msg.daily && typeof msg.dailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(msg.dailyDate)
+          ? msg.dailyDate
+          : null,
       },
       players: [this.#newPlayer(conn, token)],
       version: 1,
@@ -644,17 +649,18 @@ export class RoomHub {
       if (room.hostId !== conn.playerId) return { room, out };
       if (msg.type === 'setSettings' && room.phase === 'lobby') {
         const { map, mapSeed, monster, mission, wildcardMax, wildcardChance, campaignChapter } = room.settings;
+        const daily = !!room.settings.daily;
         room.settings = {
-          map: cleanSetting(msg.map, map),
-          mapSeed: (() => {
+          map: daily ? map : cleanSetting(msg.map, map),
+          mapSeed: daily ? (mapSeed ?? null) : (() => {
             const n = cleanInt(msg.mapSeed, mapSeed ?? 0, 0, 1e9);
             return n >= 1 ? n : null;
           })(),
-          monster: cleanSetting(msg.monster, monster),
-          mission: cleanSetting(msg.mission, mission),
+          monster: daily ? monster : cleanSetting(msg.monster, monster),
+          mission: daily ? mission : cleanSetting(msg.mission, mission),
           wildcardMax: cleanInt(msg.wildcardMax, wildcardMax ?? 1, 0, 3),
           wildcardChance: cleanInt(msg.wildcardChance, wildcardChance ?? 35, 0, 100),
-          campaignChapter: cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, 20),
+          campaignChapter: daily ? 0 : cleanInt(msg.campaignChapter, campaignChapter ?? 0, 0, LAST_CHAPTER),
           unknown: msg.unknown == null ? room.settings.unknown === true : msg.unknown === true,
           gauntletParty: room.settings.gauntletParty ?? [],
           playMode: ['campaign', 'gauntlet', 'challenges', 'freeplay'].includes(msg.playMode) ? msg.playMode : (room.settings.playMode || 'freeplay'),
@@ -662,6 +668,8 @@ export class RoomHub {
           freePlay: msg.freePlay === true || msg.playMode === 'freeplay' || room.settings.freePlay === true,
           difficulty: ['easy', 'normal', 'hard'].includes(msg.difficulty) ? msg.difficulty : (room.settings.difficulty || 'normal'),
           gauntlet: room.settings.gauntlet ?? null,
+          daily,
+          dailyDate: room.settings.dailyDate ?? null,
         };
         out.push({ msg: lobby(room) });
       } else if (msg.type === 'start' && room.phase === 'lobby') {

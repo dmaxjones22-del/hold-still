@@ -22,12 +22,13 @@ import {
 import { cleanHungTrophies, maxedCleanEscapes, mergeCleanEscapes, mergeHungTrophies } from '../trophies.js';
 import {
   CHAPTER_COUNT, campaignUnion, cleanCampaignProgress, cleanCompletedChapters,
-  cleanFreePlayUnlockSnapshot, migrateRetiredGauntletRun, snapshotLegacyFreePlayUnlocks,
+  cleanFreePlayUnlockSnapshot, cleanOptionalUnlocks, migrateRetiredGauntletRun, snapshotLegacyFreePlayUnlocks,
 } from '../campaign/progress.js';
 import { cleanGauntletStats, emptyGauntletStats, persistableGauntletSave, recordGauntletDepth } from '../gauntlet/run.js';
 import { LEGACY_GAUNTLET_IDS, reconcileGauntletUnlocks, sanitizeGauntletRewards } from '../gauntlet/rewards.js';
 import { emptyCampaignRewards, reconcileCampaignRewards, sanitizeCampaignRewards, cleanCampaignRewards } from '../campaign/rewards.js';
 import { cleanJournal, emptyJournal, mergeJournal, unlockJournal } from '../journal.js';
+import { cleanDailyAttempt } from '../daily/attempt.js';
 
 export const SHOP_ITEM_IDS = new Set(Object.keys(SHOP_ITEMS));
 export const CHARM_ID_SET = new Set(Object.keys(CHARMS));
@@ -53,6 +54,7 @@ function defaultProfile() {
     hungTrophies: {},
     completedChapters: [],
     campaignProgress: { solo: [], coop: [] },
+    optionalUnlocks: [],
     freePlayUnlockSnapshot: { monsters: [], missions: [] },
     rosterTrimMigrated: false,
     campaignRewards: emptyCampaignRewards(),
@@ -61,6 +63,7 @@ function defaultProfile() {
     weeklyBadges: [],
     weeklyTrophies: [],
     journal: emptyJournal(),
+    dailyAttempt: { date: '', scored: false, practice: 0 },
     stats: {
       runs: 0,
       escapes: 0,
@@ -164,6 +167,7 @@ export function migrateProfile(raw) {
   p.hungTrophies = cleanHungTrophies(p.hungTrophies);
   p.campaignProgress = cleanCampaignProgress(p.campaignProgress, p.completedChapters);
   p.completedChapters = campaignUnion(p);
+  p.optionalUnlocks = cleanOptionalUnlocks(p.optionalUnlocks);
   if (!p.rosterTrimMigrated) {
     p.freePlayUnlockSnapshot = snapshotLegacyFreePlayUnlocks(p);
     p.rosterTrimMigrated = true;
@@ -182,6 +186,7 @@ export function migrateProfile(raw) {
   p.weeklyBadges = Array.isArray(p.weeklyBadges) ? p.weeklyBadges.map(String).slice(0, 200) : [];
   p.weeklyTrophies = Array.isArray(p.weeklyTrophies) ? p.weeklyTrophies.map(String).slice(0, 200) : [];
   p.journal = cleanJournal(p.journal);
+  p.dailyAttempt = cleanDailyAttempt(p.dailyAttempt);
   const s = p.stats && typeof p.stats === 'object' ? p.stats : {};
   p.stats = {
     runs: Math.max(0, Number(s.runs) || 0),
@@ -228,6 +233,7 @@ export function keepStoredProgress(incoming, stored) {
   next.cleanEscapes = real.cleanEscapes;
   next.completedChapters = real.completedChapters;
   next.campaignProgress = real.campaignProgress;
+  next.optionalUnlocks = real.optionalUnlocks;
   next.freePlayUnlockSnapshot = real.freePlayUnlockSnapshot;
   next.rosterTrimMigrated = real.rosterTrimMigrated;
   next.campaignRewards = real.campaignRewards;
@@ -236,6 +242,7 @@ export function keepStoredProgress(incoming, stored) {
   next.weeklyBadges = real.weeklyBadges;
   next.weeklyTrophies = real.weeklyTrophies;
   next.journal = real.journal;
+  next.dailyAttempt = real.dailyAttempt;
   return next;
 }
 
@@ -283,6 +290,9 @@ export function mergeProfiles(local, remote) {
       ...(a.campaignProgress?.solo ?? []), ...(a.campaignProgress?.coop ?? []),
       ...(b.campaignProgress?.solo ?? []), ...(b.campaignProgress?.coop ?? []),
     ]),
+    optionalUnlocks: cleanOptionalUnlocks([
+      ...(a.optionalUnlocks ?? []), ...(b.optionalUnlocks ?? []),
+    ]),
     rosterTrimMigrated: !!(a.rosterTrimMigrated || b.rosterTrimMigrated),
     freePlayUnlockSnapshot: cleanFreePlayUnlockSnapshot({
       monsters: [...(a.freePlayUnlockSnapshot?.monsters ?? []), ...(b.freePlayUnlockSnapshot?.monsters ?? [])],
@@ -313,6 +323,18 @@ export function mergeProfiles(local, remote) {
     weeklyBadges: [...new Set([...(a.weeklyBadges ?? []), ...(b.weeklyBadges ?? [])])],
     weeklyTrophies: [...new Set([...(a.weeklyTrophies ?? []), ...(b.weeklyTrophies ?? [])])],
     journal: mergeJournal(a.journal, b.journal),
+    dailyAttempt: (() => {
+      const left = cleanDailyAttempt(a.dailyAttempt);
+      const right = cleanDailyAttempt(b.dailyAttempt);
+      if (left.date && left.date === right.date) {
+        return {
+          date: left.date,
+          scored: left.scored || right.scored,
+          practice: Math.max(left.practice, right.practice),
+        };
+      }
+      return (left.date || '') >= (right.date || '') ? left : right;
+    })(),
     gauntletRun: persistableGauntletSave(a.gauntletRun) ?? persistableGauntletSave(b.gauntletRun),
     stats,
   });
@@ -471,6 +493,20 @@ export class ProfileStore {
     progress[track] = cleanCompletedChapters([...(progress[track] ?? []), id]);
     d.campaignProgress = progress;
     d.completedChapters = campaignUnion({ ...d, campaignProgress: progress });
+    this.save(d, { asStored: true });
+    return this.get();
+  }
+
+  unlockOptionalMonster(id) {
+    const d = this.stored();
+    d.optionalUnlocks = cleanOptionalUnlocks([...(d.optionalUnlocks ?? []), id]);
+    this.save(d, { asStored: true });
+    return this.get();
+  }
+
+  saveDailyAttempt(attempt) {
+    const d = this.stored();
+    d.dailyAttempt = cleanDailyAttempt(attempt);
     this.save(d, { asStored: true });
     return this.get();
   }

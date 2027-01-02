@@ -9,7 +9,7 @@ import {
 import { handicapForPlayers, scaleStrayChance } from '../src/campaign/handicaps.js';
 import {
   strayPolicyForChapter, EARLY_STRAY_POOL, CHAPTER5_STRAY_POOL, CHAPTER6_STRAY_POOL,
-  EASY_STRAY_POOL,
+  EASY_STRAY_POOL, LATE_STRAY_POOL,
 } from '../src/campaign/strays.js';
 import { migrateProfile } from '../src/progression/profile.js';
 import { ProfileStore, applyMaxedProfile, keepStoredProgress, mergeProfiles } from '../src/progression/profile.js';
@@ -50,6 +50,15 @@ describe('campaign chapters', () => {
     assert.match(CHAPTERS[5].teaches, /lockers and routes/);
     assert.doesNotMatch(CHAPTERS[15].teaches, /glimpse marks you/);
     assert.doesNotMatch(CHAPTERS[16].teaches, /Hold your breath/);
+    assert.equal(CHAPTERS[1].monster, 'moth');
+    assert.match(CHAPTERS[1].story, /light|beam/i);
+    assert.doesNotMatch(CHAPTERS[1].story, /look away/i);
+    assert.equal(CHAPTERS[8].monster, 'grinner');
+    assert.match(CHAPTERS[8].story, /look/i);
+    assert.doesNotMatch(CHAPTERS[8].story, /footsteps/i);
+    assert.equal(CHAPTERS[12].monster, 'lantern');
+    assert.match(CHAPTERS[12].story, /light|fires|dark/i);
+    assert.doesNotMatch(CHAPTERS[12].story, /giant/i);
     for (const ch of CHAPTERS) {
       assert.ok(EXISTING_MAPS.has(ch.mapId), ch.id + ' map ' + ch.mapId);
       assert.equal(ch.boss, BOSS_CHAPTERS.includes(ch.id));
@@ -176,7 +185,7 @@ describe('campaign strays', () => {
     assert.equal(strayPolicyForChapter(9).chance, 0.35);
     assert.equal(strayPolicyForChapter(15).max, 2);
     assert.equal(strayPolicyForChapter(15).chance, 0.5);
-    assert.equal(strayPolicyForChapter(15).pool, null);
+    assert.deepEqual(strayPolicyForChapter(15).pool, [...LATE_STRAY_POOL]);
     const early = compatibleWildcards('crawler', [], EARLY_STRAY_POOL);
     assert.ok(early.every((id) => EARLY_STRAY_POOL.includes(id)));
     const none = rollWildcards({
@@ -232,6 +241,6 @@ describe('chapter selection', () => {
       campaignChapter: 1, map: 'original', monster: 'hollow', mission: 'fuses',
     });
     assert.equal(chapterById(0), null);
-    assert.deepEqual(cleanCompletedChapters([1, 1, 99, 'x', 20]), [1, 20]);
+    assert.deepEqual(cleanCompletedChapters([1, 1, 99, 'x', 20, 28]), [1, 20, 28]);
   });
 });

@@ -148,6 +148,14 @@ export class Level {
     return { x: place.x + (this.storeyOf(from.x) - this.storeyOf(place.x)) * this.stride, z: place.z };
   }
 
+  /** Distance through the building, including height, even when the plan keeps the storeys side by side. */
+  reach(a, b) {
+    if (!a || !b) return Infinity;
+    if (!this.storeys) return Math.hypot(a.x - b.x, a.z - b.z);
+    const there = this.fold(b, a.x);
+    return Math.hypot(there.x - a.x, there.z - a.z, there.y - this.heightAt(a.x, a.z));
+  }
+
   /** Distance between two places. Across a staircase it is the real one, otherwise another storey is far away. */
   gap(a, b) {
     if (!a || !b) return Infinity;

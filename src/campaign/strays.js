@@ -1,5 +1,7 @@
 // Campaign Stray (wildcard) policy. Chapters 1–4 never roll Strays.
 import { unlockedVariantIds } from '../monsters/families.js';
+import { actChapterById } from './epilogue.js';
+import { CAMPAIGN_FINALE } from './limits.js';
 
 export const CHAPTER5_STRAY_POOL = Object.freeze(['collector']);
 export const CHAPTER6_STRAY_POOL = Object.freeze(['collector', 'hostess']);
@@ -29,6 +31,14 @@ export function strayPolicyForChapter(chapterId, doneChapters = null) {
   const done = doneChapters ?? Array.from({ length: n }, (_, i) => i + 1);
   const variants = unlockedVariantIds(done, { role: 'stray' });
   const withVariants = (pool) => (variants.length ? [...pool, ...variants] : pool);
+  if (n > CAMPAIGN_FINALE) {
+    const ch = actChapterById(n);
+    if (ch?.forcedStray) {
+      return { chance: 1, max: 1, pool: [ch.forcedStray], forced: ch.forcedStray };
+    }
+    // Familiar Strays only. New act Strays stay out of this random pool.
+    return { chance: 0.5, max: 1, pool: LATE_STRAY_POOL };
+  }
   if (n === 5) {
     return { chance: 0.25, max: 1, pool: withVariants(CHAPTER5_STRAY_POOL) };
   }
@@ -44,7 +54,8 @@ export function strayPolicyForChapter(chapterId, doneChapters = null) {
   if (n <= 14) {
     return { chance: 0.35, max: 1, pool: withVariants(LATE_STRAY_POOL) };
   }
-  return { chance: 0.5, max: 2, pool: null };
+  // Keep future act Strays out of the main-campaign random pool.
+  return { chance: 0.5, max: 2, pool: LATE_STRAY_POOL };
 }
 
 /** Unlocked Stray variants for free play / Gauntlet pools. */

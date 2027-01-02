@@ -1,7 +1,9 @@
 // Campaign chapter table. Each chapter keeps an explicit map, mission and story slot.
 import { campaignBlurbForMap } from '../maps.js';
+import { ACT_CHAPTERS, actChapterById } from './epilogue.js';
+import { CAMPAIGN_FINALE, CHAPTER_COUNT, LAST_CHAPTER } from './limits.js';
 
-export const CHAPTER_COUNT = 20;
+export { CAMPAIGN_FINALE, CHAPTER_COUNT, LAST_CHAPTER };
 export const BOSS_CHAPTERS = Object.freeze([10, 15, 20]);
 
 const RAW = [
@@ -14,7 +16,7 @@ const RAW = [
   {
     monster: 'moth', mission: 'keycard', mapId: 'garden',
     teaches: 'Use darkness as cover; your flashlight beam draws the Moth',
-    story: 'You find Nell\'s scarf beside a note: "If you see it, don\'t look away."',
+    story: 'You find Nell\'s scarf beside a note: "Kill the light. It comes to the beam."',
   },
   {
     monster: 'rot', mission: 'supply', mapId: 'lighthouse',
@@ -49,7 +51,7 @@ const RAW = [
   {
     monster: 'grinner', mission: 'getaway', mapId: 'subway', extraItem: 'mirror',
     teaches: 'Look straight at the threat at the edge of your vision',
-    story: "The relay gives Nell's location. Soon you hear your own footsteps behind you.",
+    story: "The relay gives Nell's location. A grin waits at the edge of the platform until you look.",
   },
   {
     monster: 'twins', mission: 'dawn', mapId: 'carnival',
@@ -70,7 +72,7 @@ const RAW = [
   {
     monster: 'lantern', mission: 'beacons', mapId: 'village',
     teaches: 'Keep to the light you can spare; it only sees you in the dark',
-    story: "Villagers' notes describe Nell lighting fires as the giant came over the ridge.",
+    story: "Villagers' notes describe Nell lighting fires so the dark could not find her.",
   },
   {
     monster: 'mimic', mission: 'rescue', mapId: 'school',
@@ -124,18 +126,28 @@ export const CHAPTERS = RAW.map((row, i) => {
     placeholderFor: row.monster === 'hollow' && id === 1 ? 'patientZero'
       : row.monster === 'lullaby' && id === 11 ? 'anesthetist'
         : null,
+    ready: true,
   };
 });
 
+export const ALL_CHAPTERS = Object.freeze([...CHAPTERS, ...ACT_CHAPTERS]);
+
 export function chapterById(id) {
   const n = Math.floor(Number(id));
-  if (n < 1 || n > CHAPTER_COUNT) return null;
-  return CHAPTERS[n - 1] ?? null;
+  if (n < 1 || n > LAST_CHAPTER) return null;
+  if (n <= CHAPTER_COUNT) return CHAPTERS[n - 1] ?? null;
+  return actChapterById(n);
+}
+
+export function isChapterReady(id) {
+  const ch = chapterById(id);
+  if (!ch) return false;
+  return ch.ready !== false;
 }
 
 export function selectionForChapter(id) {
   const ch = chapterById(id);
-  if (!ch) return null;
+  if (!ch || !isChapterReady(ch.id)) return null;
   return {
     campaignChapter: ch.id,
     map: ch.mapId,
@@ -143,3 +155,5 @@ export function selectionForChapter(id) {
     mission: ch.mission,
   };
 }
+
+export { ACT_CHAPTERS };
