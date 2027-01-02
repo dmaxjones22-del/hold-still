@@ -117,6 +117,7 @@ export class Game {
         monster?.hitByBottle?.(at);
       }
     }, (at) => Boolean(tryHitThreats(this, 'bottle', at)));
+    this.world.doors.game = this;
     this.player = new Player({
       scene: this.scene,
       camera: this.camera,
@@ -292,6 +293,7 @@ export class Game {
     this.runStats = createRunStats();
     this.pendingPhoto = false;
     this.world.reset(seed);
+    if (this.world.doors) this.world.doors.game = this;
     this.activeItems.reset();
     this.signals.reset();
     this.drops.reset();
@@ -667,6 +669,7 @@ export class Game {
       tickSwings(this, dt);
       this.objectives.beforeMonster();
       this.worldEffects.beginThreatStep(survivors);
+      this.world.doors?.beginMonsters();
       for (const threat of this.threats()) {
         if (threat.model) threat.model._animThreat = threat;
         for (const s of survivors) {
@@ -694,8 +697,12 @@ export class Game {
           if (threat.banished) continue;
           continue;
         }
+        this.world.doors?.pushDoors(threat);
+        this.level.doorThreat = threat;
         if (typeof threat.updateParty === 'function') threat.updateParty(dt, survivors, player);
         else threat.update(dt, survivors[0] || player, survivors);
+        this.level.doorThreat = null;
+        this.world.doors?.pushDoors(threat);
         this.standThreat(threat);
         if (threat.banished) continue;
         if (threat.hint && threat.hint !== this._lastMonsterHint) {
@@ -713,6 +720,8 @@ export class Game {
         }
       }
       this.tickInfected(dt, survivors);
+      for (const zombie of this.infected?.zombies ?? []) this.world.doors?.pushDoors(zombie);
+      this.world.doors?.endMonsters();
       this.worldEffects.endThreatStep();
       this.objectives.afterMonster();
     } else {
@@ -999,7 +1008,7 @@ export class Game {
       best = thing;
       bestScore = score;
     }
-    return best;
+    return best ?? this.world?.doors?.target(player) ?? null;
   }
 
   allInteractables() {
@@ -1057,6 +1066,7 @@ export class Game {
     }
     const missing = FUSES_NEEDED - this.installed;
     switch (target?.kind) {
+      case 'roomDoor': return target.closed ? '[E] Open door' : '[E] Close door';
       case 'tenantKeys': return '[E] Take the keys';
       case 'tenantDoor': return '[E] Lock it in';
       case 'wardenKeys': return player.inventory.slots[player.inventory.selected] === 'crowbar' ? '[E] Smash the key ring' : 'Needs a crowbar';
@@ -1260,6 +1270,9 @@ export class Game {
     }
     if (this.objectives.interact(target)) return;
     switch (target?.kind) {
+      case 'roomDoor':
+        if (this.world.doors?.use(target, player)) this.makeNoise(target.x, target.z, 6);
+        break;
       case 'tenantKeys':
         if (target.threat?.takeKeys()) this.hud.say('Keys. Find the marked door.', 3);
         else audio.denied();

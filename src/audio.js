@@ -402,6 +402,19 @@ export class AudioEngine {
     this.tone({ at, type: 'sawtooth', from: 2420, to: 3760, duration: 0.8, gain: 0.16, attack: 0.02, echo: 0.7 });
   }
 
+  roomDoor(at, closed, forced = false) {
+    if (forced) {
+      this.burst({ at, duration: 0.4, freq: 900, sweepTo: 120, type: 'lowpass', gain: 3.2, echo: 0.8 });
+      this.tone({ at, type: 'sawtooth', from: 180, to: 75, duration: 0.35, gain: 0.22, attack: 0.01 });
+    } else if (closed) {
+      this.tone({ at, type: 'sawtooth', from: 260, to: 170, duration: 0.3, gain: 0.07, attack: 0.05 });
+      this.burst({ at, duration: 0.24, freq: 480, sweepTo: 160, type: 'bandpass', q: 2, gain: 2.2, delay: 0.3, echo: 0.6 });
+    } else {
+      this.tone({ at, type: 'sawtooth', from: 180, to: 310, duration: 0.38, gain: 0.09, attack: 0.06 });
+      this.burst({ at, duration: 0.36, freq: 700, sweepTo: 1100, type: 'bandpass', q: 3, gain: 0.65, attack: 0.04, echo: 0.5 });
+    }
+  }
+
   lockerDoor(at) {
     this.tone({ at, type: 'sawtooth', from: 310, to: 520, duration: 0.3, gain: 0.16, attack: 0.05 });
     this.burst({ at, duration: 0.25, freq: 420, type: 'bandpass', q: 3, gain: 2.6, delay: 0.26, echo: 0.6 });

@@ -590,6 +590,23 @@ export class CoopSession {
     const d = this._delta ?? (this._delta = { sent: null, keyAt: -Infinity });
     const keyframe = this._forceKeyframe || !d.sent || now - d.keyAt >= KEYFRAME_MS;
     this._forceKeyframe = false;
+    const doorControl = this.game.world?.doors;
+    delete full.doorChanges;
+    if (doorControl?.doors.length) {
+      const closed = doorControl.closedList();
+      if (keyframe) {
+        // Keyframes carry only doors that differ from the default, for guests who join or reconnect.
+        if (closed.length) full.doors = closed;
+      } else {
+        const before = new Set(d.doors ?? []);
+        const after = new Set(closed);
+        const changes = [];
+        for (const i of after) if (!before.has(i)) changes.push([i, 1]);
+        for (const i of before) if (!after.has(i)) changes.push([i, doorControl.doors[i]?.lastCause === 'monster' ? 2 : 0]);
+        if (changes.length) full.doorChanges = changes;
+      }
+      d.doors = closed;
+    }
     const slow = {};
     for (const field of SLOW_FIELDS) slow[field] = JSON.stringify(full[field] ?? null);
     if (keyframe) {
@@ -618,13 +635,18 @@ export class CoopSession {
         }
         return null;
       }
+      const doors = this.game?.world?.doors;
+      if (doors && Array.isArray(raw.doorChanges)) doors.applyDelta(raw.doorChanges);
       const merged = { ...this._snapBase, ...raw };
+      delete merged.doorChanges;
       for (const field of EVENT_FIELDS) merged[field] = raw[field] ?? [];
       this._snapBase = { ...merged };
       for (const field of EVENT_FIELDS) this._snapBase[field] = [];
       return merged;
     }
     // A keyframe, or a full snapshot from an older host.
+    const doors = this.game?.world?.doors;
+    if (doors) doors.applyFull(Array.isArray(raw.doors) ? raw.doors.filter(Number.isInteger) : []);
     this._snapBase = { ...raw };
     for (const field of EVENT_FIELDS) this._snapBase[field] = [];
     return raw;
@@ -1036,7 +1058,8 @@ export class CoopSession {
     if (target.kind === 'minigame' && target.run?.id === 'chimes' && target.run.state.demo?.playing) return true;
     const { world, level } = this.game;
     const item = world.items.indexOf(target);
-    if (item >= 0) this._request('interact', { what: 'item', index: item });
+    if (target.kind === 'roomDoor') this._request('interact', { what: 'roomDoor', index: (this.game.world.doors?.doors.indexOf(target) ?? 0) * 2 + (target.closed ? 0 : 1) });
+    else if (item >= 0) this._request('interact', { what: 'item', index: item });
     else if (target.kind === 'drop') this._request('interact', { what: 'drop', index: target.id });
     else if (target.kind === 'charm') this._request('interact', { what: 'charm', id: target.id });
     else if (target.kind === 'container') return false;
@@ -1215,6 +1238,22 @@ export class CoopSession {
 
   _hostInteract(remote, data) {
     const { game } = this;
+    if (data.what === 'roomDoor') {
+      if (remote.hidden || !Number.isInteger(data.index) || data.index < 0) return;
+      const doors = game.world.doors;
+      const door = doors?.doors[Math.floor(data.index / 2)];
+      if (!door) return;
+      // Encode the requested state so two simultaneous requests cannot undo each other.
+      const closed = data.index % 2 === 1;
+      if (door.closed === closed) return;
+      const at = remote.at;
+      if (Math.hypot(at.x - door.x, at.z - door.z) > door.reach + 0.75) return;
+      const side = doors.target({ x: at.x, z: at.z, yaw: Math.atan2(-(door.x - at.x), -(door.z - at.z)) });
+      if (side !== door) return;
+      const changed = doors.use(door, at);
+      if (changed) game.makeNoise?.(door.x, door.z, 6);
+      return;
+    }
     if (remote.hidden) {
       if (data.what === 'leave') this._hostLeaveLocker(remote);
       return;

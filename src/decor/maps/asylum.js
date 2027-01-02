@@ -14,14 +14,7 @@ export function dressAsylum(D, scene) {
     k.box(2, 0.12, 2.02, C.dark, 0, 2.28, 0);
     k.box(1.76, 0.03, 0.4, C.wood, 0, 0, 0);
     const plan = D.doorPlans.get(`${d.row},${d.col}`);
-    if (plan?.kind === 'swing' && ['cell', 'dayroom', 'hydro'].includes(d.type) && (d.row * 7 + d.col) % 3) {
-      plan.hasLeaf = true;
-      const g = k.at(plan.hingeSide * 0.91, 0, plan.swingSide * 0.96, 0);
-      const s = plan.swingSide;
-      g.box(0.07, 2.2, 1.42, C.steel, 0, 0, s * 0.71);
-      g.box(0.09, 0.14, 0.45, C.black, 0, 1.45, s * 0.71);
-      g.box(0.12, 0.1, 0.2, C.brass, 0, 1, s * 1.24);
-    }
+    if (plan?.kind === 'swing') { plan.leafMaterial = C.steel; plan.asylum = true; }
   }
   // Boards.
   const zoneOf = (x, z) => Math.min(2, Math.floor((x / (level.cols * 2)) * 3)) + (z > level.rows ? 3 : 0), labels = ['N WEST', 'NORTH', 'N EAST', 'S WEST', 'SOUTH', 'S EAST'];

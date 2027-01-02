@@ -133,7 +133,15 @@ function walkBetween(level, ax, az, bx, bz) {
   const from = level.cellAt(ax, az), to = level.cellAt(bx, bz);
   if (!from || !to) return 0;
   const measure = () => {
-    const path = (level.route ?? level.findPath).call(level, from.x, from.z, to.x, to.z);
+    // Monsters may plan through closed doors, but sound still meets them.
+    const monsterDoors = level.monsterDoors;
+    level.monsterDoors = false;
+    let path;
+    try {
+      path = (level.route ?? level.findPath).call(level, from.x, from.z, to.x, to.z);
+    } finally {
+      level.monsterDoors = monsterDoors;
+    }
     let length = 0, last = from;
     for (const cell of path) {
       // Changing storey is one step, however far apart the plan keeps them.

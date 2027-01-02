@@ -26,6 +26,7 @@ import { dressKinds } from './rooms.js';
 import { Dresser, strayProps } from './toolkit.js';
 import { placeMapFurniture } from '../furniture/place.js';
 import { applyDoorColliders, planMapDoors } from '../furniture/doors.js';
+import { buildDoorLeaves } from '../furniture/doorView.js';
 
 const DRESSERS = {
   original: dressBasement, school: dressSchool, mine: dressMine, flooded: dressFlooded, forest: dressForest,
@@ -45,8 +46,10 @@ export function dressMap(world, scene) {
   D.leftovers();
   D.posts();
   D.doorPlans ??= planMapDoors(world.level);
+  for (const plan of D.doorPlans.values()) plan.hasLeaf = plan.kind === 'swing';
   applyDoorColliders(world.level, D.doorPlans);
   placeMapFurniture(world, D.doorPlans);
   fitHitboxes(world.level, world.group.children.filter((object) => !before.has(object)), world.group);
   bake(root, world.atmosphereMoving);
+  world.doorVisuals = buildDoorLeaves(world, D.doorPlans);
 }

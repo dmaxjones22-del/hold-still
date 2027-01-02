@@ -261,6 +261,18 @@ export class Level {
     this.doorVersion = (this.doorVersion ?? 0) + 1;
   }
 
+  /** Movement as seen by pathfinding: monsters can plan through doors they are able to push open. */
+  blocksPath(cell) {
+    if (this.monsterDoors && cell?.roomDoor && this.closedDoors?.has(cell)) {
+      const closed = this.closedDoors;
+      closed.delete(cell);
+      const blocked = this.blocksMovement(cell);
+      closed.add(cell);
+      return blocked;
+    }
+    return this.blocksMovement(cell);
+  }
+
   blocksMovement(cell) {
     if (!cell || this.sealed?.has(cell) || this.barred?.has(cell) || this.gated?.has(cell) || this.closedDoors?.has(cell)) return true;
     if (cell.furnitureSolid) return true;
@@ -313,6 +325,15 @@ export class Level {
   /** Pushes a circle at `body.x`, `body.z` out of anything solid it overlaps. Returns how far x jumped if it changed storey. */
   collide(body, radius) {
     const crossed = this.cross(body);
+    if (this.monsterDoors && body === this.doorThreat && this.closedDoors?.size) {
+      for (const cell of [...this.closedDoors]) {
+        const door = cell.roomDoor;
+        if (!door) continue;
+        const dx = Math.max(0, Math.abs(body.x - cell.x) - CELL / 2);
+        const dz = Math.max(0, Math.abs(body.z - cell.z) - CELL / 2);
+        if (Math.hypot(dx, dz) < radius) door.control?.set(door, false, { cause: 'monster' });
+      }
+    }
     const here = this.cellAt(body.x, body.z);
     const row = here?.row ?? Math.floor(body.z / CELL);
     const col = here?.col ?? Math.floor(body.x / CELL);
@@ -362,7 +383,7 @@ export class Level {
 
   /** True if a body of the given radius can go straight from a to b. */
   canWalk(ax, az, bx, bz, radius) {
-    const blocked = (cell) => this.blocksMovement(cell);
+    const blocked = (cell) => this.blocksPath(cell);
     return this.#isClear(ax, az, bx, bz, radius, blocked) && this.#isClear(ax, az, bx, bz, -radius, blocked);
   }
 
@@ -414,14 +435,14 @@ export class Level {
     const real = (cell) => (cell?.phantom && cell.twin ? cell.twin : cell);
     const start = real(this.cellAt(fromX, fromZ)) ?? this.nearestFloor(fromX, fromZ);
     const target = real(this.cellAt(toX, toZ));
-    const goal = this.blocksMovement(target) ? (target?.box && this.#floorBeside(target, toX, toZ)) || this.nearestFloor(toX, toZ) : target;
+    const goal = this.blocksPath(target) ? (target?.box && this.#floorBeside(target, toX, toZ)) || this.nearestFloor(toX, toZ) : target;
     const cameFrom = new Map([[start, null]]);
     const queue = [start];
     for (const cell of queue) {
       if (cell === goal) break;
       for (const [dr, dc] of SIDES) {
         const next = this.step(cell, dr, dc);
-        if (this.blocksMovement(next) || cameFrom.has(next)) continue;
+        if (this.blocksPath(next) || cameFrom.has(next)) continue;
         cameFrom.set(next, cell);
         queue.push(next);
       }

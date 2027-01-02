@@ -209,17 +209,8 @@ export function doorway(kit, row, col, axis, { frame, leaf = null, height = 2.4,
   }
   door.box(2, 0.12, 0.16, frame, 0, height - 0.12, 0.98);
   door.box(2, 0.12, 0.16, frame, 0, height - 0.12, -0.98);
-  if (leaf && plan?.kind !== 'arch') {
-    const swingSide = plan?.swingSide ?? 1;
-    const hingeSide = plan?.hingeSide ?? 1;
-    const leafLen = 1.42;
-    const leafH = Math.max(1.8, height - 0.18);
-    const leafX = hingeSide * 0.91;
-    const leafZ = swingSide * (0.96 + leafLen / 2);
-    door.box(0.06, leafH, leafLen, leaf, leafX, 0, leafZ);
-    // Brass handle near the free edge of the open leaf
-    door.box(0.11, 0.08, 0.14, metal(0xa88842), leafX - hingeSide * 0.02, 0.98, swingSide * (0.96 + leafLen - 0.18));
-  }
+  // Leaves are built separately after dressing so they can swing.
+  if (leaf && plan?.kind === 'swing') plan.leafMaterial = leaf;
   if (text) {
     door.sign(text, 1.4, 0.28, 0, height + 0.22, 1.02);
     door.at(0, 0, -1.02, Math.PI).sign(text, 1.4, 0.28, 0, height + 0.22, 0);
