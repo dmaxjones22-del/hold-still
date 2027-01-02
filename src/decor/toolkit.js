@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { bake } from '../bake.js';
 import { CELL, SIDES } from '../level.js';
 import { Kit, doorway, glass, glow, paint as flatPaint, placed, scatter, surface, windowBay } from './kit.js';
+import { planMapDoors } from '../furniture/doors.js';
 
 export { CELL, SIDES, THREE, glass, glow, placed, surface };
 
@@ -127,9 +128,13 @@ export class Dresser {
   }
 
   doors(styles, fallback) {
+    this.doorPlans ??= planMapDoors(this.level);
     for (const d of this.map.doors) {
       const style = styles[d.type] ?? fallback;
-      if (style) doorway(this.kit, d.row, d.col, d.axis, { frame: C.dark, ...style, height: Math.min(2.4, this.at(d.row, d.col).top - this.at(d.row, d.col).y) });
+      if (!style) continue;
+      const plan = this.doorPlans.get(`${d.row},${d.col}`) ?? null;
+      if (plan && style.leaf && plan.kind === 'swing') plan.hasLeaf = true;
+      doorway(this.kit, d.row, d.col, d.axis, { frame: C.dark, ...style, plan, height: Math.min(2.4, this.at(d.row, d.col).top - this.at(d.row, d.col).y) });
     }
   }
 

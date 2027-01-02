@@ -53,6 +53,8 @@ export class Level {
     this.barred = null;
     /** Stair doors and section gates held shut by an unfinished mini game. */
     this.gated = null;
+    /** Doors explicitly closed (blocks movement, sight, sound and monster pathing). */
+    this.closedDoors = null;
     this.smoke = null;
 
     this.cells = layout.flatMap((line, row) => {
@@ -246,24 +248,46 @@ export class Level {
     return floor.reduce((best, cell) => (distance(cell) < distance(best) ? cell : best));
   }
 
+  /** Rebuilds the cached walkable floor list after furniture or doors change solidity. */
+  refreshFloor() {
+    this.floor = this.cells.filter((cell) => !cell.phantom && !this.blocksMovement(cell));
+  }
+
+  /** Closes or opens a doorway cell for collision, sight, sound occlusion and pathfinding. */
+  setDoorClosed(cell, closed) {
+    if (!cell) return;
+    if (closed) (this.closedDoors ??= new Set()).add(cell);
+    else this.closedDoors?.delete(cell);
+    this.doorVersion = (this.doorVersion ?? 0) + 1;
+  }
+
   blocksMovement(cell) {
-    if (!cell || this.sealed?.has(cell) || this.barred?.has(cell) || this.gated?.has(cell)) return true;
+    if (!cell || this.sealed?.has(cell) || this.barred?.has(cell) || this.gated?.has(cell) || this.closedDoors?.has(cell)) return true;
+    if (cell.furnitureSolid) return true;
     return cell.char === 'X' ? !this.exitOpen : SOLID.includes(cell.char);
   }
 
   blocksSight(cell) {
     if (!cell) return true;
-    if (this.gated?.has(cell)) return true;
+    if (this.gated?.has(cell) || this.closedDoors?.has(cell)) return true;
+    if (cell.furnitureOpaque) return true;
     return cell.char === 'X' ? !this.exitOpen : OPAQUE.includes(cell.char);
   }
 
   /** True if a point is inside something, as opposed to beside it in the same cell. */
   isInsideSolid(x, z) {
     const cell = this.cellAt(x, z);
-    if (!this.blocksMovement(cell)) return false;
     if (!cell) return true;
-    const [west, north, east, south] = boxOf(cell);
-    return x - cell.x > west && x - cell.x < east && z - cell.z > north && z - cell.z < south;
+    if (this.blocksMovement(cell)) {
+      const [west, north, east, south] = boxOf(cell);
+      if (x - cell.x > west && x - cell.x < east && z - cell.z > north && z - cell.z < south) return true;
+    }
+    if (cell.solidBoxes?.length) {
+      for (const [west, north, east, south] of cell.solidBoxes) {
+        if (x - cell.x > west && x - cell.x < east && z - cell.z > north && z - cell.z < south) return true;
+      }
+    }
+    return false;
   }
 
   /** True if something stands at this very point that nobody can see through. */
@@ -293,19 +317,23 @@ export class Level {
     const row = here?.row ?? Math.floor(body.z / CELL);
     const col = here?.col ?? Math.floor(body.x / CELL);
     // Flat faces first, so sliding along a wall never catches on the corner of the next cell.
-    for (const [dr, dc] of [[0, 0], ...SIDES, ...DIAGONALS]) {
-      // Off the map counts as solid, which stops you walking out through the back of the exit.
-      const cell = this.at(row + dr, col + dc);
-      if (!this.blocksMovement(cell)) continue;
-      const [west, north, east, south] = boxOf(cell);
-      const cellX = (col + dc + 0.5) * CELL;
-      const cellZ = (row + dr + 0.5) * CELL;
+    const pushOut = (cellX, cellZ, [west, north, east, south]) => {
       const dx = body.x - Math.min(Math.max(body.x, cellX + west), cellX + east);
       const dz = body.z - Math.min(Math.max(body.z, cellZ + north), cellZ + south);
       const distance = Math.hypot(dx, dz);
-      if (distance === 0 || distance >= radius) continue;
+      if (distance === 0 || distance >= radius) return;
       body.x += (dx / distance) * (radius - distance);
       body.z += (dz / distance) * (radius - distance);
+    };
+    for (const [dr, dc] of [[0, 0], ...SIDES, ...DIAGONALS]) {
+      // Off the map counts as solid, which stops you walking out through the back of the exit.
+      const cell = this.at(row + dr, col + dc);
+      const cellX = (col + dc + 0.5) * CELL;
+      const cellZ = (row + dr + 0.5) * CELL;
+      if (this.blocksMovement(cell)) pushOut(cellX, cellZ, boxOf(cell));
+      if (cell?.solidBoxes?.length) {
+        for (const box of cell.solidBoxes) pushOut(cellX, cellZ, box);
+      }
     }
     return crossed;
   }

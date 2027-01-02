@@ -25,6 +25,7 @@ import { dressVillage } from './maps/village.js';
 import { dressKinds } from './rooms.js';
 import { Dresser, strayProps } from './toolkit.js';
 import { placeMapFurniture } from '../furniture/place.js';
+import { applyDoorColliders, planMapDoors } from '../furniture/doors.js';
 
 const DRESSERS = {
   original: dressBasement, school: dressSchool, mine: dressMine, flooded: dressFlooded, forest: dressForest,
@@ -43,7 +44,9 @@ export function dressMap(world, scene) {
   strayProps(D);
   D.leftovers();
   D.posts();
-  placeMapFurniture(world);
+  D.doorPlans ??= planMapDoors(world.level);
+  applyDoorColliders(world.level, D.doorPlans);
+  placeMapFurniture(world, D.doorPlans);
   fitHitboxes(world.level, world.group.children.filter((object) => !before.has(object)), world.group);
   bake(root, world.atmosphereMoving);
 }

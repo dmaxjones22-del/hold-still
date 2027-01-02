@@ -23,6 +23,12 @@ export function placeLootFurniture(world) {
     const made = cloneFurniture(kind === 'workbench' ? 'display_workbench' : 'display_table');
     const bench = made ? made.group : (kind === 'workbench' ? buildWorkbench() : buildTable());
     world.place(bench, cell.x, cell.y, cell.z);
+    if (!level.blocksMovement(cell)) {
+      cell.solidBoxes ??= [];
+      const hx = kind === 'workbench' ? 0.52 : 0.44;
+      const hz = kind === 'workbench' ? 0.30 : 0.25;
+      cell.solidBoxes.push([-hx, -hz, hx, hz]);
+    }
   }
 }
 
@@ -33,6 +39,15 @@ export function placeContainers(world) {
     const built = made ? { group: made.group, lid: made.moves[0]?.node ?? made.group, moves: made.moves } : buildContainer(plan.type);
     const { group, lid } = built;
     world.place(group, plan.x, plan.y, plan.z, plan.yaw, world.group);
+    if (plan.cell && !world.level.blocksMovement(plan.cell)) {
+      plan.cell.solidBoxes ??= [];
+      const { dirX: dc, dirZ: dr } = plan;
+      const cbox = dr < 0 ? [-0.36, -1.0, 0.36, -0.50]
+        : dr > 0 ? [-0.36, 0.50, 0.36, 1.0]
+        : dc < 0 ? [-1.0, -0.36, -0.50, 0.36]
+        : [0.50, -0.36, 1.0, 0.36];
+      plan.cell.solidBoxes.push(cbox);
+    }
     const spec = containerSpec(plan.type);
     const box = {
       ...plan,
