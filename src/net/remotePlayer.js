@@ -366,7 +366,7 @@ export class RemotePlayer {
     if (this.ragdoll) {
       // Physics owns the bones. Keep the group where the kill ended.
     } else if (killer) this.root.position.set(killer.x, this.level.heightAt(killer.x, killer.z), killer.z);
-    else this.root.position.set(this.x, this.ground + (lying ? -0.55 : -slideDrop), this.z);
+    else this.root.position.set(this.x, this.ground + (lying ? 0.14 : -slideDrop), this.z);
     if (!this.ragdoll) {
       this.root.rotation.y = killer?.heading ?? this.yaw;
       this.body.rotation.x = lying ? Math.PI / 2 : this.sliding ? 0.55 : 0;
@@ -379,7 +379,7 @@ export class RemotePlayer {
 
     const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
     this.moveSpeed = speed;
-    const holdKillPose = this.dead && !this._possessedClip && !this._pairedKillClip;
+    const holdKillPose = this.dead && !this._possessedClip && !this._pairedKillClip && !this._playDeath;
     if (!this.ragdoll && !holdKillPose && typeof this.avatar?.animate === 'function') {
       this.avatar.animate(dt, this);
     } else if (!this.ragdoll && !holdKillPose) {
