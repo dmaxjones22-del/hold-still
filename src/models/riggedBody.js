@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { resolveMonsterClip } from './animClips.js';
 import { cloneInstance, hasTemplate, setKillMeshVisible, templateFaceY } from './glbCache.js';
 import { attachFaceAnchor } from './glbBody.js';
-import { bodyMinY, clampGoreAboveFloor } from './floorClamp.js';
+import { bodyMinY, clampGoreAboveFloor, clampGashadokuroAboveFloor } from './floorClamp.js';
 import {
   applyActionTime, clipNameOf, dequantiseClipTime, threatClipCatalog,
 } from '../net/animSync.js';
@@ -401,7 +401,9 @@ export class RiggedBody {
         || this.assetKey === 'hungryghost'
         || this.assetKey === 'llorona'
         || this.assetKey === 'llorona-angry';
-      if (!skipFloorClamp) {
+      if (this.assetKey === 'gashadokuro') {
+        clampGashadokuroAboveFloor(this.mesh, floorY);
+      } else if (!skipFloorClamp) {
         const min = bodyMinY(this.mesh);
         if (Number.isFinite(min) && min < floorY) {
           this.rig.position.y += floorY - min;
