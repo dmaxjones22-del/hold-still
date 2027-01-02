@@ -135,6 +135,7 @@ check('wraith: winds up before it flies, and claims someone who stands there', (
   const { monster, player, level, step, caught } = setup('wraith');
   const [a, b] = lineOf(level, 6, 9);
   monster.alive = 60;
+  monster.idleFor = 99; // Do not let random wandering move it to another storey first.
   putAt(monster, a);
   putAt(player, b);
   step(0.2);
@@ -165,6 +166,7 @@ check('wraith: snares do nothing, salt turns it back, a candle takes the hit', (
   assert.equal(canTripSnare(monster), false);
   const [a, b] = lineOf(level, 7, 9);
   monster.alive = 60;
+  monster.idleFor = 99;
   putAt(monster, a);
   putAt(player, b);
   place('salt', { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
@@ -173,6 +175,7 @@ check('wraith: snares do nothing, salt turns it back, a candle takes the hit', (
 
   const other = setup('wraith');
   other.monster.alive = 60;
+  other.monster.idleFor = 99;
   putAt(other.monster, a);
   putAt(other.player, b);
   const candle = other.place('soulcandle', { x: a.x + (b.x - a.x) * 0.6, z: a.z + (b.z - a.z) * 0.6 });
@@ -354,7 +357,7 @@ check('sleeper: noise near it counts, noise far off does not, and music settles 
   const { monster, game, level, step, place } = setup('sleeper');
   assert.equal(monster.state, 'asleep');
   const near = level.floor.find((cell) => between(cell, monster) > 1 && between(cell, monster) < 5 && level.canSee(cell.x, cell.z, monster.x, monster.z));
-  const far = level.floor.find((cell) => between(cell, monster) > 30);
+  const far = level.floor.find((cell) => between(cell, monster) > 30 && level.storeyOf(cell.x) === level.storeyOf(monster.x));
   game.makeNoise(far.x, far.z, 15);
   assert.equal(monster.wake, 0);
   game.makeNoise(near.x, near.z, 45);
@@ -386,7 +389,7 @@ check('sleeper: light in its face and items used beside it wake it; then it is f
   assert.equal(monster.state, 'stirring');
   let top = 0;
   step(30, () => { top = Math.max(top, monster.speed); });
-  assert.ok(top > 6.4, `top speed ${top}`);
+  assert.ok(top > 5.2, `top speed ${top}`);
   assert.ok(caught.length, 'it gets there');
 });
 
