@@ -582,6 +582,14 @@ export class Game {
     position.y = damp(position.y, this.level.heightAt(this.monster.x, this.monster.z), 12, dt);
   }
 
+  /** Strays and extra mains are parented to the scene, so their feet have to sit on this storey's floor. */
+  standThreat(threat) {
+    const root = threat?.model?.root;
+    if (!root || root.parent === this.monsterLift) return;
+    if (threat.kind === 'crawler' || threat.kind === 'krasue' || threat.kind === 'wendigo') return;
+    root.position.y = this.level.heightAt(threat.x, threat.z);
+  }
+
   updateTitle(dt) {
     const { monster, camera } = this;
     if (this.level.map) {
@@ -666,6 +674,7 @@ export class Game {
         threat.world = this.world;
         if (coop?.teamWipeKill) { // nobody is left to hunt, and the killer is moved on by the co-op session
           if (threat !== coop.lastKiller) threat.animate?.(dt);
+          this.standThreat(threat);
           continue;
         }
         if (coop?.grab && threat === coop.lastKiller) {
@@ -673,6 +682,7 @@ export class Game {
         }
         if (tickSnarePin(threat, dt)) {
           threat.animate?.(dt);
+          this.standThreat(threat);
           continue;
         }
         // Salts stun → frenzy takes over AI while active.
@@ -682,6 +692,7 @@ export class Game {
         }
         if (typeof threat.updateParty === 'function') threat.updateParty(dt, survivors, player);
         else threat.update(dt, survivors[0] || player, survivors);
+        this.standThreat(threat);
         if (threat.banished) continue;
         if (threat.hint && threat.hint !== this._lastMonsterHint) {
           this._lastMonsterHint = threat.hint;
@@ -712,6 +723,7 @@ export class Game {
         }
         if (threat._playKill && threat._killClipName) coop.stepKill(threat, dt);
         else threat.animate?.(dt);
+        this.standThreat(threat);
       }
       this.infectedView?.sync(this.infected, dt);
     }

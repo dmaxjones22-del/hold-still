@@ -12,7 +12,7 @@ import { getCharmSpawnSpots, spawnCharm, setCharmSpotProvider, listCharmSpots } 
 import { computePayout } from '../src/progression/payouts.js';
 import { ProfileStore, mergeProfiles, migrateProfile } from '../src/progression/profile.js';
 import { UNLOCK_ALL, SHOP_ITEMS, PERK_UNLOCKS, CHARM_SLOT_LEVEL, PROFILE_VERSION } from '../src/progression/config.js';
-import { evaluateChallenges } from '../src/progression/challenges.js';
+import { CHALLENGES, evaluateChallenges } from '../src/progression/challenges.js';
 import { applyRunRewards } from '../src/progression/apply.js';
 import { canUnlockPerk } from '../src/progression/purchases.js';
 import { Level } from '../src/level.js';
@@ -255,11 +255,25 @@ describe('profile merge and payouts', () => {
 
   it('challenges fire once', () => {
     const profile = { completedChallenges: [], stats: { teammatesRevived: 10 } };
-    const newly = evaluateChallenges(profile, { escaped: true, monsterKind: 'watcher', escapedWithCharm: true, charmsHeld: ['owlFeather'], straysRemoved: 1 });
+    const newly = evaluateChallenges(profile, { escaped: true, monsterKind: 'hollow', escapedWithCharm: true, charmsHeld: ['owlFeather'], straysRemoved: 1 });
     const ids = newly.map((c) => c.id);
     assert.ok(ids.includes('escapeWatcher'));
     assert.ok(ids.includes('escapeCharm'));
     assert.ok(ids.includes('removeStray'));
     assert.ok(ids.includes('reviveTen'));
+  });
+
+  it('Escape the Watcher remaps to the Hollow and keeps a saved completion', () => {
+    assert.equal(CHALLENGES.escapeWatcher.id, 'escapeWatcher');
+    assert.equal(CHALLENGES.escapeWatcher.monster, 'hollow');
+    assert.equal(CHALLENGES.escapeWatcher.label, 'Escape the Hollow');
+    const fresh = evaluateChallenges({ completedChallenges: [] }, { escaped: true, monsterKind: 'hollow' });
+    assert.ok(fresh.some((c) => c.id === 'escapeWatcher'));
+    const retired = evaluateChallenges({ completedChallenges: [] }, { escaped: true, monsterKind: 'watcher' });
+    assert.equal(retired.some((c) => c.id === 'escapeWatcher'), false);
+    const kept = migrateProfile({ completedChallenges: ['escapeWatcher'] });
+    assert.ok(kept.completedChallenges.includes('escapeWatcher'));
+    const again = evaluateChallenges(kept, { escaped: true, monsterKind: 'hollow' });
+    assert.equal(again.some((c) => c.id === 'escapeWatcher'), false);
   });
 });

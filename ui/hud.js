@@ -435,7 +435,7 @@ export class GameHud {
       '<div class="slot slot-flashlight ' + (holdingFlashlight ? 'selected' : '') + (s.flashlightOn ? ' is-on' : ' is-off') + '" data-item="flashlight" aria-label="Flashlight slot: ' + (s.flashlightOn ? 'On' : 'Off') + '">' +
         '<span class="slot-key">' + esc(set.label('slotFlashlight')) + '</span>' + ico('light') +
         '<span class="slot-label">Flashlight</span></div></div>' +
-      (v.showHints ? '<div class="inventory-help">' + (current ? esc(current.description) + ' <span>·</span> ' + useKeys + (holdingFlashlight ? ' toggle' : ' use') : 'Pick up items with ' + k('interact')) + '</div>' : ''));
+      (v.showHints && !/^Searching/.test(s.prompt ?? '') ? '<div class="inventory-help">' + (current ? esc(current.description) + ' <span>·</span> ' + useKeys + (holdingFlashlight ? ' toggle' : ' use') : 'Pick up items with ' + k('interact')) + '</div>' : ''));
 
     const burstReady = s.battery >= .25 && s.burstCooldown <= 0 && s.stance !== 'hiding' && s.localStatus !== 'downed';
     const burstText = s.battery < .25 ? 'No charge' : s.stance === 'hiding' ? 'Unavailable' : s.burstCooldown > 0 ? 'Recharging' : 'Ready';

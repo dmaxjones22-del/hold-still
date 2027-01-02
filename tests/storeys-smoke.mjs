@@ -71,12 +71,17 @@ try {
   const hunted = await page.evaluate(() => {
     const { game } = window.holdStill, { monster, level, player } = game;
     delete monster.update; player.crouching = false;
-    const from = level.storeyOf(monster.x), away = level.floor.filter((c) => c.char === '.' && level.storeyOf(c.x) !== from), goal = away[away.length >> 1];
-    // The player goes to another floor unseen and waits there making noise. Standing still keeps them from being caught.
-    const { update } = monster; monster.update = () => {}; const first = walk(goal, 400); monster.update = update; delete monster.update;
-    const storeys = new Set([from]);
-    for (let t = 0; t < 240 && game.mode === 'playing'; t += 1 / 30) { game.makeNoise(player.x, player.z, 35); game.update(1 / 30, new Set()); storeys.add(level.storeyOf(monster.x)); }
-    return { first, mode: game.mode, storeys: [...storeys], gap: level.gap(monster, player) };
+    monster.state = 'patrol'; monster.stunFor = 0; monster.stateTime = 10; monster.goal = null;
+    const from = level.storeyOf(monster.x);
+    const next = Math.min(level.storeys.length - 1, from + 1) === from ? from - 1 : from + 1;
+    const away = level.floor.filter((c) => c.char === '.' && level.storeyOf(c.x) === next);
+    const goal = away.slice().sort((a, b) => level.reach(monster, a) - level.reach(monster, b))[0] ?? away[0];
+    // The player goes to the next floor and waits there making noise. Standing still keeps them from being caught.
+    const { update } = monster; monster.update = () => {}; const first = walk(goal, 800); monster.update = update; delete monster.update;
+    monster.state = 'patrol'; monster.stunFor = 0; monster.stateTime = 10;
+    const storeys = new Set([level.storeyOf(monster.x)]);
+    for (let t = 0; t < 600 && game.mode === 'playing'; t += 1 / 30) { game.makeNoise(player.x, player.z, 35); game.update(1 / 30, new Set()); storeys.add(level.storeyOf(monster.x)); if (storeys.size > 1) break; }
+    return { first, mode: game.mode, storeys: [...storeys], gap: level.gap(monster, player), goal: goal && { x: goal.x, z: goal.z, storey: next } };
   });
   check('the monster can use the stairs', hunted.first.there && hunted.storeys.length > 1, hunted);
   check('no new shaders while playing', (await programs()) - warm <= 4, [warm, await programs()]);

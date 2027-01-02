@@ -114,8 +114,11 @@ export function broadcastNoise(threats, x, z, loudness, sound = null) {
     const there = level?.storeys ? level.fold({ x, z }, threat.x) : null;
     if (!there?.storeys) threat.hear(x, z, range, heard);
     else {
-      const away = Math.hypot(there.x - threat.x, there.z - threat.z, there.y - level.heightAt(threat.x, threat.z));
-      threat.hear(x, z, away <= range ? Infinity : 0, heard);
+      // Stairs carry a loud noise by the real distance. The floor slab still muffles it, but not below a hall's share.
+      const away = level.reach ? level.reach(threat, { x, z }) : Math.hypot(there.x - threat.x, there.z - threat.z, there.y - level.heightAt(threat.x, threat.z));
+      const open = transmission > 0;
+      const reach = open ? hearingRange(threat.kind, heard, sound) : 0;
+      threat.hear(x, z, away <= reach ? Infinity : 0, heard);
     }
   }
 }

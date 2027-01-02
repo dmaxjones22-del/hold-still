@@ -59,6 +59,15 @@ describe('campaign chapters', () => {
     assert.match(CHAPTERS[5].teaches, /lockers and routes/);
     assert.doesNotMatch(CHAPTERS[15].teaches, /glimpse marks you/);
     assert.doesNotMatch(CHAPTERS[16].teaches, /Hold your breath/);
+    assert.equal(CHAPTERS[1].monster, 'moth');
+    assert.match(CHAPTERS[1].story, /light|beam/i);
+    assert.doesNotMatch(CHAPTERS[1].story, /look away/i);
+    assert.equal(CHAPTERS[8].monster, 'grinner');
+    assert.match(CHAPTERS[8].story, /look/i);
+    assert.doesNotMatch(CHAPTERS[8].story, /footsteps/i);
+    assert.equal(CHAPTERS[12].monster, 'lantern');
+    assert.match(CHAPTERS[12].story, /light|fires|dark/i);
+    assert.doesNotMatch(CHAPTERS[12].story, /giant/i);
     for (const ch of CHAPTERS) {
       assert.ok(EXISTING_MAPS.has(ch.mapId), ch.id + ' map ' + ch.mapId);
       assert.equal(ch.boss, BOSS_CHAPTERS.includes(ch.id));
