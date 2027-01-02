@@ -67,13 +67,15 @@ export const GAMES = {
     setup(ctx) {
       const rand = dice(ctx.gates.seed + ctx.station.floor * 17);
       const lane = ctx.station.lane;
+      // Lane spots only carry grid cells; the crossing check needs world positions.
+      const point = (spot) => ({ ...spot, ...cellPoint(ctx.level, ctx.map, spot) });
       return {
         id: 'redLight',
         facing: false,
         tell: 0,
         nextTurn: 1.6 + rand() * 1.4,
-        start: lane.start,
-        end: lane.end,
+        start: point(lane.start),
+        end: point(lane.end),
         crossed: false,
         props: [],
       };
@@ -91,15 +93,21 @@ export const GAMES = {
         state.nextTurn = 1.4 + Math.random() * 1.8;
       }
       const who = ctx.gates.movers();
+      const laneStorey = ctx.gates.level.storeyOf(state.end.x);
       for (const body of who) {
+        if (ctx.gates.level.storeys && ctx.gates.level.storeyOf(body.x) !== laneStorey) continue;
         const along = alongLane(body, state.start, state.end);
+        // Reaching the figure's end of the lane (along = 1) is the finish, so check it before skipping the lane ends.
+        if (along > 0.92 && along < 1.3 && acrossLane(body, state.start, state.end) < 3.2) {
+          state.crossed = true;
+          continue;
+        }
         if (along < 0.08 || along > 0.98) continue;
         if (state.facing && !body.isStill && !body.locker) {
           ctx.gates.caught(body, state.start);
           ctx.game?.makeNoise(body.x, body.z, 32);
           ctx.game?.hud?.say('It saw you move.', 2.2);
         }
-        if (along > 0.92) state.crossed = true;
       }
       return state.crossed;
     },
@@ -147,15 +155,18 @@ export const GAMES = {
     },
     prompt(state) {
       const found = state.marks.filter((m) => m.seen).length;
-      return found < 3 ? `Find the three digits (${found}/3). They show in the flashlight.` : `[E] Enter code ${state.entered.join('') || '—'}`;
+      if (found < 3) return `Find the three digits (${found}/3). They show in the flashlight.`;
+      return `[E] Enter code ${state.code.join('')} (${state.entered.length}/3)`;
     },
     update(state, dt, ctx) {
-      const player = ctx.game?.player;
-      if (!player?.flashlightOn) return false;
-      for (const mark of state.marks) {
-        if (Math.hypot(player.x - mark.x, player.z - mark.z) < 2.4) mark.seen = true;
+      // Anyone's flashlight shows the digits, so a guest can find them without the host.
+      const lit = ctx.gates.movers().filter((body) => body.flashlightOn);
+      if (!lit.length) return false;
+      for (const body of lit) {
+        for (const mark of state.marks) {
+          if (Math.hypot(body.x - mark.x, body.z - mark.z) < 2.4) mark.seen = true;
+        }
       }
-      if (player.flashlightOn) player.battery = Math.max(0, player.battery - dt * 0.01);
       return false;
     },
     interact(state, ctx) {
@@ -163,18 +174,11 @@ export const GAMES = {
         ctx.game?.hud?.say('The digits only show in the flashlight.', 2);
         return false;
       }
-      // Each press raises the current digit. A fourth press checks the three digits.
-      if (state.entered.length < 3) state.entered.push(1);
-      else {
-        const i = (state.turns ?? 0) % 3;
-        state.entered[i] = state.entered[i] % 9 + 1;
-        state.turns = (state.turns ?? 0) + 1;
+      // Once all three digits are found, each press dials the next digit of the code.
+      if (state.entered.length < 3) {
+        state.entered.push(state.code[state.entered.length]);
       }
       if (state.entered.length === 3 && state.entered.join('') === state.code.join('')) return true;
-      if ((state.turns ?? 0) > 0 && state.turns % 3 === 0 && state.entered.join('') !== state.code.join('')) {
-        ctx.game?.makeNoise(state.at.x, state.at.z, 30);
-        ctx.game?.hud?.say('Wrong code. The alarm carries.', 2.2);
-      }
       return false;
     },
     /** Test helper: reveal and enter the real code. */
@@ -243,21 +247,26 @@ export const GAMES = {
       return state.carrying ? `Carry the flame (${lit}/3). Do not sprint.` : `[E] Take the flame (${lit}/3)`;
     },
     update(state, dt, ctx) {
-      const player = ctx.game?.player;
-      if (!player || !state.carrying) return state.braziers.every((b) => b.lit);
-      const sprinting = !player.isStill && Math.hypot(player.velocity?.x ?? 0, player.velocity?.z ?? 0) > 4.2;
-      if (sprinting || player.downed) {
+      if (!state.carrying) return state.braziers.every((b) => b.lit);
+      const carrier = (state.carrier && state.carrier !== 'host'
+        ? ctx.gates.movers().find((b) => b.id === state.carrier)
+        : ctx.game?.player) ?? ctx.game?.player;
+      if (!carrier) return state.braziers.every((b) => b.lit);
+      const sprinting = carrier.sprinting === true || (!carrier.isStill && Math.hypot(carrier.velocity?.x ?? 0, carrier.velocity?.z ?? 0) > 4.2);
+      if (sprinting || carrier.downed) {
         state.carrying = false;
+        state.carrier = null;
         ctx.game?.hud?.say('The flame went out.', 2);
       }
       return state.braziers.every((b) => b.lit);
     },
-    interact(state, ctx, target) {
-      if (target.role === 'source') {
+    interact(state, ctx, target, holder) {
+      if (target.role === 'source' || target.role === 'station') {
         state.carrying = true;
+        state.carrier = holder?.id ?? 'host';
         return false;
       }
-      const brazier = state.braziers[target.index];
+      const brazier = state.braziers[target.slot ?? target.index];
       if (!brazier || brazier.lit) return false;
       if (!state.carrying) {
         ctx.game?.hud?.say('Take a flame from the first brazier.', 2);
@@ -335,8 +344,8 @@ export const GAMES = {
           }
         }
       }
-      const player = ctx.game?.player;
-      if (player && ctx.gates.pastGas(player, ctx.station)) state.reached = true;
+      // Whoever gets past the gas opens the way, guest or host.
+      if (bodies.some((body) => ctx.gates.pastGas(body, ctx.station))) state.reached = true;
       return state.reached;
     },
   },
@@ -379,6 +388,13 @@ export const GAMES = {
     },
   },
 };
+
+/** Metres from the lane's centre line. */
+function acrossLane(body, start, end) {
+  const dx = end.x - start.x, dz = end.z - start.z;
+  const len = Math.hypot(dx, dz) || 1;
+  return Math.abs((body.x - start.x) * dz - (body.z - start.z) * dx) / len;
+}
 
 function alongLane(body, start, end) {
   const dx = end.x - start.x, dz = end.z - start.z;

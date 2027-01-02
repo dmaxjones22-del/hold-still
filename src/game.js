@@ -589,6 +589,15 @@ export class Game {
       if (player.mirrorFor > 0) this.updateMirror(dt);
       if (keys?.has('KeyE')) this._tickHoldInteract(dt, keys);
     }
+    // A guest can hold [E] on a floor station (crank, barricade) without the host holding [E] too.
+    if (coop?.active && coop.isHost && (coop.out || !keys?.has('KeyE') || player.locker || coop.reviveCandidate)) {
+      const step = this.interactStep(dt);
+      for (const thing of this.gates.interactables()) {
+        if (!this.gates.holding(thing)) continue;
+        const holder = coop.holderOf(thing);
+        if (holder) this.gates.hold(thing, step, holder);
+      }
+    }
     this.signals.setViewer(this.coop?.playerId ?? null);
     this.signals.tick(dt, this.level);
     this._tickMic(dt);

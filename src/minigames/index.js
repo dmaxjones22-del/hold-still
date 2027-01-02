@@ -19,6 +19,13 @@ function gridOf(map, floor, cell) {
   return { floor, cell, grid: [row, col] };
 }
 
+/** World position of a station spot, for checks that measure from the lane itself. */
+function lanePoint(level, spot) {
+  if (!spot?.grid || Number.isFinite(spot.x)) return spot;
+  const cell = level.at(spot.grid[0], spot.grid[1]);
+  return cell ? { ...spot, x: cell.x, z: cell.z, y: cell.y } : spot;
+}
+
 function fits(id, map, floor) {
   return GAMES[id].fits(map, floor);
 }
@@ -87,6 +94,16 @@ export class FloorGates {
     this.game.world?.place(object, object.position.x, object.position.y, object.position.z, 0, this.game.world.group);
   }
 
+  /**
+   * A Red Light lane saved before lanes carried world positions (or copied from a snapshot) gets them here,
+   * otherwise the crossing can never be measured.
+   */
+  laneOf(state) {
+    state.start = lanePoint(this.level, state.start);
+    state.end = lanePoint(this.level, state.end);
+    return state;
+  }
+
   movers() {
     const game = this.game;
     if (!game) return [];
@@ -94,7 +111,8 @@ export class FloorGates {
     if (game.coop?.active) {
       for (const remote of game.coop.remotes?.values() ?? []) if (!remote.escaped && !remote.dead) list.push(remote);
     }
-    return list.filter(Boolean);
+    // A teammate on another storey is drawn folded onto the viewer's storey, so read where they really stand.
+    return list.filter(Boolean).map((body) => (body !== this.game?.player && body.at ? teammateBody(body) : body));
   }
 
   caught(body, start) {
@@ -168,24 +186,42 @@ export class FloorGates {
 
   interactables() {
     const out = [];
+    // Every piece gets an index that stays the same for the whole match, solved stations included, so a guest's
+    // "I pressed E on piece 7" names the same piece on the host.
+    let index = 0;
+    const add = (run, thing) => {
+      thing.index = index++;
+      if (!run.solved) out.push(thing);
+    };
     for (const run of this.runs) {
-      if (run.solved) continue;
       const at = run.station;
       const cell = this.level.at(...fromFloor(this.map, { floor: at.floor, cell: at.cell }));
-      out.push({ kind: 'minigame', role: 'station', run, x: cell.x, z: cell.z, reach: 2.2 });
-      if (run.id === 'chimes') {
-        run.state.bells.forEach((bell, index) => out.push({ kind: 'minigame', role: 'bell', index, run, x: bell.x, z: bell.z, reach: 2 }));
-      }
       if (run.id === 'carryFlame') {
-        out.push({ kind: 'minigame', role: 'source', run, x: run.state.source.x, z: run.state.source.z, reach: 2 });
-        run.state.braziers.forEach((b, index) => out.push({ kind: 'minigame', role: 'brazier', index, run, x: b.x, z: b.z, reach: 2 }));
+        add(run, { kind: 'minigame', role: 'source', run, x: run.state.source.x, z: run.state.source.z, reach: 2.2 });
+        run.state.braziers.forEach((b, slot) => add(run, { kind: 'minigame', role: 'brazier', slot, run, x: b.x, z: b.z, reach: 2 }));
+      } else {
+        add(run, { kind: 'minigame', role: 'station', run, x: cell.x, z: cell.z, reach: 2.2 });
       }
-      if (run.id === 'twoPlates') out.push({ kind: 'minigame', role: 'crate', run, x: run.state.crate.x, z: run.state.crate.z, reach: 2 });
+      if (run.id === 'chimes') {
+        run.state.bells.forEach((bell, slot) => add(run, { kind: 'minigame', role: 'bell', slot, run, x: bell.x, z: bell.z, reach: 2 }));
+      }
+      if (run.id === 'twoPlates') add(run, { kind: 'minigame', role: 'crate', run, x: run.state.crate.x, z: run.state.crate.z, reach: 2 });
       if (run.id === 'wallCode') {
-        run.state.marks.forEach((mark, index) => out.push({ kind: 'minigame', role: 'digit', index, run, x: mark.x, z: mark.z, reach: 2.2 }));
+        run.state.marks.forEach((mark, slot) => add(run, { kind: 'minigame', role: 'digit', slot, run, x: mark.x, z: mark.z, reach: 2.2 }));
       }
     }
     return out;
+  }
+
+  /** Host: the piece a guest says they pressed [E] on, or null. */
+  findPiece(index) {
+    if (!Number.isInteger(index)) return null;
+    return this.interactables().find((thing) => thing.index === index) ?? null;
+  }
+
+  /** The same piece, compared by its stable index (the lists are rebuilt on every lookup). */
+  samePiece(a, b) {
+    return !!a && !!b && a.kind === 'minigame' && b.kind === 'minigame' && Number.isInteger(a.index) && a.index === b.index;
   }
 
   prompt(target) {
@@ -193,7 +229,10 @@ export class FloorGates {
     const run = target.run;
     if (run.solved) return '';
     if (target.role === 'bell') return '[E] Ring the bell';
-    if (target.role === 'digit') return run.state.marks[target.index]?.seen ? `Digit ${run.state.marks[target.index].digit}` : 'Something is written here';
+    if (target.role === 'digit') {
+      const mark = run.state.marks[target.slot ?? target.index];
+      return mark?.seen ? `Digit ${mark.digit}` : 'Something is written here';
+    }
     return run.spec.prompt(run.state, run);
   }
 
@@ -207,12 +246,12 @@ export class FloorGates {
     if (run.spec.hold(run.state, dt, { gates: this, station: run.station, game: this.game }, holder)) this.solve(run);
   }
 
-  interact(target) {
+  interact(target, holder = this.game?.player) {
     const run = target.run;
     if (!run || run.solved) return;
     let done = false;
-    if (run.id === 'chimes' && target.role === 'bell') done = run.spec.ring(run.state, target.index, { gates: this, game: this.game });
-    else if (run.spec.interact) done = run.spec.interact(run.state, { gates: this, station: run.station, game: this.game }, target, this.game?.player);
+    if (run.id === 'chimes' && target.role === 'bell') done = run.spec.ring(run.state, target.slot ?? target.index, { gates: this, game: this.game });
+    else if (run.spec.interact) done = run.spec.interact(run.state, { gates: this, station: run.station, game: this.game }, target, holder);
     else if (run.id === 'redLight') done = run.state.crossed;
     if (done) this.solve(run);
   }
@@ -222,6 +261,9 @@ export class FloorGates {
     if (!authority) return;
     for (const run of this.runs) {
       if (run.solved || !run.spec.update) continue;
+      // Do not tick a station on a floor that is still locked.
+      if (!this.openFloors.has(run.station.floor)) continue;
+      if (run.id === 'redLight') this.laneOf(run.state);
       if (run.spec.update(run.state, dt, { gates: this, station: run.station, game: this.game })) this.solve(run);
     }
   }
@@ -292,7 +334,8 @@ export class FloorGates {
       const run = this.runs.find((r) => r.station.id === row.id);
       if (!run) continue;
       run.solved = row.solved === true;
-      if (row.state) Object.assign(run.state, row.state);
+      if (row.state) mergeState(run.state, row.state);
+      syncVisuals(run);
     }
     this.applyShut();
   }
@@ -311,4 +354,52 @@ function slim(state) {
 
 export function needsFaceless(map) {
   return (map.miniGameStations ?? []).some((s) => s.miniGames?.includes('redLight'));
+}
+
+/** A teammate as the mini games see them: real position, and writes (Red Light sending them back) move the real one. */
+function teammateBody(remote) {
+  const view = {
+    get x() { return remote.at.x; },
+    set x(v) { remote.moveTo(v, remote.at.z); },
+    get z() { return remote.at.z; },
+    set z(v) { remote.moveTo(remote.at.x, v); },
+  };
+  for (const key of ['id', 'isStill', 'sprinting', 'locker', 'lungs', 'health', 'holdingBreath', 'flashlightOn', 'downed', 'velocity']) {
+    Object.defineProperty(view, key, { get: () => remote[key], set: (v) => { remote[key] = v; }, enumerable: true });
+  }
+  return view;
+}
+
+/** Copies snapshot fields into live mini-game state without clobbering Three.js meshes. */
+function mergeState(target, source) {
+  for (const [key, value] of Object.entries(source)) {
+    if (key === 'props' || key === 'mesh') continue;
+    if (Array.isArray(value) && Array.isArray(target[key])) {
+      value.forEach((item, i) => {
+        if (item && typeof item === 'object' && target[key][i] && typeof target[key][i] === 'object') {
+          mergeState(target[key][i], item);
+        } else {
+          target[key][i] = item;
+        }
+      });
+      target[key].length = value.length;
+    } else if (value && typeof value === 'object' && !Array.isArray(value) && target[key] && typeof target[key] === 'object') {
+      mergeState(target[key], value);
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
+function syncVisuals(run) {
+  const { id, state } = run;
+  if (id === 'twoPlates' && state.crate?.mesh) {
+    state.crate.mesh.position.set(state.crate.x, state.crate.y, state.crate.z);
+  } else if (id === 'carryFlame') {
+    for (const b of state.braziers ?? []) {
+      if (b.lit && b.mesh?.children?.[1]?.material?.color) b.mesh.children[1].material.color.set(0xff8a30);
+    }
+  } else if (id === 'barricade' && Array.isArray(state.props)) {
+    state.props.forEach((plank, i) => { if (plank) plank.visible = i < (state.left ?? 0); });
+  }
 }
