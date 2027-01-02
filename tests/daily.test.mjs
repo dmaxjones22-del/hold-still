@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { dailyPlan, dailySeed, utcDateKey, DAILY_REWARDS } from '../src/daily/day.js';
+import { dailyPlan, dailySeed, utcDateKey, DAILY_MAP_IDS, DAILY_REWARDS } from '../src/daily/day.js';
+import { MAP_CHOICES, MONSTER_FOR_MAP } from '../src/maps.js';
+import { GENERATORS } from '../src/maps/gen/index.js';
 import { canScoreDaily, dailyAttemptForToday } from '../src/daily/attempt.js';
 import { savePhoto, listPhotos, deletePhoto, resetMemoryGallery } from '../src/photos/gallery.js';
 import { migrateProfile, mergeProfiles, ProfileStore } from '../src/progression/profile.js';
@@ -31,6 +33,26 @@ describe('daily plan', () => {
     assert.ok(DAILY_REWARDS.scored.xp > 0);
     assert.ok(DAILY_REWARDS.scored.marks > 0);
     assert.equal(DAILY_REWARDS.photo, undefined);
+  });
+
+  it('picks a playable floor map and its home monster', () => {
+    const playable = new Set(MAP_CHOICES.map((choice) => choice.id));
+    assert.ok(DAILY_MAP_IDS.length >= 1);
+    for (const id of DAILY_MAP_IDS) {
+      assert.ok(playable.has(id), `${id} is in the Play map list`);
+      assert.ok(GENERATORS[id], `${id} has a floor-map generator`);
+      assert.equal(MONSTER_FOR_MAP[id], MAP_CHOICES.find((choice) => choice.id === id)?.monster);
+    }
+    for (let day = 1; day <= 40; day++) {
+      const date = `2027-01-${String(day).padStart(2, '0')}`;
+      if (day > 31) break;
+      const plan = dailyPlan(date);
+      assert.ok(DAILY_MAP_IDS.includes(plan.mapId), `${date} picked ${plan.mapId}`);
+      assert.equal(plan.monster, MONSTER_FOR_MAP[plan.mapId]);
+      const map = GENERATORS[plan.mapId](plan.seed);
+      assert.equal(map.id, plan.mapId);
+      assert.ok(Array.isArray(map.floors) && map.floors.length >= 1, `${plan.mapId} seed ${plan.seed} has floors`);
+    }
   });
 });
 

@@ -1,11 +1,15 @@
 // Daily run: one UTC day, one map / monster / mission / seed for everyone.
 import { hashSeed, mulberry32 } from '../gauntlet/rng.js';
-import { MONSTER_FOR_MAP } from '../maps/gen/index.js';
+import { MAP_CHOICES, MONSTER_FOR_MAP } from '../maps.js';
+import { GENERATORS } from '../maps/gen/index.js';
 import { MISSIONS } from '../modes/registry.js';
 
 export const DAILY_SALT = 'hold-still-daily';
 
-export const DAILY_MAP_IDS = Object.freeze(Object.keys(MONSTER_FOR_MAP));
+/** Playable floor maps: listed in the Play picker, generated, and paired with a home monster. */
+export const DAILY_MAP_IDS = Object.freeze(
+  MAP_CHOICES.map((choice) => choice.id).filter((id) => GENERATORS[id] && MONSTER_FOR_MAP[id]),
+);
 export const DAILY_MISSION_IDS = Object.freeze(MISSIONS.map((m) => m.id));
 
 export const DAILY_REWARDS = Object.freeze({
@@ -38,13 +42,17 @@ function pick(list, rand) {
   return list[Math.floor(rand() * list.length)];
 }
 
+function validDailyMap(mapId) {
+  return DAILY_MAP_IDS.includes(mapId) ? mapId : (DAILY_MAP_IDS[0] ?? 'original');
+}
+
 /** Same plan for every player that UTC day. */
 export function dailyPlan(dateKey = utcDateKey()) {
   const date = isDateKey(dateKey) ? dateKey : utcDateKey();
   const seed = dailySeed(date);
   const rand = mulberry32(seed);
-  const mapId = pick(DAILY_MAP_IDS, rand) ?? 'original';
-  const monster = MONSTER_FOR_MAP[mapId] ?? 'watcher';
+  const mapId = validDailyMap(pick(DAILY_MAP_IDS, rand) ?? 'original');
+  const monster = MONSTER_FOR_MAP[mapId] ?? 'hollow';
   const mode = pick(DAILY_MISSION_IDS, rand) ?? 'fuses';
   return { date, seed, mapId, monster, mode };
 }
