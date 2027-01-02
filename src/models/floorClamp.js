@@ -95,3 +95,82 @@ export function skinnedMinY(root) {
   });
   return min;
 }
+
+const FINGER_BONE = /^F[LR]\d\d$/;
+const FOOT_BONE = /^(Foot|Toes)[LR]$/;
+const _gw = new THREE.Vector3();
+const _gv = new THREE.Vector3();
+
+function shiftBoneWorldY(bone, delta) {
+  if (!bone?.parent || !(delta > 0)) return;
+  bone.getWorldPosition(_gw);
+  _gw.y += delta;
+  bone.parent.updateWorldMatrix(true, false);
+  bone.parent.worldToLocal(_gw);
+  bone.position.copy(_gw);
+}
+
+/**
+ * The Gashadokuro is ~15 m tall and crouches to peer and reach through windows, and its long
+ * fingers (sometimes the hands) curl up to ~1.5 m below the floor while its feet stay planted.
+ * Its Flinch, Stagger and Stun clips also drop the feet themselves ~1.2-1.5 m under the floor.
+ * Lift the whole body only when the feet are under the floor; otherwise raise each arm part
+ * (forearm, hand, finger chain) just enough that the skin weighted to it clears the floor.
+ */
+export function clampGashadokuroAboveFloor(mesh, floorY) {
+  if (!mesh) return;
+  mesh.updateMatrixWorld(true);
+  let footMin = Infinity;
+  mesh.traverse((node) => {
+    if (node.isBone && FOOT_BONE.test(node.name)) {
+      node.getWorldPosition(_gw);
+      footMin = Math.min(footMin, _gw.y);
+    }
+  });
+  const bodyMin = bodyMinY(mesh);
+  if (!Number.isFinite(bodyMin) || bodyMin >= floorY) return;
+  if (footMin < floorY - 0.02) {
+    (mesh.parent ?? mesh).position.y += floorY - bodyMin;
+    mesh.updateMatrixWorld(true);
+    return;
+  }
+  // Map every arm bone to the part that should be lifted for it.
+  const partOf = new Map();
+  const parts = [];
+  mesh.traverse((node) => {
+    if (!node.isBone) return;
+    let part = null;
+    if (/^(Hand|Fore)[LR]$/.test(node.name)) part = node;
+    else if (FINGER_BONE.test(node.name)) {
+      part = node;
+      while (part.parent?.isBone && FINGER_BONE.test(part.parent.name)) part = part.parent;
+    }
+    if (!part) return;
+    partOf.set(node, part);
+    if (!parts.includes(part)) parts.push(part);
+  });
+  const depth = (b) => { let d = 0; for (let p = b.parent; p; p = p.parent) d++; return d; };
+  parts.sort((a, b) => depth(a) - depth(b));
+  for (const part of parts) {
+    mesh.updateMatrixWorld(true);
+    let low = Infinity;
+    mesh.traverse((node) => {
+      if (!node.isSkinnedMesh || /gore|eyelid/i.test(node.name)) return;
+      const pos = node.geometry?.attributes?.position;
+      const si = node.geometry?.attributes?.skinIndex;
+      const sw = node.geometry?.attributes?.skinWeight;
+      if (!pos || !si || !sw) return;
+      node.skeleton.update();
+      for (let i = 0; i < pos.count; i++) {
+        node.getVertexPosition(i, _gv);
+        node.localToWorld(_gv);
+        if (_gv.y >= floorY || _gv.y >= low) continue;
+        let best = -1, bw = -1;
+        for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > bw) { bw = w; best = si.getComponent(i, j); } }
+        if (partOf.get(node.skeleton.bones[best]) === part) low = _gv.y;
+      }
+    });
+    if (low < floorY) shiftBoneWorldY(part, floorY - low + 0.005);
+  }
+  mesh.updateMatrixWorld(true);
+}

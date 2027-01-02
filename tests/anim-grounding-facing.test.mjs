@@ -199,3 +199,44 @@ test('monsters stand on the stair step tops, not sunk into them', async () => {
   const flat = level.cells.find((c) => !c.ramp && !level.blocksMovement(c));
   assert.equal(level.standHeightAt(flat.x, flat.z), level.heightAt(flat.x, flat.z));
 });
+
+
+test('Gashadokuro clips keep feet and fingers on or above the floor', async () => {
+  await loadKeys(['gashadokuro']);
+  const body = new RiggedBody('gashadokuro', { kind: 'gashadokuro' });
+  const lift = new THREE.Group();
+  lift.add(body.root);
+  const failures = [];
+  for (const floorY of [0, -4]) {
+    lift.position.y = floorY;
+    for (const name of Object.keys(body.actions)) {
+      const clip = body.actions[name].getClip();
+      const isKill = /kill/i.test(name);
+      // Isolate the clip: a fade of 0 leaves earlier actions at full weight and blends them in.
+      for (const a of Object.values(body.actions)) { a.stop(); a.enabled = false; a.setEffectiveWeight(0); }
+      const act = body.actions[name];
+      act.reset(); act.enabled = true; act.setEffectiveWeight(1);
+      act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.play(); act.paused = true;
+      body._current = act;
+      const threat = { kind: 'gashadokuro', state: 'patrol', speed: 0, _playKill: isKill, _killClipName: isKill ? name : undefined };
+      const steps = Math.max(8, Math.ceil(clip.duration * 8));
+      let worst = Infinity;
+      let footLo = Infinity, footHi = -Infinity;
+      for (let i = 0; i <= steps; i++) {
+        act.time = clip.duration * i / steps;
+        body.update(0, { threat, speed: 0 });
+        act.time = clip.duration * i / steps;
+        body.mixer.update(0);
+        body.root.updateMatrixWorld(true);
+        worst = Math.min(worst, bodyMinY(body.mesh) - floorY);
+        for (const bn of ['ToesL', 'ToesR']) {
+          const b = body.mesh.getObjectByName(bn);
+          if (b) { const y = b.getWorldPosition(new THREE.Vector3()).y - floorY; footLo = Math.min(footLo, y); footHi = Math.max(footHi, y); }
+        }
+      }
+      if (!(worst >= -0.05)) failures.push(name + ' floor ' + floorY + ': body ' + worst.toFixed(3));
+      if (!(footLo >= -0.05 && footHi <= 1.0)) failures.push(name + ' floor ' + floorY + ': toes ' + footLo.toFixed(2) + '..' + footHi.toFixed(2));
+    }
+  }
+  assert.deepEqual(failures, [], failures.join('\n'));
+});
