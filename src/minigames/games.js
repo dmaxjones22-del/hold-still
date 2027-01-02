@@ -211,6 +211,7 @@ export const GAMES = {
       return { id: 'chimes', bells, order: order.slice(0, Math.min(5, order.length)), step: 0, demo: { playing: false, play: 0, shown: [] }, ringSeq: 0, ringLog: [], props: bells.map((b) => b.mesh) };
     },
     prompt(state) {
+      if (state.demo?.playing) return 'Listen to the bells…';
       return `[E] Ring the bells in order ${state.step}/${state.order.length}`;
     },
     update: updateChimes,

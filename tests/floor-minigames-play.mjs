@@ -150,6 +150,7 @@ async function solveRun(page, runIndex) {
       for (let i = 0; i < 5 && !run.solved; i++) await D.tap('KeyE');
       notes.push({ entered: [...run.state.entered], code: [...run.state.code] });
     } else if (id === 'chimes') {
+      const chimeChecks = [];
       const bells = pieces().filter((t) => t.role === 'bell');
       const ring = async (bell) => {
         await D.walk({ x: bell.x, z: bell.z }, 900, { near: 1.3 });
@@ -181,16 +182,73 @@ async function solveRun(page, runIndex) {
         notes.push({ rang: bell.slot, step: run.state.step, distance: Number(Math.hypot(player.x - bell.x, player.z - bell.z).toFixed(2)) });
         return true;
       };
-      const order = [...run.state.order];
-      // Ring one wrong bell to check that the tune resets, then ring the right sequence.
-      const wrong = bells.find((bell) => bell.slot !== order[0]);
-      if (wrong) await ring(wrong);
-      const reset = run.state.step === 0;
-      for (const slot of order) {
-        await ring(bells.find((bell) => bell.slot === slot));
-        if (run.solved) break;
+      // Learn the order from the positional sounds of the demonstration.
+      const audio = game.audio, hud = game.hud;
+      const hadTone = Object.prototype.hasOwnProperty.call(audio, 'tone');
+      const hadSay = Object.prototype.hasOwnProperty.call(hud, 'say');
+      const originalTone = audio.tone, originalSay = hud.say;
+      let heard = [], hinted = false, swung = false;
+      audio.tone = function (opts) {
+        if (opts?.at && opts.duration === 1.1) {
+          const bell = run.state.bells.find((bell) => bell.x === opts.at.x && bell.z === opts.at.z);
+          if (bell) heard.push(bell.i);
+        }
+        return originalTone.call(this, opts);
+      };
+      hud.say = function (text, ...rest) {
+        if (String(text).startsWith('Listen to the bells')) hinted = true;
+        return originalSay.call(this, text, ...rest);
+      };
+      const listen = async (previousPlay) => {
+        const started = performance.now();
+        for (let i = 0; i < 1800; i++) {
+          D.step(1);
+          if (isCoop) await new Promise((r) => setTimeout(r, 15));
+          if (run.state.bells.some((bell) => bell.ringing && Math.abs(bell.mesh.userData?.nodes?.bell?.rotation.z ?? bell.mesh.children[1]?.rotation.z ?? 0) > 0.01)) swung = true;
+          if (run.state.demo.play > previousPlay && !run.state.demo.playing) break;
+          if (isCoop && performance.now() - started > 20000) break;
+        }
+        const order = [...heard];
+        chimeChecks.push({ play: run.state.demo.play, playing: run.state.demo.playing, order, hinted, swung });
+        check('chimes ' + (isCoop ? 'co-op guest' : 'solo') + ' hears and sees playback ' + run.state.demo.play,
+          run.state.demo.play === previousPlay + 1 && !run.state.demo.playing && order.length === run.state.order.length && hinted && swung,
+          chimeChecks[chimeChecks.length - 1]);
+        return order;
+      };
+      try {
+        const initialPlay = run.state.demo.play;
+        const center = level.at(...run.station.grid);
+        await D.walk({ x: center.x, z: center.z }, 3000, { near: 2.5, until: () => run.state.demo.play > initialPlay });
+        let order = await listen(initialPlay);
+
+        // Ring a wrong bell: the tune resets and the order plays again.
+        const wrong = bells.find((bell) => bell.slot !== order[0]);
+        const beforeWrong = run.state.demo.play;
+        await ring(wrong);
+        const reset = run.state.step === 0;
+        const playingBeforePress = run.state.demo.playing;
+        heard = []; hinted = false; swung = false;
+        const beforePress = run.state.ringSeq;
+        if (playingBeforePress) {
+          await D.tap('KeyE');
+          const demoRings = run.state.demo.shown.length;
+          check('chimes ' + (isCoop ? 'co-op guest' : 'solo') + ' blocks bell input during playback',
+            wrong != null && run.state.step === 0 && run.state.ringSeq - beforePress <= demoRings,
+            { beforePress, after: run.state.ringSeq, demoRings, step: run.state.step, target: game.target?.role ?? null });
+        } else {
+          check('chimes ' + (isCoop ? 'co-op guest' : 'solo') + ' replays after a wrong ring', false);
+        }
+        const rest = await listen(beforeWrong);
+        order = rest;
+        for (const slot of order) {
+          await ring(bells.find((bell) => bell.slot === slot));
+          if (run.solved) break;
+        }
+        notes.push({ wrongBellReset: reset, order, step: run.state.step, chimeChecks });
+      } finally {
+        if (hadTone) audio.tone = originalTone; else delete audio.tone;
+        if (hadSay) hud.say = originalSay; else delete hud.say;
       }
-      notes.push({ wrongBellReset: reset, order, step: run.state.step });
     } else if (id === 'carryFlame') {
       const source = pieces().find((t) => t.role === 'source');
       for (let n = 0; n < 3 && !run.solved; n++) {

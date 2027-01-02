@@ -20,14 +20,14 @@ function timer(state) {
   return t;
 }
 
-function distanceToArea(gates, state, station, body, bellsRadiusOnly = false) {
+function distanceToArea(gates, state, station, body) {
   const level = gates.level;
   if (level.storeys && state.bells.length && level.storeyOf(body.x) !== level.storeyOf(state.bells[0].x)) return { station: Infinity, bell: Infinity };
   const grid = station?.grid ?? null;
   const center = grid ? level.at(grid[0], grid[1]) : null;
   let bell = Infinity;
   for (const b of state.bells) bell = Math.min(bell, Math.hypot(body.x - b.x, body.z - b.z));
-  return { station: center && !bellsRadiusOnly ? Math.hypot(body.x - center.x, body.z - center.z) : Infinity, bell };
+  return { station: center ? Math.hypot(body.x - center.x, body.z - center.z) : Infinity, bell };
 }
 
 function near(gates, state, station, body) {
@@ -35,7 +35,7 @@ function near(gates, state, station, body) {
   return d.station <= CHIME_TRIGGER || d.bell <= CHIME_BELL_TRIGGER;
 }
 
-function begin(state, delay = 0) {
+function begin(state, delay = 0.4) {
   const t = timer(state);
   if (state.demo.playing) return;
   state.demo.playing = true;
@@ -52,7 +52,7 @@ export function strikeBell(state, index, ctx) {
   state.ringSeq = seq;
   bell.ringSeq = seq;
   bell.ringing = true;
-  state.ringLog = [...(state.ringLog ?? []), [seq, index]].slice(-8);
+  state.ringLog = [...(state.ringLog ?? []), { seq, index }].slice(-8);
   bell.rungAt = chimeClock(ctx.gates);
 }
 
@@ -60,7 +60,7 @@ function chimeClock(gates) {
   return gates?._objectiveTime ?? gates?._chimeTime ?? 0;
 }
 
-export function startChimeDemo(state, delay = 0) {
+export function startChimeDemo(state, delay = 0.4) {
   begin(state, delay);
 }
 
@@ -138,7 +138,7 @@ export function presentChimes(gates, dt) {
       localViews.set(state, view);
     }
 
-    for (const [seq, index] of state.ringLog ?? []) {
+    for (const { seq, index } of state.ringLog ?? []) {
       if (seq <= view.seq) continue;
       view.seq = seq;
       const bell = state.bells[index];
@@ -189,5 +189,3 @@ export function chimePrompt(run, slot) {
   if (run.state.demo?.playing) return 'Listen to the bells…';
   return `[E] Ring bell ${slot + 1}`;
 }
-
-export { near as nearChimes };
