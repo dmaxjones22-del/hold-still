@@ -123,7 +123,7 @@ export class PartyWalker extends Walker {
     const { root } = this.model;
     root.position.x = this.x;
     root.position.z = this.z;
-    if (this.wildcard || this.extraMain) root.position.y = this.level.heightAt(this.x, this.z); // the main monster is lifted by the game
+    if (this.wildcard || this.extraMain) root.position.y = this.level.standHeightAt(this.x, this.z); // the main monster is lifted by the game
     root.rotation.y = this.heading;
     this.model.update(dt, {
       threat: this, speed: this.speed, reach: 0, jaw: 0, stunned: this.state === 'stunned' ? 1 : 0, ...pose,

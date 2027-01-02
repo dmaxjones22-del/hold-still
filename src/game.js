@@ -578,6 +578,7 @@ export class Game {
     }
     else if (this.mode === 'escaped') this.updateEscaped(dt, keys);
     this.liftMonster(dt);
+    this.applyEyeLift(dt);
     this.world.eyeAdjustment = this.mode === 'playing' ? this.player.tuck : 0;
     this.world.update(dt, this.time, this.monster, this.tellFx);
     if (this.mode !== 'playing' && (this.tellFx || this._tellDust)) clearTells(this);
@@ -585,7 +586,28 @@ export class Game {
 
   liftMonster(dt) {
     const { position } = this.monsterLift;
-    position.y = damp(position.y, this.level.heightAt(this.monster.x, this.monster.z), 12, dt);
+    position.y = damp(position.y, this.level.standHeightAt(this.monster.x, this.monster.z), 12, dt);
+  }
+
+  /**
+   * A monster shorter than the player's eye never rises off the floor to meet it. Instead, while it
+   * stares up close (or kills), the player's camera is lifted toward its face, then eased back.
+   * The lift comes from the synced faceHeight and the model pose, so host and guest agree.
+   */
+  applyEyeLift(dt) {
+    let want = 0;
+    if (this.mode === 'playing' && !this._killCameraInScene) {
+      for (const threat of this.threats()) {
+        const model = threat?.model;
+        if (!model || !Number.isFinite(model.eyeLiftFaceY)) continue;
+        if (threat.faceHeight == null && !threat._playKill) continue;
+        if (Math.hypot(threat.x - this.player.x, threat.z - this.player.z) > 3.2) continue;
+        want = Math.max(want, model.eyeLiftFaceY - this.camera.position.y);
+      }
+    }
+    want = Math.max(0, Math.min(1.2, want));
+    this._eyeLift = (this._eyeLift ?? 0) + (want - (this._eyeLift ?? 0)) * (1 - Math.exp(-7 * dt));
+    if (this._eyeLift > 0.001 && !this._killCameraInScene) this.camera.position.y += this._eyeLift;
   }
 
   /** Strays and extra mains are parented to the scene, so their feet have to sit on this storey's floor. */
@@ -593,7 +615,7 @@ export class Game {
     const root = threat?.model?.root;
     if (!root || root.parent === this.monsterLift) return;
     if (threat.kind === 'crawler' || threat.kind === 'krasue' || threat.kind === 'wendigo') return;
-    root.position.y = this.level.heightAt(threat.x, threat.z);
+    root.position.y = this.level.standHeightAt(threat.x, threat.z);
   }
 
   updateTitle(dt) {
@@ -1916,14 +1938,17 @@ export class Game {
     const gap = lerp(this.lungeFrom, 0.8, arrived);
     const { position } = model.root;
     const lifted = model.root.parent === this.monsterLift ? this.monsterLift.position.y : 0;
-    position.set(camera.position.x + away.x * gap, level.heightAt(player.x, player.z) - lifted, camera.position.z + away.z * gap);
+    position.set(camera.position.x + away.x * gap, level.standHeightAt(player.x, player.z) - lifted, camera.position.z + away.z * gap);
     // The head bone, since the face anchor stays put while a lunge carries the body on.
     const head = model.mesh?.getObjectByName('Head');
     model.root.updateMatrixWorld(true);
     const face = head ? head.getWorldPosition(new THREE.Vector3()) : model.facePosition();
     const height = clamp(face.y - camera.position.y, -0.4, 0.3);
     position.x += (camera.position.x + away.x * gap - face.x) * arrived;
-    position.y += (camera.position.y + height - face.y) * arrived;
+    // Never move the body vertically to meet the eye: the root stays on the floor.
+    // Taller than the eye: bend the upper body down. Shorter: lift the camera toward the face.
+    if (face.y > camera.position.y + 0.03) model.meetKillFace?.(face.y - camera.position.y, arrived);
+    else if (face.y < camera.position.y - 0.03) camera.position.y += (face.y - camera.position.y) * arrived;
     position.z += (camera.position.z + away.z * gap - face.z) * arrived;
     camera.rotation.x += Math.atan2(height, gap) * arrived;
   }
