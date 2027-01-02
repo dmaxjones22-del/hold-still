@@ -1,3 +1,4 @@
+import { CELL, SIDES } from '../level.js';
 import { HoldAction } from '../modes/common.js';
 import { counterKindsFor, itemMesh } from '../items.js';
 import {
@@ -10,26 +11,93 @@ import { cloneFurniture, LOOT_MODEL, poseFurniture } from '../furniture/loader.j
 
 const SLOT_Y = { drawer: 0.28, locker: 0.7, cabinet: 0.55, medicineCabinet: 1.32, firstAid: 1.12, toolbox: 0.28, crate: 0.28, fridge: 0.7, pantry: 0.7, linenCloset: 0.7, shrine: 0.95, chapel: 0.95, kitchen: 0.55, garage: 0.7, workshop: 0.28, bedroom: 0.28 };
 
+function lootWallDir(level, cell) {
+  const hard = SIDES.find(([dr, dc]) => level.at(cell.row + dr, cell.col + dc)?.char === '#');
+  if (hard) return hard;
+  return SIDES.find(([dr, dc]) => {
+    const adj = level.at(cell.row + dr, cell.col + dc);
+    return adj && level.blocksMovement(adj);
+  }) ?? null;
+}
+
+function preservesLocalConnectivity(level, blockedCell) {
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    const adj = level.at(blockedCell.row + dr, blockedCell.col + dc);
+    if (adj && '+/XSMFP'.includes(adj.char)) return false;
+  }
+  const open = SIDES
+    .map(([dr, dc]) => level.step(blockedCell, dr, dc))
+    .filter((c) => c && !c.phantom && !level.blocksMovement(c));
+  if (open.length <= 1) return false;
+  const start = open[0];
+  const seen = new Set([start]);
+  const queue = [[start, 0]];
+  for (const [cell, dist] of queue) {
+    if (dist >= 16) continue;
+    for (const [dr, dc] of SIDES) {
+      const next = level.step(cell, dr, dc);
+      if (!next || next === blockedCell || next.phantom || level.blocksMovement(next) || seen.has(next)) continue;
+      seen.add(next);
+      queue.push([next, dist + 1]);
+    }
+  }
+  return open.every((c) => seen.has(c));
+}
+
 export function placeLootFurniture(world) {
   const { level } = world;
   const seen = new Set();
+  let floorChanged = false;
   for (const item of world.items) {
     if (!item.onFurniture) continue;
     const cell = level.cellAt(item.x, item.z);
+    if (!cell) continue;
     const key = `${cell.row},${cell.col}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const kind = displaySurfaceFor(item.kind);
     const made = cloneFurniture(kind === 'workbench' ? 'display_workbench' : 'display_table');
     const bench = made ? made.group : (kind === 'workbench' ? buildWorkbench() : buildTable());
-    world.place(bench, cell.x, cell.y, cell.z);
-    if (!level.blocksMovement(cell)) {
-      cell.solidBoxes ??= [];
-      const hx = kind === 'workbench' ? 0.52 : 0.44;
-      const hz = kind === 'workbench' ? 0.30 : 0.25;
-      cell.solidBoxes.push([-hx, -hz, hx, hz]);
+    const hx = kind === 'workbench' ? 0.52 : 0.44;
+    const hz = kind === 'workbench' ? 0.30 : 0.25;
+    const wall = lootWallDir(level, cell);
+    if (wall) {
+      const [dr, dc] = wall;
+      const half = CELL / 2;
+      const offset = half - hz;
+      const ox = dc * offset;
+      const oz = dr * offset;
+      const yaw = dr !== 0 ? 0 : Math.PI / 2;
+      world.place(bench, cell.x + ox, cell.y, cell.z + oz, yaw);
+      for (const other of world.items) {
+        if (!other.onFurniture || other.containerIndex != null) continue;
+        if (level.cellAt(other.x, other.z) !== cell) continue;
+        other.x += ox;
+        other.z += oz;
+        if (other.object) {
+          other.object.position.x += ox;
+          other.object.position.z += oz;
+        }
+      }
+      if (!level.blocksMovement(cell)) {
+        cell.solidBoxes ??= [];
+        const depth = 2 * hz;
+        const box = dr < 0 ? [-hx, -half, hx, -half + depth]
+          : dr > 0 ? [-hx, half - depth, hx, half]
+          : dc < 0 ? [-half, -hx, -half + depth, hx]
+          : [half - depth, -hx, half, hx];
+        cell.solidBoxes.push(box);
+      }
+    } else {
+      world.place(bench, cell.x, cell.y, cell.z);
+      if (!level.blocksMovement(cell) && preservesLocalConnectivity(level, cell)) {
+        cell.furnitureSolid = true;
+        cell.box = [-hx, -hz, hx, hz];
+        floorChanged = true;
+      }
     }
   }
+  if (floorChanged) level.refreshFloor();
 }
 
 export function placeContainers(world) {
