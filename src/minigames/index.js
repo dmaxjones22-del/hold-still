@@ -3,6 +3,7 @@ import { fromFloor } from '../maps/gen/floors.js';
 import { GAMES } from './games.js';
 import { chimePrompt, presentChimes } from './chimes.js';
 import { buildCrankGate, buildDigitDecal, poseObjectives, setBrazierLit, setObjectiveLevel } from './objectiveProps.js';
+import { snapObjectiveProps } from './placement.js';
 
 export { GAMES };
 
@@ -187,6 +188,7 @@ export class FloorGates {
       }
       if (id === 'crankLift') buildCrankGate(this, run);
     }
+    snapObjectiveProps(this);
     this.applyShut();
     this.bind();
   }
@@ -212,7 +214,9 @@ export class FloorGates {
         add(run, { kind: 'minigame', role: 'source', run, x: run.state.source.x, z: run.state.source.z, reach: 2.2 });
         run.state.braziers.forEach((b, slot) => add(run, { kind: 'minigame', role: 'brazier', slot, run, x: b.x, z: b.z, reach: 2 }));
       } else {
-        add(run, { kind: 'minigame', role: 'station', run, x: cell.x, z: cell.z, reach: 2.2 });
+        // Station props that were snapped elsewhere (a barricade moved into its doorway) are used from where they stand.
+        const at = ['barricade', 'crankLift', 'wallCode'].includes(run.id) && run.state.at ? run.state.at : cell;
+        add(run, { kind: 'minigame', role: 'station', run, x: at.x, z: at.z, reach: 2.2 });
       }
       if (run.id === 'chimes') {
         run.state.bells.forEach((bell, slot) => add(run, { kind: 'minigame', role: 'bell', slot, run, x: bell.x, z: bell.z, reach: 2 }));

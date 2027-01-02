@@ -119,7 +119,7 @@ export function buildObjectiveProp(kind, x, y, z, opts = {}) {
     const i = opts.index ?? 0;
     const made = place(group, PLANK_IDS[i % PLANK_IDS.length]);
     if (made) {
-      made.group.position.y = 1.1;
+      made.group.position.y = 0.1; // lowest board sits just off the floor
       // Face the boards out of the doorway they close, toward the station side.
       const side = wallSide(currentLevel, x, z, opts.prefer);
       if (opts.yaw != null) made.group.rotation.y = opts.yaw;
