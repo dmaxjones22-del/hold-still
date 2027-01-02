@@ -305,7 +305,10 @@ export class Objectives {
   /** Host or solo: where someone is holding [E] on this thing, or null. */
   holderOf(thing, keys) {
     const { game } = this;
-    if (this.heldTarget(keys) === thing) return game.player;
+    const held = this.heldTarget(keys);
+    if (held === thing) return game.player;
+    // Station pieces are rebuilt on every lookup, so match them by their stable index.
+    if (held?.kind === 'minigame' && game.gates?.samePiece(held, thing)) return game.player;
     return game.coop?.active ? game.coop.holderOf(thing) : null;
   }
 
@@ -317,6 +320,7 @@ export class Objectives {
     if (target?.holdable && !target.taken) return target;
     if (target && (target.kind === 'collectorNest' || target.kind === 'puppetPerch')) return target;
     if (target?.kind === 'locker' && target.locker?.locked) return target;
+    if (this.game.gates?.holding(target)) return target;
     return null;
   }
 

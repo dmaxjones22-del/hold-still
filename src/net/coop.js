@@ -1145,6 +1145,7 @@ export class CoopSession {
     }
     if (what === 'generator') return { kind: 'generator', x: world.generator.x, z: world.generator.z, reach: 2.5 };
     if (what === 'illusion') return this.game.allInteractables().find((thing) => thing.kind === what && thing.index === index) ?? null;
+    if (what === 'minigame') return this.game.gates?.findPiece(index) ?? null;
     return objectives.interactables().find((thing) => thing.kind === what && (thing.index ?? 0) === index) ?? null;
   }
 
@@ -1192,6 +1193,11 @@ export class CoopSession {
     else if (target.kind === 'illusion') target.threat.grabFake(target.index, remote);
     else if (target.kind === 'tenantKeys' && target.threat?.takeKeys()) game.hud.say('Keys. Find the marked door.', 3);
     else if (target.kind === 'tenantDoor' && target.threat?.useKeysOnPrison()) game.hud.say('Locked in. The latches open.', 3.5);
+    else if (target.kind === 'minigame') {
+      // Hold stations (crank, barricade) advance from the guest's held pose instead.
+      if (game.gates.holding(target)) return;
+      game.gates.interact(target, { x: at.x, z: at.z, id: remote.id });
+    }
     else game.objectives.interact(target, { x: at.x, z: at.z, id: remote.id });
   }
 
