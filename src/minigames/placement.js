@@ -143,13 +143,15 @@ function moveGroup(gates, group, x, y, z) {
 
 function mountWallProp(gates, group, spot) {
   const model = group.userData.decal ?? group.children[0];
-  moveGroup(gates, group, spot.px, spot.floor.y ?? 0, spot.pz);
+  // The group (and so the interaction point) stays in the walkable cell in front of the face; the model sits on the face.
+  const gx = spot.floor.x + (spot.px - spot.nx * spot.face.dist - spot.floor.x);
+  const gz = spot.floor.z + (spot.pz - spot.nz * spot.face.dist - spot.floor.z);
+  moveGroup(gates, group, gx, spot.floor.y ?? 0, gz);
   if (!model) return;
-  const isDecal = model === group.userData.decal;
   model.rotation.y = spot.side.yaw;
-  const back = isDecal ? GAP : GAP;
-  model.position.x = spot.nx * back;
-  model.position.z = spot.nz * back;
+  model.position.x = spot.px - gx + spot.nx * GAP;
+  model.position.z = spot.pz - gz + spot.nz * GAP;
+  spot.gx = gx; spot.gz = gz;
   group.userData.wallSide = spot.side;
   group.userData.mounted = { face: spot.wall.char, width: spot.face.width, dist: spot.face.dist };
 }
@@ -254,8 +256,8 @@ export function snapObjectiveProps(gates) {
         if (!best) { group.userData.unmounted = true; continue; }
         mountWallProp(gates, group, best);
         claimed.push(best.rect);
-        spot.x = best.px; spot.z = best.pz; spot.y = best.floor.y ?? 0;
-        group.userData.anchor = { x: best.px, z: best.pz };
+        spot.x = best.gx; spot.z = best.gz; spot.y = best.floor.y ?? 0;
+        group.userData.anchor = { x: best.gx, z: best.gz };
       } else if (FLOOR_PROPS[kind]) {
         const [best] = floorCandidates(level, spot.x, spot.z, FLOOR_PROPS[kind].half, claimed);
         if (!best) continue;
