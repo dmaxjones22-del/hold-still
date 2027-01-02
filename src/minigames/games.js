@@ -1,5 +1,6 @@
 // The eight floor-gate mini games. Each one keeps its own state and can be solved from tests without a renderer.
 import * as THREE from 'three';
+import { startChimeDemo, strikeBell, updateChimes } from './chimes.js';
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
 
@@ -200,24 +201,29 @@ export const GAMES = {
         const at = cellPoint(ctx.level, ctx.map, spot);
         const mesh = prop('bell', 0xb08a3a, at.x, at.y, at.z);
         ctx.gates.place(mesh);
-        return { ...at, i, mesh };
+        return { ...at, i, mesh, ringing: false, ringSeq: 0 };
       });
       const order = bells.map((_, i) => i);
       for (let i = order.length - 1; i > 0; i--) {
         const j = Math.floor(rand() * (i + 1));
         [order[i], order[j]] = [order[j], order[i]];
       }
-      return { id: 'chimes', bells, order: order.slice(0, Math.min(5, order.length)), step: 0, props: bells.map((b) => b.mesh) };
+      return { id: 'chimes', bells, order: order.slice(0, Math.min(5, order.length)), step: 0, demo: { playing: false, play: 0, shown: [] }, ringSeq: 0, ringLog: [], props: bells.map((b) => b.mesh) };
     },
     prompt(state) {
       return `[E] Ring the bells in order ${state.step}/${state.order.length}`;
     },
+    update: updateChimes,
     ring(state, index, ctx) {
+      if (state.demo?.playing) return false;
+      if (!state.bells[index]) return false;
+      strikeBell(state, index, ctx);
       if (state.order[state.step] !== index) {
         state.step = 0;
         const bell = state.bells[index];
         ctx.game?.makeNoise(bell.x, bell.z, 28);
         ctx.game?.hud?.say('Wrong bell. The tune starts again.', 2);
+        startChimeDemo(state, 0.8);
         return false;
       }
       state.step += 1;

@@ -976,6 +976,7 @@ export class CoopSession {
   interceptInteract(target) {
     if (!this.active || this.isHost || this.out) return false;
     if (!target || target.kind === 'exit') return false;
+    if (target.kind === 'minigame' && target.run?.id === 'chimes' && target.run.state.demo?.playing) return true;
     const { world, level } = this.game;
     const item = world.items.indexOf(target);
     if (item >= 0) this._request('interact', { what: 'item', index: item });
