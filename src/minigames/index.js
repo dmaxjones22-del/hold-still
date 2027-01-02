@@ -188,8 +188,8 @@ export class FloorGates {
       }
       if (id === 'crankLift') buildCrankGate(this, run);
     }
-    snapObjectiveProps(this);
     this.applyShut();
+    snapObjectiveProps(this);
     this.bind();
   }
 
@@ -359,14 +359,17 @@ export class FloorGates {
   }
 }
 
-function slim(state) {
+function slim(state, seen = new WeakSet()) {
+  if (!state || typeof state !== 'object') return state;
+  if (seen.has(state)) return undefined;
+  seen.add(state);
   const out = {};
   for (const [key, value] of Object.entries(state)) {
     if (key === 'props' || key === 'mesh' || value?.isObject3D) continue;
     // Bell animation is derived locally on each peer from the shared ring counter.
     if (key === 'rungAt' || key === 'ringing') continue;
-    if (Array.isArray(value)) out[key] = value.map((item) => (item && typeof item === 'object' ? slim(item) : item));
-    else if (value && typeof value === 'object') out[key] = slim(value);
+    if (Array.isArray(value)) out[key] = value.map((item) => (item && typeof item === 'object' ? slim(item, seen) : item));
+    else if (value && typeof value === 'object') out[key] = slim(value, seen);
     else out[key] = value;
   }
   return out;

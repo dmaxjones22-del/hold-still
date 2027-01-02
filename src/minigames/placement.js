@@ -91,10 +91,33 @@ function wallFace(level, floor, wall, dr, dc) {
 }
 
 /** Candidate wall mounts around an anchor, nearest first, deterministic. */
+function reachableOnStorey(level, origin, storey) {
+  const seen = new Set();
+  if (!origin) return seen;
+  const start = level.blocksMovement(origin)
+    ? SIDES.map((s) => level.step(origin, s.dr, s.dc)).find((c) => c && !level.blocksMovement(c) && storeyOf(level, c.x) === storey)
+    : origin;
+  if (!start) return seen;
+  seen.add(start);
+  const queue = [start];
+  for (const cell of queue) {
+    for (const s of SIDES) {
+      const next = level.step(cell, s.dr, s.dc);
+      if (!next || next.phantom || seen.has(next)) continue;
+      if (storeyOf(level, next.x) !== storey) continue;
+      if (level.blocksMovement(next)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  return seen;
+}
+
 function wallCandidates(level, ax, az, spec, claimed) {
   const origin = level.cellAt(ax, az);
   if (!origin) return [];
   const storey = storeyOf(level, ax);
+  const reached = reachableOnStorey(level, origin, storey);
   const out = [];
   for (const floor of level.cells) {
     if (!walkable(level, floor) || storeyOf(level, floor.x) !== storey) continue;
@@ -125,10 +148,10 @@ function wallCandidates(level, ax, az, spec, claimed) {
       if (hitsObstacle(level, shrunk)) continue;
       if (claimed.some((c) => overlaps(c, rect, -0.08))) continue;
       const d = Math.hypot(px - ax, pz - az);
-      out.push({ floor, side, face, px, pz, nx, nz, rect, d, k, wall });
+      out.push({ floor, side, face, px, pz, nx, nz, rect, d, k, wall, reach: !reached.size || reached.has(floor) ? 0 : 1 });
     }
   }
-  out.sort((a, b) => a.d - b.d || a.floor.row - b.floor.row || a.floor.col - b.floor.col || a.k - b.k);
+  out.sort((a, b) => a.reach - b.reach || a.d - b.d || a.floor.row - b.floor.row || a.floor.col - b.floor.col || a.k - b.k);
   return out;
 }
 
@@ -148,11 +171,11 @@ function mountWallProp(gates, group, spot) {
   const gx = spot.floor.x + (spot.px - spot.nx * spot.face.dist - spot.floor.x);
   const gz = spot.floor.z + (spot.pz - spot.nz * spot.face.dist - spot.floor.z);
   moveGroup(gates, group, gx, spot.floor.y ?? 0, gz);
+  spot.gx = gx; spot.gz = gz;
   if (!model) return;
   model.rotation.y = spot.side.yaw;
   model.position.x = spot.px - gx + spot.nx * GAP;
   model.position.z = spot.pz - gz + spot.nz * GAP;
-  spot.gx = gx; spot.gz = gz;
   group.userData.wallSide = spot.side;
   group.userData.mounted = { face: spot.wall.char, width: spot.face.width, dist: spot.face.dist };
 }
@@ -170,15 +193,16 @@ function floorCandidates(level, ax, az, half, claimed, reach = 6) {
   const origin = level.cellAt(ax, az);
   if (!origin) return [];
   const storey = storeyOf(level, ax);
+  const reached = reachableOnStorey(level, origin, storey);
   const span = Math.ceil(reach / CELL) + 1;
   const out = [];
   for (let dr = -span; dr <= span; dr++) for (let dc = -span; dc <= span; dc++) {
     const cell = level.at(origin.row + dr, origin.col + dc);
     if (!cell || storeyOf(level, cell.x) !== storey) continue;
     if (!floorSpotFree(level, cell, half, claimed)) continue;
-    out.push({ cell, d: Math.hypot(cell.x - ax, cell.z - az) });
+    out.push({ cell, d: Math.hypot(cell.x - ax, cell.z - az), reach: !reached.size || reached.has(cell) ? 0 : 1 });
   }
-  out.sort((a, b) => a.d - b.d || a.cell.row - b.cell.row || a.cell.col - b.cell.col);
+  out.sort((a, b) => a.reach - b.reach || a.d - b.d || a.cell.row - b.cell.row || a.cell.col - b.cell.col);
   return out;
 }
 
@@ -229,7 +253,7 @@ export function snapObjectiveProps(gates) {
           if (model) model.rotation.y = yaw;
         });
         s.at = { ...s.at, x: door.x, z: door.z, y: door.y ?? 0, row: door.row, col: door.col };
-        s.doorway = door;
+        s.doorway = { row: door.row, col: door.col, x: door.x, z: door.z };
       }
       continue;
     }
