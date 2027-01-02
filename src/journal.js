@@ -11,6 +11,7 @@ const TELL_LINES = {
   twins: 'Two sets of breath: one still, one circling.',
   moth: 'Nearby lights buzz and flicker; dust motes thicken in the beam.',
   lullaby: 'A far music-box tinkle, separate from the wound box on the floor.',
+  anesthetist: 'Hissing vents, then a green haze that fills the rooms they feed.',
   taxidermist: 'Sawdust sift and a soft needle tick of stuffing settling.',
   grinner: 'A peripheral enamel glint on the screen edge and a thin teeth squeak.',
   wraith: 'A thin draught with nowhere to come from, and a held note underneath it.',
@@ -43,9 +44,11 @@ const TELL_LINES = {
   warden: 'A bolt slides. Somewhere a room goes dark.',
   kappa: 'Water slopping in a shallow dish, then a frog-wet hop.',
   hunger: 'Wet stomach gurgle and viscous drips from the growth.',
+  patientzero: 'Wet chewing and a dragging foot. Flies get louder around the body it is heading for.',
 };
 
 export const JOURNAL_MONSTERS = [
+  { id: 'patientzero', name: 'Patient Zero', blurb: 'Slow, and it sees movement. Crouch in the dark and hold still. Salt, a flare, an old sheet, or hold E to stop a body rising.' },
   { id: 'hollow', name: 'The Hollow', blurb: 'Blind, and it hears further than anything. Hold still. The squeal only calls it. Use sound grenades, music boxes and bottles.' },
   { id: 'still', name: 'The Still One', blurb: 'It only moves when you aren’t looking. Keep your light on it. Flares freeze it; a hand mirror lets you watch while walking away.' },
   { id: 'crawler', name: 'The Crawler', blurb: 'It travels through the vents and walls. Place a snare at a vent exit to hold it.' },
@@ -53,6 +56,7 @@ export const JOURNAL_MONSTERS = [
   { id: 'twins', name: 'The Twins', blurb: 'Watcher and Hunter. Keep eyes on the Watcher. Mirror or stun it to blind the link.' },
   { id: 'moth', name: 'The Moth', blurb: 'Drawn to light. Kill your beam, or throw a flare as a decoy or place a work lamp as bait.' },
   { id: 'lullaby', name: 'The Lullaby', blurb: 'A music box keeps it calm. Wind the main box, or set down a spare for about 18 seconds.' },
+  { id: 'anesthetist', name: 'The Anesthetist', blurb: 'Floods connected rooms with sleeping gas. Leave the haze. An Old Sheet or Smelling Salts only help if you brought them or found them.' },
   { id: 'taxidermist', name: 'The Taxidermist', blurb: 'Posed figures; one moves only in the flicker. A work lamp steadies the lights so it cannot move.' },
   { id: 'grinner', name: 'The Grinner', blurb: 'It only appears in the corner of your eye. Look straight at it to push it back — every blink lets it jump closer.' },
   { id: 'wraith', name: 'The Wraith', blurb: 'Deaf, blind, and walls don’t stop it. It feels souls nearby, draws itself up, then flies. Pour salt, step aside late, or light a soul candle.' },
@@ -97,6 +101,10 @@ const DEATH_LINES = {
   twins: { hunt: 'The Hunter is blind until the Watcher sees you. Keep eyes on the Watcher.' },
   moth: { dive: 'It dove on your light. Kill the beam, or throw a flare as a decoy.' },
   lullaby: { chase: 'The music died and it hunted. Keep a box wound.' },
+  anesthetist: {
+    chase: 'It caught you in the ward. Leave rooms filled with gas.',
+    sleep: 'You fell asleep and snored. It went straight to you. Smelling Salts wake a sleeper.',
+  },
   taxidermist: { mounted: 'It moved in the flicker. A work lamp steadies the lights.' },
   grinner: { grin: 'It closed in from the corner of your eye. Look straight at it.' },
   wraith: { claim: 'It felt you nearby, drew itself up, then flew. Salt, a late sidestep, or a soul candle.' },
@@ -109,6 +117,11 @@ const DEATH_LINES = {
   wendigo: { drop: 'It dropped from a perch. Do not stand underneath.' },
   understudy: { ambush: 'It learned your route and waited. Change paths each round.' },
   gashadokuro: { grab: 'It reached in through a window or roof. Listen for the teeth, and stay indoors away from openings.' },
+  patientzero: {
+    chase: 'It caught you. Crouch in the dark and hold still.',
+    moved: 'You moved, and it saw you. Crouch in the dark and freeze.',
+    zombie: 'A raised body took you. Salt, burn, cover, or weigh a body down before it rises.',
+  },
 };
 
 function emptyEntry() {
@@ -146,7 +159,7 @@ export function cleanJournal(raw) {
       tells: src.tell === true || (Array.isArray(src.tells) && src.tells.includes('tell')) || src.tells === true
         ? ['tell']
         : cleanIdList(src.tells, new Set(['tell']), 4),
-      deaths: cleanIdList(src.deaths, deathsAllowed.size ? deathsAllowed : new Set(['chase', 'moved', 'drop', 'dive', 'grabbed', 'hunt', 'found', 'locker', 'dark', 'claim', 'grin', 'mounted', 'awake', 'sink', 'touch', 'ambush', 'still']), 12),
+      deaths: cleanIdList(src.deaths, deathsAllowed.size ? deathsAllowed : new Set(['chase', 'moved', 'drop', 'dive', 'grabbed', 'hunt', 'found', 'locker', 'dark', 'claim', 'grin', 'mounted', 'awake', 'sink', 'touch', 'ambush', 'still', 'sleep']), 12),
     };
     if (journal[id].tells.length || journal[id].deaths.length) journal[id].met = true;
   }

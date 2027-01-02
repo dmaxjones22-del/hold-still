@@ -41,6 +41,15 @@ describe('monster journal', () => {
     assert.equal(progress.met, 1);
   });
 
+  it('keeps Anesthetist sleep deaths and strips unknown reasons', () => {
+    const clean = cleanJournal({ anesthetist: { met: true, deaths: ['sleep', 'chase', 'hack'] } });
+    assert.deepEqual(clean.anesthetist.deaths, ['sleep', 'chase']);
+    const unlocked = unlockJournal(emptyJournal(), { monsterId: 'anesthetist', tell: true, death: 'sleep' });
+    const page = renderJournalLines('anesthetist', unlocked.anesthetist);
+    assert.ok(page.lines.some((line) => /Tell: /.test(line) && /haze/i.test(line)));
+    assert.ok(page.lines.some((line) => /snor/i.test(line)));
+  });
+
   it('strips unknown journal keys', () => {
     const clean = cleanJournal({ nope: { met: true }, hollow: { met: true, deaths: ['chase', 'hack'] } });
     assert.equal(clean.nope, undefined);

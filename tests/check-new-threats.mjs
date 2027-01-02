@@ -387,15 +387,18 @@ check('sleeper: light in its face and items used beside it wake it; then it is f
   assert.ok(caught.length, 'it gets there');
 });
 
-check('rot: spreads in waves, never over the start, and never the whole building', () => {
-  const { monster, level, step } = setup('rot');
+check('rot: spreads in waves, never over the start, and keeps growing past the old cap', () => {
+  const { monster, level, player, step } = setup('rot');
   const first = monster.cells.size;
   step(60);
   assert.ok(monster.cells.size > first + 5, `${monster.cells.size}`);
-  monster.anger = 1;
-  step(900);
-  assert.ok(monster.cells.size <= Math.floor(level.floor.length * 0.45));
   const [start] = level.find('S');
+  assert.ok([...monster.cells.keys()].every((cell) => between(cell, start) >= 5));
+  monster.anger = 1;
+  const oldCap = Math.max(900, Math.floor(level.floor.length * 0.45));
+  for (let i = 0; i < 800 && monster.cells.size <= oldCap; i++) monster.spread([player]);
+  assert.ok(monster.cells.size > 900, `grew to ${monster.cells.size}`);
+  assert.ok(monster.cells.size > Math.floor(level.floor.length * 0.45), `grew to ${monster.cells.size} of ${level.floor.length}`);
   assert.ok([...monster.cells.keys()].every((cell) => between(cell, start) >= 5));
 });
 
@@ -678,16 +681,31 @@ check('co-op: nothing a host sends as extra state gets through unchecked', () =>
   assert.ok(!('evil' in monster.net));
 });
 
-const { MOST_CELLS } = await import('../src/monsters/rot.js');
-check('co-op: the Rot at its largest on the largest map still fits', () => {
+check('co-op: the Rot covering the largest map still fits and round-trips', () => {
+  let largest = null;
   for (const map of Object.values(MAPS)) {
     const { monster, level } = setup('rot', { map });
     monster.cells.clear();
-    for (const cell of level.floor.slice(-Math.min(MOST_CELLS, Math.floor(level.floor.length * 0.45)))) monster.cells.set(cell, { age: 1 });
+    for (const cell of level.floor) monster.cells.set(cell, 1);
     const sent = JSON.parse(JSON.stringify({ monster: writeThreatBody(monster, level) }));
-    assert.ok(JSON.stringify(sent).length < 5000, `${map.id}: ${JSON.stringify(sent).length}`);
-    assert.equal(readSnapshot(sent).monster.net.cells.length, monster.cells.size, map.id);
+    const bytes = JSON.stringify(sent).length;
+    assert.ok(bytes < 12000, `${map.id}: ${bytes} bytes`);
+    const body = readSnapshot(sent).monster;
+    assert.equal(typeof body.net.bits, 'string', map.id);
+    const guest = setup('rot', { map }).monster;
+    guest.applyNet(body.net);
+    assert.equal(guest.cells.size, monster.cells.size, map.id);
+    if (!largest || level.floor.length > largest.floor) largest = { id: map.id, floor: level.floor.length, bytes, monster, level };
   }
+  const frames = 90;
+  const t0 = performance.now();
+  for (let i = 0; i < frames; i++) largest.monster.update(1 / 30, { x: largest.monster.x, z: largest.monster.z, infection: 0, locker: null }, []);
+  const frameMs = (performance.now() - t0) / frames;
+  const s0 = performance.now();
+  for (let i = 0; i < 30; i++) readSnapshot(JSON.parse(JSON.stringify({ monster: writeThreatBody(largest.monster, largest.level) })));
+  const snapMs = (performance.now() - s0) / 30;
+  assert.ok(frameMs < 8, `${largest.id} frame ${frameMs.toFixed(2)} ms`);
+  assert.ok(snapMs < 8, `${largest.id} snapshot ${snapMs.toFixed(2)} ms`);
 });
 
 // ---------------------------------------------------------------- perks and charms
@@ -723,7 +741,7 @@ check('perks: Cold Blooded makes warmth help less, and Faint Soul burns candles 
   assert.equal(game.activeItems.active.length, 0, 'a 50 s candle is out after 25 s');
 });
 
-check('loot: whatever gets rid of a Stray that is about can always be found, and nothing is lost for it', () => {
+check('loot: Stray counters are not guaranteed into free containers', () => {
   const slot = (kind) => ({ kind, pendingSearch: !!kind, taken: true, object: new THREE.Group(), x: 0, y: 0, z: 0 });
   const world = {
     group: new THREE.Group(), place() {}, setTaken(item, taken) { item.taken = taken; },
@@ -736,7 +754,9 @@ check('loot: whatever gets rid of a Stray that is about can always be found, and
   };
   stockStrayCounters(world, ['caller', 'reflection', 'illusioner']);
   const found = world.containers.filter((box) => !box.disabled).flatMap((box) => box.slots).filter((item) => item.pendingSearch && item.taken).map((item) => item.kind);
-  assert.deepEqual(found.sort(), ['salt', 'sheet', 'walkietalkie']);
+  assert.deepEqual(found.sort(), ['bottle', 'salt']);
+  assert.ok(!found.includes('walkietalkie'));
+  assert.ok(!found.includes('sheet'));
 });
 
 console.log('All new-threat checks passed.');

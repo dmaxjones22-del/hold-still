@@ -93,6 +93,15 @@ export class Reflection extends PartyWalker {
     this.afterStun = 'return';
   }
 
+  applyWildcardScale(scale) {
+    const reduced = (scale?.speed ?? 1) < 0.99;
+    this._chaseSpeed = reduced ? 3.1 : CHASE_SPEED;
+    this._chaseSeconds = reduced ? [7, 10] : CHASE_SECONDS;
+  }
+
+  chaseSpeed() { return this._chaseSpeed ?? CHASE_SPEED; }
+  chaseSeconds() { return this._chaseSeconds ?? CHASE_SECONDS; }
+
   /** Behind the glass there is nothing to hit or trap. */
   get bodiless() {
     return this.state === 'lurk';
@@ -128,7 +137,7 @@ export class Reflection extends PartyWalker {
       case 'step-out':
         this.turnTowards(this.prey, dt * 6);
         if (this.stateTime > STEP_OUT) {
-          this.chaseFor = rand(...CHASE_SECONDS);
+          this.chaseFor = rand(...this.chaseSeconds());
           this.enter('chase');
         }
         break;
@@ -181,7 +190,7 @@ export class Reflection extends PartyWalker {
       this.goBack();
       return;
     }
-    this.walkTo(prey, CHASE_SPEED, dt, GRAB * 0.7);
+    this.walkTo(prey, this.chaseSpeed(), dt, GRAB * 0.7);
   }
 
   goBack() {

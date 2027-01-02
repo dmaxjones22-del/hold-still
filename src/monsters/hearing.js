@@ -12,11 +12,13 @@ export const HEARING = {
   // Blind sound-hunters — farthest ears.
   watcher: { mul: 1.0, note: 'Retired baseline hearing; hunts by sound first, with poor sight up close.' },
   hollow: { mul: 1.55, note: 'Base sound-hunter. Hears further than anything; pierces thin barriers (occlusion PIERCE 1.55).' },
+  patientzero: { mul: 0.32, note: 'Hears only loud sounds: sprinting and breaking glass.' },
   // Sound-aware movers.
   crawler: { mul: 0.7, note: 'Hears vents and loud lures; ignores quiet steps far away.' },
   mimic: { mul: 0.55, note: 'Listens enough to learn habits; not a pure sound-hunter.' },
   tally: { mul: 0.45, breath: 1, note: 'Breath over footsteps; still notices a nearby smash.' },
   lullaby: { mul: 0.5, note: 'Drawn to music; dull to other noise while calm.' },
+  anesthetist: { mul: 0.85, note: 'Hears walking at 8 m, sprinting at 20 m, and snoring across the ward.' },
   collector: { mul: 0.5, note: 'Notices loud thefts and smashed glass nearby.' },
   tenant: { mul: 0.4, note: 'Keys and doors; short ears for footfalls.' },
   // Sight / presence based — short range only.
@@ -67,6 +69,12 @@ export function hearingRange(kind, loudness, sound = null) {
   const ears = hearingOf(kind);
   const mul = (sound === 'breath' ? ears.breath : null) ?? ears.mul;
   if (mul <= 0 || !(loudness > 0)) return 0;
+  // Walk noise is 15 and sprint noise is 35, so one multiplier cannot hit both 8 m and 20 m.
+  if (kind === 'anesthetist' && sound !== 'breath') {
+    if (loudness >= 41) return loudness * mul;
+    if (loudness >= 30) return 20;
+    if (loudness >= 12) return 8;
+  }
   return loudness * mul;
 }
 

@@ -63,6 +63,15 @@ export class Illusioner extends PartyWalker {
     this.afterStun = 'wander';
   }
 
+  applyWildcardScale(scale) {
+    const reduced = (scale?.speed ?? 1) < 0.99;
+    this._stalkSpeed = reduced ? 2.6 : STALK_SPEED;
+    this._grab = reduced ? 1.3 : GRAB;
+  }
+
+  stalkSpeed() { return this._stalkSpeed ?? STALK_SPEED; }
+  grabRange() { return this._grab ?? GRAB; }
+
   update(dt, player, survivors) {
     const party = this.living(player, survivors);
     if (this.state === 'haze') {
@@ -175,7 +184,7 @@ export class Illusioner extends PartyWalker {
     }
     if (fooled && !fooled.locker) {
       this.go('stalk');
-      this.walkTo(fooled, STALK_SPEED, dt, 1.2);
+      this.walkTo(fooled, this.stalkSpeed(), dt, 1.2);
       return;
     }
     this.go('wander');
@@ -195,7 +204,7 @@ export class Illusioner extends PartyWalker {
     this.prey = null;
     this.fooledFor = 0;
     this.enter('rest');
-    if (this.canGrab(prey, GRAB)) this.catchOne(prey, 'fooled');
+    if (this.canGrab(prey, this.grabRange())) this.catchOne(prey, 'fooled');
   }
 
   // ---------------------------------------------------------------- how it is beaten

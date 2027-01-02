@@ -133,13 +133,6 @@ export class Collector extends Walker {
     this.stateTime += dt;
     this.speed = 0;
 
-    if (this.state === 'snatch' && this.distanceTo(focus) < CATCH_DISTANCE && this.stash.length === 0) {
-      // Empty-handed and cornered, it still lashes out.
-      if (focus.id != null && this.onCatchRemote) this.onCatchRemote(focus.id, 'snatch');
-      else this.onCatch('snatch');
-      return;
-    }
-
     this.checkBait(survivors);
 
     switch (this.state) {
@@ -200,7 +193,7 @@ export class Collector extends Walker {
       this.enter('prowl');
       return;
     }
-    if (this.distanceTo(prey) > 0.7) {
+    if (this.distanceTo(prey) > CATCH_DISTANCE) {
       this.walkTo(prey, SPEED.snatch * (this._speedMul ?? 1), dt, 0.5);
       return;
     }
@@ -209,9 +202,35 @@ export class Collector extends Walker {
       this.stash.push(stolen);
       cry(this, 'collectorClick', 1.2);
       this.enter('bait');
-    } else {
-      this.enter('retreat');
+      return;
     }
+    const cornered = Boolean(prey.locker || prey.isStill);
+    if (!cornered) {
+      this.enter('retreat');
+      return;
+    }
+    // Chapter 5 introduction: empty pockets get a shove, not a kill.
+    if ((this.game?.campaignChapter ?? 0) === 5) {
+      this.shove(prey);
+      this.enter('retreat');
+      return;
+    }
+    if (prey.id != null && this.onCatchRemote) this.onCatchRemote(prey.id, 'snatch');
+    else this.onCatch('snatch');
+  }
+
+  shove(player) {
+    const dx = player.x - this.x;
+    const dz = player.z - this.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const next = { x: player.x + (dx / len) * 1.4, z: player.z + (dz / len) * 1.4 };
+    if (!this.level.blocksMovement(this.level.cellAt(next.x, next.z))) {
+      player.x = next.x;
+      player.z = next.z;
+    }
+    player.heldFor = Math.max(player.heldFor ?? 0, 0.45);
+    this.game?.hud?.say?.('It shoves you and finds nothing worth taking.', 2.4);
+    cry(this, 'collectorClick', 1.1);
   }
 
   stealFrom(player) {

@@ -10,7 +10,7 @@ import { Walker, between, isWatched, pick, rand } from './common.js';
 import { Sounds, cry } from './sounds.js';
 
 const SPEED = { roam: 1.55, flee: 3.4, stalk: 2.6 };
-const RESET_RANGE = 2.2;
+const RESET_RANGE = 1.2;
 const UNDO_WAIT = [8, 14];
 const RESET_SECONDS = 1.6;
 const STUN_SECONDS = 4.5;
@@ -40,11 +40,17 @@ export class Hostess extends Walker {
     this.catches = 0;
     this.banishProgress = 0;
     this.banished = false;
+    this.resetOffence = 0;
     this.enter('roam');
   }
 
   applyWildcardScale(scale) {
     this._undoRate = scale?.undoRate ?? 1;
+    this._speedMul = (scale?.speed ?? 1) >= 0.99 ? 1 : 0.75;
+  }
+
+  speedOf(kind) {
+    return SPEED[kind] * (this._speedMul ?? 1);
   }
 
   /** Flashlight on her while she is mid-reset — flinch, and the third catch banishes her. */
@@ -106,10 +112,17 @@ export class Hostess extends Walker {
       const beamer = survivors.find((s) => s.flashlightOn && s.camera && isWatched(s.camera, this.level, this, { slack: 0.08, range: 14 }));
       if (beamer) {
         this.catchReset(beamer);
-        if (this.banished) return;
+        // Interrupting the reset already starts her fleeing; do not kill the beamer on the same frame.
+        return;
       }
       const witness = survivors.find((s) => !s.locker && this.distanceTo(s) < RESET_RANGE);
       if (witness) {
+        if (this.resetOffence < 1) {
+          this.resetOffence += 1;
+          this.stagger(witness);
+          this.enter('flee');
+          return;
+        }
         if (witness.id != null && this.onCatchRemote) this.onCatchRemote(witness.id, 'caught');
         else this.onCatch('caught');
         return;
@@ -137,7 +150,7 @@ export class Hostess extends Walker {
       }
     } else if (seen) this.undoIn = Math.max(this.undoIn, 2);
 
-    if (!this.goal || this.walkTo(this.goal, SPEED.roam, dt)) this.goal = this.wanderSpot(player, this.alive < OPENING_SECONDS);
+    if (!this.goal || this.walkTo(this.goal, this.speedOf('roam'), dt)) this.goal = this.wanderSpot(player, this.alive < OPENING_SECONDS);
     if (seen && this.distanceTo(player) < 6) this.enter('flee');
   }
 
@@ -155,13 +168,13 @@ export class Hostess extends Walker {
   }
 
   flee(dt, player, seen) {
-    if (!this.goal || this.walkTo(this.goal, SPEED.flee, dt)) this.goal = this.wanderSpot(player, true);
+    if (!this.goal || this.walkTo(this.goal, this.speedOf('flee'), dt)) this.goal = this.wanderSpot(player, true);
     if (!seen && this.stateTime > 2.5) this.enter('roam');
     if (seen && this.stateTime > 5) this.enter('stalk');
   }
 
   stalk(dt, player, seen) {
-    this.walkTo(player, SPEED.stalk, dt, 1.4);
+    this.walkTo(player, this.speedOf('stalk'), dt, 1.4);
     if (!seen && this.stateTime > 3) this.enter('roam');
   }
 
@@ -244,6 +257,23 @@ export class Hostess extends Walker {
       return true;
     }
     return false;
+  }
+
+  stagger(player) {
+    player.heldFor = Math.max(player.heldFor ?? 0, 0.7);
+    const slots = player.inventory?.slots;
+    if (slots) {
+      const index = slots.findIndex((kind) => kind && kind !== 'flashlight');
+      if (index >= 0) {
+        if (typeof this.game?._dropFrom === 'function') this.game._dropFrom(player, player.inventory, index);
+        else {
+          slots[index] = null;
+          if (player.inventory.charges) player.inventory.charges[index] = null;
+        }
+      }
+    }
+    this.game?.hud?.say?.('She knocks you back and something hits the floor.', 2.5);
+    cry(this, 'hostessHum', 1.1);
   }
 
   markUndo(place) {

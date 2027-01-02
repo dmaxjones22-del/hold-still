@@ -112,6 +112,26 @@ export const MAIN_FAMILIES = [
     counterId: 'handwarmer',
     icon: 'breath',
   },
+  {
+    id: 'infected',
+    name: 'The Infected',
+    role: 'main',
+    rule: 'Hold still in the dark. Stop bodies rising.',
+    tell: 'Wet chewing and a dragging foot. Flies get louder around the body it is heading for.',
+    counter: 'Salt',
+    counterId: 'salt',
+    icon: 'salt',
+  },
+  {
+    id: 'afflictions',
+    name: 'Afflictions',
+    role: 'main',
+    rule: 'Do not stay in what it leaves behind.',
+    tell: 'Hissing vents and a green haze.',
+    counter: 'Smelling Salts',
+    counterId: 'salts',
+    icon: 'salts',
+  },
 ];
 
 export const STRAY_FAMILIES = [
@@ -224,6 +244,7 @@ const member = (family, role, extra = {}) => ({ family, role, parent: null, twis
 /** Per-monster family membership. Variants set parent and twist. */
 export const MONSTER_MEMBERS = {
   hollow: member('listeners', 'main'),
+  patientzero: member('infected', 'main'),
   crawler: member('listeners', 'main'),
   inquisitor: member('listeners', 'main'),
   sleeper: member('listeners', 'main'),
@@ -238,6 +259,7 @@ export const MONSTER_MEMBERS = {
   mimic: member('impostors', 'main'),
   wraith: member('spirits', 'main'),
   lullaby: member('rites', 'main'),
+  anesthetist: member('afflictions', 'main'),
   rot: member('spreaders', 'main'),
   mourner: member('trackers', 'main'),
   echo: member('trackers', 'main'),

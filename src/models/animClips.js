@@ -87,6 +87,11 @@ export function resolveMonsterClip(kind, threat) {
       if (st === 'wake' || st === 'alert') return { name: 'wake' };
       if (st === 'entranced') return { name: 'calmed' };
       return locomotion(threat);
+    case 'anesthetist':
+      if (st === 'release') return { name: 'Release gas' };
+      if (st === 'stalk' || st === 'hunt') return { name: 'Stalk' };
+      if (st === 'alert' || st === 'search') return { name: 'Investigate' };
+      return locomotion(threat, 'Idle', 'Patrol', 'Stalk');
     case 'taxidermist':
       if ((threat.speed ?? 0) > 0.35 || st === 'lunge' || st === 'relocate') {
         return { name: 'snap_move', speed: Math.min(2, threat.speed / 3) };

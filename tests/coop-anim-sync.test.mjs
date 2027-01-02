@@ -39,7 +39,7 @@ describe('co-op snapshot animation fields', () => {
   });
 
   it('keeps lantern lost and the other missing threat states', () => {
-    for (const state of ['lost', 'boil', 'drag', 'haze', 'wail']) {
+    for (const state of ['lost', 'boil', 'drag', 'haze', 'wail', 'release']) {
       assert.equal(readSnapshot({ monster: { state, x: 0, z: 0 } }).monster.state, state, state);
     }
   });

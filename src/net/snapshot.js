@@ -10,6 +10,7 @@ import {
   MAX_CLIP_INDEX, MAX_CLIP_TICKS, readClipState, threatClipCatalog, writeClipState,
 } from './animSync.js';
 import { readRecap, readRecapMap } from '../deathRecap.js';
+import { readInfected } from '../monsters/infected.js';
 
 const FAR = 1000; // metres, well past the edge of any map
 const MONSTER_STATES = new Set([
@@ -23,6 +24,7 @@ const MONSTER_STATES = new Set([
   'follow', 'echo', // Echo
   'watch', 'snatch', 'bait', 'retreat', // Collector
   'wander', 'windDown', // Lullaby
+  'release', // Anesthetist
   'herd', 'ambush', // Tenant (ambush shared)
   'idle', 'calm', 'revealed', 'charge', // Faceless
   'windup', 'fly', 'lunge', 'rest', // Wraith, Illusioner
@@ -39,6 +41,7 @@ const MONSTER_STATES = new Set([
   'lurk', 'spill', 'retreat',
   'lost', 'boil', 'drag', 'haze', 'wail', // Lantern Man, Swarm, Puppeteer, Illusioner, Banshee
   'angry', 'posed', 'attach', 'study', 'wake', 'interrupt', 'curtsy', 'caught', 'work', 'surround', 'look',
+  'raise', 'seek', 'lured', // Patient Zero
 ]);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -57,7 +60,8 @@ function readNet(raw) {
   if ('variant' in raw) net.variant = whole(raw.variant, 0, 3);
   if ('at' in raw) net.at = whole(raw.at, 0, 40);
   if ('flag' in raw) net.flag = raw.flag === true;
-  if ('cells' in raw) net.cells = list(raw.cells, 1000).filter((i) => Number.isInteger(i) && i >= 0);
+  if ('cells' in raw) net.cells = list(raw.cells, 1400).filter((i) => Number.isInteger(i) && i >= 0);
+  if (typeof raw.bits === 'string' && raw.bits.length > 0 && raw.bits.length <= 4096) net.bits = raw.bits;
   for (const key of ['off', 'smashed']) if (key in raw) net[key] = list(raw[key], 40).filter(Number.isInteger);
   if ('props' in raw) {
     net.props = list(raw.props, 16).filter((prop) => isObject(prop) && Number.isInteger(prop.id)).map((prop) => ({
@@ -243,6 +247,9 @@ function readPlayer(raw) {
     reviving,
     helped: raw.helped === true,
     checkpointWake: raw.checkpointWake === true,
+    sleepiness: number(raw.sleepiness, 0, 1),
+    asleep: raw.asleep === true,
+    snoring: raw.snoring === true,
   };
   const clip = readClipState(raw);
   if (clip) Object.assign(player, clip);
@@ -417,6 +424,16 @@ export function readSnapshot(raw) {
       name: text(row.name, 18),
       left: number(row.left, 0, 8),
     })),
+    charmsTaken: list(state.charmsTaken, 8).filter((id) => typeof id === 'string' && id.length <= 40),
+    foundCharms: isObject(state.foundCharms) ? Object.fromEntries(
+      Object.entries(state.foundCharms).slice(0, 4).map(([id, ids]) => [id, list(ids, 8).filter((charm) => typeof charm === 'string' && charm.length <= 24)]),
+    ) : undefined,
+    charmIds: isObject(state.charmIds) ? Object.fromEntries(
+      Object.entries(state.charmIds).slice(0, 4).map(([id, ids]) => [id, list(ids, 4).filter((charm) => typeof charm === 'string' && charm.length <= 24)]),
+    ) : undefined,
+    pendingCharm: isObject(state.pendingCharm) ? Object.fromEntries(
+      Object.entries(state.pendingCharm).slice(0, 4).map(([id, charm]) => [id, typeof charm === 'string' ? charm.slice(0, 24) : null]),
+    ) : undefined,
     drops: list(state.drops, 24).filter((row) => isObject(row) && Number.isInteger(row.id) && canShareItem(row.kind)).map((row) => ({
       id: whole(row.id, 1, 1e9, 1),
       kind: row.kind,
@@ -432,6 +449,7 @@ export function readSnapshot(raw) {
       z: number(state.possess.z, -FAR, FAR),
       yaw: number(state.possess.yaw, -10, 10),
     } : null,
+    infected: state.infected ? readInfected(state.infected) : null,
   };
 }
 

@@ -84,7 +84,7 @@ describe('gauntlet charms stay equal across modes', () => {
     assert.equal(player.charmMods.lowBatteryWarnMul, 2);
     assert.equal(player.charmMods.sprintNoiseMul, 0.6);
     assert.ok(player.charmMods.crouchNoiseMul < 0.2);
-    assert.equal(player.charmMods.sense.hearing, 0.5);
+    assert.equal(player.charmMods.sense.hearing, 0.7);
     assert.equal(player.slipFreeLeft, 1);
     for (let i = 0; i < 40; i++) {
       const id = pickCharmForSpot({ difficulty: 1, risk: 1, rng: () => i / 40 });
