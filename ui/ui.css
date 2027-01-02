@@ -492,7 +492,7 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 .crosshair.target { width:16px; height:16px; background:transparent; border:1px solid var(--amber); box-shadow:0 0 0 1px rgba(0,0,0,.5); }
 .hs[data-crosshair=large] .crosshair { width:11px; height:11px; }
 .hs[data-crosshair=large] .crosshair.target { width:24px; height:24px; border-width:2px; }
-.hud-prompt { position:absolute; top:calc(50% + 34px); left:50%; transform:translateX(-50%); width:max-content; max-width:70%; text-align:center; }
+.hud-prompt { position:absolute; top:calc(50% + 34px); left:50%; transform:translateX(-50%); width:max-content; max-width:70%; text-align:center; z-index:3; }
 .prompt-box { padding:8px 14px; background:rgba(8,8,6,.78); border:1px solid var(--line); font-size:15px; }
 .prompt-box kbd { margin-right:6px; }
 .revive-bar { height:3px; margin-top:8px; min-width:200px; background:rgba(217,210,192,.2); }
@@ -852,10 +852,11 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 @media (min-width:761px) and (max-height:520px) {
  .hud-objective { max-height:24vh; overflow:auto; }
  .hud-team { max-height:24vh; overflow:auto; }
- .hud-meters { bottom:40px; padding:8px 12px; width:min(280px,calc(100vw - 280px)); min-height:0; }
- .hud-equipment { bottom:40px; min-height:0; }
- .hud-bottom-center { bottom:40px; }
- .hud-hint { flex-wrap:wrap; gap:10px 14px; justify-content:center; padding:0 12px; }
+ .hud-meters { bottom:96px; padding:8px 12px; width:min(280px,calc(100vw - 280px)); min-height:0; }
+ .hud-equipment { bottom:96px; min-height:0; }
+ .hud-bottom-center { bottom:100px; }
+ .hud-prompt { top:calc(36% + 8px); }
+ .hud-hint { flex-wrap:wrap; gap:8px 12px; justify-content:center; padding:0 12px; bottom:6px; }
  .hud-hint>span { flex:0 1 auto; max-width:46%; }
 }
 
@@ -887,6 +888,12 @@ input[type=range]::-moz-range-thumb { width:12px; height:18px; border:0; backgro
 }
 @container hud (max-height:800px) and (min-width:1181px) {
  .hud-bottom-center { bottom:42px; }
+}
+@container hud (max-height:520px) and (min-width:761px) {
+ .hud-meters, .hud-equipment { bottom:96px; }
+ .hud-bottom-center { bottom:100px; }
+ .hud-hint { bottom:6px; }
+ .hud-prompt { top:calc(36% + 8px); }
 }
 
 /* Keep compact lobby controls from overlapping; allow scrolling if space runs out. */
